@@ -86,6 +86,6 @@ BEGIN
     GRANT SELECT, INSERT ON solvex_enterprise.problem_reviews TO solvex_enterprise_runtime;
     GRANT SELECT, INSERT, UPDATE ON solvex_enterprise.solution_jobs TO solvex_enterprise_runtime;
     GRANT SELECT, INSERT, UPDATE ON solvex_enterprise.solution_job_stage_evidence TO solvex_enterprise_runtime;
-    GRANT UPDATE (status) ON solvex_enterprise.problem_submissions TO solvex_enterprise_runtime;
+    GRANT UPDATE (status, updated_at) ON solvex_enterprise.problem_submissions TO solvex_enterprise_runtime;
   END IF;
 END $$;
