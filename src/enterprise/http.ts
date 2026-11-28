@@ -1,6 +1,15 @@
 import { Router, type Request } from "express";
 import { hasVerifiedTenantSession } from "../readiness/authorization";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, validateEnterpriseProblem } from "./persistence";
+import {
+  createEnterpriseSolutionJob,
+  EnterpriseSolutionJobConflict,
+  EnterpriseSolutionJobUnavailable,
+  getEnterpriseSolutionJob,
+  isEnterpriseSolutionReviewer,
+  reviewEnterpriseProblem,
+  validateEnterpriseReview,
+} from "./solution-jobs";
 
 export interface EnterprisePrincipal {
   userId: string;
@@ -33,8 +42,8 @@ export const enterpriseRouter = Router();
 
 /**
  * This endpoint proves only that the request crossed the shared OIDC and
- * active-membership boundary. It does not imply that problem intake,
- * solution execution, marketplace purchasing, or node enrollment is live.
+ * active-membership boundary. A queued solution job is not a worker execution,
+ * verified solution, marketplace authorization, or deployment permission.
  */
 enterpriseRouter.get("/session", (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
@@ -54,6 +63,7 @@ enterpriseRouter.get("/session", (req, res) => {
     role: principal.role,
     capabilities: {
       problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
+      solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED_WORKER_NOT_CONNECTED",
       solution_generation: "NOT_CONNECTED",
       sandbox_verification: "NOT_CONNECTED",
       marketplace_orders: "NOT_CONNECTED",
@@ -115,5 +125,123 @@ enterpriseRouter.get("/problems", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "READ_NOT_CONFIRMED" });
+  }
+});
+
+/** Human review is a separate, explicit authorization step; intake never auto-queues work. */
+enterpriseRouter.post("/problems/:problemId/review", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "HUMAN_REVIEW_AUTHORITY_REQUIRED" });
+    return;
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.problemId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_ID" });
+    return;
+  }
+  try {
+    const review = validateEnterpriseReview(req.body);
+    const result = await reviewEnterpriseProblem(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.problemId,
+      review,
+    );
+    res.status(200).json({
+      state: "HUMAN_REVIEW_RECORDED",
+      review: result,
+      solution_job: review.decision === "ACCEPT_FOR_ANALYSIS" ? "ELIGIBLE_FOR_EXPLICIT_QUEUE_CREATION" : "NOT_AUTHORIZED",
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      res.status(400).json({ state: "INVALID_REVIEW", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "REVIEW_CONFLICT", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "REVIEW_NOT_CONFIRMED" });
+  }
+});
+
+/** Queue creation is a second explicit action and requires a persisted ACCEPT_FOR_ANALYSIS review. */
+enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "SOLUTION_JOB_AUTHORITY_REQUIRED" });
+    return;
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.problemId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_ID" });
+    return;
+  }
+  try {
+    const job = await createEnterpriseSolutionJob(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.problemId,
+    );
+    res.status(201).json({
+      state: "SOLUTION_JOB_QUEUED",
+      job,
+      pipeline_stages_initialized: job.initialized_stages,
+      worker_dispatch: "NOT_CONNECTED",
+      next_step: "SEPARATELY_AUTHENTICATED_TENANT_ISOLATED_WORKER_REQUIRED",
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "SOLUTION_JOB_NOT_CREATED", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "SOLUTION_JOB_NOT_CONFIRMED" });
+  }
+});
+
+enterpriseRouter.get("/solution-jobs/:jobId", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const job = await getEnterpriseSolutionJob({ tenantId: principal.tenantId }, req.params.jobId);
+    if (!job) {
+      res.status(404).json({ state: "SOLUTION_JOB_NOT_FOUND" });
+      return;
+    }
+    res.status(200).json({
+      state: "TENANT_SCOPED_SOLUTION_JOB",
+      job,
+      worker_dispatch: "NOT_CONNECTED",
+      publication_authorization: "NOT_GRANTED",
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "SOLUTION_JOB_READ_NOT_CONFIRMED" });
   }
 });
