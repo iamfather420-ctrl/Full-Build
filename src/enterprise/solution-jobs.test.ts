@@ -4,6 +4,7 @@ import {
   ENTERPRISE_PIPELINE_STAGES,
   isEnterpriseSolutionReviewer,
   validateEnterpriseReview,
+  validateEnterpriseSolutionReview,
   validateEnterpriseStageReceipt,
 } from "./solution-jobs";
 
@@ -60,4 +61,21 @@ test("stage receipts require real status, source hash, bounded timing, and custo
     stageNumber: 1, status: "PASSED", durationMs: 1, sourceSha256: "a".repeat(64),
     customerEvidence: { contact: "person@example.com" }
   }), /unredacted credential/);
+});
+
+test("final solution review is explicit and bounded", () => {
+  assert.deepEqual(validateEnterpriseSolutionReview({
+    decision: "ACCEPT_FOR_CUSTOMER_REVIEW",
+    notes: "All evidence reviewed; presentation only."
+  }), {
+    decision: "ACCEPT_FOR_CUSTOMER_REVIEW",
+    notes: "All evidence reviewed; presentation only."
+  });
+  assert.deepEqual(validateEnterpriseSolutionReview({ decision: "REJECT" }), {
+    decision: "REJECT", notes: ""
+  });
+  assert.throws(() => validateEnterpriseSolutionReview({ decision: "PUBLISH" }), /Decision/);
+  assert.throws(() => validateEnterpriseSolutionReview({
+    decision: "REJECT", notes: "x".repeat(2001)
+  }), /notes/);
 });
