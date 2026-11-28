@@ -4,7 +4,7 @@
 - One AGATE identity per tenant/business and computer node (for example NODE-01).
 - A fresh 256-bit random HMAC key is generated for each provisioned node.
 - The raw node secret is returned once to the provisioning caller; it is not stored in the database or logged.
-- The database stores an AES-256-GCM-wrapped node key. The wrapping key is supplied at runtime as `SOLVEX_NODE_KEY_ENCRYPTION_KEY` (32 random bytes encoded as 64 hexadecimal characters).
+- The database stores an AES-256-GCM-wrapped node key in the dedicated `agate` schema, isolated from the existing application tables. The wrapping key is supplied at runtime as `SOLVEX_NODE_KEY_ENCRYPTION_KEY` (32 random bytes encoded as 64 hexadecimal characters).
 - Every 380-byte header begins with `AGATE`, binds company, node, solution, key ID, timestamp and nonce, and carries an HMAC-SHA-256 authenticator.
 - Verification authenticates the header, checks tenant/company/node/solution binding and freshness, and atomically inserts the nonce. A duplicate nonce fails closed.
 - Tenant RLS is forced on both new tables.
@@ -16,7 +16,7 @@
 4. Deliver the one-time node secret through an authenticated, encrypted enrollment flow. The client must protect it in an OS keystore/HSM; never place it in logs, browser storage, source control, or customer-visible Crystal Clear Box evidence.
 5. Use `verifyAndConsume` at the receiving execution boundary before authorizing node work. Do not rely on header validation alone.
 6. Use `revokeNode` to revoke a computer identity immediately when a device is retired, lost, or compromised.
-7. Add key rotation, nonce-retention policy, backup/restore tests, and multi-instance integration tests before production authorization.
+8. Add key rotation, nonce-retention policy, backup/restore tests, and multi-instance integration tests before production authorization.
 
 ## Important boundaries
 - The per-node HMAC key authenticates the node identity and header integrity. It does not encrypt the software payload or prove that a client machine is uncompromised.
