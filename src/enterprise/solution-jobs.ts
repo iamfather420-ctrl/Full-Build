@@ -1,0 +1,312 @@
+import { randomUUID } from "node:crypto";
+
+export const ENTERPRISE_PIPELINE_STAGES = [
+  "Ingestion & Syntax AST Normalization",
+  "Paradox Domain & Claim Classification",
+  "Invariant Specification Extraction",
+  "Structural Contraction & Self-Reference Guard",
+  "Boundary & Singularity Mapping",
+  "Cleanroom Sandbox Isolation Setup",
+  "Static Typing & Semantic Soundness Gate",
+  "Memory Safety & Allocation Leak Boundary",
+  "Non-Termination & Divergence Sentinel",
+  "Well-Founded Inductive Ranking Inspection",
+  "Z3 SMT Formal Theorem Verification",
+  "Machine-Checked Proof Certificate Generation",
+  "Deterministic Cleanroom Test Suite Execution",
+  "Independent First-Party Oracle Attestation",
+  "Bitrot & Replay Divergence Validation",
+  "Defensible Pricing Formula v1.4 Execution",
+  "Redacted Customer Evidence Generation",
+  "Cryptographic SHA-256 Merkle Ledger Append",
+  "Multi-Tenant Partition Key Verification",
+  "Atomic Checkpoint & Reversibility Guarantee",
+  "Sovereign Marketplace Offer Sealing",
+] as const;
+
+export type EnterpriseReviewDecision = "ACCEPT_FOR_ANALYSIS" | "RETURN_FOR_REVISION" | "CLOSE";
+export type EnterpriseStageStatus = "PASSED" | "FAILED" | "BLOCKED";
+export type EnterpriseJobStatus = "QUEUED" | "RUNNING" | "BLOCKED" | "FAILED" | "REVIEW_REQUIRED";
+
+export class EnterpriseSolutionJobConflict extends Error {
+  constructor(message: string) { super(message); this.name = "EnterpriseSolutionJobConflict"; }
+}
+
+export class EnterpriseSolutionJobUnavailable extends Error {
+  constructor(message: string) { super(message); this.name = "EnterpriseSolutionJobUnavailable"; }
+}
+
+async function database() {
+  const url = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  if (!url) throw new EnterpriseSolutionJobUnavailable("Enterprise database credential is unavailable.");
+  const { neon } = await import("@neondatabase/serverless");
+  return neon(url);
+}
+
+export function isEnterpriseSolutionReviewer(role: string): boolean {
+  return ["OWNER", "ADMIN"].includes(role.toUpperCase());
+}
+
+export function validateEnterpriseReview(input: unknown): { decision: EnterpriseReviewDecision; notes: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Review must be a JSON object.");
+  const value = input as Record<string, unknown>;
+  const allowed: EnterpriseReviewDecision[] = ["ACCEPT_FOR_ANALYSIS", "RETURN_FOR_REVISION", "CLOSE"];
+  if (typeof value.decision !== "string" || !allowed.includes(value.decision as EnterpriseReviewDecision)) {
+    throw new TypeError("Decision must be ACCEPT_FOR_ANALYSIS, RETURN_FOR_REVISION, or CLOSE.");
+  }
+  const notes = value.notes === undefined ? "" : value.notes;
+  if (typeof notes !== "string" || notes.trim().length > 2000) throw new TypeError("Review notes must be at most 2,000 characters.");
+  return { decision: value.decision as EnterpriseReviewDecision, notes: notes.trim() };
+}
+
+export interface EnterpriseStageReceipt {
+  stageNumber: number;
+  status: EnterpriseStageStatus;
+  durationMs: number;
+  sourceSha256: string;
+  customerEvidence: Record<string, unknown>;
+  reason?: string;
+}
+
+export function validateEnterpriseStageReceipt(input: unknown): EnterpriseStageReceipt {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Stage receipt must be an object.");
+  const value = input as Record<string, unknown>;
+  if (!Number.isInteger(value.stageNumber) || Number(value.stageNumber) < 1 || Number(value.stageNumber) > 21) {
+    throw new TypeError("stageNumber must be an integer from 1 through 21.");
+  }
+  if (!["PASSED", "FAILED", "BLOCKED"].includes(String(value.status))) throw new TypeError("Stage status must be PASSED, FAILED, or BLOCKED.");
+  if (!Number.isInteger(value.durationMs) || Number(value.durationMs) < 0 || Number(value.durationMs) > 86_400_000) {
+    throw new TypeError("durationMs must be a bounded non-negative integer.");
+  }
+  if (typeof value.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(value.sourceSha256)) {
+    throw new TypeError("sourceSha256 must be a SHA-256 hex digest.");
+  }
+  if (!value.customerEvidence || typeof value.customerEvidence !== "object" || Array.isArray(value.customerEvidence)) {
+    throw new TypeError("customerEvidence must be a redacted JSON object.");
+  }
+  const evidence = JSON.stringify(value.customerEvidence);
+  if (evidence.length > 32_000) throw new TypeError("customerEvidence exceeds 32 KB.");
+  const reason = value.reason === undefined ? undefined : value.reason;
+  if (reason !== undefined && (typeof reason !== "string" || reason.length > 1200)) {
+    throw new TypeError("reason must be at most 1,200 characters.");
+  }
+  return {
+    stageNumber: Number(value.stageNumber),
+    status: value.status as EnterpriseStageStatus,
+    durationMs: Number(value.durationMs),
+    sourceSha256: value.sourceSha256.toLowerCase(),
+    customerEvidence: value.customerEvidence as Record<string, unknown>,
+    reason: reason as string | undefined,
+  };
+}
+
+/** Records an explicit human decision and changes only the tenant-scoped problem status. */
+export async function reviewEnterpriseProblem(
+  principal: { tenantId: string; userId: string },
+  problemId: string,
+  review: { decision: EnterpriseReviewDecision; notes: string },
+) {
+  const sql = await database();
+  const reviewId = randomUUID();
+  const nextStatus = review.decision === "ACCEPT_FOR_ANALYSIS" ? "QUEUED"
+    : review.decision === "RETURN_FOR_REVISION" ? "IN_REVIEW" : "CLOSED";
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    changed AS (
+      UPDATE solvex_enterprise.problem_submissions p
+         SET status = ${nextStatus}, updated_at = NOW()
+        FROM tenant_context
+       WHERE p.tenant_id = tenant_context.tenant_id
+         AND p.id = ${problemId}::uuid
+         AND p.status IN ('RECEIVED','IN_REVIEW')
+      RETURNING p.id, p.tenant_id
+    ),
+    review_event AS (
+      INSERT INTO solvex_enterprise.problem_reviews
+        (id, tenant_id, problem_id, reviewed_by, decision, notes)
+      SELECT ${reviewId}::uuid, changed.tenant_id, changed.id,
+             ${principal.userId}, ${review.decision}, ${review.notes}
+        FROM changed
+      RETURNING id, tenant_id, problem_id, decision, created_at
+    )
+    SELECT id, tenant_id, problem_id, decision, created_at FROM review_event
+  `;
+  if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Problem is not available for this review decision in the verified tenant.");
+  return { ...rows[0], problem_status: nextStatus };
+}
+
+/** Creates a queued job only when an ACCEPT_FOR_ANALYSIS review exists for this tenant/problem. */
+export async function createEnterpriseSolutionJob(
+  principal: { tenantId: string; userId: string },
+  problemId: string,
+) {
+  const sql = await database();
+  const jobId = randomUUID();
+  const stages = ENTERPRISE_PIPELINE_STAGES.map((stageName, index) => ({ stage_number: index + 1, stage_name: `Stage ${index + 1}: ${stageName}` }));
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    authorization AS MATERIALIZED (
+      SELECT p.id AS problem_id, p.tenant_id, r.id AS review_id
+        FROM solvex_enterprise.problem_submissions p
+        JOIN solvex_enterprise.problem_reviews r
+          ON r.tenant_id = p.tenant_id AND r.problem_id = p.id
+        CROSS JOIN tenant_context
+       WHERE p.tenant_id = tenant_context.tenant_id
+         AND p.id = ${problemId}::uuid
+         AND p.status = 'QUEUED'
+         AND r.decision = 'ACCEPT_FOR_ANALYSIS'
+       ORDER BY r.created_at DESC
+       LIMIT 1
+    ),
+    new_job AS (
+      INSERT INTO solvex_enterprise.solution_jobs
+        (id, tenant_id, problem_id, authorization_review_id, created_by, status)
+      SELECT ${jobId}::uuid, authorization.tenant_id, authorization.problem_id,
+             authorization.review_id, ${principal.userId}, 'QUEUED'
+        FROM authorization
+      ON CONFLICT (tenant_id, problem_id) DO NOTHING
+      RETURNING id, tenant_id, problem_id, status, created_at
+    ),
+    stage_rows AS (
+      INSERT INTO solvex_enterprise.solution_job_stage_evidence
+        (id, tenant_id, solution_job_id, stage_number, stage_name, status)
+      SELECT gen_random_uuid(), new_job.tenant_id, new_job.id,
+             stage.stage_number, stage.stage_name, 'NOT_STARTED'
+        FROM new_job
+        CROSS JOIN jsonb_to_recordset(${JSON.stringify(stages)}::jsonb)
+          AS stage(stage_number integer, stage_name text)
+      RETURNING stage_number
+    )
+    SELECT new_job.id, new_job.tenant_id, new_job.problem_id, new_job.status,
+           new_job.created_at, (SELECT count(*) FROM stage_rows)::integer AS initialized_stages
+      FROM new_job
+  `;
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("No accepted problem authorization exists, or a solution job already exists for this problem.");
+  }
+  return rows[0];
+}
+
+export async function getEnterpriseSolutionJob(principal: { tenantId: string }, jobId: string) {
+  const sql = await database();
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT j.id, j.problem_id, j.status, j.created_by, j.worker_id, j.worker_profile,
+           j.source_sha256, j.created_at, j.started_at, j.finished_at,
+           COALESCE(jsonb_agg(jsonb_build_object(
+             'stage_number', s.stage_number, 'stage_name', s.stage_name,
+             'status', s.status, 'duration_ms', s.duration_ms,
+             'source_sha256', s.source_sha256,
+             'customer_evidence', s.customer_evidence, 'reason', s.reason,
+             'recorded_at', s.recorded_at
+           ) ORDER BY s.stage_number) FILTER (WHERE s.id IS NOT NULL), '[]'::jsonb) AS stages
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+      LEFT JOIN solvex_enterprise.solution_job_stage_evidence s
+        ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+     WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${jobId}::uuid
+     GROUP BY j.id
+  `;
+  return rows[0] ?? null;
+}
+
+/**
+ * Worker-side state transition. This is deliberately not exposed as a public HTTP
+ * route: only a separately authenticated enterprise worker may call it. The
+ * current legacy SolutionPipeline is not a valid executor because it writes to
+ * TENANT_SOVEREIGN_ROOT and mutates global marketplace state.
+ */
+export async function startEnterpriseSolutionJob(
+  principal: { tenantId: string },
+  jobId: string,
+  worker: { workerId: string; imageDigest: string; tenantIsolationVerified: true; sideEffectsDisabled: true },
+) {
+  if (!worker.workerId.trim() || !/@sha256:[a-f0-9]{64}$/i.test(worker.imageDigest) ||
+      worker.tenantIsolationVerified !== true || worker.sideEffectsDisabled !== true) {
+    throw new EnterpriseSolutionJobUnavailable("A verified tenant-isolated, side-effect-disabled worker is required.");
+  }
+  const sql = await database();
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    UPDATE solvex_enterprise.solution_jobs j
+       SET status = 'RUNNING', worker_id = ${worker.workerId},
+           worker_profile = ${worker.imageDigest}, started_at = NOW()
+      FROM tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${jobId}::uuid AND j.status = 'QUEUED'
+    RETURNING j.id, j.status, j.worker_id, j.worker_profile, j.started_at
+  `;
+  if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Job is not queued in this verified tenant.");
+  return rows[0];
+}
+
+/** Persist one immutable-in-practice stage receipt; a stage can be completed only once. */
+export async function recordEnterpriseStageEvidence(
+  principal: { tenantId: string },
+  jobId: string,
+  input: EnterpriseStageReceipt,
+) {
+  const sql = await database();
+  const stageName = `Stage ${input.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[input.stageNumber - 1]}`;
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    receipt AS (
+      UPDATE solvex_enterprise.solution_job_stage_evidence s
+         SET status = ${input.status}, duration_ms = ${input.durationMs},
+             source_sha256 = ${input.sourceSha256},
+             customer_evidence = ${JSON.stringify(input.customerEvidence)}::jsonb,
+             reason = ${input.reason ?? null}, recorded_at = NOW()
+        FROM tenant_context
+        JOIN solvex_enterprise.solution_jobs j
+          ON j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${jobId}::uuid AND j.status = 'RUNNING'
+       WHERE s.tenant_id = tenant_context.tenant_id
+         AND s.solution_job_id = j.id
+         AND s.stage_number = ${input.stageNumber}
+         AND s.status = 'NOT_STARTED'
+      RETURNING s.stage_number, s.status
+    ),
+    job_state AS (
+      UPDATE solvex_enterprise.solution_jobs j
+         SET status = CASE
+           WHEN (SELECT status FROM receipt) = 'FAILED' THEN 'FAILED'
+           WHEN (SELECT status FROM receipt) = 'BLOCKED' THEN 'BLOCKED'
+           WHEN ${input.stageNumber} = 21 AND
+             (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
+               WHERE all_stages.tenant_id = j.tenant_id
+                 AND all_stages.solution_job_id = j.id
+                 AND all_stages.status = 'PASSED') = 21
+             THEN 'REVIEW_REQUIRED'
+           ELSE j.status
+         END,
+         finished_at = CASE
+           WHEN (SELECT status FROM receipt) IN ('FAILED','BLOCKED') THEN NOW()
+           WHEN ${input.stageNumber} = 21 AND
+             (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
+               WHERE all_stages.tenant_id = j.tenant_id
+                 AND all_stages.solution_job_id = j.id
+                 AND all_stages.status = 'PASSED') = 21 THEN NOW()
+           ELSE j.finished_at
+         END
+        FROM tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${jobId}::uuid
+         AND EXISTS (SELECT 1 FROM receipt)
+      RETURNING j.status
+    )
+    SELECT receipt.stage_number, receipt.status AS stage_status, job_state.status AS job_status
+      FROM receipt CROSS JOIN job_state
+  `;
+  if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Stage receipt rejected: job is not running, stage is already recorded, or tenant context does not match.");
+  return { ...rows[0], stage_name: stageName };
+}
