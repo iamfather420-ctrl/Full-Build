@@ -111,6 +111,10 @@ export function validateEnterpriseStageReceipt(input: unknown): EnterpriseStageR
   if (reason !== undefined && (typeof reason !== "string" || reason.length > 1200)) {
     throw new TypeError("reason must be at most 1,200 characters.");
   }
+  if (typeof reason === "string" &&
+      (/\\bBearer\\s+\\S+/i.test(reason) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(reason))) {
+    throw new TypeError("reason contains an unredacted credential or email address.");
+  }
   return {
     stageNumber: Number(value.stageNumber),
     status: value.status as EnterpriseStageStatus,
@@ -248,7 +252,9 @@ export async function startEnterpriseSolutionJob(
   jobId: string,
   worker: { workerId: string; imageDigest: string; sourceSha256: string; tenantIsolationVerified: true; sideEffectsDisabled: true },
 ) {
-  if (!worker.workerId.trim() || !/@sha256:[a-f0-9]{64}$/i.test(worker.imageDigest) || !/^[a-f0-9]{64}$/i.test(worker.sourceSha256) ||
+  if (!worker || typeof worker.workerId !== "string" || !worker.workerId.trim() ||
+      typeof worker.imageDigest !== "string" || !/^[a-z0-9][a-z0-9./:_-]+@sha256:[a-f0-9]{64}$/i.test(worker.imageDigest) ||
+      typeof worker.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(worker.sourceSha256) ||
       worker.tenantIsolationVerified !== true || worker.sideEffectsDisabled !== true) {
     throw new EnterpriseSolutionJobUnavailable("A verified tenant-isolated, side-effect-disabled worker is required.");
   }
@@ -274,31 +280,32 @@ export async function startEnterpriseSolutionJob(
 export async function recordEnterpriseStageEvidence(
   principal: { tenantId: string },
   jobId: string,
-  input: EnterpriseStageReceipt,
+  input: unknown,
   workerId: string,
 ) {
-  if (!workerId.trim()) throw new EnterpriseSolutionJobUnavailable("Authenticated worker identity is required.");
+  const receiptInput = validateEnterpriseStageReceipt(input);
+  if (typeof workerId !== "string" || !workerId.trim()) throw new EnterpriseSolutionJobUnavailable("Authenticated worker identity is required.");
   const sql = await database();
-  const stageName = `Stage ${input.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[input.stageNumber - 1]}`;
+  const stageName = `Stage ${receiptInput.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[receiptInput.stageNumber - 1]}`;
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
     receipt AS (
       UPDATE solvex_enterprise.solution_job_stage_evidence s
-         SET status = ${input.status}, duration_ms = ${input.durationMs},
-             source_sha256 = ${input.sourceSha256},
-             customer_evidence = ${JSON.stringify(input.customerEvidence)}::jsonb,
-             reason = ${input.reason ?? null}, recorded_at = NOW()
+         SET status = ${receiptInput.status}, duration_ms = ${receiptInput.durationMs},
+             source_sha256 = ${receiptInput.sourceSha256},
+             customer_evidence = ${JSON.stringify(receiptInput.customerEvidence)}::jsonb,
+             reason = ${receiptInput.reason ?? null}, recorded_at = NOW()
         FROM tenant_context
         JOIN solvex_enterprise.solution_jobs j
           ON j.tenant_id = tenant_context.tenant_id
          AND j.id = ${jobId}::uuid AND j.status = 'RUNNING'
-         AND j.source_sha256 = ${input.sourceSha256}
+         AND j.source_sha256 = ${receiptInput.sourceSha256}
          AND j.worker_id = ${workerId}
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
-         AND s.stage_number = ${input.stageNumber}
+         AND s.stage_number = ${receiptInput.stageNumber}
          AND s.status = 'NOT_STARTED'
       RETURNING s.stage_number, s.status
     ),
