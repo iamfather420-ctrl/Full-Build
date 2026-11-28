@@ -27,7 +27,7 @@ export const ENTERPRISE_PIPELINE_STAGES = [
 export type EnterpriseReviewDecision = "ACCEPT_FOR_ANALYSIS" | "RETURN_FOR_REVISION" | "CLOSE";
 export type EnterpriseSolutionReviewDecision = "ACCEPT_FOR_CUSTOMER_REVIEW" | "REJECT";
 export type EnterpriseStageStatus = "PASSED" | "FAILED" | "BLOCKED";
-export type EnterpriseJobStatus = "QUEUED" | "RUNNING" | "BLOCKED" | "FAILED" | "REVIEW_REQUIRED";
+export type EnterpriseJobStatus = "QUEUED" | "RUNNING" | "BLOCKED" | "FAILED" | "REVIEW_REQUIRED" | "HUMAN_REVIEW_ACCEPTED" | "HUMAN_REVIEW_REJECTED";
 
 export class EnterpriseSolutionJobConflict extends Error {
   constructor(message: string) { super(message); this.name = "EnterpriseSolutionJobConflict"; }
