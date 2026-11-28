@@ -10,9 +10,9 @@
 
 ## Security boundary
 - Migration `0006_enterprise_solution_jobs.sql` adds forced RLS to reviews, jobs, and stage evidence. Every repository statement establishes transaction-local `app.tenant_id` and also filters by the verified tenant.
-- Runtime grants are least-privilege: review events are SELECT/INSERT; jobs and stage evidence are SELECT/INSERT/UPDATE; problem intake receives column-level UPDATE on `status` only. No DELETE/TRUNCATE grant is added.
-- Stage evidence is bounded and must be supplied as already-redacted customer evidence. Raw source and internal reasoning are not stored in the customer evidence JSON.
-- Public HTTP routes do not expose worker-start or stage-receipt mutation. Those functions are internal worker-side interfaces pending a separately authenticated worker identity and dispatch service.
+- Runtime grants are least-privilege: review events are SELECT/INSERT; jobs and stage evidence are SELECT/INSERT plus column-scoped UPDATE only for lifecycle/evidence fields; problem intake receives column-level UPDATE on `status` and `updated_at` only. No DELETE/TRUNCATE grant is added.
+- Stage evidence is bounded, source-hash-bound, tied to the worker ID, and must be supplied as already-redacted customer evidence. Validation rejects sensitive field names, bearer credentials, and email addresses. Raw source and internal reasoning are not stored in the customer evidence JSON.
+- Public HTTP routes do not expose worker-start or stage-receipt mutation. Those functions are internal worker-side interfaces pending a separately authenticated worker identity and dispatch service. The internal stage-receipt method checks the worker ID recorded at job start.
 
 ## Explicitly not connected
 The legacy `src/solutions/SolutionPipeline.ts` is not safe to invoke for enterprise tenants yet. It writes proof records under the hard-coded `TENANT_SOVEREIGN_ROOT`, mutates global durable/SQLite state, uses singleton marketplace state, and its stage 21 probes marketplace publication. Connecting it directly would violate tenant isolation and side-effect separation.
@@ -21,6 +21,6 @@ Therefore this change implements the tenant-scoped authorization queue and evide
 
 ## Status semantics
 - `QUEUED`: explicit human approval exists; no worker execution is implied.
-- `RUNNING`: set only by the internal worker-side transition after a digest-pinned, isolated worker is attested.
+- `RUNNING`: set only by the internal worker-side transition after a separately authenticated worker identity supplies a digest-pinned worker profile and tenant-isolation/side-effect-disabled evidence.
 - `BLOCKED` / `FAILED`: actual stage receipt indicates the corresponding result.
 - `REVIEW_REQUIRED`: all 21 stage receipts are actually `PASSED`; human approval is still required before any downstream business action.
