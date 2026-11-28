@@ -225,9 +225,9 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
 export async function startEnterpriseSolutionJob(
   principal: { tenantId: string },
   jobId: string,
-  worker: { workerId: string; imageDigest: string; tenantIsolationVerified: true; sideEffectsDisabled: true },
+  worker: { workerId: string; imageDigest: string; sourceSha256: string; tenantIsolationVerified: true; sideEffectsDisabled: true },
 ) {
-  if (!worker.workerId.trim() || !/@sha256:[a-f0-9]{64}$/i.test(worker.imageDigest) ||
+  if (!worker.workerId.trim() || !/@sha256:[a-f0-9]{64}$/i.test(worker.imageDigest) || !/^[a-f0-9]{64}$/i.test(worker.sourceSha256) ||
       worker.tenantIsolationVerified !== true || worker.sideEffectsDisabled !== true) {
     throw new EnterpriseSolutionJobUnavailable("A verified tenant-isolated, side-effect-disabled worker is required.");
   }
@@ -238,7 +238,8 @@ export async function startEnterpriseSolutionJob(
     )
     UPDATE solvex_enterprise.solution_jobs j
        SET status = 'RUNNING', worker_id = ${worker.workerId},
-           worker_profile = ${worker.imageDigest}, started_at = NOW()
+           worker_profile = ${worker.imageDigest}, source_sha256 = ${worker.sourceSha256.toLowerCase()},
+           started_at = NOW()
       FROM tenant_context
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${jobId}::uuid AND j.status = 'QUEUED'
@@ -270,6 +271,7 @@ export async function recordEnterpriseStageEvidence(
         JOIN solvex_enterprise.solution_jobs j
           ON j.tenant_id = tenant_context.tenant_id
          AND j.id = ${jobId}::uuid AND j.status = 'RUNNING'
+         AND j.source_sha256 = ${input.sourceSha256}
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${input.stageNumber}
@@ -279,23 +281,36 @@ export async function recordEnterpriseStageEvidence(
     job_state AS (
       UPDATE solvex_enterprise.solution_jobs j
          SET status = CASE
-           WHEN (SELECT status FROM receipt) = 'FAILED' THEN 'FAILED'
-           WHEN (SELECT status FROM receipt) = 'BLOCKED' THEN 'BLOCKED'
-           WHEN ${input.stageNumber} = 21 AND
-             (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
-               WHERE all_stages.tenant_id = j.tenant_id
-                 AND all_stages.solution_job_id = j.id
-                 AND all_stages.status = 'PASSED') = 21
-             THEN 'REVIEW_REQUIRED'
+           WHEN (
+             SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
+              WHERE all_stages.tenant_id = j.tenant_id
+                AND all_stages.solution_job_id = j.id
+                AND all_stages.status <> 'NOT_STARTED'
+           ) + 1 = 21 THEN
+             CASE
+               WHEN (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
+                      WHERE all_stages.tenant_id = j.tenant_id
+                        AND all_stages.solution_job_id = j.id
+                        AND all_stages.status = 'FAILED')
+                    + CASE WHEN (SELECT status FROM receipt) = 'FAILED' THEN 1 ELSE 0 END > 0
+                 THEN 'FAILED'
+               WHEN (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
+                      WHERE all_stages.tenant_id = j.tenant_id
+                        AND all_stages.solution_job_id = j.id
+                        AND all_stages.status = 'BLOCKED')
+                    + CASE WHEN (SELECT status FROM receipt) = 'BLOCKED' THEN 1 ELSE 0 END > 0
+                 THEN 'BLOCKED'
+               ELSE 'REVIEW_REQUIRED'
+             END
            ELSE j.status
          END,
          finished_at = CASE
-           WHEN (SELECT status FROM receipt) IN ('FAILED','BLOCKED') THEN NOW()
-           WHEN ${input.stageNumber} = 21 AND
-             (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
-               WHERE all_stages.tenant_id = j.tenant_id
-                 AND all_stages.solution_job_id = j.id
-                 AND all_stages.status = 'PASSED') = 21 THEN NOW()
+           WHEN (
+             SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
+              WHERE all_stages.tenant_id = j.tenant_id
+                AND all_stages.solution_job_id = j.id
+                AND all_stages.status <> 'NOT_STARTED'
+           ) + 1 = 21 THEN NOW()
            ELSE j.finished_at
          END
         FROM tenant_context
