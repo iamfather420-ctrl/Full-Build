@@ -13,18 +13,29 @@ test('API routes are not rewritten to the static frontend', () => {
   assert.ok(health >= 0 && spa > health, 'the index.html rewrite must not come before /healthz');
 });
 
-test('Daisy Preview paths call the shared proxy without the bracketed entry', () => {
+test('explicit Daisy and enterprise API entry points normalize paths into the shared app', () => {
   const root = new URL('../api/', import.meta.url);
   const health = readFileSync(new URL('healthz.ts', root), 'utf8');
   assert.match(health, /payments_enabled: false/);
   assert.doesNotMatch(health, /\[\.\.\.path\]/);
-  for (const rel of ['daisy/status.ts', 'daisy/chat.ts']) {
+
+  const wrappers = [
+    ['daisy/status.ts', '/api/daisy/status'],
+    ['daisy/chat.ts', '/api/daisy/chat'],
+    ['enterprise/session.ts', '/api/enterprise/session'],
+    ['enterprise/problems.ts', '/api/enterprise/problems'],
+  ] as const;
+
+  for (const [rel, normalizedPath] of wrappers) {
     const source = readFileSync(new URL(rel, root), 'utf8');
     assert.match(source, /_daisy-app\.js/);
-    assert.match(source, /\/api\/daisy\/(?:status|chat)/);
+    assert.ok(source.includes(normalizedPath), `${rel} must normalize to ${normalizedPath}`);
+    assert.match(source, /new URL\(req\.url/);
     assert.doesNotMatch(source, /\[\.\.\.path\]/);
   }
+
   const shared = readFileSync(new URL('_daisy-app.ts', root), 'utf8');
   assert.match(shared, /DaisyVercelProxyRouter\.js/);
   assert.match(shared, /authMiddleware\.js/);
+  assert.match(shared, /enterpriseRouter/);
 });
