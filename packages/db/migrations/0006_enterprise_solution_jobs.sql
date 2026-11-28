@@ -84,8 +84,12 @@ BEGIN
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_runtime') THEN
     GRANT SELECT, INSERT ON solvex_enterprise.problem_reviews TO solvex_enterprise_runtime;
-    GRANT SELECT, INSERT, UPDATE ON solvex_enterprise.solution_jobs TO solvex_enterprise_runtime;
-    GRANT SELECT, INSERT, UPDATE ON solvex_enterprise.solution_job_stage_evidence TO solvex_enterprise_runtime;
+    GRANT SELECT, INSERT ON solvex_enterprise.solution_jobs TO solvex_enterprise_runtime;
+    GRANT UPDATE (status, worker_id, worker_profile, source_sha256, started_at, finished_at)
+      ON solvex_enterprise.solution_jobs TO solvex_enterprise_runtime;
+    GRANT SELECT, INSERT ON solvex_enterprise.solution_job_stage_evidence TO solvex_enterprise_runtime;
+    GRANT UPDATE (status, duration_ms, source_sha256, customer_evidence, reason, recorded_at)
+      ON solvex_enterprise.solution_job_stage_evidence TO solvex_enterprise_runtime;
     GRANT UPDATE (status, updated_at) ON solvex_enterprise.problem_submissions TO solvex_enterprise_runtime;
   END IF;
 END $$;
