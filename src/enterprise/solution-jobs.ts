@@ -25,6 +25,7 @@ export const ENTERPRISE_PIPELINE_STAGES = [
 ] as const;
 
 export type EnterpriseReviewDecision = "ACCEPT_FOR_ANALYSIS" | "RETURN_FOR_REVISION" | "CLOSE";
+export type EnterpriseSolutionReviewDecision = "ACCEPT_FOR_CUSTOMER_REVIEW" | "REJECT";
 export type EnterpriseStageStatus = "PASSED" | "FAILED" | "BLOCKED";
 export type EnterpriseJobStatus = "QUEUED" | "RUNNING" | "BLOCKED" | "FAILED" | "REVIEW_REQUIRED";
 
@@ -239,6 +240,58 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
      GROUP BY j.id
   `;
   return rows[0] ?? null;
+}
+
+export function validateEnterpriseSolutionReview(input: unknown): { decision: EnterpriseSolutionReviewDecision; notes: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Solution review must be a JSON object.");
+  const value = input as Record<string, unknown>;
+  const allowed: EnterpriseSolutionReviewDecision[] = ["ACCEPT_FOR_CUSTOMER_REVIEW", "REJECT"];
+  if (typeof value.decision !== "string" || !allowed.includes(value.decision as EnterpriseSolutionReviewDecision)) {
+    throw new TypeError("Decision must be ACCEPT_FOR_CUSTOMER_REVIEW or REJECT.");
+  }
+  const notes = value.notes === undefined ? "" : value.notes;
+  if (typeof notes !== "string" || notes.trim().length > 2000) throw new TypeError("Solution review notes must be at most 2,000 characters.");
+  return { decision: value.decision as EnterpriseSolutionReviewDecision, notes: notes.trim() };
+}
+
+/** Final human review is allowed only after all 21 persisted stage receipts passed. */
+export async function reviewEnterpriseSolutionJob(
+  principal: { tenantId: string; userId: string },
+  jobId: string,
+  review: { decision: EnterpriseSolutionReviewDecision; notes: string },
+) {
+  const sql = await database();
+  const reviewId = randomUUID();
+  const nextStatus = review.decision === "ACCEPT_FOR_CUSTOMER_REVIEW"
+    ? "HUMAN_REVIEW_ACCEPTED" : "HUMAN_REVIEW_REJECTED";
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    changed AS (
+      UPDATE solvex_enterprise.solution_jobs j
+         SET status = ${nextStatus}, finished_at = COALESCE(j.finished_at, NOW())
+        FROM tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${jobId}::uuid
+         AND j.status = 'REVIEW_REQUIRED'
+         AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+               WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                 AND s.status = 'PASSED') = 21
+      RETURNING j.id, j.tenant_id
+    ),
+    review_event AS (
+      INSERT INTO solvex_enterprise.solution_job_reviews
+        (id, tenant_id, solution_job_id, reviewed_by, decision, notes)
+      SELECT ${reviewId}::uuid, changed.tenant_id, changed.id,
+             ${principal.userId}, ${review.decision}, ${review.notes}
+        FROM changed
+      RETURNING id, tenant_id, solution_job_id, decision, created_at
+    )
+    SELECT id, tenant_id, solution_job_id, decision, created_at FROM review_event
+  `;
+  if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Solution job is not eligible for final human review in this tenant; all 21 stages must be PASSED.");
+  return { ...rows[0], job_status: nextStatus };
 }
 
 /**
