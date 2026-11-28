@@ -20,15 +20,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps --ignore-scripts
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install exact dependencies from the committed Bun lockfile
+        run: bun install --frozen-lockfile
       - name: Test deterministic corpus roots and run-specific receipts
-        run: npm run test:formal-hash
+        run: bun run test:formal-hash
       - name: Typecheck
-        run: npm run lint
+        run: bun run lint
       - name: Build application bundle
-        run: npm run build
+        run: bun run build
       - name: Check enterprise invariants
-        run: npm run verify:enterprise
+        run: bun run verify:enterprise
       - name: Execute the original 120-case verifier
-        run: npm run verify:120
+        run: bun run verify:120
