@@ -53,7 +53,7 @@ enterpriseRouter.get("/session", (req, res) => {
     tenant_id: principal.tenantId,
     role: principal.role,
     capabilities: {
-      problem_intake: "NOT_CONNECTED",
+      problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
       solution_generation: "NOT_CONNECTED",
       sandbox_verification: "NOT_CONNECTED",
       marketplace_orders: "NOT_CONNECTED",
