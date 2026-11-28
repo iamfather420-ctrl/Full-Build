@@ -102,7 +102,7 @@ export function validateEnterpriseStageReceipt(input: unknown): EnterpriseStageR
       return;
     }
     if (typeof item === "string" &&
-        (/\\bBearer\\s+\\S+/i.test(item) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(item))) {
+        (/\bBearer\s+\S+/i.test(item) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(item))) {
       throw new TypeError("customerEvidence contains an unredacted credential or email address.");
     }
   };
