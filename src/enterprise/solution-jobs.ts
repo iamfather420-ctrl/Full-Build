@@ -86,6 +86,27 @@ export function validateEnterpriseStageReceipt(input: unknown): EnterpriseStageR
   }
   const evidence = JSON.stringify(value.customerEvidence);
   if (evidence.length > 32_000) throw new TypeError("customerEvidence exceeds 32 KB.");
+  const unsafeKey = /secret|token|password|credential|private.?key|authorization|internal.?reasoning|raw.?source|source.?code|prompt|email/i;
+  const inspect = (item: unknown, depth = 0): void => {
+    if (depth > 8) throw new TypeError("customerEvidence nesting exceeds 8 levels.");
+    if (Array.isArray(item)) {
+      if (item.length > 100) throw new TypeError("customerEvidence arrays are limited to 100 entries.");
+      for (const child of item) inspect(child, depth + 1);
+      return;
+    }
+    if (item && typeof item === "object") {
+      for (const [key, child] of Object.entries(item as Record<string, unknown>)) {
+        if (unsafeKey.test(key)) throw new TypeError("customerEvidence contains a restricted field name.");
+        inspect(child, depth + 1);
+      }
+      return;
+    }
+    if (typeof item === "string" &&
+        (/\\bBearer\\s+\\S+/i.test(item) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(item))) {
+      throw new TypeError("customerEvidence contains an unredacted credential or email address.");
+    }
+  };
+  inspect(value.customerEvidence);
   const reason = value.reason === undefined ? undefined : value.reason;
   if (reason !== undefined && (typeof reason !== "string" || reason.length > 1200)) {
     throw new TypeError("reason must be at most 1,200 characters.");
@@ -254,7 +275,9 @@ export async function recordEnterpriseStageEvidence(
   principal: { tenantId: string },
   jobId: string,
   input: EnterpriseStageReceipt,
+  workerId: string,
 ) {
+  if (!workerId.trim()) throw new EnterpriseSolutionJobUnavailable("Authenticated worker identity is required.");
   const sql = await database();
   const stageName = `Stage ${input.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[input.stageNumber - 1]}`;
   const rows = await sql`
@@ -272,6 +295,7 @@ export async function recordEnterpriseStageEvidence(
           ON j.tenant_id = tenant_context.tenant_id
          AND j.id = ${jobId}::uuid AND j.status = 'RUNNING'
          AND j.source_sha256 = ${input.sourceSha256}
+         AND j.worker_id = ${workerId}
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${input.stageNumber}
