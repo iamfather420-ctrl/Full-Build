@@ -9,6 +9,7 @@ import { readLiveRegistry } from '../registry/liveRegistry.mjs';
 import daisyVercelProxyRouter from '../api/DaisyVercelProxyRouter';
 import daisyInternalProxyRouter from '../api/DaisyInternalProxyRouter';
 import { executeRouter, scanRouter } from '../readiness/http';
+import { enterpriseRouter } from '../enterprise/http';
 
 const router = express.Router();
 const authBoundary: express.RequestHandler = (req, res, next) => {
@@ -31,6 +32,7 @@ router.use('/daisy-internal', daisyInternalProxyRouter);
 router.use('/', pinoHttp({ logger }), cookieParser(), authBoundary, authRouter);
 router.use('/daisy', daisyVercelProxyRouter);
 router.use('/readiness', executeRouter);
+router.use('/enterprise', enterpriseRouter);
 
 router.get('/registry', async (_req, res, next) => {
   try {
