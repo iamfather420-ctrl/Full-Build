@@ -4,6 +4,9 @@ export interface AgateNodeRecord {
   tenant_id: string; node_id: string; company_name: string; solution_id: string; key_id: string;
   wrapped_key_iv: string; wrapped_key_tag: string; wrapped_key_ciphertext: string; status: 'ACTIVE' | 'REVOKED';
 }
+export interface AgateEntitlementVerifier {
+  assertEntitled(input: { tenantId: string; companyName: string; solutionId: string }): Promise<void>;
+}
 export interface AgateDbClient { query<T = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<{ rows: T[]; rowCount: number | null }>; release(): void; }
 export interface AgateDbPool { connect(): Promise<AgateDbClient>; }
 export interface AgateProvisionedNode { node_id: string; company_name: string; solution_id: string; key_id: string; one_time_node_secret: string; }
@@ -41,7 +44,7 @@ function unwrapKey(record: AgateNodeRecord, root: Buffer): Buffer {
 /** AGATE identity, per-node key provisioning and durable replay protection for Full-Build. */
 export class AgateNodeIdentityService {
   private readonly rootKey: Buffer;
-  constructor(private readonly pool: AgateDbPool, private readonly tenantId: string, rootKeyHex = process.env.SOLVEX_NODE_KEY_ENCRYPTION_KEY ?? '') {
+  constructor(private readonly pool: AgateDbPool, private readonly tenantId: string, rootKeyHex = process.env.SOLVEX_NODE_KEY_ENCRYPTION_KEY ?? '', private readonly entitlementVerifier?: AgateEntitlementVerifier) {
     if (!/^[A-Za-z0-9._-]{1,128}$/.test(tenantId)) fail('TENANT_ID_REQUIRED');
     if (!/^[a-fA-F0-9]{64}$/.test(rootKeyHex)) fail('SOLVEX_NODE_KEY_ENCRYPTION_KEY_MUST_BE_32_BYTES_HEX');
     this.rootKey = Buffer.from(rootKeyHex, 'hex');
@@ -66,8 +69,9 @@ export class AgateNodeIdentityService {
   }
 
   /** Call only after the authoritative marketplace/license layer confirms the purchased solution entitlement. */
-  async provisionNode(input: { companyName: string; nodeId: string; solutionId: string; entitlementAuthorized: boolean }): Promise<AgateProvisionedNode> {
-    if (input.entitlementAuthorized !== true) fail('SOLUTION_ENTITLEMENT_NOT_AUTHORIZED');
+  async provisionNode(input: { companyName: string; nodeId: string; solutionId: string }): Promise<AgateProvisionedNode> {
+    if (!this.entitlementVerifier) fail('AUTHORITATIVE_ENTITLEMENT_VERIFIER_UNAVAILABLE');
+    await this.entitlementVerifier.assertEntitled({ tenantId: this.tenantId, companyName: input.companyName, solutionId: input.solutionId });
     const keyId = `KEY-${randomBytes(12).toString('hex')}`;
     validateIdentity(input.companyName, input.nodeId, input.solutionId, keyId);
     const nodeKey = randomBytes(32);
