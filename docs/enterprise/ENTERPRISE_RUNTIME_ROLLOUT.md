@@ -8,9 +8,10 @@ This track is the SolveX B2B/enterprise application only. Daisy model hosting, l
 - Authenticated tenant-scoped problem intake is implemented and fails closed without its dedicated enterprise database credential.
 - Explicit human review decisions are persisted. Only verified OWNER and ADMIN roles can accept a problem for analysis.
 - An accepted problem can be explicitly converted into one tenant-scoped solution job. Database constraints prevent duplicate jobs per tenant/problem.
+- A fully passed job requires a second, separately persisted OWNER/ADMIN review before it can be marked HUMAN_REVIEW_ACCEPTED for customer review only.
 - Each queued job is initialized with all 21 pipeline stage records. Tenant-scoped job reads return the actual persisted stage statuses.
 - Internal worker-side methods require a digest-pinned worker image and explicit tenant-isolation/side-effect-disabled assertions. Stage receipts are source-hash-bound, bounded, redacted customer evidence and can be recorded only once.
-- A completed 21-stage run transitions to REVIEW_REQUIRED, not to a sale, publication, purchase, deployment, or execution.
+- A completed 21-stage run transitions to REVIEW_REQUIRED. A separate OWNER/ADMIN decision can accept it for customer review or reject it; acceptance grants no sale, publication, purchase, deployment, or execution authority.
 
 ## Verified architecture facts and remaining boundaries
 - The current `server.ts` `/readyz` implementation is Daisy-model-specific. It is not an enterprise readiness check.
