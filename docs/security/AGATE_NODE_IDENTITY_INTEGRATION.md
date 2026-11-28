@@ -15,7 +15,8 @@
 3. Wire the service into the authenticated enterprise provisioning endpoint. That endpoint must obtain an authoritative license/entitlement decision and pass `entitlementAuthorized: true` only after verification. Do not let a client set this boolean.
 4. Deliver the one-time node secret through an authenticated, encrypted enrollment flow. The client must protect it in an OS keystore/HSM; never place it in logs, browser storage, source control, or customer-visible Crystal Clear Box evidence.
 5. Use `verifyAndConsume` at the receiving execution boundary before authorizing node work. Do not rely on header validation alone.
-6. Add key rotation, node revocation controls, nonce-retention policy, backup/restore tests, and multi-instance integration tests before production authorization.
+6. Use `revokeNode` to revoke a computer identity immediately when a device is retired, lost, or compromised.
+7. Add key rotation, nonce-retention policy, backup/restore tests, and multi-instance integration tests before production authorization.
 
 ## Important boundaries
 - The per-node HMAC key authenticates the node identity and header integrity. It does not encrypt the software payload or prove that a client machine is uncompromised.
