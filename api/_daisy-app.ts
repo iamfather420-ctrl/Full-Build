@@ -38,7 +38,11 @@ async function prepare(): Promise<void> {
     app.use('/enterprise', enterpriseMod.enterpriseRouter);
     app.use('/api/enterprise', enterpriseMod.enterpriseRouter);
   } catch {
-    // Enterprise module failure remains fail-closed; no substitute handler.
+    // If the enterprise module cannot load, expose an explicit unavailable
+    // response rather than allowing a misleading Express/Vercel 404.
+    app.use(['/enterprise', '/api/enterprise'], (_req, res) => {
+      res.status(503).json({ state: 'ENTERPRISE_ROUTER_UNAVAILABLE' });
+    });
   }
 
   // Enterprise profile intentionally does not expose Daisy proxy routes.
