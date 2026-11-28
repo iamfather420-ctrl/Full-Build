@@ -40,5 +40,7 @@ test('explicit Daisy and enterprise API entry points normalize paths into the sh
   assert.ok(shared.includes('enterpriseRouter'));
   assert.ok(shared.includes('Always mount the enterprise router'));
   assert.ok(shared.includes("app.use('/api/enterprise', enterpriseMod.enterpriseRouter);"));
+  assert.ok(shared.includes("state: 'ENTERPRISE_ROUTER_UNAVAILABLE'"));
+  assert.ok(shared.includes("app.use(['/enterprise', '/api/enterprise']"));
   assert.ok(!shared.includes('if (authAvailable)'));
 });
