@@ -27,15 +27,40 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
 fi
 
 # Model retrieval and checksum verification run independently of the HTTP listener.
-# No inference is permitted until the existing loader verifies the exact pinned artifact.
+# CI may provide a read-only, pre-fetched model that was verified against the signed-off
+# release manifest and SHA-256 on the host. Re-verify the mounted bytes here; never
+# trust file presence alone and never require a second unauthenticated GitHub download.
 STATUS_FILE=/tmp/daisy-model-status.json
 STATUS_TMP=/tmp/daisy-model-status.json.tmp
 printf '{"status":"MODEL_DOWNLOAD_PENDING"}\n' > "$STATUS_FILE"
 (
   printf '{"status":"MODEL_DOWNLOAD_IN_PROGRESS"}\n' > "$STATUS_TMP"
   mv "$STATUS_TMP" "$STATUS_FILE"
-  if python3 /app/scripts/fetch_daisy_model_release.py; then
-    printf '{"status":"MODEL_FILE_VERIFIED"}\n' > "$STATUS_TMP"
+
+  if [[ -s "$DAISY_MODEL_PATH" ]] && python3 - "$DAISY_MODEL_PATH" <<'PY'
+import hashlib
+import os
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+expected_bytes = int(os.environ.get("DAISY_MODEL_BYTES", "105454176"))
+expected_sha256 = os.environ.get("DAISY_MODEL_SHA256", "d158c64ff056f3c76fbbc6f4824c53e5ffd5de94931f71db5a418cb1df9e50fd").lower()
+if not path.is_file() or path.stat().st_size != expected_bytes:
+    raise SystemExit(1)
+digest = hashlib.sha256()
+with path.open("rb") as model:
+    for chunk in iter(lambda: model.read(1024 * 1024), b""):
+        digest.update(chunk)
+if digest.hexdigest() != expected_sha256:
+    raise SystemExit(1)
+PY
+  then
+    printf '{"status":"MODEL_FILE_VERIFIED","source":"PREVERIFIED_READ_ONLY_MOUNT"}\n' > "$STATUS_TMP"
+    mv "$STATUS_TMP" "$STATUS_FILE"
+    echo "startup: pre-fetched Daisy model passed in-container size and SHA-256 verification"
+  elif python3 /app/scripts/fetch_daisy_model_release.py; then
+    printf '{"status":"MODEL_FILE_VERIFIED","source":"PINNED_RELEASE_DOWNLOAD"}\n' > "$STATUS_TMP"
     mv "$STATUS_TMP" "$STATUS_FILE"
   else
     printf '{"status":"MODEL_VERIFICATION_FAILED"}\n' > "$STATUS_TMP"
