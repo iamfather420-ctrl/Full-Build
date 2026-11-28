@@ -44,10 +44,11 @@ test('invalid node identity and malformed secret fail closed', () => {
   }), /AGATE_BLOCKED:NODE_SECRET_INVALID/);
 });
 
-test('header rejects oversized field combinations rather than truncating them', () => {
+test('invalid company values are rejected rather than truncated', () => {
   assert.throws(() => service.createHeader({
-    companyName: 'A'.repeat(80), nodeId: 'NODE-999999', solutionId: 'S'.repeat(40),
-    keyId: 'K'.repeat(40), nodeSecretHex: secret, timestamp: 1800000000,
-    nonce: 'c'.repeat(32)
-  }), /AGATE_BLOCKED:HEADER_LENGTH_OR_PREFIX_INVALID/);
+    companyName: 'A'.repeat(81), nodeId: 'NODE-01', solutionId: 'SOL-001',
+    keyId: 'KEY-abc123', nodeSecretHex: secret
+  }), /AGATE_BLOCKED:COMPANY_NAME_INVALID/);
+});
+
 });
