@@ -2,6 +2,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import type { Request, Response } from 'express';
 import daisyVercelProxyRouter from '../src/api/DaisyVercelProxyRouter.js';
+import { enterpriseRouter } from '../src/enterprise/http.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -29,21 +30,11 @@ async function prepare(): Promise<void> {
     // remain mounted and reject every request without a verified principal.
   }
 
-  // Always mount the enterprise router. Its own principal resolver requires
-  // req.isAuthenticated(), a server-verified user, and matching signed tenant
-  // claims. If OIDC initialization failed above, these routes return 401 rather
-  // than disappearing as 404s. This does not bypass authentication.
-  try {
-    const enterpriseMod = await import('../src/enterprise/http.js');
-    app.use('/enterprise', enterpriseMod.enterpriseRouter);
-    app.use('/api/enterprise', enterpriseMod.enterpriseRouter);
-  } catch {
-    // If the enterprise module cannot load, expose an explicit unavailable
-    // response rather than allowing a misleading Express/Vercel 404.
-    app.use(['/enterprise', '/api/enterprise'], (_req, res) => {
-      res.status(503).json({ state: 'ENTERPRISE_ROUTER_UNAVAILABLE' });
-    });
-  }
+  // Statically import and mount the enterprise router so Vercel's function
+  // bundler must include the complete dependency graph. A missing module now
+  // fails the build instead of silently producing a runtime 503.
+  app.use('/enterprise', enterpriseRouter);
+  app.use('/api/enterprise', enterpriseRouter);
 
   // Enterprise profile intentionally does not expose Daisy proxy routes.
   // Daisy's activation/consensus gate remains mandatory for Daisy deployments.
