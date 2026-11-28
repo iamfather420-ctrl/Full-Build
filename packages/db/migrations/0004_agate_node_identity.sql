@@ -1,5 +1,5 @@
 -- AGATE per-business/per-computer identity, wrapped node keys, and durable replay protection.
--- Apply manually to the existing SolveX Neon branch after review; application code never runs DDL.
+-- Dedicated schema keeps the identity service's database grants separate from existing application tables.
 
 CREATE SCHEMA IF NOT EXISTS agate;
 
@@ -34,24 +34,23 @@ CREATE TABLE IF NOT EXISTS agate.agate_node_nonces (
 CREATE INDEX IF NOT EXISTS agate_node_nonces_consumed_at_idx
   ON agate.agate_node_nonces (tenant_id, consumed_at DESC);
 
-ALTER TABLE public.agate_node_identities ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.agate_node_identities FORCE ROW LEVEL SECURITY;
-ALTER TABLE public.agate_node_nonces ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.agate_node_nonces FORCE ROW LEVEL SECURITY;
+ALTER TABLE agate.agate_node_identities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE agate.agate_node_identities FORCE ROW LEVEL SECURITY;
+ALTER TABLE agate.agate_node_nonces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE agate.agate_node_nonces FORCE ROW LEVEL SECURITY;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND schemaname='agate' AND tablename='agate_node_identities' AND policyname='agate_node_identities_tenant_isolation') THEN
-    CREATE POLICY agate_node_identities_tenant_isolation
-      ON agate.agate_node_identities FOR ALL
-      USING (tenant_id = current_setting('app.tenant_id', true))
-      WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND schemaname='agate' AND tablename='agate_node_nonces' AND policyname='agate_node_nonces_tenant_isolation') THEN
-    CREATE POLICY agate_node_nonces_tenant_isolation
-      ON public.agate_node_nonces FOR ALL
-      USING (tenant_id = current_setting('app.tenant_id', true))
-      WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
-  END IF;
-END
-$$;
+DROP POLICY IF EXISTS agate_node_identities_tenant_isolation ON agate.agate_node_identities;
+CREATE POLICY agate_node_identities_tenant_isolation
+  ON agate.agate_node_identities FOR ALL
+  USING (tenant_id = current_setting('app.tenant_id', true))
+  WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+
+DROP POLICY IF EXISTS agate_node_nonces_tenant_isolation ON agate.agate_node_nonces;
+CREATE POLICY agate_node_nonces_tenant_isolation
+  ON agate.agate_node_nonces FOR ALL
+  USING (tenant_id = current_setting('app.tenant_id', true))
+  WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+
+GRANT USAGE ON SCHEMA agate TO solvex_agate_runtime;
+GRANT SELECT, INSERT, UPDATE ON agate.agate_node_identities TO solvex_agate_runtime;
+GRANT SELECT, INSERT ON agate.agate_node_nonces TO solvex_agate_runtime;
