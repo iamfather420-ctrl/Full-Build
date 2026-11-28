@@ -1,5 +1,6 @@
 import { Router, type Request } from "express";
 import { hasVerifiedTenantSession } from "../readiness/authorization";
+import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, validateEnterpriseProblem } from "./persistence";
 
 export interface EnterprisePrincipal {
   userId: string;
@@ -52,11 +53,67 @@ enterpriseRouter.get("/session", (req, res) => {
     tenant_id: principal.tenantId,
     role: principal.role,
     capabilities: {
-      problem_intake: "NOT_CONNECTED",
+      problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
       solution_generation: "NOT_CONNECTED",
       sandbox_verification: "NOT_CONNECTED",
       marketplace_orders: "NOT_CONNECTED",
       agate_node_enrollment: "NOT_CONNECTED",
     },
   });
+});
+
+enterpriseRouter.post("/problems", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  try {
+    const input = validateEnterpriseProblem(req.body);
+    const problem = await createEnterpriseProblem(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      input,
+    );
+    res.status(201).json({
+      state: "PERSISTED_PENDING_REVIEW",
+      problem,
+      next_step: "HUMAN_REVIEW_REQUIRED",
+      solution_generation: "NOT_STARTED",
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      res.status(400).json({ state: "INVALID_SUBMISSION", message: error.message });
+      return;
+    }
+    if (error instanceof EnterprisePersistenceUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "SUBMISSION_NOT_CONFIRMED" });
+  }
+});
+
+enterpriseRouter.get("/problems", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  try {
+    const limit = Number(req.query.limit ?? 50);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      res.status(400).json({ state: "INVALID_LIMIT", allowed: "1..100" });
+      return;
+    }
+    const problems = await listEnterpriseProblems({ tenantId: principal.tenantId }, limit);
+    res.status(200).json({ state: "TENANT_SCOPED_READ", count: problems.length, problems });
+  } catch (error) {
+    if (error instanceof EnterprisePersistenceUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "READ_NOT_CONFIRMED" });
+  }
 });
