@@ -51,4 +51,3 @@ test('invalid company values are rejected rather than truncated', () => {
   }), /AGATE_BLOCKED:COMPANY_NAME_INVALID/);
 });
 
-});
