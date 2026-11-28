@@ -2,7 +2,6 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import type { Request, Response } from 'express';
 import daisyVercelProxyRouter from '../src/api/DaisyVercelProxyRouter.js';
-import { enterpriseRouter } from '../src/enterprise/http.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -29,12 +28,6 @@ async function prepare(): Promise<void> {
     // Authentication remains unavailable. Protected enterprise handlers below
     // remain mounted and reject every request without a verified principal.
   }
-
-  // Statically import and mount the enterprise router so Vercel's function
-  // bundler must include the complete dependency graph. A missing module now
-  // fails the build instead of silently producing a runtime 503.
-  app.use('/enterprise', enterpriseRouter);
-  app.use('/api/enterprise', enterpriseRouter);
 
   // Enterprise profile intentionally does not expose Daisy proxy routes.
   // Daisy's activation/consensus gate remains mandatory for Daisy deployments.
