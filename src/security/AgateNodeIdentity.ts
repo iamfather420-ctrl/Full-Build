@@ -49,8 +49,18 @@ export class AgateNodeIdentityService {
 
   private async withTenant<T>(fn: (client: AgateDbClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
-    try { await client.query('BEGIN'); await client.query("SELECT set_config('app.tenant_id', $1, true)", [this.tenantId]);
-      const result = await fn(client); await client.query('COMMIT'); return result;
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [this.tenantId]);
+      const posture = await client.query<{ rolbypassrls: boolean; rolsuper: boolean }>(
+        'SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = current_user'
+      );
+      if (posture.rows.length !== 1 || posture.rows[0].rolbypassrls || posture.rows[0].rolsuper) {
+        fail('DATABASE_ROLE_MUST_NOT_BYPASS_ROW_LEVEL_SECURITY');
+      }
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
     } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
     finally { client.release(); }
   }
@@ -85,6 +95,17 @@ export class AgateNodeIdentityService {
     const header = `${body}|MAC=${mac}`.padEnd(HEADER_LENGTH,' ');
     if (header.length !== HEADER_LENGTH || !header.startsWith('AGATE')) fail('HEADER_LENGTH_OR_PREFIX_INVALID');
     return header;
+  }
+
+  async revokeNode(nodeId: string): Promise<boolean> {
+    if (!NODE.test(nodeId)) fail('NODE_ID_INVALID');
+    return this.withTenant(async client => {
+      const result = await client.query(
+        "UPDATE public.agate_node_identities SET status='REVOKED' WHERE tenant_id=current_setting('app.tenant_id',true) AND node_id=$1 AND status='ACTIVE' RETURNING node_id",
+        [nodeId]
+      );
+      return result.rows.length === 1;
+    });
   }
 
   /** Authenticates the header, checks company/node/solution binding, then atomically consumes its nonce in Neon. */
