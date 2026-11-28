@@ -15,17 +15,26 @@ let prepared: Promise<void> | undefined;
 
 async function prepare(): Promise<void> {
   try {
-    const [{ authMiddleware }, authMod] = await Promise.all([
+    const [{ authMiddleware }, authMod, enterpriseMod] = await Promise.all([
       import('../artifacts/api-server/src/middlewares/authMiddleware.js'),
       import('../artifacts/api-server/src/routes/auth_native.js'),
+      import('../src/enterprise/http.js'),
     ]);
     app.use(cookieParser());
     app.use((req, res, next) => {
       Promise.resolve(authMiddleware(req, res, next)).catch(next);
     });
     app.use(authMod.default);
+
+    // Enterprise intake shares the verified OIDC + active-membership boundary.
+    // Both prefixes are mounted because Vercel's catch-all API function can
+    // receive either the stripped function path or the original /api path.
+    // The router independently re-checks the authenticated tenant principal.
+    app.use('/enterprise', enterpriseMod.enterpriseRouter);
+    app.use('/api/enterprise', enterpriseMod.enterpriseRouter);
   } catch {
-    // Preview has no tenant database. Leave claims unset so the proxy fail-closes.
+    // Preview has no tenant database. Leave claims unset so protected routes
+    // are not mounted and Daisy's proxy continues to fail closed.
   }
   app.use('/daisy', daisyVercelProxyRouter);
   app.use('/api/daisy', daisyVercelProxyRouter);
