@@ -56,6 +56,10 @@ test('Daisy and enterprise API entry points use isolated app bundles', () => {
   assert.ok(daisyApp.includes("if (process.env.SOLVEX_DEPLOYMENT_PROFILE !== 'enterprise')"),
     'Daisy proxy routes must remain disabled in the enterprise profile');
 
+  const persistence = readFileSync(new URL('../src/enterprise/persistence.ts', import.meta.url), 'utf8');
+  assert.ok(!persistence.includes('import { neon } from \"@neondatabase/serverless\"'), 'Neon driver must not initialize while the session boundary boots');
+  assert.ok(persistence.includes('await import(\"@neondatabase/serverless\")'), 'Neon driver must load only on persistence calls');
+
   const enterprise = readFileSync(new URL('../src/enterprise/http.ts', import.meta.url), 'utf8');
   assert.ok(enterprise.includes('req.isAuthenticated?.() === true'));
   assert.ok(enterprise.includes('hasVerifiedTenantSession'));
