@@ -43,6 +43,28 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.solution_jobs (
 CREATE INDEX IF NOT EXISTS solution_jobs_tenant_created_idx
   ON solvex_enterprise.solution_jobs (tenant_id, created_at DESC);
 
+ALTER TABLE solvex_enterprise.solution_jobs
+  DROP CONSTRAINT IF EXISTS solution_jobs_status_check;
+ALTER TABLE solvex_enterprise.solution_jobs
+  ADD CONSTRAINT solution_jobs_status_check
+  CHECK (status IN ('QUEUED','RUNNING','BLOCKED','FAILED','REVIEW_REQUIRED','HUMAN_REVIEW_ACCEPTED','HUMAN_REVIEW_REJECTED'));
+
+CREATE TABLE IF NOT EXISTS solvex_enterprise.solution_job_reviews (
+  id UUID PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  solution_job_id UUID NOT NULL,
+  reviewed_by TEXT NOT NULL,
+  decision TEXT NOT NULL CHECK (decision IN ('ACCEPT_FOR_CUSTOMER_REVIEW','REJECT')),
+  notes TEXT NOT NULL DEFAULT '' CHECK (char_length(notes) <= 2000),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT solution_job_reviews_job_fk
+    FOREIGN KEY (tenant_id, solution_job_id)
+    REFERENCES solvex_enterprise.solution_jobs (tenant_id, id),
+  CONSTRAINT solution_job_reviews_tenant_id_id_unique UNIQUE (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS solution_job_reviews_tenant_job_created_idx
+  ON solvex_enterprise.solution_job_reviews (tenant_id, solution_job_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS solvex_enterprise.solution_job_stage_evidence (
   id UUID PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -70,7 +92,7 @@ DECLARE
   table_name TEXT;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
-    'problem_reviews','solution_jobs','solution_job_stage_evidence'
+    'problem_reviews','solution_jobs','solution_job_reviews','solution_job_stage_evidence'
   ] LOOP
     EXECUTE format('ALTER TABLE solvex_enterprise.%I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('ALTER TABLE solvex_enterprise.%I FORCE ROW LEVEL SECURITY', table_name);
@@ -87,6 +109,7 @@ BEGIN
     GRANT SELECT, INSERT ON solvex_enterprise.solution_jobs TO solvex_enterprise_runtime;
     GRANT UPDATE (status, worker_id, worker_profile, source_sha256, started_at, finished_at)
       ON solvex_enterprise.solution_jobs TO solvex_enterprise_runtime;
+    GRANT SELECT, INSERT ON solvex_enterprise.solution_job_reviews TO solvex_enterprise_runtime;
     GRANT SELECT, INSERT ON solvex_enterprise.solution_job_stage_evidence TO solvex_enterprise_runtime;
     GRANT UPDATE (status, duration_ms, source_sha256, customer_evidence, reason, recorded_at)
       ON solvex_enterprise.solution_job_stage_evidence TO solvex_enterprise_runtime;
