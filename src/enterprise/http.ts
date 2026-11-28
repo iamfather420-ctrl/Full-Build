@@ -8,7 +8,9 @@ import {
   getEnterpriseSolutionJob,
   isEnterpriseSolutionReviewer,
   reviewEnterpriseProblem,
+  reviewEnterpriseSolutionJob,
   validateEnterpriseReview,
+  validateEnterpriseSolutionReview,
 } from "./solution-jobs";
 
 export interface EnterprisePrincipal {
@@ -211,6 +213,53 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
       return;
     }
     res.status(503).json({ state: "SOLUTION_JOB_NOT_CONFIRMED" });
+  }
+});
+
+/** Final human decision is allowed only after all 21 stages passed; it grants no publish/deploy authority. */
+enterpriseRouter.post("/solution-jobs/:jobId/review", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "SOLUTION_REVIEW_AUTHORITY_REQUIRED" });
+    return;
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const review = validateEnterpriseSolutionReview(req.body);
+    const result = await reviewEnterpriseSolutionJob(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.jobId,
+      review,
+    );
+    res.status(200).json({
+      state: "FINAL_HUMAN_REVIEW_RECORDED",
+      review: result,
+      downstream_authority: "NOT_GRANTED",
+      marketplace_publication: "NOT_AUTHORIZED",
+      deployment: "NOT_AUTHORIZED",
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      res.status(400).json({ state: "INVALID_SOLUTION_REVIEW", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "SOLUTION_REVIEW_CONFLICT", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "SOLUTION_REVIEW_NOT_CONFIRMED" });
   }
 });
 
