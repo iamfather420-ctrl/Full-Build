@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import handler from '../_daisy-app.js';
+import handler from './_app.js';
 
 /**
  * Explicit Vercel function entry point for tenant-scoped enterprise intake.
