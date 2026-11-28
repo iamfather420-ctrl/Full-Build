@@ -90,8 +90,9 @@ export class AgateNodeIdentityService {
   /** Authenticates the header, checks company/node/solution binding, then atomically consumes its nonce in Neon. */
   async verifyAndConsume(headerBytes: Buffer, expected: { nodeId: string; solutionId: string; maxAgeSeconds?: number }): Promise<AgateVerifiedIdentity> {
     if (!Buffer.isBuffer(headerBytes) || headerBytes.length !== HEADER_LENGTH) fail('HEADER_MUST_BE_EXACTLY_380_BYTES');
+    if (!headerBytes.every(byte => byte >= 0x20 && byte <= 0x7e)) fail('HEADER_MUST_BE_PRINTABLE_ASCII');
     const header = headerBytes.toString('ascii');
-    if (!/^[\x20-\x7e]{380}$/.test(header) || !header.startsWith('AGATE')) fail('HEADER_MUST_BE_PRINTABLE_ASCII_AND_START_WITH_AGATE');
+    if (!header.startsWith('AGATE')) fail('HEADER_MUST_START_WITH_AGATE');
     const fields = header.trimEnd().split('|');
     if (fields.length !== 9 || fields[0] !== 'AGATE' || fields[1] !== '1') fail('HEADER_STRUCTURE_INVALID');
     const parsed: Record<string,string> = {};
