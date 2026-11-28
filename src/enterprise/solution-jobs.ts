@@ -112,7 +112,7 @@ export function validateEnterpriseStageReceipt(input: unknown): EnterpriseStageR
     throw new TypeError("reason must be at most 1,200 characters.");
   }
   if (typeof reason === "string" &&
-      (/\\bBearer\\s+\\S+/i.test(reason) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(reason))) {
+      (/\bBearer\s+\S+/i.test(reason) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(reason))) {
     throw new TypeError("reason contains an unredacted credential or email address.");
   }
   return {
