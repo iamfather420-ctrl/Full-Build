@@ -75,7 +75,7 @@ export class AgateNodeIdentityService {
     const wrapped = wrapKey(nodeKey, this.rootKey, aad);
     await this.withTenant(async client => {
       const result = await client.query(
-        `INSERT INTO public.agate_node_identities (tenant_id,node_id,company_name,solution_id,key_id,wrapped_key_iv,wrapped_key_tag,wrapped_key_ciphertext,status,created_at)
+        `INSERT INTO agate.agate_node_identities (tenant_id,node_id,company_name,solution_id,key_id,wrapped_key_iv,wrapped_key_tag,wrapped_key_ciphertext,status,created_at)
          VALUES (current_setting('app.tenant_id',true),$1,$2,$3,$4,$5,$6,$7,'ACTIVE',NOW()) RETURNING node_id`,
         [input.nodeId,input.companyName,input.solutionId,keyId,wrapped.iv,wrapped.tag,wrapped.ciphertext]);
       if (result.rows.length !== 1) fail('NODE_PROVISIONING_NOT_CONFIRMED');
@@ -101,7 +101,7 @@ export class AgateNodeIdentityService {
     if (!NODE.test(nodeId)) fail('NODE_ID_INVALID');
     return this.withTenant(async client => {
       const result = await client.query(
-        "UPDATE public.agate_node_identities SET status='REVOKED' WHERE tenant_id=current_setting('app.tenant_id',true) AND node_id=$1 AND status='ACTIVE' RETURNING node_id",
+        "UPDATE agate.agate_node_identities SET status='REVOKED' WHERE tenant_id=current_setting('app.tenant_id',true) AND node_id=$1 AND status='ACTIVE' RETURNING node_id",
         [nodeId]
       );
       return result.rows.length === 1;
@@ -128,7 +128,7 @@ export class AgateNodeIdentityService {
     const identity = await this.withTenant(async client => {
       const result = await client.query<AgateNodeRecord>(
         `SELECT tenant_id,node_id,company_name,solution_id,key_id,wrapped_key_iv,wrapped_key_tag,wrapped_key_ciphertext,status
-         FROM public.agate_node_identities WHERE tenant_id=current_setting('app.tenant_id',true) AND node_id=$1 AND solution_id=$2 AND key_id=$3 AND status='ACTIVE' FOR UPDATE`,
+         FROM agate.agate_node_identities WHERE tenant_id=current_setting('app.tenant_id',true) AND node_id=$1 AND solution_id=$2 AND key_id=$3 AND status='ACTIVE' FOR UPDATE`,
         [parsed.NODE,parsed.SOLUTION,parsed.KEY]);
       if (result.rows.length !== 1) fail('ACTIVE_NODE_IDENTITY_NOT_FOUND');
       const record = result.rows[0];
@@ -138,11 +138,11 @@ export class AgateNodeIdentityService {
       const suppliedMac = Buffer.from(parsed.MAC,'hex');
       if (expectedMac.length !== suppliedMac.length || !timingSafeEqual(expectedMac,suppliedMac)) fail('HEADER_AUTHENTICATION_FAILED');
       const consumed = await client.query(
-        `INSERT INTO public.agate_node_nonces (tenant_id,node_id,nonce,header_timestamp,consumed_at)
+        `INSERT INTO agate.agate_node_nonces (tenant_id,node_id,nonce,header_timestamp,consumed_at)
          VALUES (current_setting('app.tenant_id',true),$1,$2,to_timestamp($3),NOW()) ON CONFLICT (tenant_id,node_id,nonce) DO NOTHING RETURNING nonce`,
         [parsed.NODE,parsed.NONCE,timestamp]);
       if (consumed.rows.length !== 1) fail('REPLAY_DETECTED');
-      await client.query(`UPDATE public.agate_node_identities SET last_seen_at=NOW() WHERE tenant_id=current_setting('app.tenant_id',true) AND node_id=$1`,[parsed.NODE]);
+      await client.query(`UPDATE agate.agate_node_identities SET last_seen_at=NOW() WHERE tenant_id=current_setting('app.tenant_id',true) AND node_id=$1`,[parsed.NODE]);
       return record;
     });
     return { tenant_id: this.tenantId,node_id: identity.node_id,company_name: identity.company_name,solution_id: identity.solution_id,key_id: identity.key_id,timestamp,nonce: parsed.NONCE };
