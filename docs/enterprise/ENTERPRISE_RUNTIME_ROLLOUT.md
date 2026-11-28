@@ -4,31 +4,34 @@
 This track is the SolveX B2B/enterprise application only. Daisy model hosting, local inference, Daisy OS, and Daisy staging are explicitly out of scope.
 
 ## Implemented in this branch
-- Added `src/enterprise/http.ts` with a server-side enterprise principal resolver.
-- The principal is derived only from the existing OIDC session and server-verified active tenant claims.
-- The authenticated `GET /api/enterprise/session` endpoint exposes the minimum tenant context and explicitly reports downstream business capabilities as `NOT_CONNECTED`.
-- Mounted the route after the shared authentication middleware in `src/server/apiRouter.ts`.
-- Added unit tests for authenticated access, cross-user tenant claim rejection, missing tenant, and missing role.
+- The enterprise principal is derived only from the existing OIDC session and server-verified active tenant claims.
+- Authenticated tenant-scoped problem intake is implemented and fails closed without its dedicated enterprise database credential.
+- Explicit human review decisions are persisted. Only verified OWNER and ADMIN roles can accept a problem for analysis.
+- An accepted problem can be explicitly converted into one tenant-scoped solution job. Database constraints prevent duplicate jobs per tenant/problem.
+- Each queued job is initialized with all 21 pipeline stage records. Tenant-scoped job reads return the actual persisted stage statuses.
+- Internal worker-side methods require a digest-pinned worker image and explicit tenant-isolation/side-effect-disabled assertions. Stage receipts are source-hash-bound, bounded, redacted customer evidence and can be recorded only once.
+- A completed 21-stage run transitions to REVIEW_REQUIRED, not to a sale, publication, purchase, deployment, or execution.
 
-## Verified architecture facts
-- The current `server.ts` imports the shared `apiRouter`, but its `/readyz` implementation is Daisy-model-specific. It is not an enterprise readiness check.
-- The shared API router mounts OIDC authentication and active tenant membership resolution before the enterprise route.
-- `SolutionPipeline` contains a 21-stage proof/sandbox flow. It is not yet exposed as an authenticated tenant-scoped enterprise submission API.
-- `MarketplaceEngine` currently uses the in-memory durable store and local SQLite paths, including a bootstrap offer. It must not be exposed as a live multi-tenant marketplace.
-- `AgateNodeIdentityService` requires an authoritative entitlement verifier and runtime secrets. It is not yet mounted at an HTTP execution boundary.
-- Crystal Clear Box rejects unverified proof bundles and projects an allowlist, but its current pipeline wiring does not constitute a complete customer product API.
+## Verified architecture facts and remaining boundaries
+- The current `server.ts` `/readyz` implementation is Daisy-model-specific. It is not an enterprise readiness check.
+- The shared API router mounts OIDC authentication and active tenant membership resolution before enterprise routes.
+- The legacy `src/solutions/SolutionPipeline.ts` contains 21 stages but is not safe to invoke for enterprise tenants: it writes proof records under hard-coded `TENANT_SOVEREIGN_ROOT`, mutates global durable/SQLite state, uses singleton marketplace state, and stage 21 probes marketplace publication.
+- Therefore, solution jobs are queued only after explicit human approval; worker dispatch remains NOT_CONNECTED. The legacy pipeline is not called until it accepts an explicit tenant context and side-effect-free execution profile.
+- `MarketplaceEngine` remains outside the live multi-tenant enterprise path.
+- `AgateNodeIdentityService` still requires an authoritative entitlement verifier and runtime secrets.
+- Crystal Clear Box still requires a complete tenant-scoped customer evidence API.
 
 ## Release gates — fail closed
-1. Add reviewed, additive Neon migrations for enterprise problem submissions, tenant-scoped solution jobs, verification runs, offers, orders, and audit events. Do not use the existing generic migration fallback.
-2. Implement server-side repositories that bind every read/write to the verified tenant context and prove RLS isolation with separate tenant principals.
-3. Expose problem submission only after the persistence and authorization gates pass.
-4. Invoke the 21-stage pipeline in an isolated worker with a digest-pinned sandbox image; preserve every stage's actual PASS/FAIL/BLOCKED evidence.
-5. Publish only solutions whose proof bundle is VERIFIED and whose customer evidence passes Crystal Clear Box projection.
+1. Apply reviewed additive Neon migrations 0005 and 0006 through the approved migration workflow after reviewing the target branch and backup.
+2. Run two-tenant RLS integration tests against the actual enterprise runtime role for problems, reviews, jobs, and stage evidence.
+3. Implement a separately authenticated worker identity and dispatch service; prove tenant binding, digest-pinned isolation, no network/side effects, and crash/retry behavior.
+4. Refactor the 21-stage pipeline to accept explicit tenant-scoped repositories and emit actual stage receipts without global singleton or marketplace side effects.
+5. Publish only solutions whose proof bundle is VERIFIED and whose customer evidence passes Crystal Clear Box projection, after separate human authorization.
 6. Implement authoritative entitlement verification and connect AGATE header verification/replay protection before per-node work.
 7. Add integration tests for cross-tenant access, replay rejection, persistence restart readback, worker failure, rollback, and evidence redaction.
-8. Create a separate enterprise deployment profile and service. Do not repurpose `daisy-haminja-staging` or `Dockerfile.render-daisy`.
-9. Configure runtime secrets only after the target enterprise service is selected and key backup/recovery is established. Never commit or log secrets.
+8. Keep enterprise runtime separate from Daisy services. Never reuse Daisy staging or Daisy-specific container images.
+9. Configure runtime secrets only after the enterprise service and key backup/recovery are selected. Never commit or log secrets.
 10. Attach `uarefake.space` only after the independent enterprise service passes deployment and smoke tests.
 
 ## Current truthful status
-The authenticated tenant-session boundary is implemented in this branch. Problem intake, solution generation, sandbox orchestration, marketplace orders, and AGATE node enrollment remain `NOT_CONNECTED`. No business data is accepted by this route. No customer deployment, purchase, node enrollment, or production readiness is claimed.
+The tenant-scoped intake, human-review decision, and solution-job queue boundaries are implemented in source. The migration is not automatically applied by this change. Worker dispatch and actual pipeline execution remain NOT_CONNECTED. No customer solution, marketplace offer, purchase, node enrollment, deployment, or production readiness is claimed.
