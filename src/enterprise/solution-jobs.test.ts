@@ -48,4 +48,16 @@ test("stage receipts require real status, source hash, bounded timing, and custo
   assert.throws(() => validateEnterpriseStageReceipt({
     stageNumber: 1, status: "PASSED", durationMs: 1, sourceSha256: "a".repeat(64), customerEvidence: "not-object"
   }), /customerEvidence/);
+  assert.throws(() => validateEnterpriseStageReceipt({
+    stageNumber: 1, status: "PASSED", durationMs: 1, sourceSha256: "a".repeat(64),
+    customerEvidence: { access_token: "do-not-store" }
+  }), /restricted field/);
+  assert.throws(() => validateEnterpriseStageReceipt({
+    stageNumber: 1, status: "PASSED", durationMs: 1, sourceSha256: "a".repeat(64),
+    customerEvidence: { note: "Bearer abc123" }
+  }), /unredacted credential/);
+  assert.throws(() => validateEnterpriseStageReceipt({
+    stageNumber: 1, status: "PASSED", durationMs: 1, sourceSha256: "a".repeat(64),
+    customerEvidence: { contact: "person@example.com" }
+  }), /unredacted credential/);
 });
