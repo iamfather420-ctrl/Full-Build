@@ -51,3 +51,14 @@ test('invalid company values are rejected rather than truncated', () => {
   }), /AGATE_BLOCKED:COMPANY_NAME_INVALID/);
 });
 
+
+test('node provisioning fails closed without an authoritative entitlement verifier', async () => {
+  await assert.rejects(
+    service.provisionNode({
+      companyName: 'Acme Corporation',
+      nodeId: 'NODE-01',
+      solutionId: 'SOL-001'
+    }),
+    /AGATE_BLOCKED:AUTHORITATIVE_ENTITLEMENT_VERIFIER_UNAVAILABLE/
+  );
+});
