@@ -55,7 +55,8 @@
     "test:creative-integrity": "tsx --test src/creative/CreativeIntegrityProtocol.test.ts daisy-ai-os/src/native-os/system-tools/SystemTools.test.ts",
     "test:consensus": "tsx --test --test-concurrency=1 src/brain/IndependentUnanimousConsensus.test.ts src/brain/DaisyConsensusRuntime.test.ts src/brain/NeonDaisyConsensusStore.test.ts src/brain/DaisyConsensusCertificateVerifier.test.ts src/brain/DaisyActivationGate.test.ts",
     "test:production-consensus": "tsx --test --test-concurrency=1 scripts/verify-production-consensus.test.ts",
-    "test:agate-node-identity": "tsx --test --test-concurrency=1 src/security/AgateNodeIdentity.test.ts"
+    "test:agate-node-identity": "tsx --test --test-concurrency=1 src/security/AgateNodeIdentity.test.ts",
+    "test:enterprise-intake": "tsx --test --test-concurrency=1 src/enterprise/persistence.test.ts src/enterprise/http.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
