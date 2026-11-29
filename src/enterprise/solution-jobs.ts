@@ -45,6 +45,13 @@ async function database() {
   return neon(url);
 }
 
+async function verifierControlDatabase() {
+  const url = process.env.SOLVEX_ENTERPRISE_VERIFIER_CONTROL_DATABASE_URL;
+  if (!url) throw new EnterpriseSolutionJobUnavailable("Independent verifier control-plane database credential is unavailable.");
+  const { neon } = await import("@neondatabase/serverless");
+  return neon(url);
+}
+
 export function isEnterpriseSolutionReviewer(role: string): boolean {
   return ["OWNER", "ADMIN"].includes(role.toUpperCase());
 }
@@ -277,18 +284,22 @@ export async function getEnterpriseEvidenceBundleForVerifier(
   principal: { tenantId: string },
   jobId: string,
 ) {
-  const sql = await database();
+  const sql = await verifierControlDatabase();
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
     SELECT j.id AS job_id, j.tenant_id, j.worker_id, j.status AS job_status,
            j.source_sha256,
+           a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
            s.stage_number, s.stage_name, s.status, s.duration_ms,
            s.source_sha256 AS stage_source_sha256,
            s.customer_evidence, s.reason, s.recorded_at
       FROM solvex_enterprise.solution_jobs j
       CROSS JOIN tenant_context
+      JOIN solvex_enterprise.solution_job_artifacts a
+        ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+       AND a.artifact_sha256 = j.source_sha256
       JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
      WHERE j.tenant_id = tenant_context.tenant_id
@@ -307,6 +318,13 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     job_id: String(first.job_id),
     worker_id: String(first.worker_id),
     source_sha256: String(first.source_sha256),
+    artifact: {
+      object_key: String(first.object_key),
+      storage_profile: String(first.storage_profile),
+      artifact_sha256: String(first.artifact_sha256),
+      content_type: String(first.content_type),
+      size_bytes: Number(first.size_bytes),
+    },
     stages: rows.map((row: Record<string, unknown>) => ({
       stage_number: Number(row.stage_number),
       stage_name: String(row.stage_name),
@@ -338,7 +356,7 @@ export async function recordEnterpriseVerifierAttestation(
       claims.verifier_id === bundle.bundle.worker_id) {
     throw new EnterpriseSolutionJobConflict("Independent verifier attestation does not match the current tenant/job/worker/source/evidence bundle.");
   }
-  const sql = await database();
+  const sql = await verifierControlDatabase();
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
@@ -360,6 +378,11 @@ export async function recordEnterpriseVerifierAttestation(
          AND j.status = 'REVIEW_REQUIRED'
          AND j.worker_id = ${claims.worker_id}
          AND j.source_sha256 = ${claims.source_sha256}
+         AND EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
+            WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+              AND a.artifact_sha256 = j.source_sha256
+         )
          AND ${claims.verifier_id} <> j.worker_id
          AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
                WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
@@ -401,6 +424,9 @@ export async function getEnterpriseCustomerEvidence(
       JOIN solvex_enterprise.solution_job_verifications v
         ON v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
        AND v.verdict = 'VERIFIED' AND v.source_sha256 = j.source_sha256
+      JOIN solvex_enterprise.solution_job_artifacts a
+        ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+       AND a.artifact_sha256 = j.source_sha256
       JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
      WHERE j.tenant_id = tenant_context.tenant_id
@@ -447,6 +473,11 @@ export async function reviewEnterpriseSolutionJob(
          AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
                WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
                  AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+         AND EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
+            WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+              AND a.artifact_sha256 = j.source_sha256
+         )
          AND EXISTS (
            SELECT 1 FROM solvex_enterprise.solution_job_verifications v
             WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
