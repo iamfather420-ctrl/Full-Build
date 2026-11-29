@@ -10,6 +10,8 @@ export interface EnterpriseWorkerDispatchClaims {
   job_id: string;
   worker_id: string;
   worker_profile: string;
+  execution_profile: "TENANT_ISOLATED_NO_SIDE_EFFECTS_V1";
+  sandbox_policy_sha256: string;
   source_sha256: string;
   nonce: string;
   iat: number;
@@ -33,6 +35,8 @@ export interface EnterpriseWorkerDispatchTrust {
   audience: string;
   publicKeys: Readonly<Record<string, string>>;
   replayStore: EnterpriseWorkerReplayStore;
+  allowedWorkerProfiles: readonly string[];
+  sandboxPolicySha256: string;
   now?: () => number;
   maxLifetimeSeconds?: number;
   clockSkewSeconds?: number;
@@ -58,7 +62,7 @@ const WORKER_PROFILE = /^[a-z0-9][a-z0-9./:_-]+@sha256:[a-f0-9]{64}$/i;
 const NONCE = /^[A-Za-z0-9_-]{32,128}$/;
 const CLAIM_KEYS = [
   "v", "iss", "aud", "sub", "scope", "tenant_id", "job_id", "worker_id",
-  "worker_profile", "source_sha256", "nonce", "iat", "exp", "kid",
+  "worker_profile", "execution_profile", "sandbox_policy_sha256", "source_sha256", "nonce", "iat", "exp", "kid",
 ].sort();
 
 /** Stable JSON is used by the dispatcher when producing the signed payload. */
@@ -99,7 +103,10 @@ function parseClaims(payload: Buffer): EnterpriseWorkerDispatchClaims {
     }
   }
   if (!UUID.test(String(value.job_id))) throw new EnterpriseWorkerDispatchRejected("Dispatch job identifier is invalid.");
+  if (value.execution_profile !== "TENANT_ISOLATED_NO_SIDE_EFFECTS_V1") throw new EnterpriseWorkerDispatchRejected("Dispatch execution profile is not permitted.");
+  if (!SHA256.test(String(value.sandbox_policy_sha256))) throw new EnterpriseWorkerDispatchRejected("Sandbox policy digest is invalid.");
   if (!SHA256.test(String(value.source_sha256))) throw new EnterpriseWorkerDispatchRejected("Dispatch source digest is invalid.");
+  if (String(value.tenant_id).length > 128 || String(value.worker_id).length > 160 || String(value.iss).length > 256 || String(value.aud).length > 256 || String(value.kid).length > 128) throw new EnterpriseWorkerDispatchRejected("Dispatch identity claim exceeds its length limit.");
   if (!WORKER_PROFILE.test(String(value.worker_profile))) throw new EnterpriseWorkerDispatchRejected("Worker profile must be an immutable SHA-256 image digest.");
   if (!NONCE.test(String(value.nonce))) throw new EnterpriseWorkerDispatchRejected("Dispatch nonce is invalid.");
   if (value.sub !== value.worker_id) throw new EnterpriseWorkerDispatchRejected("Dispatch subject must equal the worker identity.");
@@ -129,6 +136,12 @@ export async function verifyEnterpriseWorkerDispatch(
   const claims = parseClaims(payload);
   if (claims.iss !== trust.issuer || claims.aud !== trust.audience) {
     throw new EnterpriseWorkerDispatchRejected("Dispatch issuer or audience is not trusted.");
+  }
+  if (!Array.isArray(trust.allowedWorkerProfiles) || trust.allowedWorkerProfiles.length === 0 || !trust.allowedWorkerProfiles.includes(claims.worker_profile)) {
+    throw new EnterpriseWorkerDispatchRejected("Worker image digest is not on the verifier allowlist.");
+  }
+  if (!SHA256.test(trust.sandboxPolicySha256) || claims.sandbox_policy_sha256 !== trust.sandboxPolicySha256) {
+    throw new EnterpriseWorkerDispatchRejected("Signed sandbox policy digest does not match the verifier policy.");
   }
   const publicKeyPem = trust.publicKeys[claims.kid];
   if (!publicKeyPem) throw new EnterpriseWorkerDispatchRejected("Dispatch signing key identifier is not trusted.");
