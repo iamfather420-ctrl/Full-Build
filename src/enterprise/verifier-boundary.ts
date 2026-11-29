@@ -110,7 +110,7 @@ function parse(payload: Buffer): EnterpriseVerifierAttestationClaims {
     throw new EnterpriseVerifierAttestationRejected("Verifier identity claim exceeds its length limit.");
   }
   if (value.verifier_id === value.worker_id || value.sub !== value.verifier_id) {
-    throw new EnterpriseVerifierAttestationRejected("Verifier identity must be distinct from the worker identity.");
+    throw new EnterpriseVerifierAttestationRejected("Verifier subject must identify a verifier distinct from the worker identity.");
   }
   if (value.verdict !== "VERIFIED" && value.verdict !== "REJECTED") {
     throw new EnterpriseVerifierAttestationRejected("Verifier verdict must be VERIFIED or REJECTED.");
