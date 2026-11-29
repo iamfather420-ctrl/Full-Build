@@ -21,7 +21,7 @@ export const ENTERPRISE_PIPELINE_STAGES = [
   "Cryptographic SHA-256 Merkle Ledger Append",
   "Multi-Tenant Partition Key Verification",
   "Atomic Checkpoint & Reversibility Guarantee",
-  "Sovereign Marketplace Offer Sealing",
+  "Enterprise Evidence Package Seal (No Marketplace Publication)",
 ] as const;
 
 export type EnterpriseReviewDecision = "ACCEPT_FOR_ANALYSIS" | "RETURN_FOR_REVISION" | "CLOSE";
@@ -138,7 +138,7 @@ export async function reviewEnterpriseProblem(
     : review.decision === "RETURN_FOR_REVISION" ? "IN_REVIEW" : "CLOSED";
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     ),
     changed AS (
       UPDATE solvex_enterprise.problem_submissions p
@@ -173,7 +173,7 @@ export async function createEnterpriseSolutionJob(
   const stages = ENTERPRISE_PIPELINE_STAGES.map((stageName, index) => ({ stage_number: index + 1, stage_name: `Stage ${index + 1}: ${stageName}` }));
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     ),
     authorization AS MATERIALIZED (
       SELECT p.id AS problem_id, p.tenant_id, r.id AS review_id
@@ -191,7 +191,7 @@ export async function createEnterpriseSolutionJob(
     new_job AS (
       INSERT INTO solvex_enterprise.solution_jobs
         (id, tenant_id, problem_id, authorization_review_id, created_by, status)
-      SELECT ${jobId}::uuid, authorization.tenant_id, authorization.problem_id,
+      SELECT ${claims.job_id}::uuid, authorization.tenant_id, authorization.problem_id,
              authorization.review_id, ${principal.userId}, 'QUEUED'
         FROM authorization
       ON CONFLICT (tenant_id, problem_id) DO NOTHING
@@ -221,7 +221,7 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
   const sql = await database();
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     )
     SELECT j.id, j.problem_id, j.status, j.created_by, j.worker_id, j.worker_profile,
            j.source_sha256, j.created_at, j.started_at, j.finished_at,
@@ -236,7 +236,7 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
       CROSS JOIN tenant_context
       LEFT JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
-     WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${jobId}::uuid
+     WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${claims.job_id}::uuid
      GROUP BY j.id
   `;
   return rows[0] ?? null;
@@ -266,14 +266,14 @@ export async function reviewEnterpriseSolutionJob(
     ? "HUMAN_REVIEW_ACCEPTED" : "HUMAN_REVIEW_REJECTED";
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     ),
     changed AS (
       UPDATE solvex_enterprise.solution_jobs j
          SET status = ${nextStatus}, finished_at = COALESCE(j.finished_at, NOW())
         FROM tenant_context
        WHERE j.tenant_id = tenant_context.tenant_id
-         AND j.id = ${jobId}::uuid
+         AND j.id = ${claims.job_id}::uuid
          AND j.status = 'REVIEW_REQUIRED'
          AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
                WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
@@ -300,29 +300,27 @@ export async function reviewEnterpriseSolutionJob(
  * current legacy SolutionPipeline is not a valid executor because it writes to
  * TENANT_SOVEREIGN_ROOT and mutates global marketplace state.
  */
-export async function startEnterpriseSolutionJob(
-  principal: { tenantId: string },
-  jobId: string,
-  worker: { workerId: string; imageDigest: string; sourceSha256: string; tenantIsolationVerified: true; sideEffectsDisabled: true },
-) {
-  if (!worker || typeof worker.workerId !== "string" || !worker.workerId.trim() ||
-      typeof worker.imageDigest !== "string" || !/^[a-z0-9][a-z0-9./:_-]+@sha256:[a-f0-9]{64}$/i.test(worker.imageDigest) ||
-      typeof worker.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(worker.sourceSha256) ||
-      worker.tenantIsolationVerified !== true || worker.sideEffectsDisabled !== true) {
-    throw new EnterpriseSolutionJobUnavailable("A verified tenant-isolated, side-effect-disabled worker is required.");
-  }
+import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDispatch } from "./worker-boundary";
+
+/**
+ * Internal worker transition. The dispatch must have passed Ed25519 signature,
+ * issuer/audience/scope, time, job/tenant binding, and one-time nonce checks.
+ * No caller-supplied booleans can assert sandbox isolation or worker identity.
+ */
+export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const sql = await database();
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     )
     UPDATE solvex_enterprise.solution_jobs j
-       SET status = 'RUNNING', worker_id = ${worker.workerId},
-           worker_profile = ${worker.imageDigest}, source_sha256 = ${worker.sourceSha256.toLowerCase()},
+       SET status = 'RUNNING', worker_id = ${claims.worker_id},
+           worker_profile = ${claims.worker_profile}, source_sha256 = ${claims.source_sha256},
            started_at = NOW()
       FROM tenant_context
      WHERE j.tenant_id = tenant_context.tenant_id
-       AND j.id = ${jobId}::uuid AND j.status = 'QUEUED'
+       AND j.id = ${claims.job_id}::uuid AND j.status = 'QUEUED'
     RETURNING j.id, j.status, j.worker_id, j.worker_profile, j.started_at
   `;
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Job is not queued in this verified tenant.");
@@ -331,18 +329,19 @@ export async function startEnterpriseSolutionJob(
 
 /** Persist one immutable-in-practice stage receipt; a stage can be completed only once. */
 export async function recordEnterpriseStageEvidence(
-  principal: { tenantId: string },
-  jobId: string,
+  dispatch: VerifiedEnterpriseWorkerDispatch,
   input: unknown,
-  workerId: string,
 ) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const receiptInput = validateEnterpriseStageReceipt(input);
-  if (typeof workerId !== "string" || !workerId.trim()) throw new EnterpriseSolutionJobUnavailable("Authenticated worker identity is required.");
+  if (receiptInput.sourceSha256 !== claims.source_sha256) {
+    throw new EnterpriseSolutionJobUnavailable("Stage receipt source digest does not match the signed worker dispatch.");
+  }
   const sql = await database();
   const stageName = `Stage ${receiptInput.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[receiptInput.stageNumber - 1]}`;
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     ),
     receipt AS (
       UPDATE solvex_enterprise.solution_job_stage_evidence s
@@ -353,53 +352,55 @@ export async function recordEnterpriseStageEvidence(
         FROM tenant_context
         JOIN solvex_enterprise.solution_jobs j
           ON j.tenant_id = tenant_context.tenant_id
-         AND j.id = ${jobId}::uuid AND j.status = 'RUNNING'
+         AND j.id = ${claims.job_id}::uuid AND j.status = 'RUNNING'
          AND j.source_sha256 = ${receiptInput.sourceSha256}
-         AND j.worker_id = ${workerId}
+         AND j.worker_id = ${claims.worker_id}
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${receiptInput.stageNumber}
          AND s.status = 'NOT_STARTED'
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence prior
+            WHERE prior.tenant_id = s.tenant_id
+              AND prior.solution_job_id = s.solution_job_id
+              AND prior.stage_number < s.stage_number
+              AND prior.status <> 'PASSED'
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence later
+            WHERE later.tenant_id = s.tenant_id
+              AND later.solution_job_id = s.solution_job_id
+              AND later.stage_number < s.stage_number
+              AND later.status = 'NOT_STARTED'
+         )
       RETURNING s.stage_number, s.status
     ),
     job_state AS (
       UPDATE solvex_enterprise.solution_jobs j
          SET status = CASE
+           WHEN (SELECT status FROM receipt) = 'FAILED' THEN 'FAILED'
+           WHEN (SELECT status FROM receipt) = 'BLOCKED' THEN 'BLOCKED'
            WHEN (
              SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
               WHERE all_stages.tenant_id = j.tenant_id
                 AND all_stages.solution_job_id = j.id
                 AND all_stages.status <> 'NOT_STARTED'
-           ) + 1 = 21 THEN
-             CASE
-               WHEN (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
-                      WHERE all_stages.tenant_id = j.tenant_id
-                        AND all_stages.solution_job_id = j.id
-                        AND all_stages.status = 'FAILED')
-                    + CASE WHEN (SELECT status FROM receipt) = 'FAILED' THEN 1 ELSE 0 END > 0
-                 THEN 'FAILED'
-               WHEN (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
-                      WHERE all_stages.tenant_id = j.tenant_id
-                        AND all_stages.solution_job_id = j.id
-                        AND all_stages.status = 'BLOCKED')
-                    + CASE WHEN (SELECT status FROM receipt) = 'BLOCKED' THEN 1 ELSE 0 END > 0
-                 THEN 'BLOCKED'
-               ELSE 'REVIEW_REQUIRED'
-             END
+           ) = 21 THEN 'REVIEW_REQUIRED'
            ELSE j.status
          END,
          finished_at = CASE
+           WHEN (SELECT status FROM receipt) IN ('FAILED','BLOCKED') THEN NOW()
            WHEN (
              SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
               WHERE all_stages.tenant_id = j.tenant_id
                 AND all_stages.solution_job_id = j.id
                 AND all_stages.status <> 'NOT_STARTED'
-           ) + 1 = 21 THEN NOW()
+           ) = 21 THEN NOW()
            ELSE j.finished_at
          END
         FROM tenant_context
        WHERE j.tenant_id = tenant_context.tenant_id
-         AND j.id = ${jobId}::uuid
+         AND j.id = ${claims.job_id}::uuid
          AND EXISTS (SELECT 1 FROM receipt)
       RETURNING j.status
     )
