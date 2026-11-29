@@ -67,18 +67,16 @@ This run proves the checked-in workflow completed successfully in its CI environ
 **Gate:** no worker dispatch until all six steps have evidence.
 
 ### 2. Worker identity and dispatch
-Implemented in this PR: a source-level Ed25519 verifier, strict claim allowlist, short token lifetime, worker-image digest allowlist, sandbox-policy digest pin, and replay-store interface backed by a tenant-scoped Neon adapter. Migration 0007 adds the nonce table and grants only when a dedicated worker role already exists. These components are not wired to a dispatch issuer or deployed worker.
+Implemented in this PR: a source-level Ed25519 verifier, strict claim allowlist, short token lifetime, worker-image digest allowlist, pinned sandbox-policy digest, and replay-store interface backed by a tenant-scoped Neon adapter. Migration 0007 adds the nonce table and grants only when a dedicated worker role already exists. These components are not wired to a dispatch issuer or deployed worker.
 
 1. Provision and audit a dedicated signing issuer and key rotation; no signing key is committed to the repository.
 2. Create a dedicated non-superuser, non-BYPASSRLS worker database role and credential; the migration deliberately does not create roles.
 3. Apply migration 0007 only after migration 0006 and the approved backup/restore process.
-4. Configure the exact immutable worker image digest and sandbox policy digest in the verifier.
-5. Define a dedicated worker principal distinct from a customer principal.
-6. Verify signed identity claims (issuer, audience, subject, expiry, tenant, job, worker, source digest, sandbox policy digest, and execution profile).
-7. Reject missing, expired, replayed, wrong-tenant, wrong-job, or revoked credentials.
-8. Use a signed, bounded dispatch envelope with immutable source and worker-image digests.
-5. Ensure public customer routes cannot start workers or submit worker receipts.
-6. Prove crash recovery, retry idempotency, cancellation, and worker revocation.
+4. Configure the exact immutable worker image digest and sandbox-policy digest in the verifier.
+5. Verify issuer, audience, subject, expiry, tenant, job, worker, source digest, sandbox-policy digest, and execution-profile claims.
+6. Reject missing, expired, replayed, wrong-tenant, wrong-job, unapproved-image, or revoked credentials.
+7. Ensure public customer routes cannot start workers or submit worker receipts.
+8. Prove crash recovery, retry idempotency, cancellation, and worker revocation.
 
 **Gate:** no execution until the issuer, worker role, migrations, pinned sandbox, replay store, and dispatch are independently tested.
 
