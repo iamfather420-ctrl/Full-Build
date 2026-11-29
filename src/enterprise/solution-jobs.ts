@@ -385,7 +385,7 @@ export async function recordEnterpriseStageEvidence(
               WHERE all_stages.tenant_id = j.tenant_id
                 AND all_stages.solution_job_id = j.id
                 AND all_stages.status <> 'NOT_STARTED'
-           ) = 21 THEN 'REVIEW_REQUIRED'
+           ) + 1 = 21 THEN 'REVIEW_REQUIRED'
            ELSE j.status
          END,
          finished_at = CASE
@@ -395,7 +395,7 @@ export async function recordEnterpriseStageEvidence(
               WHERE all_stages.tenant_id = j.tenant_id
                 AND all_stages.solution_job_id = j.id
                 AND all_stages.status <> 'NOT_STARTED'
-           ) = 21 THEN NOW()
+           ) + 1 = 21 THEN NOW()
            ELSE j.finished_at
          END
         FROM tenant_context
