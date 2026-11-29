@@ -70,7 +70,7 @@ export function serializeEnterpriseWorkerDispatchClaims(
   claims: EnterpriseWorkerDispatchClaims,
 ): string {
   return JSON.stringify(Object.fromEntries(
-    Object.entries(claims).sort(([left], [right]) => left.localeCompare(right)),
+    Object.entries(claims).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0),
   ));
 }
 
@@ -134,6 +134,9 @@ export async function verifyEnterpriseWorkerDispatch(
   if (signature.length !== 64) throw new EnterpriseWorkerDispatchRejected("Ed25519 signature length is invalid.");
 
   const claims = parseClaims(payload);
+  if (serializeEnterpriseWorkerDispatchClaims(claims) !== payload.toString("utf8")) {
+    throw new EnterpriseWorkerDispatchRejected("Dispatch payload must use canonical claim serialization.");
+  }
   if (claims.iss !== trust.issuer || claims.aud !== trust.audience) {
     throw new EnterpriseWorkerDispatchRejected("Dispatch issuer or audience is not trusted.");
   }
@@ -143,7 +146,8 @@ export async function verifyEnterpriseWorkerDispatch(
   if (!SHA256.test(trust.sandboxPolicySha256) || claims.sandbox_policy_sha256 !== trust.sandboxPolicySha256) {
     throw new EnterpriseWorkerDispatchRejected("Signed sandbox policy digest does not match the verifier policy.");
   }
-  const publicKeyPem = trust.publicKeys[claims.kid];
+  const publicKeyPem = Object.prototype.hasOwnProperty.call(trust.publicKeys, claims.kid)
+    ? trust.publicKeys[claims.kid] : undefined;
   if (!publicKeyPem) throw new EnterpriseWorkerDispatchRejected("Dispatch signing key identifier is not trusted.");
 
   let validSignature = false;
