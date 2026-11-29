@@ -71,7 +71,12 @@ BEGIN
 
   IF NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.worker_dispatch_nonces','INSERT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','status','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','duration_ms','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','source_sha256','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','customer_evidence','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','reason','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','recorded_at','UPDATE')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_reviews','INSERT')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_verifications','INSERT') THEN
     RAISE EXCEPTION 'Worker role grants are missing or overbroad.';
