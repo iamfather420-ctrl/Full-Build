@@ -35,7 +35,7 @@ Marketplace publication, purchases, deployment, payments, and customer execution
 | Worker identity and dispatch | Ed25519 signed-dispatch verifier, immutable worker-image allowlist, pinned sandbox-policy digest, short-lived claims, private verified-dispatch brand, and tenant-scoped one-time nonce store adapter are implemented in source. Migration 0007 adds the replay table and optional worker-role grants. No signing issuer, configured key, worker runtime, or public worker route exists. | **Partial / NOT CONNECTED** | Provision and audit the dispatch issuer and key rotation; create the dedicated least-privilege worker role and credential; apply migration 0007 after migration 0006; configure exact worker image and sandbox-policy digests; implement dispatch, revocation, lease, and worker runtime; prove crash recovery and replay rejection against disposable Neon |
 | Execution isolation | Enterprise job receipts now require a cryptographically verified dispatch, must match its tenant/job/worker/source digest, and are accepted strictly in stage order. A failed or blocked stage immediately terminalizes the job. Enterprise stage 21 is explicitly an evidence-package seal and not marketplace publication. The legacy `src/solutions/SolutionPipeline.ts` remains unsuitable for enterprise execution. | **Blocking** | Build a separate enterprise-only runner with explicit tenant-scoped repositories and a digest-pinned sandbox; do not invoke the legacy singleton pipeline; prove network, filesystem, process, resource, and cross-tenant restrictions |
 | Stage evidence and verification | Stage receipt schema and source-hash-bound persistence exist | Partial | Bind each receipt to a real worker execution, immutable source digest, stage order, independent verifier result, and signed evidence chain |
-| Customer evidence delivery | Tenant-scoped job read exists; complete customer evidence projection/audit API is not established | **Blocking** | Implement least-privilege customer evidence endpoints, redaction, retention/deletion, export, and audit history |
+| Customer evidence delivery | A customer-safe evidence projection endpoint now exists, but it returns BLOCKED until a persisted source artifact, independent VERIFIED attestation, 21 passed stage receipts, and separate human acceptance exist. No customer evidence is currently releasable. | **Blocking** | Complete artifact storage and verifier integration; add retention/deletion, export, audit history, and a separately authorized customer artifact download path |
 | Runtime hosting | Previous hosting audit found no Vercel project linked to Full-Build and no dedicated SolveX enterprise service on Render | **Blocking** | Select and approve a dedicated enterprise runtime; do not reuse Daisy staging or Discover Engine |
 | Backup and recovery | Backup workflow exists in repository | Not proven operational | Perform and retain a successful restore drill, RPO/RTO measurements, and rollback test |
 | Monitoring and operations | Operational controls and support evidence incomplete | **Blocking** | Add health/readiness separation, logs/metrics/alerts, incident response, on-call ownership, rate limits, abuse controls, and runbooks |
@@ -93,14 +93,17 @@ Implemented in this PR: a source-level Ed25519 verifier, strict claim allowlist,
 1. Do not call the legacy pipeline directly.
 2. Replace global/singleton persistence with explicit tenant-scoped repository interfaces.
 3. Separate pure solution generation from proof persistence, marketplace, billing, publication, and deployment.
-4. Make each stage produce a real receipt bound to the job, tenant, worker, source digest, and stage definition.
-5. Stop immediately on failed or blocked stages; never synthesize missing receipts.
-6. Prove isolation with adversarial two-tenant tests and a digest-pinned sandbox.
+4. Persist the actual generated solution artifact in an approved tenant-isolated store and bind its immutable digest to the job before dispatch; this storage integration is not implemented yet.
+5. Make each stage produce a real receipt bound to the job, tenant, worker, source digest, and stage definition.
+6. Stop immediately on failed or blocked stages; never synthesize missing receipts.
+7. Prove isolation with adversarial two-tenant tests and a digest-pinned sandbox.
 
 **Gate:** no result may enter review unless every required stage has a valid receipt and independent verification.
 
 ### 4. Verification and customer evidence
-1. Run independent verification over the exact source/evidence digest.
+Implemented in this PR: separate verifier Ed25519 token validation with verifier/worker identity separation, pinned verifier image allowlist, nonce replay protection, a verification persistence schema, and a customer-safe evidence endpoint that fails closed until all gates pass. The verifier input builder refuses to proceed without 21 ordered passed receipts and a persisted artifact whose digest matches the job. It currently has no artifact-store adapter or deployed verifier, so it cannot produce a production verification result.
+
+1. Run independent verification over the exact persisted source artifact and evidence digest.
 2. Store verifier identity, verifier version/image digest, verdict, and signed evidence.
 3. Produce a customer-safe evidence projection; do not expose raw source, credentials, internal reasoning, or other tenants' records.
 4. Provide customer audit history, export, retention, deletion, and revocation controls.
@@ -145,6 +148,9 @@ Do not represent the platform as certified, compliant, production-ready, or alre
 
 - `src/enterprise/worker-boundary.ts`: Ed25519 dispatch verification, strict claims, 5-minute maximum lifetime, worker-image allowlist, sandbox-policy digest pin, replay-store contract, and separate worker database credential adapter.
 - `src/enterprise/worker-boundary.test.ts`: signature tampering, key/audience/subject rejection, expiration, replay, image allowlist, sandbox-policy pin, and private verification-brand tests.
+- `src/enterprise/verifier-boundary.ts` and tests: separate verifier identity, signed evidence digest, verifier image allowlist, expiry, and replay protection.
+- `packages/db/migrations/0008_enterprise_independent_verifier.sql`: artifact metadata, independent verification records, and verifier replay nonce tables with forced tenant RLS. Not applied.
+- Customer evidence API now exposes only a redacted stage projection after artifact persistence, independent VERIFIED attestation, and human acceptance; it is blocked otherwise.
 - `packages/db/migrations/0007_enterprise_worker_dispatch_nonces.sql`: tenant-scoped nonce table with forced RLS and conditional least-privilege worker grants. Not applied.
 - `src/enterprise/solution-jobs.ts`: worker transitions now accept only a branded verified dispatch; receipts must match the signed tenant/job/worker/source and advance in order; FAILED/BLOCKED immediately stops the job; enterprise stage 21 no longer seals a marketplace offer.
 - CI now includes the worker-boundary regression suite.
