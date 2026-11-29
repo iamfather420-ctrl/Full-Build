@@ -138,7 +138,7 @@ export async function reviewEnterpriseProblem(
     : review.decision === "RETURN_FOR_REVISION" ? "IN_REVIEW" : "CLOSED";
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
     changed AS (
       UPDATE solvex_enterprise.problem_submissions p
@@ -173,7 +173,7 @@ export async function createEnterpriseSolutionJob(
   const stages = ENTERPRISE_PIPELINE_STAGES.map((stageName, index) => ({ stage_number: index + 1, stage_name: `Stage ${index + 1}: ${stageName}` }));
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
     authorization AS MATERIALIZED (
       SELECT p.id AS problem_id, p.tenant_id, r.id AS review_id
@@ -191,7 +191,7 @@ export async function createEnterpriseSolutionJob(
     new_job AS (
       INSERT INTO solvex_enterprise.solution_jobs
         (id, tenant_id, problem_id, authorization_review_id, created_by, status)
-      SELECT ${claims.job_id}::uuid, authorization.tenant_id, authorization.problem_id,
+      SELECT ${jobId}::uuid, authorization.tenant_id, authorization.problem_id,
              authorization.review_id, ${principal.userId}, 'QUEUED'
         FROM authorization
       ON CONFLICT (tenant_id, problem_id) DO NOTHING
@@ -221,7 +221,7 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
   const sql = await database();
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
     SELECT j.id, j.problem_id, j.status, j.created_by, j.worker_id, j.worker_profile,
            j.source_sha256, j.created_at, j.started_at, j.finished_at,
@@ -236,7 +236,7 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
       CROSS JOIN tenant_context
       LEFT JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
-     WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${claims.job_id}::uuid
+     WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${jobId}::uuid
      GROUP BY j.id
   `;
   return rows[0] ?? null;
@@ -266,14 +266,14 @@ export async function reviewEnterpriseSolutionJob(
     ? "HUMAN_REVIEW_ACCEPTED" : "HUMAN_REVIEW_REJECTED";
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
     changed AS (
       UPDATE solvex_enterprise.solution_jobs j
          SET status = ${nextStatus}, finished_at = COALESCE(j.finished_at, NOW())
         FROM tenant_context
        WHERE j.tenant_id = tenant_context.tenant_id
-         AND j.id = ${claims.job_id}::uuid
+         AND j.id = ${jobId}::uuid
          AND j.status = 'REVIEW_REQUIRED'
          AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
                WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
@@ -367,11 +367,11 @@ export async function recordEnterpriseStageEvidence(
               AND prior.status <> 'PASSED'
          )
          AND NOT EXISTS (
-           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence later
-            WHERE later.tenant_id = s.tenant_id
-              AND later.solution_job_id = s.solution_job_id
-              AND later.stage_number < s.stage_number
-              AND later.status = 'NOT_STARTED'
+           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence earlier
+            WHERE earlier.tenant_id = s.tenant_id
+              AND earlier.solution_job_id = s.solution_job_id
+              AND earlier.stage_number < s.stage_number
+              AND earlier.status = 'NOT_STARTED'
          )
       RETURNING s.stage_number, s.status
     ),
