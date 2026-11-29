@@ -29,6 +29,12 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_worker') THEN
     GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_worker;
-    GRANT INSERT ON solvex_enterprise.worker_dispatch_nonces TO solvex_enterprise_worker;
+    GRANT SELECT, INSERT ON solvex_enterprise.worker_dispatch_nonces TO solvex_enterprise_worker;
+    GRANT SELECT ON solvex_enterprise.solution_jobs TO solvex_enterprise_worker;
+    GRANT UPDATE (status, worker_id, worker_profile, source_sha256, started_at, finished_at)
+      ON solvex_enterprise.solution_jobs TO solvex_enterprise_worker;
+    GRANT SELECT ON solvex_enterprise.solution_job_stage_evidence TO solvex_enterprise_worker;
+    GRANT UPDATE (status, duration_ms, source_sha256, customer_evidence, reason, recorded_at)
+      ON solvex_enterprise.solution_job_stage_evidence TO solvex_enterprise_worker;
   END IF;
 END $$;
