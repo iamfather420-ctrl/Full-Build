@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
 
 export interface EnterpriseProblemInput {
   title: string;
@@ -25,7 +24,7 @@ export class EnterprisePersistenceUnavailable extends Error {
   }
 }
 
-function database() {
+async function database() {
   // Deliberately require a separately scoped enterprise credential. Do not
   // silently fall back to the broad application or AGATE database role.
   const url = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
@@ -34,6 +33,9 @@ function database() {
       "SOLVEX_ENTERPRISE_DATABASE_URL is not configured for the enterprise runtime.",
     );
   }
+  // Load the database driver only for persistence operations. Session checks
+  // must boot without initializing a network/database client.
+  const { neon } = await import("@neondatabase/serverless");
   return neon(url);
 }
 
@@ -66,7 +68,7 @@ export async function createEnterpriseProblem(
   principal: { tenantId: string; userId: string },
   input: EnterpriseProblemInput,
 ): Promise<EnterpriseProblemRecord> {
-  const sql = database();
+  const sql = await database();
   const id = randomUUID();
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
@@ -97,7 +99,7 @@ export async function listEnterpriseProblems(
   principal: { tenantId: string },
   limit = 50,
 ): Promise<EnterpriseProblemRecord[]> {
-  const sql = database();
+  const sql = await database();
   const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
