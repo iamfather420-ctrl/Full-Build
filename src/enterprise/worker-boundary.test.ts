@@ -22,6 +22,8 @@ const baseClaims: EnterpriseWorkerDispatchClaims = {
   job_id: "d2719d9a-4a5c-4e8c-8f83-8bfc9efbce11",
   worker_id: "worker-01",
   worker_profile: `ghcr.io/solvex/enterprise-worker@sha256:${"a".repeat(64)}`,
+  execution_profile: "TENANT_ISOLATED_NO_SIDE_EFFECTS_V1",
+  sandbox_policy_sha256: "c".repeat(64),
   source_sha256: "b".repeat(64),
   nonce: "n".repeat(48),
   iat: Math.floor(now / 1000),
@@ -39,6 +41,8 @@ function trust(consumed = new Set<string>()) {
     issuer: "https://dispatch.solvex.example",
     audience: "solvex-enterprise-worker",
     publicKeys: { "dispatch-key-2026-01": publicPem },
+    allowedWorkerProfiles: [baseClaims.worker_profile],
+    sandboxPolicySha256: "c".repeat(64),
     now: () => now,
     replayStore: {
       async consume(input: { nonceSha256: string }) {
@@ -77,6 +81,14 @@ test("rejects forged, altered, unknown-key, wrong-audience, and wrong-subject di
   await assert.rejects(
     () => verifyEnterpriseWorkerDispatch(tokenFor({ ...baseClaims, aud: "other-worker" }), trust()),
     /issuer or audience/,
+  );
+  await assert.rejects(
+    () => verifyEnterpriseWorkerDispatch(tokenFor({ ...baseClaims, worker_profile: `ghcr.io/evil/worker@sha256:${"d".repeat(64)}` }), trust()),
+    /allowlist/,
+  );
+  await assert.rejects(
+    () => verifyEnterpriseWorkerDispatch(tokenFor({ ...baseClaims, sandbox_policy_sha256: "d".repeat(64) }), trust()),
+    /sandbox policy digest/,
   );
   await assert.rejects(
     () => verifyEnterpriseWorkerDispatch(tokenFor({ ...baseClaims, sub: "different-worker" }), trust()),
