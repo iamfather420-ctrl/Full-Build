@@ -197,11 +197,12 @@ export function assertVerifiedEnterpriseWorkerDispatch(
 }
 
 /**
- * Production replay-store adapter. Uses a separate worker-only credential and
- * tenant-bound RLS. Migration 0007 must be applied before this adapter can work.
+ * Control-plane replay-store adapter. Its dedicated credential must remain in the
+ * trusted enterprise API/control plane and must never be mounted in a worker sandbox.
+ * Tenant-bound RLS applies. Migration 0007 must be applied before this adapter can work.
  */
 export async function createNeonEnterpriseWorkerReplayStore(): Promise<EnterpriseWorkerReplayStore> {
-  const url = process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL;
+  const url = process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL;
   if (!url) throw new EnterpriseWorkerDispatchRejected("Dedicated worker database credential is not configured.");
   const { neon } = await import("@neondatabase/serverless");
   const sql = neon(url);
