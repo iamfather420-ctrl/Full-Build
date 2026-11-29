@@ -170,3 +170,16 @@ These changes establish a tested source-level authorization boundary, not a runn
 ## Current decision
 
 **Continue implementation; do not activate production.** The current main branch has a successful CI run, but worker dispatch, safe tenant-scoped execution, complete customer evidence delivery, dedicated hosting, and operational recovery/support evidence remain open.
+
+## Hosting evidence correction — 2026-11-29, after PR #221
+
+This addendum supersedes the earlier statement above that no Vercel project was linked to Full-Build:
+
+- GitHub's Vercel integration reported a project named `full-build` under the `solvex-b2b-solutions` team for PR #221.
+- A PR preview deployment was reported **READY** at `https://full-build-git-enterprise-bdc-readi-3c3b1f-solvex-b2b-solutions.vercel.app` (deployment record `6CsTE9F7Vq7H2nCjrQZW1MYoeyq1`). This is preview evidence only; it is not a production-domain, production-secret, or protected-runtime verification.
+- Subsequent Vercel deployment attempts were rejected by the Hobby team's daily deployment limit (`api-deployments-free-per-day`, more than 100 deployments). Do not retry deployment until the limit resets; do not upgrade the plan as an implied action.
+- Direct team-scoped Vercel inspection was not authorized during this audit, so project settings, domains, protection, environment variables, and production target remain unverified.
+- A fresh Render workspace inventory found only `daisy-haminja-staging` and `discover-engine`. There is still no dedicated enterprise API or worker service. Neither existing service is approved for reuse by this enterprise workstream.
+- No new paid resource was created, no production deployment was performed, and no secret or live database setting was changed.
+
+**Current hosting disposition:** a Full-Build Vercel project and a READY preview are evidenced by the PR integration comment, but a protected production runtime is not established. Render has no dedicated enterprise runtime. Keep production execution BLOCKED.
