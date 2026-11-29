@@ -42,6 +42,16 @@ Marketplace publication, purchases, deployment, payments, and customer execution
 | Commercial controls | Payments remain disabled; marketplace is outside the enterprise execution path | Intentionally restricted | Keep disabled until separate commercial authorization and control evidence exist |
 | BDC evidence pack | This register plus architecture and rollout documentation | In progress | Add verified security, continuity, support, SLA, onboarding, and financial/business materials; do not claim certification or readiness without evidence |
 
+## Hosting verification — 2026-11-29
+
+- Vercel team `SOLVEXB2B` currently has four projects: `proof-before-power`, `uarefake`, `solvex-kernel-frontend`, and `solvex-registry-api`.
+- No Vercel project is linked to `iamfather420-ctrl/Full-Build`.
+- The existing `solvex-kernel-frontend` and `solvex-registry-api` projects report `live: false`. Their latest deployment records are READY, but that does not establish an active, protected enterprise runtime.
+- Those two projects report password protection, SSO protection, and trusted-IP protection disabled. They must not be repurposed for enterprise customer data without a separate security review and explicit deployment approval.
+- The Vercel team is on the Hobby plan. No new project or paid resource was created.
+- The previously inspected Render workspace still has no dedicated SolveX enterprise API or worker service. Daisy staging and Discover Engine remain out of scope for reuse.
+- GitHub main branch protection remains disabled; the available connector can inspect but not configure repository rulesets/branch protection.
+
 ## Tenant isolation trust boundary
 
 The current RLS policies use `current_setting('app.tenant_id', true)`. This is safe only when the trusted server/control-plane code derives that value from a verified identity or signed worker dispatch and does not expose arbitrary SQL execution. A database principal capable of arbitrary SQL can set a custom GUC itself; therefore these policies alone are **not** a defense against compromised database credentials or arbitrary SQL execution.
