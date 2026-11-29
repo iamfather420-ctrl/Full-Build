@@ -7,13 +7,20 @@ export interface EnterpriseProblemInput {
   constraints: string[];
 }
 
+export type EnterpriseProblemStatus = "RECEIVED" | "QUEUED" | "IN_REVIEW" | "BLOCKED" | "CLOSED";
+
+export function parseEnterpriseProblemStatus(value: unknown): EnterpriseProblemStatus {
+  if (value === "RECEIVED" || value === "QUEUED" || value === "IN_REVIEW" || value === "BLOCKED" || value === "CLOSED") return value;
+  throw new EnterprisePersistenceUnavailable("Enterprise problem record returned an unknown persisted status.");
+}
+
 export interface EnterpriseProblemRecord {
   id: string;
   title: string;
   description: string;
   industry: string;
   constraints: string[];
-  status: "RECEIVED";
+  status: "RECEIVED" | "QUEUED" | "IN_REVIEW" | "BLOCKED" | "CLOSED";
   created_at: string;
 }
 
@@ -90,7 +97,7 @@ export async function createEnterpriseProblem(
     description: String(row.description),
     industry: String(row.industry),
     constraints: Array.isArray(row.constraints) ? row.constraints as string[] : [],
-    status: "RECEIVED",
+    status: parseEnterpriseProblemStatus(row.status),
     created_at: new Date(String(row.created_at)).toISOString(),
   };
 }
@@ -118,7 +125,7 @@ export async function listEnterpriseProblems(
     description: String(row.description),
     industry: String(row.industry),
     constraints: Array.isArray(row.constraints) ? row.constraints as string[] : [],
-    status: row.status === "RECEIVED" ? "RECEIVED" : "RECEIVED",
+    status: parseEnterpriseProblemStatus(row.status),
     created_at: new Date(String(row.created_at)).toISOString(),
   }));
 }

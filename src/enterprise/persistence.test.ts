@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validateEnterpriseProblem } from "./persistence";
+import { parseEnterpriseProblemStatus, validateEnterpriseProblem } from "./persistence";
 
 test("accepts a bounded business problem submission", () => {
   assert.deepEqual(validateEnterpriseProblem({
@@ -40,4 +40,13 @@ test("rejects oversized content and malformed constraints", () => {
     industry: "Manufacturing",
     constraints: Array.from({ length: 41 }, () => "constraint"),
   }), /Constraints/);
+});
+
+
+test("preserves every persisted enterprise problem status and rejects unknown states", () => {
+  for (const status of ["RECEIVED", "QUEUED", "IN_REVIEW", "BLOCKED", "CLOSED"] as const) {
+    assert.equal(parseEnterpriseProblemStatus(status), status);
+  }
+  assert.throws(() => parseEnterpriseProblemStatus("SUCCESS"), /unknown persisted status/);
+  assert.throws(() => parseEnterpriseProblemStatus(null), /unknown persisted status/);
 });
