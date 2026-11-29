@@ -81,13 +81,13 @@ export function createS3EnterpriseArtifactStore(): EnterpriseArtifactStore {
     const path = objectPath(endpoint, bucket, key);
     const payloadHash = sha256(body ?? Buffer.alloc(0));
     const canonicalHeaders = [
+      ...(contentType ? [`content-type:${contentType.trim()}\n`] : []),
       `host:${endpoint.host.toLowerCase()}\n`,
       `x-amz-content-sha256:${payloadHash}\n`,
       `x-amz-date:${amzDate}\n`,
-      ...(contentType ? [`content-type:${contentType.trim()}\n`] : []),
     ].join("");
     const signedHeaders = contentType
-      ? "host;x-amz-content-sha256;x-amz-date;content-type"
+      ? "content-type;host;x-amz-content-sha256;x-amz-date"
       : "host;x-amz-content-sha256;x-amz-date";
     const canonicalRequest = [method, path, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
     const scope = `${date}/${region}/s3/aws4_request`;
@@ -97,9 +97,7 @@ export function createS3EnterpriseArtifactStore(): EnterpriseArtifactStore {
     const signature = createHmac("sha256", signingKey(secretKey, date, region))
       .update(stringToSign, "utf8").digest("hex");
     const authorization = `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
-    const url = new URL(endpoint);
-    url.pathname = path;
-    url.search = "";
+    const url = `${endpoint.origin}${path}`;
     const headers: Record<string, string> = {
       "x-amz-content-sha256": payloadHash,
       "x-amz-date": amzDate,
