@@ -71,7 +71,8 @@ test("accepts a correctly signed, tenant/job-bound, short-lived dispatch exactly
 test("rejects forged, altered, unknown-key, wrong-audience, and wrong-subject dispatches", async () => {
   const good = tokenFor(baseClaims);
   const [payload, signature] = good.split(".");
-  const tampered = `${Buffer.from(JSON.stringify({ ...baseClaims, tenant_id: "tenant-b" })).toString("base64url")}.${signature}`;
+  const tamperedPayload = Buffer.from(serializeEnterpriseWorkerDispatchClaims({ ...baseClaims, tenant_id: "tenant-b" }));
+  const tampered = `${tamperedPayload.toString("base64url")}.${signature}`;
   await assert.rejects(() => verifyEnterpriseWorkerDispatch(tampered, trust()), /signature/);
   await assert.rejects(() => verifyEnterpriseWorkerDispatch(`${payload}.${"A".repeat(86)}`, trust()), /signature/);
   await assert.rejects(
