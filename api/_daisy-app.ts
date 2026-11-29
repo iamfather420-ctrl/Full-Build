@@ -14,30 +14,43 @@ app.get(['/healthz', '/api/healthz'], (_req, res) => {
 let prepared: Promise<void> | undefined;
 
 async function prepare(): Promise<void> {
+  let authAvailable = false;
   try {
-    const [{ authMiddleware }, authMod, enterpriseMod] = await Promise.all([
+    const [{ authMiddleware }, authMod] = await Promise.all([
       import('../artifacts/api-server/src/middlewares/authMiddleware.js'),
       import('../artifacts/api-server/src/routes/auth_native.js'),
-      import('../src/enterprise/http.js'),
     ]);
     app.use(cookieParser());
     app.use((req, res, next) => {
       Promise.resolve(authMiddleware(req, res, next)).catch(next);
     });
     app.use(authMod.default);
-
-    // Enterprise intake shares the verified OIDC + active-membership boundary.
-    // Both prefixes are mounted because Vercel's catch-all API function can
-    // receive either the stripped function path or the original /api path.
-    // The router independently re-checks the authenticated tenant principal.
-    app.use('/enterprise', enterpriseMod.enterpriseRouter);
-    app.use('/api/enterprise', enterpriseMod.enterpriseRouter);
+    authAvailable = true;
   } catch {
-    // Preview has no tenant database. Leave claims unset so protected routes
-    // are not mounted and Daisy's proxy continues to fail closed.
+    // Authentication remains unavailable and protected enterprise routes stay unmounted.
   }
-  app.use('/daisy', daisyVercelProxyRouter);
-  app.use('/api/daisy', daisyVercelProxyRouter);
+
+  // Enterprise initialization is isolated from authentication initialization:
+  // an enterprise import failure must never suppress the existing OIDC stack.
+  if (authAvailable) {
+    try {
+      const enterpriseMod = await import('../src/enterprise/http.js');
+      // Both prefixes are mounted because Vercel's catch-all API function can
+      // receive either the stripped function path or the original /api path.
+      // The router independently re-checks the authenticated tenant principal.
+      app.use('/enterprise', enterpriseMod.enterpriseRouter);
+      app.use('/api/enterprise', enterpriseMod.enterpriseRouter);
+    } catch {
+      // Enterprise intake fails closed without disabling unrelated auth routes.
+    }
+  }
+
+  // Enterprise profile intentionally does not expose Daisy proxy routes.
+  // Daisy's activation/consensus gate remains mandatory for Daisy deployments.
+  if (process.env.SOLVEX_DEPLOYMENT_PROFILE !== 'enterprise') {
+    app.use('/daisy', daisyVercelProxyRouter);
+    app.use('/api/daisy', daisyVercelProxyRouter);
+  }
   app.use((err: unknown, req: Request, res: Response, _next: express.NextFunction) => {
     req.log?.error({ err }, 'SolveX API request failed');
     if (!res.headersSent) res.status(500).json({ error: 'API_REQUEST_FAILED' });

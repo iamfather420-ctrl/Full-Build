@@ -14,7 +14,7 @@ export interface ProductionConsensusGateDependencies {
 }
 
 export type ProductionConsensusGateResult =
-  | { status: 'SKIPPED'; reason: 'NON_PRODUCTION_BUILD' }
+  | { status: 'SKIPPED'; reason: 'NON_PRODUCTION_BUILD' | 'ENTERPRISE_PROFILE_DAISY_GATE_NOT_APPLICABLE' }
   | { status: 'VERIFIED'; source_commit_sha: string; certificate_sha256: string };
 
 const defaultDependencies: ProductionConsensusGateDependencies = {
@@ -29,6 +29,17 @@ export async function runProductionConsensusGate(
 ): Promise<ProductionConsensusGateResult> {
   if (env.VERCEL_ENV !== 'production') {
     return { status: 'SKIPPED', reason: 'NON_PRODUCTION_BUILD' };
+  }
+
+  // Enterprise deployments do not activate or expose Daisy. Keep the default
+  // production profile Daisy-strict; only the explicit enterprise profile
+  // skips this Daisy-only activation proof.
+  const deploymentProfile = env.SOLVEX_DEPLOYMENT_PROFILE?.trim().toLowerCase() || 'daisy';
+  if (deploymentProfile === 'enterprise') {
+    return { status: 'SKIPPED', reason: 'ENTERPRISE_PROFILE_DAISY_GATE_NOT_APPLICABLE' };
+  }
+  if (deploymentProfile !== 'daisy') {
+    throw new Error('PRODUCTION_DEPLOYMENT_BLOCKED:INVALID_DEPLOYMENT_PROFILE');
   }
 
   const sourceCommit = env.VERCEL_GIT_COMMIT_SHA?.trim().toLowerCase();
@@ -74,7 +85,9 @@ export async function runProductionConsensusGate(
 async function main(): Promise<void> {
   const result = await runProductionConsensusGate();
   if (result.status === 'SKIPPED') {
-    process.stdout.write('Production consensus gate skipped for non-production build.\n');
+    process.stdout.write(result.reason === 'ENTERPRISE_PROFILE_DAISY_GATE_NOT_APPLICABLE'
+      ? 'Enterprise profile selected; Daisy routes are disabled and Daisy activation consensus is not evaluated for this deployment.\n'
+      : 'Production consensus gate skipped for non-production build.\n');
     return;
   }
   process.stdout.write('Verified 3-of-3 independent model consensus for source ' +

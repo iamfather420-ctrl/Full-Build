@@ -19,11 +19,48 @@ test('preview and development builds do not require production consent', async (
   assert.equal(storeOpened, false);
 });
 
-test('production build fails closed when the activation gate is not active', async () => {
+test('enterprise production profile skips only the Daisy activation proof', async () => {
+  let recordRead = false;
+  let storeOpened = false;
+  const result = await runProductionConsensusGate({
+    VERCEL_ENV: 'production',
+    SOLVEX_DEPLOYMENT_PROFILE: 'enterprise'
+  }, {
+    readRecord: () => {
+      recordRead = true;
+      return null;
+    },
+    isActivationActive: () => false,
+    createStore: async () => {
+      storeOpened = true;
+      throw new Error('enterprise profile must not connect to Daisy consensus storage');
+    }
+  });
+  assert.deepEqual(result, {
+    status: 'SKIPPED',
+    reason: 'ENTERPRISE_PROFILE_DAISY_GATE_NOT_APPLICABLE'
+  });
+  assert.equal(recordRead, false);
+  assert.equal(storeOpened, false);
+});
+
+test('unknown production deployment profile fails closed', async () => {
+  await assert.rejects(
+    () => runProductionConsensusGate({
+      VERCEL_ENV: 'production',
+      SOLVEX_DEPLOYMENT_PROFILE: 'anything-else',
+      VERCEL_GIT_COMMIT_SHA: sourceCommit
+    }),
+    /INVALID_DEPLOYMENT_PROFILE/
+  );
+});
+
+test('Daisy production profile still fails closed when the activation gate is not active', async () => {
   let storeOpened = false;
   await assert.rejects(
     () => runProductionConsensusGate({
       VERCEL_ENV: 'production',
+      SOLVEX_DEPLOYMENT_PROFILE: 'daisy',
       VERCEL_GIT_COMMIT_SHA: sourceCommit
     }, {
       readRecord: () => null,
@@ -49,6 +86,7 @@ test('production build fails closed if the human authorization is not bound to a
   await assert.rejects(
     () => runProductionConsensusGate({
       VERCEL_ENV: 'production',
+      SOLVEX_DEPLOYMENT_PROFILE: 'daisy',
       VERCEL_GIT_COMMIT_SHA: sourceCommit
     }, {
       readRecord: () => record,
@@ -73,6 +111,7 @@ test('production build rejects activation evidence bound to another source commi
   await assert.rejects(
     () => runProductionConsensusGate({
       VERCEL_ENV: 'production',
+      SOLVEX_DEPLOYMENT_PROFILE: 'daisy',
       VERCEL_GIT_COMMIT_SHA: sourceCommit
     }, {
       readRecord: () => record,
