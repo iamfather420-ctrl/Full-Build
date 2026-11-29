@@ -215,6 +215,8 @@ jobs:
         run: bun run test:enterprise-solution-jobs
       - name: Signed enterprise worker dispatch and replay-protection tests
         run: bun run test:enterprise-worker-boundary
+      - name: Independent enterprise verifier attestation trust tests
+        run: bun run test:enterprise-verifier-boundary
       - name: Enterprise invariants
         run: bun run verify:enterprise
       - name: Formal verification corpus
