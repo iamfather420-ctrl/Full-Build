@@ -42,6 +42,15 @@ Marketplace publication, purchases, deployment, payments, and customer execution
 | Commercial controls | Payments remain disabled; marketplace is outside the enterprise execution path | Intentionally restricted | Keep disabled until separate commercial authorization and control evidence exist |
 | BDC evidence pack | This register plus architecture and rollout documentation | In progress | Add verified security, continuity, support, SLA, onboarding, and financial/business materials; do not claim certification or readiness without evidence |
 
+## Tenant isolation trust boundary
+
+The current RLS policies use `current_setting('app.tenant_id', true)`. This is safe only when the trusted server/control-plane code derives that value from a verified identity or signed worker dispatch and does not expose arbitrary SQL execution. A database principal capable of arbitrary SQL can set a custom GUC itself; therefore these policies alone are **not** a defense against compromised database credentials or arbitrary SQL execution.
+
+- Never put a database credential in the worker sandbox or customer process.
+- Keep the worker-control database credential only in the trusted enterprise API/control plane.
+- Do not describe the current GUC-based policy as cryptographic isolation from a compromised DB principal.
+- Before production, choose and test a stronger DB trust boundary (for example, tenant-scoped DB principals or a database-verified signed tenant context) and prove it against an adversarial cross-tenant test.
+
 ## CI evidence — what it proves and does not prove
 
 The main-branch Build and Enterprise CI run:
@@ -70,7 +79,7 @@ This run proves the checked-in workflow completed successfully in its CI environ
 Implemented in this PR: a source-level Ed25519 verifier, strict claim allowlist, short token lifetime, worker-image digest allowlist, pinned sandbox-policy digest, and replay-store interface backed by a tenant-scoped Neon adapter. Migration 0007 adds the nonce table and grants only when a dedicated worker role already exists. These components are not wired to a dispatch issuer or deployed worker.
 
 1. Provision and audit a dedicated signing issuer and key rotation; no signing key is committed to the repository.
-2. Create a dedicated non-superuser, non-BYPASSRLS worker database role and credential; the migration deliberately does not create roles.
+2. Create a dedicated non-superuser, non-BYPASSRLS control-plane database role for worker state; never give this credential to the worker sandbox. The migration deliberately does not create roles.
 3. Apply migration 0007 only after migration 0006 and the approved backup/restore process.
 4. Configure the exact immutable worker image digest and sandbox-policy digest in the verifier.
 5. Verify issuer, audience, subject, expiry, tenant, job, worker, source digest, sandbox-policy digest, and execution-profile claims.
