@@ -104,7 +104,10 @@ export function createS3EnterpriseArtifactStore(): EnterpriseArtifactStore {
       Authorization: authorization,
     };
     if (contentType) headers["content-type"] = contentType;
-    return fetch(url, { method, headers, body: method === "PUT" ? body : undefined, redirect: "error" });
+    return fetch(url, {
+      method, headers, body: method === "PUT" ? body : undefined,
+      redirect: "error", signal: AbortSignal.timeout(15_000),
+    });
   }
 
   return {
@@ -138,9 +141,23 @@ export function createS3EnterpriseArtifactStore(): EnterpriseArtifactStore {
       }
       const response = await request("GET", input.objectKey);
       if (!response.ok) throw new EnterpriseArtifactStoreUnavailable(`Artifact object read failed with HTTP ${response.status}.`);
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (bytes.length < 1 || bytes.length > ENTERPRISE_ARTIFACT_MAX_BYTES ||
-          sha256(bytes) !== input.expectedSha256) {
+      const declaredLength = Number(response.headers.get("content-length") ?? "0");
+      if (Number.isFinite(declaredLength) && declaredLength > ENTERPRISE_ARTIFACT_MAX_BYTES) {
+        throw new EnterpriseArtifactStoreUnavailable("Artifact response exceeds the 20 MiB limit.");
+      }
+      const chunks: Buffer[] = [];
+      let total = 0;
+      if (!response.body) throw new EnterpriseArtifactStoreUnavailable("Artifact response body is missing.");
+      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+        const part = Buffer.from(chunk);
+        total += part.length;
+        if (total > ENTERPRISE_ARTIFACT_MAX_BYTES) {
+          throw new EnterpriseArtifactStoreUnavailable("Artifact response exceeds the 20 MiB limit.");
+        }
+        chunks.push(part);
+      }
+      const bytes = Buffer.concat(chunks, total);
+      if (bytes.length < 1 || sha256(bytes) !== input.expectedSha256) {
         throw new EnterpriseArtifactStoreUnavailable("Artifact size or SHA-256 integrity check failed.");
       }
       return bytes;
