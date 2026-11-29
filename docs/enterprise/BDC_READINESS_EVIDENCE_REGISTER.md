@@ -183,3 +183,27 @@ This addendum supersedes the earlier statement above that no Vercel project was 
 - No new paid resource was created, no production deployment was performed, and no secret or live database setting was changed.
 
 **Current hosting disposition:** a Full-Build Vercel project and a READY preview are evidenced by the PR integration comment, but a protected production runtime is not established. Render has no dedicated enterprise runtime. Keep production execution BLOCKED.
+
+
+## Follow-on implementation evidence — 2026-11-29
+
+### Artifact storage adapter — source implemented, storage not provisioned
+- Added `src/enterprise/artifact-store.ts`: S3-compatible SigV4 PUT/GET adapter using HTTPS only, private object requests (no public ACL), tenant-hashed object-key namespaces, UUID job paths, a 20 MiB hard size limit, strict content-type allowlist, and SHA-256 verification on retrieval.
+- Added `src/enterprise/artifact-store.test.ts` and CI step `test:enterprise-artifact-store` for missing-configuration fail-closed behavior, upload/download integrity, tenant namespace isolation, and digest mismatch rejection.
+- The existing Neon branch `br-noisy-surf-axrdle48` reports object storage enabled, but its bucket listing is empty. No bucket, credential, or object was created. Bucket provisioning and credentials may incur usage/cost and require an explicit resource decision.
+- Required runtime variables (names only): `SOLVEX_ENTERPRISE_ARTIFACT_S3_ENDPOINT`, `SOLVEX_ENTERPRISE_ARTIFACT_S3_BUCKET`, `SOLVEX_ENTERPRISE_ARTIFACT_S3_REGION`, `SOLVEX_ENTERPRISE_ARTIFACT_S3_ACCESS_KEY_ID`, `SOLVEX_ENTERPRISE_ARTIFACT_S3_SECRET_ACCESS_KEY`, and `SOLVEX_ENTERPRISE_ARTIFACT_STORAGE_PROFILE`. Secret values must be supplied through the approved secret manager, never Git.
+
+### Six-workstream closure status after this commit
+| Workstream | Source implementation | Live/operational evidence | Disposition |
+|---|---|---|---|
+| 1. Persistence and tenant isolation | Migrations 0006–0008, forced-RLS checks, least-privilege grants, and disposable-branch CI integration | Live production migration, backup-before-migration, runtime-role adversarial tests, and restore evidence not supplied | **PARTIAL — production blocked** |
+| 2. Worker identity and dispatch | Ed25519 dispatch verifier, replay nonce adapter, signed claim binding | No issuer/key deployment, worker service identity, lease/dispatch service, or revocation drill | **PARTIAL — not connected** |
+| 3. Tenant-isolated execution | Signed dispatch is required for stage transitions; artifact store adapter now exists | No provisioned hardened microVM/isolation service or independent network/filesystem/resource-limit proof; legacy pipeline remains prohibited | **BLOCKED** |
+| 4. Independent verification and evidence | Separate verifier attestation trust module, migration 0008, evidence-bundle digest binding, customer evidence withholding | No independently hosted verifier process, separate credentials/keys, actual artifact verification run, or signed live attestation | **PARTIAL — not connected** |
+| 5. Hosting and operations | Vercel preview build for PR source; source-level checks | Preview is not production; no dedicated enterprise API/worker/verifier deployment, production secrets, monitoring, TLS/domain smoke test, restore drill, or incident exercise | **BLOCKED** |
+| 6. BDC readiness package | Architecture/evidence register and explicit trust-boundary limitations | No independently evidenced SLA, support/on-call coverage, measured RPO/RTO, restore result, security assessment, or approved cost/use-of-funds schedule | **PARTIAL — not representable as operationally ready** |
+
+### Explicit release decision
+The new adapter is source code, not proof of a configured object store. The worker-dispatch verifier is not a worker. The verifier-attestation parser is not an independent verifier service. The Vercel preview is not production hosting. No production migration, bucket, credential, paid resource, or service was provisioned by this follow-on change.
+
+**Release remains BLOCKED** until a hardened executor and separate verifier are deployed with distinct identities; artifact storage is provisioned and tested; migrations are applied through an approved backup/restore workflow; and live operational drills produce immutable evidence. Never convert missing provider access, keys, or infrastructure into a passing gate.
