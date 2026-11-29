@@ -207,3 +207,5 @@ This addendum supersedes the earlier statement above that no Vercel project was 
 The new adapter is source code, not proof of a configured object store. The worker-dispatch verifier is not a worker. The verifier-attestation parser is not an independent verifier service. The Vercel preview is not production hosting. No production migration, bucket, credential, paid resource, or service was provisioned by this follow-on change.
 
 **Release remains BLOCKED** until a hardened executor and separate verifier are deployed with distinct identities; artifact storage is provisioned and tested; migrations are applied through an approved backup/restore workflow; and live operational drills produce immutable evidence. Never convert missing provider access, keys, or infrastructure into a passing gate.
+
+- Added `docs/enterprise/OPERATIONS_AND_RECOVERY_RUNBOOK.md`: fail-closed incident containment, dispatch pause, key revocation, isolated DB restore drill, object integrity reconciliation, worker/verifier recovery, alert requirements, severity handling, and a mandatory drill evidence record. It is an unexecuted procedure; no RPO/RTO or operational claim is made.
