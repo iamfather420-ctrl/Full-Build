@@ -28,6 +28,13 @@ CREATE POLICY worker_dispatch_nonces_tenant_isolation
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_worker') THEN
+    IF EXISTS (
+      SELECT 1 FROM pg_roles
+       WHERE rolname = 'solvex_enterprise_worker'
+         AND (rolsuper OR rolbypassrls OR rolcreaterole OR NOT rolcanlogin)
+    ) THEN
+      RAISE EXCEPTION 'solvex_enterprise_worker must be LOGIN, non-superuser, non-BYPASSRLS, and unable to create roles';
+    END IF;
     GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_worker;
     GRANT SELECT, INSERT ON solvex_enterprise.worker_dispatch_nonces TO solvex_enterprise_worker;
     GRANT SELECT ON solvex_enterprise.solution_jobs TO solvex_enterprise_worker;
