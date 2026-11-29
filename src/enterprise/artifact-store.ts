@@ -1,0 +1,151 @@
+import { createHash, createHmac, randomUUID } from "node:crypto";
+
+export const ENTERPRISE_ARTIFACT_MAX_BYTES = 20 * 1024 * 1024;
+export type EnterpriseArtifactContentType =
+  | "text/plain" | "application/json" | "application/zip" | "application/octet-stream";
+
+export interface StoredEnterpriseArtifact {
+  objectKey: string;
+  storageProfile: string;
+  artifactSha256: string;
+  contentType: EnterpriseArtifactContentType;
+  sizeBytes: number;
+}
+
+export interface EnterpriseArtifactStore {
+  put(input: {
+    tenantId: string; jobId: string; content: Uint8Array;
+    contentType: EnterpriseArtifactContentType;
+  }): Promise<StoredEnterpriseArtifact>;
+  get(input: { tenantId: string; objectKey: string; expectedSha256: string }): Promise<Buffer>;
+}
+
+export class EnterpriseArtifactStoreUnavailable extends Error {
+  constructor(message: string) { super(message); this.name = "EnterpriseArtifactStoreUnavailable"; }
+}
+
+function required(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new EnterpriseArtifactStoreUnavailable(`Artifact storage is not configured: ${name}.`);
+  return value;
+}
+
+function sha256(value: Uint8Array | string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function hmac(key: Buffer | string, value: string): Buffer {
+  return createHmac("sha256", key).update(value, "utf8").digest();
+}
+
+function awsEncode(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, char =>
+    `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function signingKey(secret: string, date: string, region: string): Buffer {
+  const dateKey = hmac(`AWS4${secret}`, date);
+  const regionKey = hmac(dateKey, region);
+  const serviceKey = hmac(regionKey, "s3");
+  return hmac(serviceKey, "aws4_request");
+}
+
+function tenantPrefix(tenantId: string): string {
+  if (!tenantId || tenantId.length > 128) throw new TypeError("Tenant identifier is invalid.");
+  return `tenant-${sha256(tenantId).slice(0, 32)}`;
+}
+
+function objectPath(endpoint: URL, bucket: string, key: string): string {
+  const base = endpoint.pathname.replace(/\/$/, "");
+  return `${base}/${awsEncode(bucket)}/${key.split("/").map(awsEncode).join("/")}`;
+}
+
+/** Private S3-compatible object storage adapter. It never creates public ACLs or exposes bucket credentials. */
+export function createS3EnterpriseArtifactStore(): EnterpriseArtifactStore {
+  const endpoint = new URL(required("SOLVEX_ENTERPRISE_ARTIFACT_S3_ENDPOINT"));
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new EnterpriseArtifactStoreUnavailable("Artifact endpoint must be a credential-free HTTPS origin.");
+  }
+  const bucket = required("SOLVEX_ENTERPRISE_ARTIFACT_S3_BUCKET");
+  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) throw new EnterpriseArtifactStoreUnavailable("Artifact bucket name is invalid.");
+  const region = required("SOLVEX_ENTERPRISE_ARTIFACT_S3_REGION");
+  const accessKey = required("SOLVEX_ENTERPRISE_ARTIFACT_S3_ACCESS_KEY_ID");
+  const secretKey = required("SOLVEX_ENTERPRISE_ARTIFACT_S3_SECRET_ACCESS_KEY");
+  const profile = required("SOLVEX_ENTERPRISE_ARTIFACT_STORAGE_PROFILE");
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(profile)) throw new EnterpriseArtifactStoreUnavailable("Artifact storage profile identifier is invalid.");
+
+  async function request(method: "PUT" | "GET", key: string, body?: Buffer, contentType?: string): Promise<Response> {
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+    const date = amzDate.slice(0, 8);
+    const path = objectPath(endpoint, bucket, key);
+    const payloadHash = sha256(body ?? Buffer.alloc(0));
+    const canonicalHeaders = [
+      `host:${endpoint.host.toLowerCase()}\n`,
+      `x-amz-content-sha256:${payloadHash}\n`,
+      `x-amz-date:${amzDate}\n`,
+      ...(contentType ? [`content-type:${contentType.trim()}\n`] : []),
+    ].join("");
+    const signedHeaders = contentType
+      ? "host;x-amz-content-sha256;x-amz-date;content-type"
+      : "host;x-amz-content-sha256;x-amz-date";
+    const canonicalRequest = [method, path, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
+    const scope = `${date}/${region}/s3/aws4_request`;
+    const stringToSign = [
+      "AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest),
+    ].join("\n");
+    const signature = createHmac("sha256", signingKey(secretKey, date, region))
+      .update(stringToSign, "utf8").digest("hex");
+    const authorization = `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+    const url = new URL(endpoint);
+    url.pathname = path;
+    url.search = "";
+    const headers: Record<string, string> = {
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amzDate,
+      Authorization: authorization,
+    };
+    if (contentType) headers["content-type"] = contentType;
+    return fetch(url, { method, headers, body: method === "PUT" ? body : undefined, redirect: "error" });
+  }
+
+  return {
+    async put(input) {
+      const content = Buffer.from(input.content);
+      if (content.length < 1 || content.length > ENTERPRISE_ARTIFACT_MAX_BYTES) {
+        throw new TypeError("Artifact size must be between 1 byte and 20 MiB.");
+      }
+      if (!["text/plain", "application/json", "application/zip", "application/octet-stream"].includes(input.contentType)) {
+        throw new TypeError("Artifact content type is not permitted.");
+      }
+      const jobId = input.jobId.toLowerCase();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(jobId)) {
+        throw new TypeError("Artifact job identifier is invalid.");
+      }
+      const objectKey = `${tenantPrefix(input.tenantId)}/jobs/${jobId}/artifacts/${randomUUID()}`;
+      const artifactSha256 = sha256(content);
+      const response = await request("PUT", objectKey, content, input.contentType);
+      if (!response.ok) throw new EnterpriseArtifactStoreUnavailable(`Artifact object write failed with HTTP ${response.status}.`);
+      return {
+        objectKey, storageProfile: profile, artifactSha256,
+        contentType: input.contentType, sizeBytes: content.length,
+      };
+    },
+    async get(input) {
+      if (!/^[a-f0-9]{64}$/.test(input.expectedSha256)) throw new TypeError("Expected artifact digest is invalid.");
+      const prefix = `${tenantPrefix(input.tenantId)}/jobs/`;
+      if (!input.objectKey.startsWith(prefix) || input.objectKey.includes("..") ||
+          input.objectKey.includes("\\") || input.objectKey.startsWith("/")) {
+        throw new EnterpriseArtifactStoreUnavailable("Artifact key is outside the authenticated tenant namespace.");
+      }
+      const response = await request("GET", input.objectKey);
+      if (!response.ok) throw new EnterpriseArtifactStoreUnavailable(`Artifact object read failed with HTTP ${response.status}.`);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length < 1 || bytes.length > ENTERPRISE_ARTIFACT_MAX_BYTES ||
+          sha256(bytes) !== input.expectedSha256) {
+        throw new EnterpriseArtifactStoreUnavailable("Artifact size or SHA-256 integrity check failed.");
+      }
+      return bytes;
+    },
+  };
+}
