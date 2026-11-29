@@ -32,8 +32,8 @@ Marketplace publication, purchases, deployment, payments, and customer execution
 | Intake tenant isolation | Live Neon audit previously confirmed forced RLS and a non-bypass runtime role for `problem_submissions` | Partially verified | Repeat against the current target and retain query-level evidence |
 | Review/job/evidence persistence | Additive migration `packages/db/migrations/0006_enterprise_solution_jobs.sql` exists in source | Migration NOT CONFIRMED APPLIED | Reconcile migration history, verify backup/recovery, apply only through approved migration process, then verify all four tables, forced RLS, policies, and least-privilege grants |
 | Human review and job queue | Tenant-scoped review, queue, stage-record, and final-review methods exist in `src/enterprise/solution-jobs.ts` | Implemented in source; depends on migration and runtime credentials | Run restart/readback and two-tenant isolation tests against the actual runtime role |
-| Worker identity and dispatch | Public API reports `worker_dispatch: NOT_CONNECTED`; worker methods are internal interfaces | **Blocking** | Implement separately authenticated worker identity, signed dispatch, tenant-bound claims, replay protection, and revocation |
-| Execution isolation | Legacy `src/solutions/SolutionPipeline.ts` uses hard-coded tenant state, global persistence/singletons, and a marketplace publication probe | **Blocking** | Replace with explicit tenant-scoped repositories and a side-effect-free execution profile; prove network, filesystem, process, resource, and cross-tenant restrictions |
+| Worker identity and dispatch | Ed25519 signed-dispatch verifier, immutable worker-image allowlist, pinned sandbox-policy digest, short-lived claims, private verified-dispatch brand, and tenant-scoped one-time nonce store adapter are implemented in source. Migration 0007 adds the replay table and optional worker-role grants. No signing issuer, configured key, worker runtime, or public worker route exists. | **Partial / NOT CONNECTED** | Provision and audit the dispatch issuer and key rotation; create the dedicated least-privilege worker role and credential; apply migration 0007 after migration 0006; configure exact worker image and sandbox-policy digests; implement dispatch, revocation, lease, and worker runtime; prove crash recovery and replay rejection against disposable Neon |
+| Execution isolation | Enterprise job receipts now require a cryptographically verified dispatch, must match its tenant/job/worker/source digest, and are accepted strictly in stage order. A failed or blocked stage immediately terminalizes the job. Enterprise stage 21 is explicitly an evidence-package seal and not marketplace publication. The legacy `src/solutions/SolutionPipeline.ts` remains unsuitable for enterprise execution. | **Blocking** | Build a separate enterprise-only runner with explicit tenant-scoped repositories and a digest-pinned sandbox; do not invoke the legacy singleton pipeline; prove network, filesystem, process, resource, and cross-tenant restrictions |
 | Stage evidence and verification | Stage receipt schema and source-hash-bound persistence exist | Partial | Bind each receipt to a real worker execution, immutable source digest, stage order, independent verifier result, and signed evidence chain |
 | Customer evidence delivery | Tenant-scoped job read exists; complete customer evidence projection/audit API is not established | **Blocking** | Implement least-privilege customer evidence endpoints, redaction, retention/deletion, export, and audit history |
 | Runtime hosting | Previous hosting audit found no Vercel project linked to Full-Build and no dedicated SolveX enterprise service on Render | **Blocking** | Select and approve a dedicated enterprise runtime; do not reuse Daisy staging or Discover Engine |
@@ -67,14 +67,20 @@ This run proves the checked-in workflow completed successfully in its CI environ
 **Gate:** no worker dispatch until all six steps have evidence.
 
 ### 2. Worker identity and dispatch
-1. Define a dedicated worker principal distinct from a customer principal.
-2. Verify signed identity claims (issuer, audience, subject, expiry, tenant, job, worker, and execution profile).
-3. Reject missing, expired, replayed, wrong-tenant, wrong-job, or revoked credentials.
-4. Use a signed, bounded dispatch envelope with immutable source and worker-image digests.
+Implemented in this PR: a source-level Ed25519 verifier, strict claim allowlist, short token lifetime, worker-image digest allowlist, sandbox-policy digest pin, and replay-store interface backed by a tenant-scoped Neon adapter. Migration 0007 adds the nonce table and grants only when a dedicated worker role already exists. These components are not wired to a dispatch issuer or deployed worker.
+
+1. Provision and audit a dedicated signing issuer and key rotation; no signing key is committed to the repository.
+2. Create a dedicated non-superuser, non-BYPASSRLS worker database role and credential; the migration deliberately does not create roles.
+3. Apply migration 0007 only after migration 0006 and the approved backup/restore process.
+4. Configure the exact immutable worker image digest and sandbox policy digest in the verifier.
+5. Define a dedicated worker principal distinct from a customer principal.
+6. Verify signed identity claims (issuer, audience, subject, expiry, tenant, job, worker, source digest, sandbox policy digest, and execution profile).
+7. Reject missing, expired, replayed, wrong-tenant, wrong-job, or revoked credentials.
+8. Use a signed, bounded dispatch envelope with immutable source and worker-image digests.
 5. Ensure public customer routes cannot start workers or submit worker receipts.
 6. Prove crash recovery, retry idempotency, cancellation, and worker revocation.
 
-**Gate:** no execution until identity and dispatch are independently tested.
+**Gate:** no execution until the issuer, worker role, migrations, pinned sandbox, replay store, and dispatch are independently tested.
 
 ### 3. Tenant-safe solution execution
 1. Do not call the legacy pipeline directly.
@@ -127,6 +133,16 @@ Do not represent the platform as certified, compliant, production-ready, or alre
 - No marketplace publication, payment, purchase, deployment, or customer execution follows implicitly from problem approval or solution review.
 - Missing evidence means BLOCKED, not PASS.
 - No production migration or deployment is implied by a code merge or passing CI.
+
+## PR implementation added on 2026-11-29
+
+- `src/enterprise/worker-boundary.ts`: Ed25519 dispatch verification, strict claims, 5-minute maximum lifetime, worker-image allowlist, sandbox-policy digest pin, replay-store contract, and separate worker database credential adapter.
+- `src/enterprise/worker-boundary.test.ts`: signature tampering, key/audience/subject rejection, expiration, replay, image allowlist, sandbox-policy pin, and private verification-brand tests.
+- `packages/db/migrations/0007_enterprise_worker_dispatch_nonces.sql`: tenant-scoped nonce table with forced RLS and conditional least-privilege worker grants. Not applied.
+- `src/enterprise/solution-jobs.ts`: worker transitions now accept only a branded verified dispatch; receipts must match the signed tenant/job/worker/source and advance in order; FAILED/BLOCKED immediately stops the job; enterprise stage 21 no longer seals a marketplace offer.
+- CI now includes the worker-boundary regression suite.
+
+These changes establish a tested source-level authorization boundary, not a running worker or completed sandbox. The existing stage-evidence schema still requires live migration and DB-role verification before use.
 
 ## Current decision
 
