@@ -293,12 +293,16 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     )
     SELECT j.id AS job_id, j.tenant_id, j.worker_id, j.status AS job_status,
            j.source_sha256,
+           p.title AS problem_title, p.description AS problem_description,
+           p.industry AS problem_industry, p.constraints AS problem_constraints,
            a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
            s.stage_number, s.stage_name, s.status, s.duration_ms,
            s.source_sha256 AS stage_source_sha256,
            s.customer_evidence, s.reason, s.recorded_at
       FROM solvex_enterprise.solution_jobs j
       CROSS JOIN tenant_context
+      JOIN solvex_enterprise.problem_submissions p
+        ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
       JOIN solvex_enterprise.solution_job_artifacts a
         ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
        AND a.artifact_sha256 = j.source_sha256
@@ -320,6 +324,12 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     job_id: String(first.job_id),
     worker_id: String(first.worker_id),
     source_sha256: String(first.source_sha256),
+    problem: {
+      title: String(first.problem_title),
+      description: String(first.problem_description),
+      industry: String(first.problem_industry),
+      constraints: Array.isArray(first.problem_constraints) ? first.problem_constraints : [],
+    },
     artifact: {
       object_key: String(first.object_key),
       storage_profile: String(first.storage_profile),
