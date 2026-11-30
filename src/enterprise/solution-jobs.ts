@@ -621,10 +621,10 @@ export async function recordEnterpriseStageEvidence(
 
 
 /**
- * Persist the source artifact only after checking the signed dispatch and confirming
- * the job is still owned by that tenant/worker/source digest. The artifact store
- * performs the byte-level SHA-256 check; this function commits the immutable
- * object identity under the same tenant-scoped database boundary.
+ * Control-plane only: call after the API verifies the worker response and signed dispatch.
+ * Never run this inside the worker sandbox; it uses server-held database and object-store
+ * credentials. The artifact store checks the exact bytes against the signed source digest,
+ * then this function commits object metadata under the same tenant/job/worker boundary.
  */
 export async function storeEnterpriseJobArtifact(
   dispatch: VerifiedEnterpriseWorkerDispatch,
