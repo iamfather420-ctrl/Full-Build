@@ -29,9 +29,9 @@ This file is the current no-cost audit snapshot. It supplements (and where newer
 
 - Existing team: SolveX B2B Solutions, Hobby plan.
 - Existing project: `full-build`, linked to this repository.
-- Exact PR-head deployment `dpl_Gk19epUZtnYLzBwNrKQJ9ZPEMJDN` is READY at [preview URL](https://full-build-20f1qhs14-solvex-b2b-solutions.vercel.app).
-- Deployment target is null and project reports `live: false`; treat this as preview/build evidence only, not production hosting.
-- No plan upgrade, new project, or production promotion is authorized. Respect the Hobby deployment quota; do not retry deployments if the provider rejects them for quota.
+- Latest Git-integrated PR preview deployment `dpl_3F5771g4NUTCARyrQHHGmc2B8b3k` is READY for commit `499e242df8c821e8e78e0331d3580a74068a0b3b` at [preview URL](https://full-build-jlcrjwb0q-solvex-b2b-solutions.vercel.app); its alias is `https://full-build-git-enterprise-bdc-readi-3c3b1f-solvex-b2b-solutions.vercel.app`.
+- Deployment target is null (preview, not production). This is build/preview evidence only, not production hosting, worker execution, or production promotion.
+- Earlier manual deployment attempts hit the Hobby `api-deployments-free-per-day` quota. No manual deployment was retried, no plan upgrade/new project was made, and no production promotion is authorized.
 
 ### Render
 

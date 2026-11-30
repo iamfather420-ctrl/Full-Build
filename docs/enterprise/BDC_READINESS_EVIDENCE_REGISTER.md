@@ -44,8 +44,9 @@ Marketplace publication, purchases, deployment, payments, and customer execution
 
 ## Hosting verification — current no-cost audit (2026-11-29)
 
-- Vercel team SolveX B2B Solutions is on the Hobby plan. Existing project full-build is linked to this repository. The inspected PR deployment was READY but had target null and project live=false; it is a preview, not production.
-- Vercel deployment quota was exceeded (api-deployments-free-per-day). Do not retry deployments while quota-blocked and do not upgrade the plan under the $0 resource limit.
+- Vercel team SolveX B2B Solutions is on the Hobby plan. Existing project full-build is linked to this repository. Git-integrated PR preview deployment dpl_3F5771g4NUTCARyrQHHGmc2B8b3k is READY for commit 499e242df8c821e8e78e0331d3580a74068a0b3b; its target is null and it is preview-only, not production.
+- The preview alias is https://full-build-git-enterprise-bdc-readi-3c3b1f-solvex-b2b-solutions.vercel.app. A READY preview does not prove a production API, worker, verifier, or customer execution path.
+- Earlier manual deployment attempts hit the Hobby api-deployments-free-per-day quota. No manual retry, plan upgrade, new project, or production promotion was performed.
 - Render workspace inventory contains only daisy-haminja-staging and discover-engine. Both are excluded and must not be repurposed. No dedicated enterprise API, worker, or verifier service exists.
 - Neon project plain-lake-48931656 default/production branch br-noisy-surf-axrdle48 is ready, but its object-storage bucket inventory is empty. No bucket or credentials were created.
 - Production migrations 0006–0008 remain unapplied. Disposable Neon CI migration/RLS checks are not production migration evidence.
