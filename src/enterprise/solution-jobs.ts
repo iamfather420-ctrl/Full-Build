@@ -693,6 +693,21 @@ export async function storeEnterpriseJobArtifact(
  * A metadata-only bundle is not a verification input: the verifier must receive
  * these bytes and recompute the digest itself before evaluating the solution.
  */
+export function assertEnterpriseSourceArtifactMatches(
+  bytes: Uint8Array,
+  expected: { sourceSha256: string; artifactSha256: string; sizeBytes: number },
+): string {
+  const actualSha256 = createHash("sha256").update(bytes).digest("hex");
+  if (bytes.length !== expected.sizeBytes ||
+      actualSha256 !== expected.sourceSha256 ||
+      actualSha256 !== expected.artifactSha256) {
+    throw new EnterpriseSolutionJobConflict(
+      "Independent verification blocked: retrieved solution bytes do not match the tenant/job source digest and stored artifact metadata.",
+    );
+  }
+  return actualSha256;
+}
+
 export async function getEnterpriseSourceArtifactForVerifier(
   principal: { tenantId: string },
   jobId: string,
@@ -704,14 +719,11 @@ export async function getEnterpriseSourceArtifactForVerifier(
     objectKey: artifact.object_key,
     expectedSha256: artifact.artifact_sha256,
   });
-  const actualSha256 = createHash("sha256").update(bytes).digest("hex");
-  if (bytes.length !== artifact.size_bytes ||
-      actualSha256 !== bundle.source_sha256 ||
-      actualSha256 !== artifact.artifact_sha256) {
-    throw new EnterpriseSolutionJobConflict(
-      "Independent verification blocked: retrieved solution bytes do not match the tenant/job source digest and stored artifact metadata.",
-    );
-  }
+  const actualSha256 = assertEnterpriseSourceArtifactMatches(bytes, {
+    sourceSha256: bundle.source_sha256,
+    artifactSha256: artifact.artifact_sha256,
+    sizeBytes: artifact.size_bytes,
+  });
   return {
     bundle,
     evidenceBundleSha256,
