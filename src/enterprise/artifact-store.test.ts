@@ -128,10 +128,11 @@ async function verifiedDispatchForArtifact(source: Buffer) {
 test("enterprise artifact persistence binds stored bytes and metadata to the signed tenant/job/worker/source", async () => {
   const source = Buffer.from("signed enterprise source artifact");
   const dispatch = await verifiedDispatchForArtifact(source);
+  const expectedPrefix = `tenant-${createHash("sha256").update("tenant-artifact-test").digest("hex").slice(0, 32)}/jobs/123e4567-e89b-42d3-a456-426614174000/artifacts/`;
   let putCount = 0;
   let committed: Record<string, unknown> | undefined;
   const stored = {
-    objectKey: "tenant-a/jobs/123e4567-e89b-42d3-a456-426614174000/artifacts/immutable-object",
+    objectKey: `${expectedPrefix}immutable-object`,
     storageProfile: "private-test-v1",
     artifactSha256: createHash("sha256").update(source).digest("hex"),
     contentType: "application/json" as const,
@@ -188,7 +189,7 @@ test("enterprise artifact persistence refuses digest mismatch before upload and 
     store: {
       async put() {
         return {
-          objectKey: "tenant-a/jobs/123e4567-e89b-42d3-a456-426614174000/artifacts/object",
+          objectKey: `tenant-${createHash("sha256").update("tenant-artifact-test").digest("hex").slice(0, 32)}/jobs/123e4567-e89b-42d3-a456-426614174000/artifacts/object`,
           storageProfile: "private-test-v1",
           artifactSha256: createHash("sha256").update(source).digest("hex"),
           contentType: "text/plain",
