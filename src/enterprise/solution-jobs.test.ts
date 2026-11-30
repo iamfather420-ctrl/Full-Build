@@ -11,7 +11,8 @@ import {
 test("enterprise solution pipeline has exactly 21 ordered stage definitions", () => {
   assert.equal(ENTERPRISE_PIPELINE_STAGES.length, 21);
   assert.match(ENTERPRISE_PIPELINE_STAGES[0], /Ingestion/);
-  assert.match(ENTERPRISE_PIPELINE_STAGES[20], /Marketplace Offer Sealing/);
+  assert.match(ENTERPRISE_PIPELINE_STAGES[20], /Enterprise Evidence Package Seal/);
+  assert.match(ENTERPRISE_PIPELINE_STAGES[20], /No Marketplace Publication/);
 });
 
 test("only owner and admin roles can authorize enterprise solution analysis", () => {

@@ -1,4 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVerifierAttestation } from "./verifier-boundary";
+import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store";
+import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -21,7 +24,7 @@ export const ENTERPRISE_PIPELINE_STAGES = [
   "Cryptographic SHA-256 Merkle Ledger Append",
   "Multi-Tenant Partition Key Verification",
   "Atomic Checkpoint & Reversibility Guarantee",
-  "Sovereign Marketplace Offer Sealing",
+  "Enterprise Evidence Package Seal (No Marketplace Publication)",
 ] as const;
 
 export type EnterpriseReviewDecision = "ACCEPT_FOR_ANALYSIS" | "RETURN_FOR_REVISION" | "CLOSE";
@@ -40,6 +43,13 @@ export class EnterpriseSolutionJobUnavailable extends Error {
 async function database() {
   const url = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
   if (!url) throw new EnterpriseSolutionJobUnavailable("Enterprise database credential is unavailable.");
+  const { neon } = await import("@neondatabase/serverless");
+  return neon(url);
+}
+
+async function verifierControlDatabase() {
+  const url = process.env.SOLVEX_ENTERPRISE_VERIFIER_CONTROL_DATABASE_URL;
+  if (!url) throw new EnterpriseSolutionJobUnavailable("Independent verifier control-plane database credential is unavailable.");
   const { neon } = await import("@neondatabase/serverless");
   return neon(url);
 }
@@ -254,6 +264,193 @@ export function validateEnterpriseSolutionReview(input: unknown): { decision: En
   return { decision: value.decision as EnterpriseSolutionReviewDecision, notes: notes.trim() };
 }
 
+function canonicalEvidenceJson(value: unknown): string {
+  const normalize = (item: unknown): unknown => {
+    if (item instanceof Date) return item.toISOString();
+    if (Array.isArray(item)) return item.map(normalize);
+    if (item && typeof item === "object") {
+      const record = item as Record<string, unknown>;
+      return Object.fromEntries(Object.keys(record).sort().map(key => [key, normalize(record[key])]));
+    }
+    return item;
+  };
+  return JSON.stringify(normalize(value));
+}
+
+/**
+ * Internal verifier input. It contains the persisted stage receipts only; the
+ * enterprise source artifact is not currently stored, so this bundle alone is
+ * not sufficient to independently verify generated solution code.
+ */
+export async function getEnterpriseEvidenceBundleForVerifier(
+  principal: { tenantId: string },
+  jobId: string,
+) {
+  const sql = await verifierControlDatabase();
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT j.id AS job_id, j.tenant_id, j.worker_id, j.status AS job_status,
+           j.source_sha256,
+           a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
+           s.stage_number, s.stage_name, s.status, s.duration_ms,
+           s.source_sha256 AS stage_source_sha256,
+           s.customer_evidence, s.reason, s.recorded_at
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+      JOIN solvex_enterprise.solution_job_artifacts a
+        ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+       AND a.artifact_sha256 = j.source_sha256
+      JOIN solvex_enterprise.solution_job_stage_evidence s
+        ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${jobId}::uuid
+       AND j.status = 'REVIEW_REQUIRED'
+     ORDER BY s.stage_number
+  `;
+  if (rows.length !== 21 || rows.some((row: Record<string, unknown>, index: number) =>
+    Number(row.stage_number) !== index + 1 || row.status !== "PASSED" ||
+    row.stage_source_sha256 !== rows[0]?.source_sha256)) {
+    throw new EnterpriseSolutionJobConflict("Independent verification requires all 21 ordered, passed stage receipts bound to one source digest.");
+  }
+  const first = rows[0] as Record<string, unknown>;
+  const bundle = {
+    tenant_id: String(first.tenant_id),
+    job_id: String(first.job_id),
+    worker_id: String(first.worker_id),
+    source_sha256: String(first.source_sha256),
+    artifact: {
+      object_key: String(first.object_key),
+      storage_profile: String(first.storage_profile),
+      artifact_sha256: String(first.artifact_sha256),
+      content_type: String(first.content_type),
+      size_bytes: Number(first.size_bytes),
+    },
+    stages: rows.map((row: Record<string, unknown>) => ({
+      stage_number: Number(row.stage_number),
+      stage_name: String(row.stage_name),
+      status: String(row.status),
+      duration_ms: Number(row.duration_ms),
+      source_sha256: String(row.stage_source_sha256),
+      customer_evidence: row.customer_evidence,
+      reason: row.reason === null ? null : String(row.reason),
+      recorded_at: row.recorded_at instanceof Date
+        ? row.recorded_at.toISOString() : new Date(String(row.recorded_at)).toISOString(),
+    })),
+  };
+  const evidenceBundleSha256 = createHash("sha256").update(canonicalEvidenceJson(bundle)).digest("hex");
+  return { bundle, evidenceBundleSha256 };
+}
+
+/** Persist a separately signed verifier result only against the exact stored evidence digest. */
+export async function recordEnterpriseVerifierAttestation(
+  attestation: VerifiedEnterpriseVerifierAttestation,
+) {
+  const verified = assertVerifiedEnterpriseVerifierAttestation(attestation);
+  const claims = verified.claims;
+  const bundle = await getEnterpriseEvidenceBundleForVerifier(
+    { tenantId: claims.tenant_id }, claims.job_id,
+  );
+  if (bundle.evidenceBundleSha256 !== claims.evidence_bundle_sha256 ||
+      bundle.bundle.worker_id !== claims.worker_id ||
+      bundle.bundle.source_sha256 !== claims.source_sha256 ||
+      claims.verifier_id === bundle.bundle.worker_id) {
+    throw new EnterpriseSolutionJobConflict("Independent verifier attestation does not match the current tenant/job/worker/source/evidence bundle.");
+  }
+  const sql = await verifierControlDatabase();
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+    ),
+    recorded AS (
+      INSERT INTO solvex_enterprise.solution_job_verifications
+        (id, tenant_id, solution_job_id, verifier_id, verifier_profile,
+         source_sha256, evidence_bundle_sha256, verdict, key_id,
+         signed_payload, signature_base64, payload_sha256, signature_sha256, verified_at)
+      SELECT ${randomUUID()}::uuid, j.tenant_id, j.id, ${claims.verifier_id},
+             ${claims.verifier_profile}, ${claims.source_sha256},
+             ${claims.evidence_bundle_sha256}, ${claims.verdict}, ${claims.kid},
+             ${JSON.stringify(claims)}::jsonb, ${verified.signatureBase64},
+             ${verified.payloadSha256}, ${verified.signatureSha256}, NOW()
+        FROM solvex_enterprise.solution_jobs j
+        CROSS JOIN tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${claims.job_id}::uuid
+         AND j.status = 'REVIEW_REQUIRED'
+         AND j.worker_id = ${claims.worker_id}
+         AND j.source_sha256 = ${claims.source_sha256}
+         AND EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
+            WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+              AND a.artifact_sha256 = j.source_sha256
+         )
+         AND ${claims.verifier_id} <> j.worker_id
+         AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+               WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                 AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+      ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
+      RETURNING id, tenant_id, solution_job_id, verifier_id, verdict, evidence_bundle_sha256, created_at
+    ),
+    rejected AS (
+      UPDATE solvex_enterprise.solution_jobs j
+         SET status = 'BLOCKED', finished_at = NOW()
+        FROM recorded r
+       WHERE r.tenant_id = j.tenant_id AND r.solution_job_id = j.id
+         AND r.verdict = 'REJECTED'
+      RETURNING j.id
+    )
+    SELECT recorded.*, (SELECT count(*) FROM rejected)::integer AS job_blocked
+      FROM recorded
+  `;
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("Verifier attestation was not recorded: job state, source digest, evidence digest, or uniqueness check failed.");
+  }
+  return rows[0];
+}
+
+/** Customer-safe evidence is released only after independent verification and separate human acceptance. */
+export async function getEnterpriseCustomerEvidence(
+  principal: { tenantId: string },
+  jobId: string,
+) {
+  const sql = await database();
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT j.id AS job_id, s.stage_number, s.stage_name, s.status,
+           s.duration_ms, s.customer_evidence
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+      JOIN solvex_enterprise.solution_job_verifications v
+        ON v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
+       AND v.verdict = 'VERIFIED' AND v.source_sha256 = j.source_sha256
+      JOIN solvex_enterprise.solution_job_artifacts a
+        ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+       AND a.artifact_sha256 = j.source_sha256
+      JOIN solvex_enterprise.solution_job_stage_evidence s
+        ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${jobId}::uuid
+       AND j.status = 'HUMAN_REVIEW_ACCEPTED'
+       AND s.status = 'PASSED'
+     ORDER BY s.stage_number
+  `;
+  if (rows.length !== 21) return null;
+  return {
+    job_id: String(rows[0].job_id),
+    state: "CUSTOMER_EVIDENCE_RELEASED",
+    stages: rows.map((row: Record<string, unknown>) => ({
+      stage_number: Number(row.stage_number),
+      stage_name: String(row.stage_name),
+      status: String(row.status),
+      duration_ms: Number(row.duration_ms),
+      evidence: row.customer_evidence,
+    })),
+  };
+}
+
 /** Final human review is allowed only after all 21 persisted stage receipts passed. */
 export async function reviewEnterpriseSolutionJob(
   principal: { tenantId: string; userId: string },
@@ -277,7 +474,18 @@ export async function reviewEnterpriseSolutionJob(
          AND j.status = 'REVIEW_REQUIRED'
          AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
                WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
-                 AND s.status = 'PASSED') = 21
+                 AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+         AND EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
+            WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+              AND a.artifact_sha256 = j.source_sha256
+         )
+         AND EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_verifications v
+            WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
+              AND v.verdict = 'VERIFIED'
+              AND v.source_sha256 = j.source_sha256
+         )
       RETURNING j.id, j.tenant_id
     ),
     review_event AS (
@@ -300,29 +508,27 @@ export async function reviewEnterpriseSolutionJob(
  * current legacy SolutionPipeline is not a valid executor because it writes to
  * TENANT_SOVEREIGN_ROOT and mutates global marketplace state.
  */
-export async function startEnterpriseSolutionJob(
-  principal: { tenantId: string },
-  jobId: string,
-  worker: { workerId: string; imageDigest: string; sourceSha256: string; tenantIsolationVerified: true; sideEffectsDisabled: true },
-) {
-  if (!worker || typeof worker.workerId !== "string" || !worker.workerId.trim() ||
-      typeof worker.imageDigest !== "string" || !/^[a-z0-9][a-z0-9./:_-]+@sha256:[a-f0-9]{64}$/i.test(worker.imageDigest) ||
-      typeof worker.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(worker.sourceSha256) ||
-      worker.tenantIsolationVerified !== true || worker.sideEffectsDisabled !== true) {
-    throw new EnterpriseSolutionJobUnavailable("A verified tenant-isolated, side-effect-disabled worker is required.");
-  }
+import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDispatch } from "./worker-boundary";
+
+/**
+ * Internal worker transition. The dispatch must have passed Ed25519 signature,
+ * issuer/audience/scope, time, job/tenant binding, and one-time nonce checks.
+ * No caller-supplied booleans can assert sandbox isolation or worker identity.
+ */
+export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const sql = await database();
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     )
     UPDATE solvex_enterprise.solution_jobs j
-       SET status = 'RUNNING', worker_id = ${worker.workerId},
-           worker_profile = ${worker.imageDigest}, source_sha256 = ${worker.sourceSha256.toLowerCase()},
+       SET status = 'RUNNING', worker_id = ${claims.worker_id},
+           worker_profile = ${claims.worker_profile}, source_sha256 = ${claims.source_sha256},
            started_at = NOW()
       FROM tenant_context
      WHERE j.tenant_id = tenant_context.tenant_id
-       AND j.id = ${jobId}::uuid AND j.status = 'QUEUED'
+       AND j.id = ${claims.job_id}::uuid AND j.status = 'QUEUED'
     RETURNING j.id, j.status, j.worker_id, j.worker_profile, j.started_at
   `;
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Job is not queued in this verified tenant.");
@@ -331,18 +537,19 @@ export async function startEnterpriseSolutionJob(
 
 /** Persist one immutable-in-practice stage receipt; a stage can be completed only once. */
 export async function recordEnterpriseStageEvidence(
-  principal: { tenantId: string },
-  jobId: string,
+  dispatch: VerifiedEnterpriseWorkerDispatch,
   input: unknown,
-  workerId: string,
 ) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const receiptInput = validateEnterpriseStageReceipt(input);
-  if (typeof workerId !== "string" || !workerId.trim()) throw new EnterpriseSolutionJobUnavailable("Authenticated worker identity is required.");
+  if (receiptInput.sourceSha256 !== claims.source_sha256) {
+    throw new EnterpriseSolutionJobUnavailable("Stage receipt source digest does not match the signed worker dispatch.");
+  }
   const sql = await database();
   const stageName = `Stage ${receiptInput.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[receiptInput.stageNumber - 1]}`;
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     ),
     receipt AS (
       UPDATE solvex_enterprise.solution_job_stage_evidence s
@@ -353,42 +560,44 @@ export async function recordEnterpriseStageEvidence(
         FROM tenant_context
         JOIN solvex_enterprise.solution_jobs j
           ON j.tenant_id = tenant_context.tenant_id
-         AND j.id = ${jobId}::uuid AND j.status = 'RUNNING'
+         AND j.id = ${claims.job_id}::uuid AND j.status = 'RUNNING'
          AND j.source_sha256 = ${receiptInput.sourceSha256}
-         AND j.worker_id = ${workerId}
+         AND j.worker_id = ${claims.worker_id}
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${receiptInput.stageNumber}
          AND s.status = 'NOT_STARTED'
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence prior
+            WHERE prior.tenant_id = s.tenant_id
+              AND prior.solution_job_id = s.solution_job_id
+              AND prior.stage_number < s.stage_number
+              AND prior.status <> 'PASSED'
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence earlier
+            WHERE earlier.tenant_id = s.tenant_id
+              AND earlier.solution_job_id = s.solution_job_id
+              AND earlier.stage_number < s.stage_number
+              AND earlier.status = 'NOT_STARTED'
+         )
       RETURNING s.stage_number, s.status
     ),
     job_state AS (
       UPDATE solvex_enterprise.solution_jobs j
          SET status = CASE
+           WHEN (SELECT status FROM receipt) = 'FAILED' THEN 'FAILED'
+           WHEN (SELECT status FROM receipt) = 'BLOCKED' THEN 'BLOCKED'
            WHEN (
              SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
               WHERE all_stages.tenant_id = j.tenant_id
                 AND all_stages.solution_job_id = j.id
                 AND all_stages.status <> 'NOT_STARTED'
-           ) + 1 = 21 THEN
-             CASE
-               WHEN (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
-                      WHERE all_stages.tenant_id = j.tenant_id
-                        AND all_stages.solution_job_id = j.id
-                        AND all_stages.status = 'FAILED')
-                    + CASE WHEN (SELECT status FROM receipt) = 'FAILED' THEN 1 ELSE 0 END > 0
-                 THEN 'FAILED'
-               WHEN (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
-                      WHERE all_stages.tenant_id = j.tenant_id
-                        AND all_stages.solution_job_id = j.id
-                        AND all_stages.status = 'BLOCKED')
-                    + CASE WHEN (SELECT status FROM receipt) = 'BLOCKED' THEN 1 ELSE 0 END > 0
-                 THEN 'BLOCKED'
-               ELSE 'REVIEW_REQUIRED'
-             END
+           ) + 1 = 21 THEN 'REVIEW_REQUIRED'
            ELSE j.status
          END,
          finished_at = CASE
+           WHEN (SELECT status FROM receipt) IN ('FAILED','BLOCKED') THEN NOW()
            WHEN (
              SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
               WHERE all_stages.tenant_id = j.tenant_id
@@ -399,7 +608,7 @@ export async function recordEnterpriseStageEvidence(
          END
         FROM tenant_context
        WHERE j.tenant_id = tenant_context.tenant_id
-         AND j.id = ${jobId}::uuid
+         AND j.id = ${claims.job_id}::uuid
          AND EXISTS (SELECT 1 FROM receipt)
       RETURNING j.status
     )
@@ -408,4 +617,72 @@ export async function recordEnterpriseStageEvidence(
   `;
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Stage receipt rejected: job is not running, stage is already recorded, or tenant context does not match.");
   return { ...rows[0], stage_name: stageName };
+}
+
+
+/**
+ * Control-plane only: call after the API verifies the worker response and signed dispatch.
+ * Never run this inside the worker sandbox; it uses server-held database and object-store
+ * credentials. The artifact store checks the exact bytes against the signed source digest,
+ * then this function commits object metadata under the same tenant/job/worker boundary.
+ */
+export async function storeEnterpriseJobArtifact(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  content: Uint8Array,
+  contentType: EnterpriseArtifactContentType,
+) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  const sql = await database();
+  const eligible = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+    )
+    SELECT j.id
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${claims.job_id}::uuid
+       AND j.status = 'RUNNING'
+       AND j.worker_id = ${claims.worker_id}
+       AND j.source_sha256 = ${claims.source_sha256}
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
+          WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+       )
+  `;
+  if (eligible.length !== 1) {
+    throw new EnterpriseSolutionJobConflict(
+      "Artifact cannot be stored: the signed worker dispatch does not own an active job without an existing artifact.",
+    );
+  }
+
+  return persistEnterpriseJobArtifact({
+    dispatch,
+    content,
+    contentType,
+    store: createS3EnterpriseArtifactStore(),
+    persistMetadata: async (metadata: EnterpriseArtifactMetadata) => {
+      const rows = await sql`
+        WITH tenant_context AS MATERIALIZED (
+          SELECT set_config('app.tenant_id', ${metadata.tenantId}, true) AS tenant_id
+        )
+        INSERT INTO solvex_enterprise.solution_job_artifacts
+          (id, tenant_id, solution_job_id, object_key, storage_profile,
+           artifact_sha256, content_type, size_bytes, created_by)
+        SELECT ${randomUUID()}::uuid, j.tenant_id, j.id, ${metadata.objectKey},
+               ${metadata.storageProfile}, ${metadata.artifactSha256},
+               ${metadata.contentType}, ${metadata.sizeBytes}, ${metadata.workerId}
+          FROM solvex_enterprise.solution_jobs j
+          CROSS JOIN tenant_context
+         WHERE j.tenant_id = tenant_context.tenant_id
+           AND j.id = ${metadata.jobId}::uuid
+           AND j.status = 'RUNNING'
+           AND j.worker_id = ${metadata.workerId}
+           AND j.source_sha256 = ${metadata.sourceSha256}
+        ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
+        RETURNING id
+      `;
+      return rows.length === 1;
+    },
+  });
 }

@@ -57,7 +57,10 @@
     "test:production-consensus": "tsx --test --test-concurrency=1 scripts/verify-production-consensus.test.ts",
     "test:agate-node-identity": "tsx --test --test-concurrency=1 src/security/AgateNodeIdentity.test.ts",
     "test:enterprise-intake": "tsx --test --test-concurrency=1 src/enterprise/persistence.test.ts src/enterprise/http.test.ts",
-    "test:enterprise-solution-jobs": "tsx --test --test-concurrency=1 src/enterprise/solution-jobs.test.ts src/enterprise/persistence.test.ts src/enterprise/http.test.ts"
+    "test:enterprise-solution-jobs": "tsx --test --test-concurrency=1 src/enterprise/solution-jobs.test.ts src/enterprise/persistence.test.ts src/enterprise/http.test.ts",
+    "test:enterprise-worker-boundary": "tsx --test --test-concurrency=1 src/enterprise/worker-boundary.test.ts",
+    "test:enterprise-verifier-boundary": "tsx --test --test-concurrency=1 src/enterprise/verifier-boundary.test.ts",
+    "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

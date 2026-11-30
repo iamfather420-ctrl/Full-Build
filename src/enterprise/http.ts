@@ -6,6 +6,7 @@ import {
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
+  getEnterpriseCustomerEvidence,
   isEnterpriseSolutionReviewer,
   reviewEnterpriseProblem,
   reviewEnterpriseSolutionJob,
@@ -260,6 +261,46 @@ enterpriseRouter.post("/solution-jobs/:jobId/review", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "SOLUTION_REVIEW_NOT_CONFIRMED" });
+  }
+});
+
+/** Customer-safe evidence is withheld until source artifact, independent verifier, and human review gates pass. */
+enterpriseRouter.get("/solution-jobs/:jobId/customer-evidence", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const evidence = await getEnterpriseCustomerEvidence(
+      { tenantId: principal.tenantId },
+      req.params.jobId,
+    );
+    if (!evidence) {
+      res.status(409).json({
+        state: "CUSTOMER_EVIDENCE_NOT_RELEASED",
+        required: [
+          "PERSISTED_SOURCE_ARTIFACT",
+          "INDEPENDENT_VERIFIER_ATTESTATION",
+          "HUMAN_REVIEW_ACCEPTED",
+          "ALL_21_STAGE_RECEIPTS_PASSED",
+        ],
+      });
+      return;
+    }
+    res.status(200).json(evidence);
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED" });
+      return;
+    }
+    res.status(503).json({ state: "CUSTOMER_EVIDENCE_READ_NOT_CONFIRMED" });
   }
 });
 

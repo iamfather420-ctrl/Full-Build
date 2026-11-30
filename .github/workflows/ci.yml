@@ -100,6 +100,11 @@ jobs:
         env:
           SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
         run: bun run test:oidc-tenant-claims
+      - name: Apply enterprise migrations on disposable Neon branch and verify RLS/grants
+        if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL != '' }}
+        env:
+          SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
+        run: bash scripts/verify_enterprise_migrations.sh
       - name: Report secret-restricted Neon integration context
         if: ${{ github.actor == 'dependabot[bot]' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
         run: echo "Neon secret-dependent integration tests were skipped because GitHub does not expose repository secrets to Dependabot or fork pull-request workflows. They remain required on trusted main-branch and authorized non-fork runs."
@@ -213,6 +218,12 @@ jobs:
         run: bun run test:production-consensus
       - name: Enterprise tenant intake and solution-job boundary tests
         run: bun run test:enterprise-solution-jobs
+      - name: Signed enterprise worker dispatch and replay-protection tests
+        run: bun run test:enterprise-worker-boundary
+      - name: Independent enterprise verifier attestation trust tests
+        run: bun run test:enterprise-verifier-boundary
+      - name: Tenant-scoped enterprise artifact storage integrity tests
+        run: bun run test:enterprise-artifact-store
       - name: Enterprise invariants
         run: bun run verify:enterprise
       - name: Formal verification corpus
