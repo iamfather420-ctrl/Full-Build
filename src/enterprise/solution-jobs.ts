@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVerifierAttestation } from "./verifier-boundary";
+import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store";
+import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -615,4 +617,72 @@ export async function recordEnterpriseStageEvidence(
   `;
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Stage receipt rejected: job is not running, stage is already recorded, or tenant context does not match.");
   return { ...rows[0], stage_name: stageName };
+}
+
+
+/**
+ * Persist the source artifact only after checking the signed dispatch and confirming
+ * the job is still owned by that tenant/worker/source digest. The artifact store
+ * performs the byte-level SHA-256 check; this function commits the immutable
+ * object identity under the same tenant-scoped database boundary.
+ */
+export async function storeEnterpriseJobArtifact(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  content: Uint8Array,
+  contentType: EnterpriseArtifactContentType,
+) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  const sql = await database();
+  const eligible = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+    )
+    SELECT j.id
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${claims.job_id}::uuid
+       AND j.status = 'RUNNING'
+       AND j.worker_id = ${claims.worker_id}
+       AND j.source_sha256 = ${claims.source_sha256}
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
+          WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+       )
+  `;
+  if (eligible.length !== 1) {
+    throw new EnterpriseSolutionJobConflict(
+      "Artifact cannot be stored: the signed worker dispatch does not own an active job without an existing artifact.",
+    );
+  }
+
+  return persistEnterpriseJobArtifact({
+    dispatch,
+    content,
+    contentType,
+    store: createS3EnterpriseArtifactStore(),
+    persistMetadata: async (metadata: EnterpriseArtifactMetadata) => {
+      const rows = await sql`
+        WITH tenant_context AS MATERIALIZED (
+          SELECT set_config('app.tenant_id', ${metadata.tenantId}, true) AS tenant_id
+        )
+        INSERT INTO solvex_enterprise.solution_job_artifacts
+          (id, tenant_id, solution_job_id, object_key, storage_profile,
+           artifact_sha256, content_type, size_bytes, created_by)
+        SELECT ${randomUUID()}::uuid, j.tenant_id, j.id, ${metadata.objectKey},
+               ${metadata.storageProfile}, ${metadata.artifactSha256},
+               ${metadata.contentType}, ${metadata.sizeBytes}, ${metadata.workerId}
+          FROM solvex_enterprise.solution_jobs j
+          CROSS JOIN tenant_context
+         WHERE j.tenant_id = tenant_context.tenant_id
+           AND j.id = ${metadata.jobId}::uuid
+           AND j.status = 'RUNNING'
+           AND j.worker_id = ${metadata.workerId}
+           AND j.source_sha256 = ${metadata.sourceSha256}
+        ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
+        RETURNING id
+      `;
+      return rows.length === 1;
+    },
+  });
 }
