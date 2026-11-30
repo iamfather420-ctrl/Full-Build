@@ -14,7 +14,7 @@ This file is the current no-cost audit snapshot. It supplements (and where newer
 - Current PR head: `ef615b0e2ea8b3eca0967b2a2b69cc4ab34144b2`
 - Base branch: `main` at `cbfa17ab8f0fdf4cb5e4408807cebd220de374f6`
 - PR #221: open, ready for review, not merged.
-- Latest completed Build and Enterprise CI before the newest source change: [run 46311935831](https://github.com/iamfather420-ctrl/Full-Build/actions/runs/46311935831), completed successfully on `37c16a208693edfe74dce62f4944f54378573b18`. The artifact-persistence source implementation at `8553d31` is awaiting its own CI result.
+- Latest completed Build and Enterprise CI before the newest source change: [run 46311935831](https://github.com/iamfather420-ctrl/Full-Build/actions/runs/46311935831), completed successfully on `37c16a208693edfe74dce62f4944f54378573b18`. The artifact-persistence source implementation at `fc4ec18` is undergoing Build and Enterprise CI run [46354414102](https://github.com/iamfather420-ctrl/Full-Build/actions/runs/46354414102).
 - Companion workflow runs on the same PR head: Daisy Render Image Validation, Formal evidence hash stability, Authoritative 120-Case Verification, and Daisy Creative Integrity Tests all completed successfully. These are recorded as repository CI facts only; Daisy work is not part of this enterprise scope.
 - CI passing validates the checked-in source and test environment. It does not prove a live worker, production verifier, object store, production migration, or operational recovery.
 
@@ -63,7 +63,7 @@ This file is the current no-cost audit snapshot. It supplements (and where newer
 - Added src/enterprise/artifact-persistence.ts to enforce exact source-byte SHA-256 equality with a cryptographically verified worker dispatch before any upload.
 - Added storeEnterpriseJobArtifact to src/enterprise/solution-jobs.ts. It first confirms the tenant/job/worker/source binding and absence of an existing artifact, then uploads through the private S3 adapter and commits metadata only while the same job remains RUNNING and bound to the same worker/source digest.
 - Added regression coverage for successful metadata binding, digest mismatch before upload, and metadata-commit failure. A metadata-commit failure is explicitly not reported as success; the private object requires reconciliation.
-- These are source-level changes only. They do not provision storage, deploy a worker, or prove isolated execution. The new commit's CI is pending.
+- These are source-level changes only. They do not provision storage, deploy a worker, or prove isolated execution. Build and Enterprise CI run 46354414102 is in progress on the latest source implementation commit.
 
 ## Permitted no-cost work
 

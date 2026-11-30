@@ -213,7 +213,7 @@ The new adapter is source code, not proof of a configured object store. The work
 
 ## Six-workstream execution update — 2026-11-29
 
-The zero-cost implementation snapshot is maintained in docs/enterprise/NO_COST_EXECUTION_STATUS_2026-11-29.md. The latest enterprise source implementation commit is 8553d31836874e295eaa0fe89ab031c03dbfc1cb. Build and Enterprise CI run 46311935831 passed on the prior documentation head 37c16a208693edfe74dce62f4944f54378573b18. The artifact-persistence source and tests are awaiting CI on the latest implementation commit.
+The zero-cost implementation snapshot is maintained in docs/enterprise/NO_COST_EXECUTION_STATUS_2026-11-29.md. The latest enterprise source implementation commit is fc4ec18e5ef37b6ead8a37aa8b7ca687dfa74d70. Build and Enterprise CI run 46354414102 is in progress on this source commit. Earlier run 46311935831 passed on the prior documentation head 37c16a208693edfe74dce62f4944f54378573b18.
 
 1. Persistence and tenant isolation: source migrations and disposable CI tests exist; production migration and adversarial production-role evidence are absent.
 2. Worker identity and dispatch: signed dispatch and replay controls are implemented in source; no deployed issuer, signing key, or worker agent exists.
