@@ -62,12 +62,13 @@ export async function persistEnterpriseJobArtifact(input: {
   if (stored.artifactSha256 !== sourceSha256 ||
       stored.sizeBytes !== content.length ||
       stored.contentType !== input.contentType ||
-      !stored.objectKey ||
+      typeof stored.objectKey !== "string" ||
       stored.objectKey.length > 512 ||
       !stored.objectKey.startsWith(expectedObjectPrefix) ||
       stored.objectKey.startsWith("/") ||
       stored.objectKey.includes("..") ||
-      stored.objectKey.includes("\\\\") ||
+      stored.objectKey.includes("\\") ||
+      typeof stored.storageProfile !== "string" ||
       !/^[A-Za-z0-9._:-]{1,128}$/.test(stored.storageProfile)) {
     throw new EnterpriseArtifactPersistenceConflict(
       "Artifact store returned metadata that does not match the signed source artifact.",
