@@ -62,7 +62,7 @@ This file is the current no-cost audit snapshot. It supplements (and where newer
 ### Latest no-cost source work
 
 - Added src/enterprise/artifact-persistence.ts to enforce exact source-byte SHA-256 equality with a cryptographically verified worker dispatch before any upload.
-- Added storeEnterpriseJobArtifact to src/enterprise/solution-jobs.ts. It first confirms the tenant/job/worker/source binding and absence of an existing artifact, then uploads through the private S3 adapter and commits metadata only while the same job remains RUNNING and bound to the same worker/source digest.
+- Added storeEnterpriseJobArtifact to src/enterprise/solution-jobs.ts as a control-plane-only operation. After the API verifies the worker response and signed dispatch, it confirms the tenant/job/worker/source binding and absence of an existing artifact, then uploads through the private S3 adapter and commits metadata only while the same job remains RUNNING and bound to the same worker/source digest. Database and object-store credentials must never enter the worker sandbox.
 - Added regression coverage for successful metadata binding, digest mismatch before upload, and metadata-commit failure. A metadata-commit failure is explicitly not reported as success; the private object requires reconciliation.
 - These are source-level changes only. They do not provision storage, deploy a worker, or prove isolated execution. Build and Enterprise CI run 46354414102 is in progress on the latest source implementation commit.
 
