@@ -686,3 +686,38 @@ export async function storeEnterpriseJobArtifact(
     },
   });
 }
+
+
+/**
+ * Fetches the exact immutable solution bytes for independent inspection.
+ * A metadata-only bundle is not a verification input: the verifier must receive
+ * these bytes and recompute the digest itself before evaluating the solution.
+ */
+export async function getEnterpriseSourceArtifactForVerifier(
+  principal: { tenantId: string },
+  jobId: string,
+) {
+  const { bundle, evidenceBundleSha256 } = await getEnterpriseEvidenceBundleForVerifier(principal, jobId);
+  const artifact = bundle.artifact;
+  const bytes = await createS3EnterpriseArtifactStore().get({
+    tenantId: bundle.tenant_id,
+    objectKey: artifact.object_key,
+    expectedSha256: artifact.artifact_sha256,
+  });
+  const actualSha256 = createHash("sha256").update(bytes).digest("hex");
+  if (bytes.length !== artifact.size_bytes ||
+      actualSha256 !== bundle.source_sha256 ||
+      actualSha256 !== artifact.artifact_sha256) {
+    throw new EnterpriseSolutionJobConflict(
+      "Independent verification blocked: retrieved solution bytes do not match the tenant/job source digest and stored artifact metadata.",
+    );
+  }
+  return {
+    bundle,
+    evidenceBundleSha256,
+    sourceArtifact: bytes,
+    sourceSha256: actualSha256,
+    sourceSizeBytes: bytes.length,
+    verificationInputComplete: true as const,
+  };
+}
