@@ -35,23 +35,23 @@ Marketplace publication, purchases, deployment, payments, and customer execution
 | Worker identity and dispatch | Ed25519 signed-dispatch verifier, immutable worker-image allowlist, pinned sandbox-policy digest, short-lived claims, private verified-dispatch brand, and tenant-scoped one-time nonce store adapter are implemented in source. Migration 0007 adds the replay table and optional worker-role grants. No signing issuer, configured key, worker runtime, or public worker route exists. | **Partial / NOT CONNECTED** | Provision and audit the dispatch issuer and key rotation; create the dedicated least-privilege worker role and credential; apply migration 0007 after migration 0006; configure exact worker image and sandbox-policy digests; implement dispatch, revocation, lease, and worker runtime; prove crash recovery and replay rejection against disposable Neon |
 | Execution isolation | Enterprise job receipts now require a cryptographically verified dispatch, must match its tenant/job/worker/source digest, and are accepted strictly in stage order. A failed or blocked stage immediately terminalizes the job. Enterprise stage 21 is explicitly an evidence-package seal and not marketplace publication. The legacy `src/solutions/SolutionPipeline.ts` remains unsuitable for enterprise execution. | **Blocking** | Build a separate enterprise-only runner with explicit tenant-scoped repositories and a digest-pinned sandbox; do not invoke the legacy singleton pipeline; prove network, filesystem, process, resource, and cross-tenant restrictions |
 | Stage evidence and verification | Stage receipt schema and source-hash-bound persistence exist | Partial | Bind each receipt to a real worker execution, immutable source digest, stage order, independent verifier result, and signed evidence chain |
-| Customer evidence delivery | A customer-safe evidence projection endpoint now exists, but it returns BLOCKED until a persisted source artifact, independent VERIFIED attestation, 21 passed stage receipts, and separate human acceptance exist. No customer evidence is currently releasable. | **Blocking** | Complete artifact storage and verifier integration; add retention/deletion, export, audit history, and a separately authorized customer artifact download path |
+| Customer evidence delivery | A customer-safe evidence projection endpoint returns BLOCKED until a persisted source artifact, independent VERIFIED attestation, 21 passed stage receipts, and separate human acceptance exist. A new internal storeEnterpriseJobArtifact path now verifies the artifact bytes against the signed worker dispatch, uploads through the private S3 adapter, and persists metadata under the same tenant/job/worker/source binding. | **Blocking** | Provision approved private storage, execute a live PUT/GET digest check, implement a separately hosted verifier that independently fetches and rechecks the exact bytes, then add retention/deletion, export, audit history, and a separately authorized customer artifact download path |
 | Runtime hosting | Previous hosting audit found no Vercel project linked to Full-Build and no dedicated SolveX enterprise service on Render | **Blocking** | Select and approve a dedicated enterprise runtime; do not reuse Daisy staging or Discover Engine |
 | Backup and recovery | Backup workflow exists in repository | Not proven operational | Perform and retain a successful restore drill, RPO/RTO measurements, and rollback test |
 | Monitoring and operations | Operational controls and support evidence incomplete | **Blocking** | Add health/readiness separation, logs/metrics/alerts, incident response, on-call ownership, rate limits, abuse controls, and runbooks |
 | Commercial controls | Payments remain disabled; marketplace is outside the enterprise execution path | Intentionally restricted | Keep disabled until separate commercial authorization and control evidence exist |
 | BDC evidence pack | This register plus architecture and rollout documentation | In progress | Add verified security, continuity, support, SLA, onboarding, and financial/business materials; do not claim certification or readiness without evidence |
 
-## Hosting verification — 2026-11-29
+## Hosting verification — current no-cost audit (2026-11-29)
 
-- Vercel team `SOLVEXB2B` currently has four projects: `proof-before-power`, `uarefake`, `solvex-kernel-frontend`, and `solvex-registry-api`.
-- No Vercel project is linked to `iamfather420-ctrl/Full-Build`.
-- The existing `solvex-kernel-frontend` and `solvex-registry-api` projects report `live: false`. Their latest deployment records are READY, but that does not establish an active, protected enterprise runtime.
-- Those two projects report password protection, SSO protection, and trusted-IP protection disabled. They must not be repurposed for enterprise customer data without a separate security review and explicit deployment approval.
-- The Vercel team is on the Hobby plan. No new project or paid resource was created.
-- The previously inspected Render workspace still has no dedicated SolveX enterprise API or worker service. Daisy staging and Discover Engine remain out of scope for reuse.
-- GitHub main branch protection remains disabled; the available connector can inspect but not configure repository rulesets/branch protection.
-
+- Vercel team SolveX B2B Solutions is on the Hobby plan. Existing project full-build is linked to this repository. The inspected PR deployment was READY but had target null and project live=false; it is a preview, not production.
+- Vercel deployment quota was exceeded (api-deployments-free-per-day). Do not retry deployments while quota-blocked and do not upgrade the plan under the $0 resource limit.
+- Render workspace inventory contains only daisy-haminja-staging and discover-engine. Both are excluded and must not be repurposed. No dedicated enterprise API, worker, or verifier service exists.
+- Neon project plain-lake-48931656 default/production branch br-noisy-surf-axrdle48 is ready, but its object-storage bucket inventory is empty. No bucket or credentials were created.
+- Production migrations 0006–0008 remain unapplied. Disposable Neon CI migration/RLS checks are not production migration evidence.
+- GitHub main branch protection remains disabled; the available connector can inspect but cannot configure repository rulesets/branch protection.
+- No paid resource, plan upgrade, production migration, secret, production deployment, or provider-side mutation was made.
+- This current inventory supersedes older hosting notes elsewhere in the register.
 ## Tenant isolation trust boundary
 
 The current RLS policies use `current_setting('app.tenant_id', true)`. This is safe only when the trusted server/control-plane code derives that value from a verified identity or signed worker dispatch and does not expose arbitrary SQL execution. A database principal capable of arbitrary SQL can set a custom GUC itself; therefore these policies alone are **not** a defense against compromised database credentials or arbitrary SQL execution.
@@ -209,3 +209,17 @@ The new adapter is source code, not proof of a configured object store. The work
 **Release remains BLOCKED** until a hardened executor and separate verifier are deployed with distinct identities; artifact storage is provisioned and tested; migrations are applied through an approved backup/restore workflow; and live operational drills produce immutable evidence. Never convert missing provider access, keys, or infrastructure into a passing gate.
 
 - Added `docs/enterprise/OPERATIONS_AND_RECOVERY_RUNBOOK.md`: fail-closed incident containment, dispatch pause, key revocation, isolated DB restore drill, object integrity reconciliation, worker/verifier recovery, alert requirements, severity handling, and a mandatory drill evidence record. It is an unexecuted procedure; no RPO/RTO or operational claim is made.
+
+
+## Six-workstream execution update — 2026-11-29
+
+The zero-cost implementation snapshot is maintained in docs/enterprise/NO_COST_EXECUTION_STATUS_2026-11-29.md. Current enterprise PR #221 head is 9b3004e031ceb7f28494fd062d60f482b13e8bc6; the latest completed Build and Enterprise CI run 46311935831 passed on the prior documentation head 37c16a208693edfe74dce62f4944f54378573b18. The new artifact-persistence source and tests are awaiting CI on the latest head.
+
+1. Persistence and tenant isolation: source migrations and disposable CI tests exist; production migration and adversarial production-role evidence are absent.
+2. Worker identity and dispatch: signed dispatch and replay controls are implemented in source; no deployed issuer, signing key, or worker agent exists.
+3. Tenant-isolated execution: job/stage transitions are bound to a verified dispatch; no hardened microVM executor or isolation proof exists.
+4. Independent verifier and evidence: verifier attestation trust and artifact metadata binding exist in source; no separate verifier process, live artifact bucket, or live attestation exists.
+5. Hosting and operations: preview-only Vercel deployment; no dedicated enterprise API/worker/verifier, production secrets, alerting, or completed recovery drill.
+6. BDC readiness package: architecture and runbook exist; measured RPO/RTO, security assessment, support/SLA ownership, and operational sign-off remain absent.
+
+**Disposition remains BLOCKED for production and BDC operational representation.** A successful CI run proves source behavior under its test conditions only. It does not authorize deployment, customer execution, evidence release, marketplace publication, or payments.
