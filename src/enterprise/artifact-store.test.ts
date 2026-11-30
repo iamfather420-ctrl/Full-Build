@@ -130,7 +130,7 @@ test("enterprise artifact persistence binds stored bytes and metadata to the sig
   const dispatch = await verifiedDispatchForArtifact(source);
   const expectedPrefix = `tenant-${createHash("sha256").update("tenant-artifact-test").digest("hex").slice(0, 32)}/jobs/123e4567-e89b-42d3-a456-426614174000/artifacts/`;
   let putCount = 0;
-  let committed: Record<string, unknown> | undefined;
+  let committed: { tenantId: string; workerId: string; sourceSha256: string; objectKey: string } | undefined;
   const stored = {
     objectKey: `${expectedPrefix}immutable-object`,
     storageProfile: "private-test-v1",
