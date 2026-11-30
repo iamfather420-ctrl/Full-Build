@@ -293,12 +293,16 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     )
     SELECT j.id AS job_id, j.tenant_id, j.worker_id, j.status AS job_status,
            j.source_sha256,
+           p.title AS problem_title, p.description AS problem_description,
+           p.industry AS problem_industry, p.constraints AS problem_constraints,
            a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
            s.stage_number, s.stage_name, s.status, s.duration_ms,
            s.source_sha256 AS stage_source_sha256,
            s.customer_evidence, s.reason, s.recorded_at
       FROM solvex_enterprise.solution_jobs j
       CROSS JOIN tenant_context
+      JOIN solvex_enterprise.problem_submissions p
+        ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
       JOIN solvex_enterprise.solution_job_artifacts a
         ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
        AND a.artifact_sha256 = j.source_sha256
@@ -320,6 +324,12 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     job_id: String(first.job_id),
     worker_id: String(first.worker_id),
     source_sha256: String(first.source_sha256),
+    problem: {
+      title: String(first.problem_title),
+      description: String(first.problem_description),
+      industry: String(first.problem_industry),
+      constraints: Array.isArray(first.problem_constraints) ? first.problem_constraints : [],
+    },
     artifact: {
       object_key: String(first.object_key),
       storage_profile: String(first.storage_profile),
@@ -685,4 +695,51 @@ export async function storeEnterpriseJobArtifact(
       return rows.length === 1;
     },
   });
+}
+
+
+/**
+ * Fetches the exact immutable solution bytes for independent inspection.
+ * A metadata-only bundle is not a verification input: the verifier must receive
+ * these bytes and recompute the digest itself before evaluating the solution.
+ */
+export function assertEnterpriseSourceArtifactMatches(
+  bytes: Uint8Array,
+  expected: { sourceSha256: string; artifactSha256: string; sizeBytes: number },
+): string {
+  const actualSha256 = createHash("sha256").update(bytes).digest("hex");
+  if (bytes.length !== expected.sizeBytes ||
+      actualSha256 !== expected.sourceSha256 ||
+      actualSha256 !== expected.artifactSha256) {
+    throw new EnterpriseSolutionJobConflict(
+      "Independent verification blocked: retrieved solution bytes do not match the tenant/job source digest and stored artifact metadata.",
+    );
+  }
+  return actualSha256;
+}
+
+export async function getEnterpriseSourceArtifactForVerifier(
+  principal: { tenantId: string },
+  jobId: string,
+) {
+  const { bundle, evidenceBundleSha256 } = await getEnterpriseEvidenceBundleForVerifier(principal, jobId);
+  const artifact = bundle.artifact;
+  const bytes = await createS3EnterpriseArtifactStore().get({
+    tenantId: bundle.tenant_id,
+    objectKey: artifact.object_key,
+    expectedSha256: artifact.artifact_sha256,
+  });
+  const actualSha256 = assertEnterpriseSourceArtifactMatches(bytes, {
+    sourceSha256: bundle.source_sha256,
+    artifactSha256: artifact.artifact_sha256,
+    sizeBytes: artifact.size_bytes,
+  });
+  return {
+    bundle,
+    evidenceBundleSha256,
+    sourceArtifact: bytes,
+    sourceSha256: actualSha256,
+    sourceSizeBytes: bytes.length,
+    verificationInputComplete: true as const,
+  };
 }
