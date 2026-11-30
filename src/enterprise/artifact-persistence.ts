@@ -52,6 +52,7 @@ export async function persistEnterpriseJobArtifact(input: {
     );
   }
 
+  const expectedObjectPrefix = `tenant-${createHash("sha256").update(claims.tenant_id).digest("hex").slice(0, 32)}/jobs/${claims.job_id}/artifacts/`;
   const stored = await input.store.put({
     tenantId: claims.tenant_id,
     jobId: claims.job_id,
