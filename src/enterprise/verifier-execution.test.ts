@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { enterpriseStageEvidenceSha256 } from "./solution-jobs";
+import { enterpriseEvidenceBundleSha256 } from "./independent-verifier";
 import { executeIndependentEnterpriseVerification, type EnterpriseVerifierEvidenceBundle } from "./verifier-execution";
 
 const source = Buffer.from("persisted original enterprise source");
@@ -15,10 +15,6 @@ const stages = Array.from({length:21},(_,i)=>({
 const bundle: EnterpriseVerifierEvidenceBundle = {
   tenant_id:"tenant-A",job_id:"00000000-0000-4000-8000-000000000001",
   worker_id:"worker-A",worker_profile:workerProfile,source_sha256:sourceSha,
-  stage_evidence_sha256:enterpriseStageEvidenceSha256(stages.map(s=>({
-    stageNumber:s.stage_number,status:s.status,durationMs:s.duration_ms,
-    sourceSha256:s.source_sha256,customerEvidence:s.customer_evidence,
-  }))),
   artifact:{object_key:"tenant-a/jobs/job/artifacts/source",artifact_sha256:sourceSha,size_bytes:source.length},
   stages,
 };
@@ -37,7 +33,10 @@ test("loads tenant-scoped source bytes and independently recomputes source and r
   const result=await run();
   assert.equal(result.state,"INTEGRITY_VALID_REVIEW_REQUIRED");
   assert.equal(result.integrity.sourceSha256,sourceSha);
-  assert.equal(result.integrity.evidenceBundleSha256,bundle.stage_evidence_sha256);
+  assert.equal(result.integrity.evidenceBundleSha256,enterpriseEvidenceBundleSha256(stages.map(s=>({
+    stageNumber:s.stage_number,status:s.status,durationMs:s.duration_ms,
+    sourceSha256:s.source_sha256,customerEvidence:s.customer_evidence,
+  }))));
   assert.equal(result.integrity.verifiedStages,21);
 });
 
@@ -67,10 +66,13 @@ test("blocks missing, reordered, or failed stage evidence",async()=>{
   assert.equal((await run({bundle:{...bundle,stages:reordered}})).state,"BLOCKED");
 });
 
-test("does not accept worker-supplied evidence aggregate digest as verifier authority",async()=>{
+test("recomputes a new evidence digest from persisted records instead of trusting a worker aggregate",async()=>{
   const forged=stages.map(s=>({...s}));
   forged[5]={...forged[5],customer_evidence:{stage:6,observed:false}};
   const result=await run({bundle:{...bundle,stages:forged}});
-  assert.equal(result.state,"BLOCKED");
-  assert.match(result.integrity.reason??"",/evidence bundle digest/);
+  assert.equal(result.state,"INTEGRITY_VALID_REVIEW_REQUIRED");
+  assert.notEqual(result.integrity.evidenceBundleSha256,enterpriseEvidenceBundleSha256(stages.map(s=>({
+    stageNumber:s.stage_number,status:s.status,durationMs:s.duration_ms,
+    sourceSha256:s.source_sha256,customerEvidence:s.customer_evidence,
+  }))));
 });
