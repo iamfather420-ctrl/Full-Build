@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# This is a required security gate, not an optional smoke test. Missing secrets
-# must fail CI rather than produce a green "skipped" result.
 missing=()
-for key in SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL SOLVEX_NEON_TEST_TENANT_A SOLVEX_NEON_TEST_TENANT_B; do
+for key in SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID; do
   if [[ -z "${!key:-}" ]]; then missing+=("$key"); fi
 done
-
-if [[ "${#missing[@]}" -gt 0 ]]; then
-  printf 'BLOCKED: Neon tenant-isolation test was not run. Missing required GitHub Actions secrets: %s\n' "${missing[*]}" >&2
-  echo "Configure all three secrets with a disposable Neon branch and real fixture tenant IDs. Production readiness remains BLOCKED." >&2
+if (("${#missing[@]}" > 0)); then
+  printf 'BLOCKED: signed tenant isolation proof not run. Missing: %s\n' "${missing[*]}" >&2
   exit 2
 fi
 
-if [[ "$SOLVEX_NEON_TEST_TENANT_A" == "$SOLVEX_NEON_TEST_TENANT_B" ]]; then
-  echo "BLOCKED: tenant fixture IDs must be distinct." >&2
+# Attest the Neon endpoint ID before psql. Never print the URL or credentials.
+if [[ ! "$SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL" =~ ^postgres(ql)?://[^/@:]+(:[^/@]*)?@([^/:?]+)(:[0-9]+)?/[^?]+ ]]; then
+  echo "BLOCKED: expected a Neon PostgreSQL connection URL." >&2
+  exit 2
+fi
+host="${BASH_REMATCH[3]}"
+endpoint_id="${host%%.*}"
+if [[ "$host" != *.neon.tech || "$endpoint_id" != "$SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID" ]]; then
+  echo "BLOCKED: test database endpoint does not match the pinned disposable endpoint." >&2
   exit 2
 fi
 
-export SOLVEX_NEON_ISOLATION_TEST_CONFIRM=DISPOSABLE_NEON_BRANCH_ONLY
-exec bash scripts/verify_neon_tenant_isolation.sh
+command -v psql >/dev/null || { echo "psql is required." >&2; exit 2; }
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+psql "$SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL" \
+  --no-psqlrc --set=ON_ERROR_STOP=1 \
+  --file=scripts/verify_enterprise_tenant_isolation_signed.sql
