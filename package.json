@@ -61,7 +61,8 @@
     "test:enterprise-worker-boundary": "tsx --test --test-concurrency=1 src/enterprise/worker-boundary.test.ts",
     "test:enterprise-verifier-boundary": "tsx --test --test-concurrency=1 src/enterprise/verifier-boundary.test.ts",
     "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts",
-    "test:enterprise-worker-executor": "tsx --test --test-concurrency=1 src/enterprise/worker-executor.test.ts"
+    "test:enterprise-worker-executor": "tsx --test --test-concurrency=1 src/enterprise/worker-executor.test.ts",
+    "test:enterprise-independent-verifier": "tsx --test --test-concurrency=1 src/enterprise/independent-verifier.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
