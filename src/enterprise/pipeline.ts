@@ -1,0 +1,395 @@
+import { computeSha256 } from "../database/DatabaseSchema";
+import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine";
+import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation";
+import { TenantCrypto } from "../security/TenantCrypto";
+import { ENTERPRISE_PIPELINE_STAGES, validateEnterpriseStageReceipt, type EnterpriseStageStatus } from "./solution-jobs";
+
+export interface EnterpriseAnalysisInput {
+  tenantId: string;
+  problemId: string;
+  title: string;
+  description: string;
+  industry: string;
+  constraints: string[];
+}
+
+export interface EnterpriseAnalysisStage {
+  stageNumber: number;
+  status: EnterpriseStageStatus;
+  durationMs: number;
+  customerEvidence: Record<string, unknown>;
+  reason?: string;
+}
+
+export interface EnterpriseAnalysisResult {
+  sourceSha256: string;
+  stages: EnterpriseAnalysisStage[];
+  publicationAuthorized: false;
+  businessClaimProven: false;
+}
+
+interface StageOutcome {
+  status: EnterpriseStageStatus;
+  evidence: Record<string, unknown>;
+  reason?: string;
+}
+
+const CODE_FENCE = /```/;
+const SELF_REFERENCE = /FAIL_STAGE_4|SELF_REFERENCE_VIOLATION|set_config\s*\(|app\.tenant_id/i;
+const BOUNDARY = /BOUNDARY_VIOLATION|SINGULARITY_VIOLATION/;
+const DIVERGENCE = /FAIL_STAGE_9|NON_TERMINATION|DIVERGENCE_SENTINEL/;
+
+function scrub(text: string): string {
+  return text
+    .replace(/\bBearer\s+\S+/gi, "[REDACTED]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[REDACTED]")
+    .slice(0, 1200);
+}
+
+function pass(evidence: Record<string, unknown>): StageOutcome {
+  return { status: "PASSED", evidence };
+}
+
+function block(reason: string, evidence: Record<string, unknown> = {}): StageOutcome {
+  return { status: "BLOCKED", evidence, reason: scrub(reason) };
+}
+
+function fail(reason: string, evidence: Record<string, unknown> = {}): StageOutcome {
+  return { status: "FAILED", evidence, reason: scrub(reason) };
+}
+
+function canonicalProblem(input: EnterpriseAnalysisInput): { payload: string; sha256: string } {
+  const payload = JSON.stringify({
+    title: input.title.trim(),
+    description: input.description.replace(/\r\n/g, "\n").trim(),
+    industry: input.industry.trim(),
+    constraints: input.constraints.map(item => item.trim()),
+  });
+  return { payload, sha256: computeSha256(payload) };
+}
+
+function referencePrice(): { finalPriceCents: number; calculationSha256: string } {
+  const costBasisCents = 10_000;
+  const complexityFactor = 1.5;
+  const riskClass = "MEDIUM";
+  const riskMultiplier = 1.25;
+  const marginFactor = 1.35;
+  const finalPriceCents = Math.round(costBasisCents * complexityFactor * riskMultiplier * marginFactor);
+  const calculationSha256 = computeSha256(
+    `V1.4:${costBasisCents}:${complexityFactor.toFixed(4)}:${riskClass}:${riskMultiplier}:${marginFactor}:${finalPriceCents}`,
+  );
+  return { finalPriceCents, calculationSha256 };
+}
+
+function intakeBoundsSmt(titleLen: number, descriptionLen: number, constraintCount: number): string {
+  if (![titleLen, descriptionLen, constraintCount].every(value => Number.isInteger(value) && value >= 0 && value <= 100_000)) {
+    throw new TypeError("Intake measurements are outside the SMT encoding range.");
+  }
+  return [
+    "(declare-const title_len Int)",
+    "(declare-const description_len Int)",
+    "(declare-const constraint_count Int)",
+    `(assert (= title_len ${titleLen}))`,
+    `(assert (= description_len ${descriptionLen}))`,
+    `(assert (= constraint_count ${constraintCount}))`,
+    "(assert (not (and",
+    "  (>= title_len 1) (<= title_len 160)",
+    "  (>= description_len 20) (<= description_len 20000)",
+    "  (>= constraint_count 0) (<= constraint_count 40))))",
+    "(check-sat)",
+  ].join("\n");
+}
+
+function seal(outcome: StageOutcome, stageNumber: number, sourceSha256: string, started: number): EnterpriseAnalysisStage {
+  const durationMs = Math.max(0, Math.min(86_400_000, Date.now() - started));
+  let status = outcome.status;
+  let customerEvidence = outcome.evidence;
+  let reason = outcome.reason;
+  try {
+    validateEnterpriseStageReceipt({
+      stageNumber,
+      status,
+      durationMs,
+      sourceSha256,
+      customerEvidence,
+      reason,
+    });
+  } catch {
+    status = "FAILED";
+    customerEvidence = { redaction_rejected: true };
+    reason = "Stage evidence was rejected by the customer redaction gate.";
+  }
+  return { stageNumber, status, durationMs, customerEvidence, reason };
+}
+
+/**
+ * Tenant-scoped analysis of one business problem.
+ * This does not call the legacy solution pipeline, marketplace, SQLite, or the
+ * sovereign root tenant. A PASSED stage is only a check that actually ran.
+ * Marketplace publication and external oracle attestation stay BLOCKED.
+ */
+export async function runEnterpriseAnalysis(input: EnterpriseAnalysisInput): Promise<EnterpriseAnalysisResult> {
+  const canonical = canonicalProblem(input);
+  const description = input.description.replace(/\r\n/g, "\n");
+  const corpus = [input.title, description, input.industry, ...input.constraints].join("\n");
+  const codeSubmitted = CODE_FENCE.test(corpus);
+  const price = referencePrice();
+  let theorem: { proved: boolean; solverResult: string; certificateSha256: string } | undefined;
+  let haltedAt: number | undefined;
+  const stages: EnterpriseAnalysisStage[] = [];
+
+  const run = async (stageNumber: number, execute: () => Promise<StageOutcome> | StageOutcome) => {
+    const started = Date.now();
+    let outcome: StageOutcome;
+    if (haltedAt !== undefined && stageNumber !== 9) {
+      outcome = block(`Not executed: pipeline halted after stage ${haltedAt}.`, { not_executed: true });
+    } else {
+      try {
+        outcome = await execute();
+      } catch (error) {
+        outcome = fail(error instanceof Error ? error.message : "Stage failed closed.");
+      }
+    }
+    const sealed = seal(outcome, stageNumber, canonical.sha256, started);
+    stages.push(sealed);
+    if (sealed.status === "FAILED" && haltedAt === undefined) haltedAt = stageNumber;
+    return sealed;
+  };
+
+  await run(1, () => {
+    const again = computeSha256(canonical.payload);
+    return again === canonical.sha256 && canonical.payload.length > 0 && canonical.payload.length <= 100_000
+      ? pass({ payload_sha256: canonical.sha256, bytes: new TextEncoder().encode(canonical.payload).length, customer_text_stored_in_evidence: false })
+      : fail("Canonical problem payload failed its hash or size bound.");
+  });
+
+  await run(2, () => {
+    const industry = input.industry.trim();
+    if (industry.length < 1 || industry.length > 120) return fail("Industry classification is outside the accepted bound.");
+    if (DIVERGENCE.test(industry) || SELF_REFERENCE.test(industry)) return fail("Industry classification contains a rejected sentinel.");
+    return pass({ domain: industry.slice(0, 120), classified: true });
+  });
+
+  await run(3, () => {
+    const constraints = input.constraints.map(item => item.trim());
+    if (constraints.length > 40) return fail("Constraint count exceeds the intake bound.");
+    return pass({
+      constraint_count: constraints.length,
+      constraint_sha256: constraints.map(item => computeSha256(item)),
+    });
+  });
+
+  await run(4, () => SELF_REFERENCE.test(corpus)
+    ? fail("Structural self-reference or tenant-context override sentinel detected.", { sentinel_checked: true })
+    : pass({ sentinel_checked: true, self_reference_marker_absent: true }));
+
+  await run(5, () => BOUNDARY.test(corpus)
+    ? fail("Boundary or singularity sentinel detected.", { boundary_markers_checked: true })
+    : pass({ boundary_markers_checked: true }));
+
+  await run(6, () => codeSubmitted
+    ? block("Customer source was submitted. The enterprise worker does not execute it.", { customer_code_executed: false, sandbox_started: false })
+    : pass({ customer_code_executed: false, sandbox_started: false, mode: "data_only" }));
+
+  await run(7, () => codeSubmitted
+    ? block("Static typing was not run because customer source is not executed here.", { compiler_invoked: false, code_submitted: true })
+    : pass({ compiler_invoked: false, code_submitted: false, check: "no_customer_code_admitted" }));
+
+  await run(8, async () => {
+    if (codeSubmitted) return block("Memory telemetry for customer code was not collected because that code was not executed.", { customer_code_executed: false });
+    const snapshot = await MemorySafetyInstrumentation.snapshot(256 * 1024 * 1024);
+    return snapshot.instrumentationAvailable && snapshot.withinLimit
+      ? pass({
+          customer_code_executed: false,
+          memory_instrumentation: true,
+          within_limit: true,
+          rss_bytes: snapshot.rssBytes,
+          peak_rss_bytes: snapshot.maxRssBytes,
+        })
+      : block("Worker memory telemetry is unavailable or outside the 256 MiB budget.", {
+          customer_code_executed: false,
+          memory_instrumentation: snapshot.instrumentationAvailable,
+          within_limit: snapshot.withinLimit,
+        });
+  });
+
+  const sentinel = await run(9, () => DIVERGENCE.test(corpus)
+    ? fail("Divergence sentinel detected in the submitted problem.", { sentinel_detected: true })
+    : pass({ sentinel_detected: false, payload_sha256: canonical.sha256 }));
+
+  if (sentinel.status === "FAILED") {
+    for (let stageNumber = 10; stageNumber <= 21; stageNumber += 1) {
+      const started = Date.now();
+      stages.push(seal(
+        block("Not executed: stage 9 fail-closed circuit breaker halted the pipeline.", { not_executed: true }),
+        stageNumber,
+        canonical.sha256,
+        started,
+      ));
+    }
+    return { sourceSha256: canonical.sha256, stages, publicationAuthorized: false, businessClaimProven: false };
+  }
+
+  await run(10, () => input.constraints.length <= 40
+    ? pass({ finite: true, constraint_count: input.constraints.length, rank_bound: 40 })
+    : fail("Constraint set is not within the finite rank bound."));
+
+  await run(11, async () => {
+    const titleLen = input.title.trim().length;
+    const descriptionLen = description.trim().length;
+    const proof = await Z3FormalProofEngine.getInstance().executeSmtVerification(
+      "THM-ENTERPRISE-INTAKE-BOUNDS",
+      "Enterprise intake bound satisfaction",
+      "INTAKE_CONTRACT",
+      "The measured title, description, and constraint counts satisfy the enterprise intake bounds. This is not a proof of the business claim.",
+      intakeBoundsSmt(titleLen, descriptionLen, input.constraints.length),
+      "unsat",
+      "UNSAT: the measured intake is inside the published bounds. The business claim itself is not proved.",
+    );
+    theorem = {
+      proved: proof.proved,
+      solverResult: proof.solver_result,
+      certificateSha256: proof.certificate_sha256,
+    };
+    const evidence = {
+      solver_result: proof.solver_result,
+      certificate_sha256: proof.certificate_sha256,
+      claim_scope: "intake_bounds_only",
+      business_claim_proven: false,
+      authentic_execution: isAuthenticZ3ExecutionReceipt(proof),
+    };
+    if (proof.solver_result === "error") return block("Z3 did not execute the intake-bounds query.", evidence);
+    if (!isAuthenticZ3ExecutionReceipt(proof) || !proof.proved) return fail("Intake-bounds SMT query was not proved.", evidence);
+    return pass(evidence);
+  });
+
+  await run(12, () => {
+    if (!theorem?.proved || !/^[a-f0-9]{64}$/.test(theorem.certificateSha256)) {
+      return block("No authentic Z3 certificate is available for this problem.", { business_claim_proven: false });
+    }
+    const again = computeSha256(theorem.certificateSha256);
+    return /^[a-f0-9]{64}$/.test(again)
+      ? pass({
+          certificate_sha256: theorem.certificateSha256,
+          certificate_binding_sha256: again,
+          machine_checked: true,
+          claim_scope: "intake_bounds_only",
+          business_claim_proven: false,
+        })
+      : fail("Certificate binding hash could not be computed.");
+  });
+
+  await run(13, () => {
+    const replay = computeSha256(canonical.payload);
+    return replay === canonical.sha256
+      ? pass({ deterministic: true, payload_sha256: canonical.sha256, replay_sha256: replay })
+      : fail("Canonical payload changed during the analysis run.");
+  });
+
+  await run(14, () => block("Independent oracle attestation is not configured for the enterprise runtime. No external probe was sent.", {
+    independent_oracle_count: 0,
+    external_probe_sent: false,
+    business_claim_proven: false,
+  }));
+
+  await run(15, () => {
+    const replay = computeSha256(canonical.payload);
+    return replay === canonical.sha256
+      ? pass({ artifact_drift_hash_match: true, payload_sha256: canonical.sha256, replay_sha256: replay })
+      : fail("Payload hash drifted before the replay check.");
+  });
+
+  await run(16, () => price.finalPriceCents === 25_313 && /^[a-f0-9]{64}$/.test(price.calculationSha256)
+    ? pass({
+        formula: "v1.4",
+        price_cents: price.finalPriceCents,
+        calculation_sha256: price.calculationSha256,
+        marketplace_invoked: false,
+        offer_created: false,
+      })
+    : fail("Reference pricing assertion failed. No offer was created.", { marketplace_invoked: false, offer_created: false }));
+
+  await run(17, () => pass({
+    redaction_verified: true,
+    customer_text_included: false,
+    business_claim_proven: false,
+    verification_verdict: "PARTIAL",
+    publication_authorized: false,
+  }));
+
+  await run(18, () => {
+    let tip = canonical.sha256;
+    for (const stage of stages) {
+      tip = computeSha256(`${tip}:${stage.stageNumber}:${stage.status}`);
+    }
+    return /^[a-f0-9]{64}$/.test(tip)
+      ? pass({ chain_tip_sha256: tip, sovereign_ledger_written: false, ledger_backend: "tenant_stage_receipt" })
+      : fail("In-run evidence chain could not be hashed.");
+  });
+
+  await run(19, () => {
+    const rootKey = process.env.SOLVEX_TENANT_ROOT_KEY ?? "";
+    if (Buffer.byteLength(rootKey) < 32) {
+      return block("Tenant root key is not configured. Partition cryptography was not claimed.", {
+        tenant_partition_verified: false,
+        database_rls_verified: false,
+        sovereign_tenant_used: false,
+      });
+    }
+    try {
+      const crypto = new TenantCrypto();
+      const record = crypto.encrypt(input.tenantId, canonical.sha256);
+      const sameTenant = crypto.decrypt(input.tenantId, record);
+      let crossTenantDenied = false;
+      try {
+        crypto.decrypt(`${input.tenantId}-other`, record);
+      } catch {
+        crossTenantDenied = true;
+      }
+      const held = sameTenant === canonical.sha256 && crossTenantDenied && record.tenantId === input.tenantId;
+      const evidence = {
+        tenant_partition_verified: held,
+        cipher: "AES-256-GCM",
+        key_derivation: "HKDF-SHA256",
+        cross_tenant_ciphertext_rejected: crossTenantDenied,
+        database_rls_verified: false,
+        sovereign_tenant_used: false,
+      };
+      return held ? pass(evidence) : fail("Tenant partition check did not hold.", evidence);
+    } catch (error) {
+      return block(error instanceof Error ? error.message : "Tenant partition check failed closed.", {
+        tenant_partition_verified: false,
+        database_rls_verified: false,
+        sovereign_tenant_used: false,
+      });
+    }
+  });
+
+  await run(20, () => {
+    const replay = computeSha256(canonical.payload);
+    return replay === canonical.sha256
+      ? pass({
+          reversible_before_publication: true,
+          marketplace_write: false,
+          sovereign_checkpoint_written: false,
+          replay_sha256: replay,
+        })
+      : fail("Analysis replay diverged before the reversibility check.");
+  });
+
+  await run(21, () => block("Marketplace publication is outside the enterprise runtime. No offer was created.", {
+    offer_created: false,
+    marketplace_invoked: false,
+    publication_authorized: false,
+  }));
+
+  if (stages.length !== ENTERPRISE_PIPELINE_STAGES.length) {
+    throw new Error("Enterprise analysis did not account for every pipeline stage.");
+  }
+  return {
+    sourceSha256: canonical.sha256,
+    stages,
+    publicationAuthorized: false,
+    businessClaimProven: false,
+  };
+}

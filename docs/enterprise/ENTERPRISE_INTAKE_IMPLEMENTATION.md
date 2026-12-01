@@ -14,13 +14,12 @@
 3. Configure `SOLVEX_ENTERPRISE_DATABASE_URL` in a separate enterprise service's secret manager. Never put it in Git, client code, or logs.
 4. Run two-tenant RLS integration tests using the actual runtime role, including cross-tenant read and insert attempts.
 5. Test database restart readback and missing credential behavior.
-6. Deploy only after the dedicated enterprise runtime is identified. Do not repurpose Daisy staging.
+6. Deploy the enterprise service (`server-enterprise.ts` or the enterprise image). Do not attach a public domain until `/api/enterprise/readyz` is ready on that service.
 
 ## Explicitly not connected
-- SolutionPipeline worker orchestration and digest-pinned sandbox execution.
-- Proof bundle persistence, Crystal Clear Box evidence projection API.
-- Marketplace offers, orders, payments, license entitlements, and per-node provisioning.
-- AGATE verifier HTTP integration.
+- Marketplace offers, orders, and payments.
+- External oracle attestation.
 
 ## Status semantics
-A `201 PERSISTED_PENDING_REVIEW` is only a durable intake receipt. It is not acceptance of a solution, successful verification, a purchase, or deployment. Missing credentials, schema, permissions, or database availability fail closed with `503`.
+A `201 PERSISTED_PENDING_REVIEW` is only a durable intake receipt. It is not acceptance of a solution, a purchase, or a deployment. Missing credentials, schema, permissions, or database availability fail closed with `503`.
+

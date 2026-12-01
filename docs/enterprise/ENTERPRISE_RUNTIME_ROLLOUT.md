@@ -22,17 +22,17 @@ This track is the SolveX B2B/enterprise application only. Daisy model hosting, l
 - `AgateNodeIdentityService` still requires an authoritative entitlement verifier and runtime secrets.
 - Crystal Clear Box still requires a complete tenant-scoped customer evidence API.
 
-## Release gates — fail closed
-1. Apply reviewed additive Neon migrations 0005 and 0006 through the approved migration workflow after reviewing the target branch and backup.
-2. Run two-tenant RLS integration tests against the actual enterprise runtime role for problems, reviews, jobs, and stage evidence.
-3. Implement a separately authenticated worker identity and dispatch service; prove tenant binding, digest-pinned isolation, no network/side effects, and crash/retry behavior.
-4. Refactor the 21-stage pipeline to accept explicit tenant-scoped repositories and emit actual stage receipts without global singleton or marketplace side effects.
-5. Publish only solutions whose proof bundle is VERIFIED and whose customer evidence passes Crystal Clear Box projection, after separate human authorization.
-6. Implement authoritative entitlement verification and connect AGATE header verification/replay protection before per-node work.
-7. Add integration tests for cross-tenant access, replay rejection, persistence restart readback, worker failure, rollback, and evidence redaction.
-8. Keep enterprise runtime separate from Daisy services. Never reuse Daisy staging or Daisy-specific container images.
-9. Configure runtime secrets only after the enterprise service and key backup/recovery are selected. Never commit or log secrets.
-10. Attach `uarefake.space` only after the independent enterprise service passes deployment and smoke tests.
+## Release gates — enterprise application only
+Daisy hosting and the OS/node layer are out of scope for this track.
+
+1. Apply reviewed Neon migrations 0005 and 0006 on the enterprise branch after a backup.
+2. Create `solvex_enterprise_runtime` without ownership, superuser, or RLS bypass. Grant only the privileges in those migrations.
+3. Set `SOLVEX_ENTERPRISE_DATABASE_URL` in the enterprise service secret manager. Never commit it.
+4. Run `scripts/verify_enterprise_tenant_isolation.sh` against that disposable branch with `SOLVEX_ENTERPRISE_ISOLATION_TEST_CONFIRM=DISPOSABLE_ENTERPRISE_ONLY`.
+5. Set the worker id, digest-pinned image, source SHA-256, and `SOLVEX_ENTERPRISE_WORKER_KEY` (32+ characters) on the enterprise service only.
+6. Dispatch with `POST /api/enterprise/internal/solution-jobs/:jobId/run`. The worker key is required. Tenant id is a header, not a body field, and RLS still hides other tenants.
+7. Keep marketplace publication, payments, and external oracle attestation blocked until a separate authorization exists. A scored job is not a sale.
 
 ## Current truthful status
-The tenant-scoped intake, human-review decision, and solution-job queue boundaries are implemented in source. The migration is not automatically applied by this change. Worker dispatch and actual pipeline execution remain NOT_CONNECTED. No customer solution, marketplace offer, purchase, node enrollment, deployment, or production readiness is claimed.
+The tenant-scoped intake, human review, solution-job queue, customer evidence projection, and worker dispatch are implemented. The worker scores a problem inside the verified tenant and does not call the legacy pipeline. Oracle attestation and marketplace publication return BLOCKED, so a normal job does not become `REVIEW_REQUIRED` and final acceptance cannot grant publication. Migrations are not applied automatically. No live two-tenant RLS run is included in source. `/api/enterprise/readyz` stays `not_ready` until the enterprise database credential and schema probe succeed. This is not a production approval.
+

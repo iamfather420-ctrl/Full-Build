@@ -15,9 +15,8 @@
 - Public HTTP routes do not expose worker-start or stage-receipt mutation. Those functions are internal worker-side interfaces pending a separately authenticated worker identity and dispatch service. The internal stage-receipt method checks the worker ID recorded at job start.
 
 ## Explicitly not connected
-The legacy `src/solutions/SolutionPipeline.ts` is not safe to invoke for enterprise tenants yet. It writes proof records under the hard-coded `TENANT_SOVEREIGN_ROOT`, mutates global durable/SQLite state, uses singleton marketplace state, and its stage 21 probes marketplace publication. Connecting it directly would violate tenant isolation and side-effect separation.
+The enterprise worker does not call `src/solutions/SolutionPipeline.ts`. That legacy runner writes proofs under `TENANT_SOVEREIGN_ROOT` and touches marketplace state. Oracle attestation and marketplace publication stay BLOCKED. A queued or scored job is not a sale, purchase, or deployment.
 
-Therefore this change implements the tenant-scoped authorization queue and evidence persistence boundary, but it deliberately does **not** dispatch jobs to that legacy pipeline. A production worker remains `NOT_CONNECTED` until the pipeline accepts an explicit tenant context, uses only tenant-scoped repositories, and disables marketplace/ledger/checkpoint side effects unless separately authorized.
 
 ## Status semantics
 - `QUEUED`: explicit human approval exists; no worker execution is implied.
