@@ -101,6 +101,9 @@ jobs:
         env:
           SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
         run: bun run test:oidc-tenant-claims
+      - name: Report blocked OIDC lifecycle integration target
+        if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (env.SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL == '' || env.SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID == '') }}
+        run: echo "BLOCKED: OIDC lifecycle test not run; no separately attested disposable OIDC base-schema target is configured."
       - name: Apply enterprise migrations on disposable Neon branch and verify RLS/grants
         if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL != '' }}
         env:
