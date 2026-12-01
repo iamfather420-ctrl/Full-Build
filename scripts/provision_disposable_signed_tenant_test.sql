@@ -69,7 +69,8 @@ REVOKE ALL ON FUNCTION solvex_private.issue_ci_isolation_token(text) FROM PUBLIC
 GRANT USAGE ON SCHEMA solvex_private, solvex_enterprise TO solvex_iso_test;
 GRANT EXECUTE ON FUNCTION solvex_private.current_claims() TO solvex_iso_test;
 GRANT EXECUTE ON FUNCTION solvex_private.issue_ci_isolation_token(text) TO solvex_iso_test;
-GRANT SELECT, INSERT, DELETE ON solvex_enterprise.problem_submissions TO solvex_iso_test;
+GRANT SELECT, INSERT ON solvex_enterprise.problem_submissions, solvex_enterprise.problem_reviews, solvex_enterprise.solution_jobs, solvex_enterprise.solution_job_reviews, solvex_enterprise.solution_job_stage_evidence, solvex_enterprise.worker_dispatch_nonces, solvex_enterprise.solution_job_artifacts, solvex_enterprise.solution_job_verifications, solvex_enterprise.verifier_attestation_nonces TO solvex_iso_test;
+GRANT UPDATE (tenant_id) ON solvex_enterprise.problem_submissions TO solvex_iso_test;
 
 DROP POLICY IF EXISTS problem_submissions_tenant_isolation ON solvex_enterprise.problem_submissions;
 CREATE POLICY problem_submissions_tenant_isolation
