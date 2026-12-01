@@ -220,6 +220,8 @@ jobs:
         run: bun run test:enterprise-solution-jobs
       - name: Fail-closed 21-stage enterprise worker executor tests
         run: bun run test:enterprise-worker-executor
+      - name: Independent enterprise evidence integrity verifier tests
+        run: bun run test:enterprise-independent-verifier
       - name: Signed enterprise worker dispatch and replay-protection tests
         run: bun run test:enterprise-worker-boundary
       - name: Independent enterprise verifier attestation trust tests
