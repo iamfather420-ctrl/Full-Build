@@ -3,7 +3,7 @@ import { createS3EnterpriseArtifactStore, type EnterpriseArtifactStore } from ".
 import {
   getEnterpriseEvidenceBundleForVerifier,
 } from "./solution-jobs";
-import { verifyEnterpriseEvidenceIntegrity, type EnterpriseIndependentIntegrityResult } from "./independent-verifier";
+import { enterpriseEvidenceBundleSha256, verifyEnterpriseEvidenceIntegrity, type EnterpriseIndependentIntegrityResult } from "./independent-verifier";
 
 export interface EnterpriseVerifierEvidenceBundle {
   tenant_id: string;
@@ -11,7 +11,6 @@ export interface EnterpriseVerifierEvidenceBundle {
   worker_id: string;
   worker_profile: string;
   source_sha256: string;
-  stage_evidence_sha256: string;
   artifact: {
     object_key: string;
     artifact_sha256: string;
@@ -57,7 +56,7 @@ export async function executeIndependentEnterpriseVerification(input: {
     },
   });
   if (!bundle || !bundle.tenant_id || !bundle.job_id || !bundle.worker_id ||
-      !bundle.worker_profile || !bundle.source_sha256 || !/^[a-f0-9]{64}$/.test(bundle.stage_evidence_sha256) || !bundle.artifact?.object_key ||
+      !bundle.worker_profile || !bundle.source_sha256 || !bundle.artifact?.object_key ||
       !bundle.artifact.artifact_sha256 || !Number.isSafeInteger(bundle.artifact.size_bytes) ||
       bundle.artifact.size_bytes < 1 || bundle.artifact.size_bytes > 20 * 1024 * 1024) {
     return blocked("Verifier evidence bundle metadata is incomplete or outside its size bounds.");
@@ -94,7 +93,7 @@ export async function executeIndependentEnterpriseVerification(input: {
   const integrity = verifyEnterpriseEvidenceIntegrity({
     source,
     expectedSourceSha256: bundle.source_sha256,
-    expectedEvidenceBundleSha256: bundle.stage_evidence_sha256,
+    expectedEvidenceBundleSha256: enterpriseEvidenceBundleSha256(receipts),
     workerId: bundle.worker_id,
     verifierId: input.verifierId,
     workerProfile: bundle.worker_profile,
@@ -120,10 +119,10 @@ export async function runIndependentEnterpriseVerification(
   if (!verifierId || !verifierProfile) {
     throw new Error("Independent verifier identity and immutable image profile are not configured; verification is blocked.");
   }
-  const { bundle, stageEvidenceSha256 } = await getEnterpriseEvidenceBundleForVerifier(principal, jobId);
+  const { bundle } = await getEnterpriseEvidenceBundleForVerifier(principal, jobId);
   const artifactStore = createS3EnterpriseArtifactStore();
   return executeIndependentEnterpriseVerification({
-    bundle: { ...bundle, stage_evidence_sha256: stageEvidenceSha256 } as unknown as EnterpriseVerifierEvidenceBundle,
+    bundle: bundle as unknown as EnterpriseVerifierEvidenceBundle,
     verifierId,
     verifierProfile,
     artifactStore,
