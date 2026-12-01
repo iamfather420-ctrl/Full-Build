@@ -264,6 +264,13 @@ export function validateEnterpriseSolutionReview(input: unknown): { decision: En
   return { decision: value.decision as EnterpriseSolutionReviewDecision, notes: notes.trim() };
 }
 
+export function enterpriseStageEvidenceSha256(stages: unknown[]): string {
+  if (!Array.isArray(stages) || stages.length !== 21) {
+    throw new TypeError("Exactly 21 stage evidence records are required.");
+  }
+  return createHash("sha256").update(canonicalEvidenceJson(stages)).digest("hex");
+}
+
 function canonicalEvidenceJson(value: unknown): string {
   const normalize = (item: unknown): unknown => {
     if (item instanceof Date) return item.toISOString();
@@ -351,7 +358,11 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     })),
   };
   const evidenceBundleSha256 = createHash("sha256").update(canonicalEvidenceJson(bundle)).digest("hex");
-  return { bundle, evidenceBundleSha256 };
+  return {
+    bundle,
+    evidenceBundleSha256,
+    stageEvidenceSha256: enterpriseStageEvidenceSha256(bundle.stages),
+  };
 }
 
 /** Persist a separately signed verifier result only against the exact stored evidence digest. */
