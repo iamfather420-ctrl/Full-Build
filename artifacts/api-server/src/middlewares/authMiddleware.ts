@@ -1,7 +1,6 @@
 import * as oidc from "openid-client";
 import { type Request, type Response, type NextFunction } from "express";
 import type { AuthUser } from "../../../../lib/api-zod/src/generated/types/authUser.js";
-import { resolveOidcTenantIdentity, verifyOidcTenantToken } from "../../../../packages/db/src/index.js";
 import {
   clearSession,
   getOidcConfig,
@@ -71,7 +70,14 @@ export async function authMiddleware(
     return;
   }
 
-  const session = await getSession(sid);
+  let session: SessionData | null;
+  try {
+    session = await getSession(sid);
+  } catch {
+    req.log?.error("OIDC session store is unavailable");
+    res.status(503).json({ state: "AUTH_SESSION_STORE_UNAVAILABLE" });
+    return;
+  }
   if (!session?.user?.id) {
     await clearSession(res, sid);
     next();
@@ -88,6 +94,8 @@ export async function authMiddleware(
   // Re-resolve membership on every request. This both detects revoked/ambiguous
   // memberships immediately and rotates the 15-minute DB-signed tenant token.
   try {
+    const { resolveOidcTenantIdentity, verifyOidcTenantToken } =
+      await import("../../../../packages/db/src/index.js");
     let claims = refreshed.tenant_token
       ? await verifyOidcTenantToken(refreshed.tenant_token)
       : null;
