@@ -32,7 +32,10 @@ test("a business problem is scored without publishing or proving the claim", asy
     assert.equal(result.stages[10].status, "PASSED");
     assert.equal(result.stages[10].customerEvidence.authentic_execution, true);
     assert.equal(result.stages[13].status, "BLOCKED");
-    assert.equal(result.stages[20].status, "PASSED");
+    assert.equal(result.stages[13].status, "BLOCKED");
+    assert.equal(result.stages[14].status, "BLOCKED");
+    assert.equal(result.stages[20].status, "BLOCKED");
+    assert.equal(result.stages[20].customerEvidence.not_executed, true);
     assert.equal(result.stages[20].customerEvidence.offer_created, false);
     assert.equal(result.stages[20].customerEvidence.publication_authorized, false);
     assert.equal(result.stages[20].customerEvidence.payments_enabled, false);
@@ -48,7 +51,7 @@ test("a business problem is scored without publishing or proving the claim", asy
   }
 });
 
-test("self-reference sentinels fail closed before later stages pass", async () => {
+test("self-reference sentinels fail closed before later stages execute", async () => {
   const result = await runEnterpriseAnalysis({
     tenantId: "tenant-a",
     problemId: "00000000-0000-4000-8000-000000000002",
