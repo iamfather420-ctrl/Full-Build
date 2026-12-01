@@ -2,6 +2,8 @@
 -- Apply after 0005-0008. This migration is additive to schema/data and does not
 -- create roles, grant production credentials, or enable any worker execution.
 DO $$
+DECLARE
+  grant_row RECORD;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_runtime') THEN
     RAISE EXCEPTION 'solvex_enterprise_runtime must be provisioned before migration 0009';
@@ -10,9 +12,9 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_roles
      WHERE rolname = 'solvex_enterprise_runtime'
-       AND (rolsuper OR rolbypassrls OR rolcreaterole OR NOT rolcanlogin)
+       AND (rolsuper OR rolbypassrls OR rolcreaterole OR NOT rolcanlogin OR NOT rolinherit)
   ) THEN
-    RAISE EXCEPTION 'solvex_enterprise_runtime must be LOGIN, NOSUPERUSER, NOBYPASSRLS, and NOCREATEROLE';
+    RAISE EXCEPTION 'solvex_enterprise_runtime must be LOGIN, INHERIT, NOSUPERUSER, NOBYPASSRLS, and NOCREATEROLE';
   END IF;
 
   IF EXISTS (
@@ -27,6 +29,30 @@ END $$;
 
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA solvex_enterprise
   FROM solvex_enterprise_runtime;
+
+-- REVOKE table privileges does not reliably express the intent to clear
+-- previously granted column-level UPDATE privileges. Revoke every existing
+-- column UPDATE explicitly, then add back only the allowlisted columns below.
+DO $$
+DECLARE
+  grant_row RECORD;
+BEGIN
+  FOR grant_row IN
+    SELECT table_name, column_name
+      FROM information_schema.column_privileges
+     WHERE grantee = 'solvex_enterprise_runtime'
+       AND table_schema = 'solvex_enterprise'
+       AND privilege_type = 'UPDATE'
+  LOOP
+    EXECUTE format(
+      'REVOKE UPDATE (%I) ON TABLE %I.%I FROM %I',
+      grant_row.column_name,
+      'solvex_enterprise',
+      grant_row.table_name,
+      'solvex_enterprise_runtime'
+    );
+  END LOOP;
+END $$;
 
 GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_runtime;
 
