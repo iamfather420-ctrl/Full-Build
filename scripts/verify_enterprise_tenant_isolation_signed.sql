@@ -23,6 +23,13 @@ BEGIN
 
   token_a := solvex_private.issue_ci_isolation_token('tenant-enterprise-demo');
   token_b := solvex_private.issue_ci_isolation_token('tenant-isolation-test-b');
+  denied := false;
+  BEGIN
+    PERFORM solvex_private.issue_ci_isolation_token('tenant-not-allowlisted');
+  EXCEPTION WHEN insufficient_privilege THEN
+    denied := true;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'Token issuer accepted a non-fixture tenant'; END IF;
 
   PERFORM set_config('app.auth_token',token_a,true);
   INSERT INTO solvex_enterprise.problem_submissions
@@ -120,6 +127,18 @@ BEGIN
   PERFORM set_config('app.auth_token',token_a,true);
   denied := false;
   BEGIN
+    INSERT INTO solvex_enterprise.problem_submissions
+      (id,tenant_id,submitted_by,title,description,industry,constraints,status)
+    VALUES ('00000000-0000-4000-8000-0000000000c1','tenant-isolation-test-b','fixture-a',
+      'Cross tenant insert','Must be rejected by signed-claim RLS','test','[]'::jsonb,'RECEIVED');
+    denied := false;
+  EXCEPTION WHEN insufficient_privilege OR check_violation THEN
+    denied := true;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'Cross-tenant INSERT was not rejected'; END IF;
+
+  denied := false;
+  BEGIN
     UPDATE solvex_enterprise.problem_submissions
        SET tenant_id='tenant-isolation-test-b'
      WHERE id='00000000-0000-4000-8000-0000000000a1';
@@ -128,6 +147,11 @@ BEGIN
     denied := true;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'Cross-tenant UPDATE was not rejected'; END IF;
+
+  PERFORM set_config('app.auth_token',split_part(token_a,'.',1)||'.'||repeat('0',64),true);
+  IF solvex_private.current_claims() IS NOT NULL THEN RAISE EXCEPTION 'Tampered signature was accepted'; END IF;
+  SELECT count(*) INTO visible_rows FROM solvex_enterprise.problem_submissions;
+  IF visible_rows <> 0 THEN RAISE EXCEPTION 'Tampered token exposed tenant rows'; END IF;
 
   PERFORM set_config('app.auth_token','',true);
   FOREACH table_name IN ARRAY tables LOOP
