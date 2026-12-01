@@ -1,4 +1,4 @@
-import { computeSha256 } from '../database/DatabaseSchema';
+import { computeSha256 } from '../database/DatabaseSchema.js';
 
 export interface Z3ProofResult {
   theorem_id: string;

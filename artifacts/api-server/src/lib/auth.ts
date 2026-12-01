@@ -1,13 +1,21 @@
 import * as client from "openid-client";
 import crypto from "crypto";
 import { type Request, type Response } from "express";
-import { authSql } from "../../../../packages/db/src/index.js";
 import type { AuthUser } from "../../../../lib/api-zod/src/generated/types/authUser.js";
 
 export const ISSUER_URL = process.env.OIDC_ISSUER_URL ?? "";
 export const OIDC_CLIENT_ID = process.env.OIDC_CLIENT_ID ?? "";
 export const SESSION_COOKIE = "sid";
 export const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
+
+/** Load the shared auth database only when a session operation actually needs it.
+ * Serverless enterprise readiness and unauthenticated requests must boot without
+ * the optional shared DATABASE_URL; authenticated requests still fail closed.
+ */
+async function getAuthSql() {
+  const { authSql } = await import("../../../../packages/db/src/index.js");
+  return authSql;
+}
 
 export interface SessionData {
   user: AuthUser;
@@ -35,7 +43,8 @@ export async function getOidcConfig(): Promise<client.Configuration> {
 export async function createSession(data: SessionData): Promise<string> {
   const sid = crypto.randomBytes(32).toString("hex");
   const expires = new Date(Date.now() + SESSION_TTL);
-  await authSql`
+  const sql = await getAuthSql();
+  await sql`
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )
@@ -48,7 +57,8 @@ export async function createSession(data: SessionData): Promise<string> {
 
 export async function getSession(sid: string): Promise<SessionData | null> {
   if (!/^[a-f0-9]{64}$/.test(sid)) return null;
-  const rows = await authSql`
+  const sql = await getAuthSql();
+  const rows = await sql`
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )
@@ -69,7 +79,8 @@ export async function getSession(sid: string): Promise<SessionData | null> {
 export async function updateSession(sid: string, data: SessionData): Promise<void> {
   if (!/^[a-f0-9]{64}$/.test(sid)) throw new Error("Invalid session identifier.");
   const expires = new Date(Date.now() + SESSION_TTL);
-  await authSql`
+  const sql = await getAuthSql();
+  await sql`
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )
@@ -83,7 +94,8 @@ export async function updateSession(sid: string, data: SessionData): Promise<voi
 
 export async function deleteSession(sid: string): Promise<void> {
   if (!/^[a-f0-9]{64}$/.test(sid)) return;
-  await authSql`
+  const sql = await getAuthSql();
+  await sql`
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )

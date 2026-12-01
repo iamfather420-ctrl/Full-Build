@@ -1,7 +1,7 @@
 import { Router, type Request } from "express";
-import { hasVerifiedTenantSession } from "../readiness/authorization";
-import { projectEnterpriseCustomerEvidence } from "./customer-evidence";
-import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence";
+import { hasVerifiedTenantSession } from "../readiness/authorization.js";
+import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
+import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
 import {
   createEnterpriseSolutionJob,
   EnterpriseSolutionJobConflict,
@@ -13,8 +13,8 @@ import {
   reviewEnterpriseSolutionJob,
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
-} from "./solution-jobs";
-import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, workerAuthorityBodyRejected, EnterpriseWorkerDispatchRejected } from "./worker";
+} from "./solution-jobs.js";
+import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, workerAuthorityBodyRejected, EnterpriseWorkerDispatchRejected } from "./worker.js";
 
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
