@@ -225,3 +225,48 @@ The zero-cost implementation snapshot is maintained in docs/enterprise/NO_COST_E
 6. BDC readiness package: architecture and runbook exist; measured RPO/RTO, security assessment, support/SLA ownership, and operational sign-off remain absent.
 
 **Disposition remains BLOCKED for production and BDC operational representation.** A successful CI run proves source behavior under its test conditions only. It does not authorize deployment, customer execution, evidence release, marketplace publication, or payments.
+
+## Current evidence addendum — 2026-12-01 (read-only follow-up)
+
+This addendum supersedes earlier statements in this register where later live evidence below differs. Inspection was read-only; no production deployment, migration, database write, service configuration change, credential change, or paid-resource action was performed.
+
+### Repository and CI
+
+- Current main: `aa2e967efff9fa2529c0793d138dbab9a92b57a4`, merge commit for PR #231 (merged 2026-12-01 15:27:40 UTC).
+- PR #231 had six successful PR checks before merge. Its serverless boot regression verifies that the enterprise app can boot without optional shared DB credentials and that session-store failure returns 503 rather than bypassing authentication.
+- Post-merge main checks at the time of this addendum: Authoritative 120-Case Verification and Daisy Creative Integrity passed; Build and Enterprise CI validation was still running. Do not mark the post-merge CI set fully complete until that validation finishes.
+- The current main Vercel deployment `dpl_6yruMqjZhQyiYZr3cng4qmurV3wD` is READY with target `production` for this commit. This was observed after the PR merge; this inspection did not initiate the merge or deployment.
+- PR #228 remains a draft, non-mergeable branch with 29 commits ahead and 3 behind current main. It contains source-level worker-executor/verifier work and branch-only infrastructure/incident documents. Do not merge it wholesale or treat those branch-only documents as mainline evidence.
+
+### Vercel application deployment
+
+- Existing production deployment `dpl_6yruMqjZhQyiYZr3cng4qmurV3wD` serves the existing Full-Build application aliases. It is application hosting only; it does not establish a dedicated enterprise worker or independent verifier.
+- The prior PR #231 preview deployment `dpl_9AcYAYe9x4yDPwQwHGyhoGSuYt2w` was READY with no production target for PR head `e28920fcbc8513d3999ce5df422d2e6b8d8bab87`.
+- These deployment records were observed, not created or promoted by this inspection.
+
+### Neon enterprise schema and restore evidence
+
+- Project `plain-lake-48931656`, production branch `br-noisy-surf-axrdle48`, is READY but not protected. Read-only catalog inspection found nine `solvex_enterprise` tables; all nine have row-level security enabled and FORCE RLS enabled.
+- `solvex_enterprise_runtime` is LOGIN, NOSUPERUSER, and NOBYPASSRLS. However, it currently has table-level DELETE and UPDATE privileges on eight enterprise tables (problem reviews, solution-job artifacts, reviews, stage evidence, verifications, jobs, verifier nonces, and worker nonces). This does not match migration 0009's intended least-privilege state, which revokes table-wide privileges and grants only allowlisted column updates. The production runtime grant boundary therefore remains BLOCKED pending a separately authorized migration/reconciliation and role test.
+- `solvex_enterprise_worker_access` and `solvex_enterprise_verifier_access` exist as NOLOGIN, NOSUPERUSER, NOBYPASSRLS roles with limited table grants. Their existence does not prove separate service identities, credential custody, or running worker/verifier services.
+- No standard Drizzle/public schema-migration ledger table was found by the read-only catalog query; table presence and grants are not a substitute for a complete migration-history record.
+- Restore branch `br-bold-breeze-axhcuqsw` (`solvex-enterprise-restore-drill-20261130`) reports `restore_status=restored`, `restored_from=snap-flat-credit-axtok11t`, and `restored_as=br-noisy-surf-axrdle48`. Its parent timestamp is `2026-11-30T13:36:24Z`; the restored branch was created at `2026-11-30T15:24:24Z` and is READY. It contains the same nine enterprise tables with FORCE RLS, but its role/grant state is older: the worker/verifier access roles are absent and the runtime role has only SELECT/INSERT table grants. This is evidence of a database snapshot restore, not proof of current-schema recovery or application recovery.
+- RPO/RTO, restore-to-service time, application smoke tests, and post-restore tenant isolation were not measured. The snapshot object itself was not independently retrievable through the connected inspection action. Do not claim a completed disaster-recovery drill from branch metadata alone.
+- The production Neon project currently reports an empty IP allowlist and public connections not blocked; both production and restore branches are unprotected. No network or branch settings were changed.
+
+### Render runtime inventory
+
+- The existing workspace contains exactly two services: `daisy-haminja-staging` (`srv-dc45j5ff3r2c73ac10i0`) and `discover-engine` (`srv-dc2upel6e07s73887pqg`). Both are free-plan public web services with `0.0.0.0/0` IP allowlists.
+- Daisy staging tracks Full-Build main with auto-deploy disabled. Discover Engine tracks its separate deployment branch with auto-deploy enabled.
+- No dedicated enterprise worker, independent verifier, GPU worker, Render Postgres, Key Value, or Workflow resource was returned. Neither existing public service is approved for repurposing.
+- No Render configuration or deployment was changed.
+
+### Sovereign inference boundary
+
+Current main still contains external AI-provider paths: Gemini in `Solvex-core/server_native.ts`, OpenAI fallback in `artifacts/api-server/src/lib/outreach.ts`, a remote OpenAI Stage 14 evaluator in `artifacts/api-server/src/outreach-index.ts`, and an external evaluator/signer gateway in `src/security/IndependentModelOracle.ts`. `@google/genai` and provider-key examples remain in the root package/environment configuration. PR #209 contains related first-party-only work but is based on an older main and is not a safe merge candidate. The strict first-party-only requirement remains INCOMPLETE; port only reviewed changes onto current main and keep all unavailable local inference paths BLOCKED.
+
+### Governance and remaining disposition
+
+- GitHub main reports `protected=false`. The connected integration could not read the branch-protection endpoint (403), so owner-side configuration is required.
+- Main CI success, a READY application deployment, database table presence, a restored branch, and source-level worker/verifier code are separate evidence categories. None establishes a deployed hardened worker/verifier pair, independent artifact verification, measured recovery objectives, or production execution authorization.
+- Keep production dispatch, customer artifact delivery, payments, Daisy activation/training, and any production migration blocked until their separate evidence and approvals exist.
