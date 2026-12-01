@@ -270,3 +270,11 @@ Current main still contains external AI-provider paths: Gemini in `Solvex-core/s
 - GitHub main reports `protected=false`. The connected integration could not read the branch-protection endpoint (403), so owner-side configuration is required.
 - Main CI success, a READY application deployment, database table presence, a restored branch, and source-level worker/verifier code are separate evidence categories. None establishes a deployed hardened worker/verifier pair, independent artifact verification, measured recovery objectives, or production execution authorization.
 - Keep production dispatch, customer artifact delivery, payments, Daisy activation/training, and any production migration blocked until their separate evidence and approvals exist.
+
+## Follow-up update — 2026-12-01 15:43 UTC
+
+- PR #231 was merged as `aa2e967efff9fa2529c0793d138dbab9a92b57a4`. Post-merge `verify`, `creative-integrity`, and `validate` checks have now all completed successfully.
+- Vercel deployment `dpl_6yruMqjZhQyiYZr3cng4qmurV3wD` is READY with target `production` for that main commit. The deployment followed the PR merge; this inspection did not initiate it.
+- The current-main port of the active server/runtime first-party-only boundary is in draft PR #233, head `6e7104191e38e1abbb0089381fd8266d7a9a0beb`. At this update, five of seven PR checks passed; Build and Enterprise CI validation and Daisy Render Image Validation were still running. Its Vercel preview `dpl_8EVqqeQ5t7MWfiSE6fDQ9fBYaUkg` is READY with no production target.
+- PR #233 removes the active Gemini server adapter, OpenAI outreach fallback, and remote Stage 14 evaluator/signer path; its release-safety and first-party fail-closed tests passed. It deliberately does not claim to remove legacy Android Gemini clients or extracted legacy assets. The repository-wide first-party-only requirement therefore remains INCOMPLETE until the active runtime change is fully validated and the Android/legacy shipping scope is resolved.
+- This evidence-register update is PR #232, draft and unmerged. Its `verify`, `validate`, and `formal-evidence` checks passed; its Vercel preview `dpl_J3P9GrUbEf7gs3wXJzxtg1Ewatqr` is READY with no production target.
