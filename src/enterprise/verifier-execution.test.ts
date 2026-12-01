@@ -16,8 +16,8 @@ const bundle: EnterpriseVerifierEvidenceBundle = {
   tenant_id:"tenant-A",job_id:"00000000-0000-4000-8000-000000000001",
   worker_id:"worker-A",worker_profile:workerProfile,source_sha256:sourceSha,
   stage_evidence_sha256:enterpriseStageEvidenceSha256(stages.map(s=>({
-    stage_number:s.stage_number,status:s.status,duration_ms:s.duration_ms,
-    source_sha256:s.source_sha256,customer_evidence:s.customer_evidence,
+    stageNumber:s.stage_number,status:s.status,durationMs:s.duration_ms,
+    sourceSha256:s.source_sha256,customerEvidence:s.customer_evidence,
   }))),
   artifact:{object_key:"tenant-a/jobs/job/artifacts/source",artifact_sha256:sourceSha,size_bytes:source.length},
   stages,
