@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseEnterpriseProblemStatus, validateEnterpriseProblem } from "./persistence";
+import { parseEnterpriseProblemStatus, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence";
 
 test("accepts a bounded business problem submission", () => {
   assert.deepEqual(validateEnterpriseProblem({
@@ -49,4 +49,17 @@ test("preserves every persisted enterprise problem status and rejects unknown st
   }
   assert.throws(() => parseEnterpriseProblemStatus("SUCCESS"), /unknown persisted status/);
   assert.throws(() => parseEnterpriseProblemStatus(null), /unknown persisted status/);
+});
+
+test("enterprise readiness stays not ready when the enterprise database credential is missing", async () => {
+  const previous = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  delete process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  try {
+    const probe = await probeEnterpriseDatabase();
+    assert.equal(probe.ready, false);
+    assert.equal(probe.reason, "credential_missing");
+  } finally {
+    if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+    else process.env.SOLVEX_ENTERPRISE_DATABASE_URL = previous;
+  }
 });

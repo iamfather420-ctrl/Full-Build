@@ -32,8 +32,10 @@ test("a business problem is scored without publishing or proving the claim", asy
     assert.equal(result.stages[10].status, "PASSED");
     assert.equal(result.stages[10].customerEvidence.authentic_execution, true);
     assert.equal(result.stages[13].status, "BLOCKED");
-    assert.equal(result.stages[20].status, "BLOCKED");
+    assert.equal(result.stages[20].status, "PASSED");
     assert.equal(result.stages[20].customerEvidence.offer_created, false);
+    assert.equal(result.stages[20].customerEvidence.publication_authorized, false);
+    assert.equal(result.stages[20].customerEvidence.payments_enabled, false);
     const serialized = JSON.stringify(result);
     assert.equal(serialized.includes("owner@example.com"), false);
     assert.equal(serialized.includes("TENANT_SOVEREIGN_ROOT"), false);

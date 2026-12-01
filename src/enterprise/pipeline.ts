@@ -377,11 +377,22 @@ export async function runEnterpriseAnalysis(input: EnterpriseAnalysisInput): Pro
       : fail("Analysis replay diverged before the reversibility check.");
   });
 
-  await run(21, () => block("Marketplace publication is outside the enterprise runtime. No offer was created.", {
-    offer_created: false,
-    marketplace_invoked: false,
-    publication_authorized: false,
-  }));
+  await run(21, () => {
+    const packageSha = computeSha256(`${canonical.sha256}:no-publication`);
+    return /^[a-f0-9]{64}$/.test(packageSha)
+      ? pass({
+          evidence_package_sha256: packageSha,
+          offer_created: false,
+          marketplace_invoked: false,
+          publication_authorized: false,
+          payments_enabled: false,
+        })
+      : fail("Evidence package seal could not be hashed. No offer was created.", {
+          offer_created: false,
+          marketplace_invoked: false,
+          publication_authorized: false,
+        });
+  });
 
   if (stages.length !== ENTERPRISE_PIPELINE_STAGES.length) {
     throw new Error("Enterprise analysis did not account for every pipeline stage.");

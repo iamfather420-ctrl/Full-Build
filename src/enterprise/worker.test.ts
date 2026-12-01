@@ -1,49 +1,37 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { authorizeEnterpriseWorker, enterpriseWorkerConfigured, workerAuthorityBodyRejected } from "./worker";
+import { fileURLToPath } from "node:url";
+import { enterpriseWorkerConfigured, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
+import type { EnterpriseAnalysisStage } from "./pipeline";
 
-test("worker authentication fails closed without a configured key", () => {
-  const previous = process.env.SOLVEX_ENTERPRISE_WORKER_KEY;
-  delete process.env.SOLVEX_ENTERPRISE_WORKER_KEY;
-  try {
-    assert.equal(authorizeEnterpriseWorker("x".repeat(32)), false);
-    assert.equal(authorizeEnterpriseWorker(undefined), false);
-  } finally {
-    if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_KEY;
-    else process.env.SOLVEX_ENTERPRISE_WORKER_KEY = previous;
-  }
-});
+function stage(stageNumber: number, status: EnterpriseAnalysisStage["status"]): EnterpriseAnalysisStage {
+  return { stageNumber, status, durationMs: 1, customerEvidence: { checked: true } };
+}
 
-test("worker authentication rejects a different key of the same length", () => {
-  const previous = process.env.SOLVEX_ENTERPRISE_WORKER_KEY;
-  process.env.SOLVEX_ENTERPRISE_WORKER_KEY = "a".repeat(32);
-  try {
-    assert.equal(authorizeEnterpriseWorker("b".repeat(32)), false);
-    assert.equal(authorizeEnterpriseWorker("a".repeat(32)), true);
-    assert.equal(authorizeEnterpriseWorker("a".repeat(31)), false);
-  } finally {
-    if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_KEY;
-    else process.env.SOLVEX_ENTERPRISE_WORKER_KEY = previous;
-  }
-});
-
-test("worker profile is unconfigured until id, digest, source pin, and key are all set", () => {
+test("worker dispatch trust is unconfigured until issuer, audience, policy, allowlist, public keys, and control database are set", () => {
   const keys = [
-    "SOLVEX_ENTERPRISE_WORKER_KEY",
-    "SOLVEX_ENTERPRISE_WORKER_ID",
-    "SOLVEX_ENTERPRISE_WORKER_IMAGE",
-    "SOLVEX_ENTERPRISE_WORKER_SOURCE_SHA256",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE",
+    "SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256",
+    "SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS",
+    "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
   ] as const;
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
   try {
     assert.equal(enterpriseWorkerConfigured(), false);
-    process.env.SOLVEX_ENTERPRISE_WORKER_KEY = "c".repeat(32);
-    process.env.SOLVEX_ENTERPRISE_WORKER_ID = "enterprise-worker";
-    process.env.SOLVEX_ENTERPRISE_WORKER_IMAGE = `solvex-enterprise@sha256:${"ab".repeat(32)}`;
-    process.env.SOLVEX_ENTERPRISE_WORKER_SOURCE_SHA256 = "cd".repeat(32);
+    process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER = "solvex-enterprise-control";
+    process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE = "solvex-enterprise-worker";
+    process.env.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256 = "ab".repeat(32);
+    process.env.SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES = `solvex-enterprise@sha256:${"cd".repeat(32)}`;
+    process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS = JSON.stringify({
+      test: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----",
+    });
+    assert.equal(enterpriseWorkerConfigured(), false);
+    process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL = "postgres://disposable.example/enterprise";
     assert.equal(enterpriseWorkerConfigured(), true);
   } finally {
     for (const key of keys) {
@@ -53,12 +41,30 @@ test("worker profile is unconfigured until id, digest, source pin, and key are a
   }
 });
 
-test("worker requests cannot supply tenant, role, or image authority", () => {
+test("worker requests cannot supply tenant, role, image, or source authority", () => {
   assert.equal(workerAuthorityBodyRejected({}), false);
   assert.equal(workerAuthorityBodyRejected(undefined), false);
   assert.equal(workerAuthorityBodyRejected({ tenant_id: "other-tenant" }), true);
-  assert.equal(workerAuthorityBodyRejected({ imageDigest: "image" }), true);
+  assert.equal(workerAuthorityBodyRejected({ worker_profile: "image" }), true);
+  assert.equal(workerAuthorityBodyRejected({ sourceSha256: "ab".repeat(32) }), true);
   assert.equal(workerAuthorityBodyRejected([]), true);
+});
+
+test("scoring persistence stops at the first stage that is not PASSED", () => {
+  const persisted = stagesToPersist([
+    stage(1, "PASSED"),
+    stage(2, "PASSED"),
+    stage(3, "BLOCKED"),
+    stage(4, "PASSED"),
+  ]);
+  assert.deepEqual(persisted.map(item => item.stageNumber), [1, 2, 3]);
+});
+
+test("the scoring worker does not verify its own output or choose the dispatch claims", () => {
+  const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
+  assert.match(source, /verifyEnterpriseWorkerDispatch/);
+  assert.doesNotMatch(source, /recordEnterpriseVerifierAttestation|x-enterprise-tenant-id|TENANT_SOVEREIGN_ROOT|SolutionPipeline/);
+  assert.match(source, /independent_verification: "NOT_PERFORMED"/);
 });
 
 test("enterprise isolation probe refuses to run without the disposable confirmation", () => {
