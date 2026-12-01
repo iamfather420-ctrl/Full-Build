@@ -1,8 +1,8 @@
-import { computeSha256 } from "../database/DatabaseSchema";
-import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine";
-import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation";
-import { TenantCrypto } from "../security/TenantCrypto";
-import { ENTERPRISE_PIPELINE_STAGES, validateEnterpriseStageReceipt, type EnterpriseStageStatus } from "./solution-jobs";
+import { computeSha256 } from "../database/DatabaseSchema.js";
+import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine.js";
+import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation.js";
+import { TenantCrypto } from "../security/TenantCrypto.js";
+import { ENTERPRISE_PIPELINE_STAGES, validateEnterpriseStageReceipt, type EnterpriseStageStatus } from "./solution-jobs.js";
 
 export interface EnterpriseAnalysisInput {
   tenantId: string;
