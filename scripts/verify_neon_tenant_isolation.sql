@@ -1,4 +1,5 @@
 -- Fail-closed RLS probe for the SolveX signed-claim architecture.
+-- Tenant IDs are supplied by CI; fixture identities are not hardcoded.
 -- Runs only against the disposable SOLVEX_ISOLATION_TEST Neon branch.
 -- This test deliberately does NOT forge or retrieve SOLVEX_AUTH_SECRET.
 -- It verifies that an absent/invalid app.auth_token produces no claims and
@@ -6,6 +7,21 @@
 -- integration test is still required to prove authenticated A/B isolation.
 
 SELECT set_config('app.auth_token', '', false);
+SELECT set_config('solvex.test.tenant_a', :'tenant_a', false);
+SELECT set_config('solvex.test.tenant_b', :'tenant_b', false);
+
+DO $fixture_preflight$
+DECLARE a text := current_setting('solvex.test.tenant_a', true);
+        b text := current_setting('solvex.test.tenant_b', true);
+BEGIN
+  IF a IS NULL OR b IS NULL OR btrim(a) = '' OR btrim(b) = '' OR a = b THEN
+    RAISE EXCEPTION 'Two distinct non-empty tenant fixture IDs are required';
+  END IF;
+  IF to_regprocedure('solvex_private.issue_ci_isolation_token(text)') IS NULL THEN
+    RAISE EXCEPTION 'Required CI token issuer is not provisioned on this test branch';
+  END IF;
+END
+$fixture_preflight$;
 
 DO $do$
 DECLARE
@@ -112,31 +128,31 @@ BEGIN
   IF (SELECT rolbypassrls OR rolsuper FROM pg_roles WHERE rolname=current_user) THEN
     RAISE EXCEPTION 'Test role bypasses RLS';
   END IF;
-  token_a:=solvex_private.issue_ci_isolation_token('tenant-enterprise-demo');
-  token_b:=solvex_private.issue_ci_isolation_token('tenant-isolation-test-b');
+  token_a:=solvex_private.issue_ci_isolation_token(current_setting('solvex.test.tenant_a'));
+  token_b:=solvex_private.issue_ci_isolation_token(current_setting('solvex.test.tenant_b'));
 
   PERFORM set_config('app.auth_token',token_a,true);
-  IF solvex_private.current_claims()->>'tenant_id' <> 'tenant-enterprise-demo' THEN
+  IF solvex_private.current_claims()->>'tenant_id' <> current_setting('solvex.test.tenant_a') THEN
     RAISE EXCEPTION 'Tenant A token invalid';
   END IF;
   INSERT INTO public.solutions
     (id,tenant_id,code,title,domain,implementation_source,implementation_hash,verification_status,created_at)
   VALUES
-    (fixture_a,'tenant-enterprise-demo',fixture_a,'Stage 19 disposable tenant A fixture','security',
+    (fixture_a,current_setting('solvex.test.tenant_a'),fixture_a,'Stage 19 disposable tenant A fixture','security',
      'TEST_ONLY_NOT_A_SOLUTION',repeat('a',64),'PENDING_VERIFICATION',extract(epoch FROM clock_timestamp())::bigint);
   PERFORM set_config('app.auth_token',token_b,true);
   INSERT INTO public.solutions
     (id,tenant_id,code,title,domain,implementation_source,implementation_hash,verification_status,created_at)
   VALUES
-    (fixture_b,'tenant-isolation-test-b',fixture_b,'Stage 19 disposable tenant B fixture','security',
+    (fixture_b,current_setting('solvex.test.tenant_b'),fixture_b,'Stage 19 disposable tenant B fixture','security',
      'TEST_ONLY_NOT_A_SOLUTION',repeat('b',64),'PENDING_VERIFICATION',extract(epoch FROM clock_timestamp())::bigint);
   PERFORM set_config('app.auth_token',token_a,true);
   FOREACH t IN ARRAY tables LOOP
     EXECUTE format('SELECT count(*) FROM public.%I',t) INTO visible_rows;
     EXECUTE format('SELECT count(*) FROM public.%I WHERE tenant_id::text=$1',t)
-      INTO own_rows USING 'tenant-enterprise-demo';
+      INTO own_rows USING current_setting('solvex.test.tenant_a');
     EXECUTE format('SELECT count(*) FROM public.%I WHERE tenant_id::text<>$1',t)
-      INTO foreign_rows USING 'tenant-enterprise-demo';
+      INTO foreign_rows USING current_setting('solvex.test.tenant_a');
     IF visible_rows<>own_rows OR foreign_rows<>0 THEN
       RAISE EXCEPTION 'Tenant A isolation failed on % visible=% own=% foreign=%',
         t,visible_rows,own_rows,foreign_rows;
@@ -145,15 +161,15 @@ BEGIN
   END LOOP;
 
   PERFORM set_config('app.auth_token',token_b,true);
-  IF solvex_private.current_claims()->>'tenant_id' <> 'tenant-isolation-test-b' THEN
+  IF solvex_private.current_claims()->>'tenant_id' <> current_setting('solvex.test.tenant_b') THEN
     RAISE EXCEPTION 'Tenant B token invalid';
   END IF;
   FOREACH t IN ARRAY tables LOOP
     EXECUTE format('SELECT count(*) FROM public.%I',t) INTO visible_rows;
     EXECUTE format('SELECT count(*) FROM public.%I WHERE tenant_id::text=$1',t)
-      INTO own_rows USING 'tenant-isolation-test-b';
+      INTO own_rows USING current_setting('solvex.test.tenant_b');
     EXECUTE format('SELECT count(*) FROM public.%I WHERE tenant_id::text<>$1',t)
-      INTO foreign_rows USING 'tenant-isolation-test-b';
+      INTO foreign_rows USING current_setting('solvex.test.tenant_b');
     IF visible_rows<>own_rows OR foreign_rows<>0 THEN
       RAISE EXCEPTION 'Tenant B isolation failed on % visible=% own=% foreign=%',
         t,visible_rows,own_rows,foreign_rows;
@@ -166,13 +182,13 @@ BEGIN
   PERFORM set_config('app.auth_token',token_a,true);
   FOREACH t IN ARRAY tables LOOP
     EXECUTE format('SELECT count(*) FROM public.%I WHERE tenant_id::text=$1',t)
-      INTO own_rows USING 'tenant-enterprise-demo';
+      INTO own_rows USING current_setting('solvex.test.tenant_a');
     IF own_rows>0 THEN
       denied:=false;
       changed:=0;
       BEGIN
         EXECUTE format('UPDATE public.%I SET tenant_id=$1 WHERE tenant_id::text=$2',t)
-          USING 'tenant-isolation-test-b','tenant-enterprise-demo';
+          USING current_setting('solvex.test.tenant_b'),current_setting('solvex.test.tenant_a');
         GET DIAGNOSTICS changed=ROW_COUNT;
         IF changed>0 THEN
           RAISE EXCEPTION 'CROSS_TENANT_WRITE_ALLOWED table=% rows=%',t,changed;
