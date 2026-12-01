@@ -26,7 +26,7 @@ export interface EnterpriseIndependentIntegrityResult {
 }
 
 function canonical(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (value === null || typeof value !== "object") { const encoded = JSON.stringify(value); if (encoded === undefined) throw new TypeError("Evidence bundle contains a non-JSON value."); return encoded; }
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   const record = value as Record<string, unknown>;
   return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonical(record[key])}`).join(",")}}`;
@@ -42,7 +42,7 @@ function blocked(input: EnterpriseIndependentIntegrityInput, reason: string): En
     sourceSha256: "",
     evidenceBundleSha256: "",
     verifiedStages: 0,
-    verifierId: typeof input.verifierId === "string" ? input.verifierId.slice(0, 160) : "",
+    verifierId: input && typeof input.verifierId === "string" ? input.verifierId.slice(0, 160) : "",
     reason: reason.slice(0, 1200),
   };
 }
