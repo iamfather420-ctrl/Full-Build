@@ -19,6 +19,7 @@ END $$;
 \i packages/db/migrations/0006_enterprise_solution_jobs.sql
 \i packages/db/migrations/0007_enterprise_worker_dispatch_nonces.sql
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
+\i packages/db/migrations/0009_enterprise_runtime_least_privilege.sql
 
 DO $$
 DECLARE
@@ -88,6 +89,55 @@ BEGIN
      OR has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.solution_jobs','UPDATE')
      OR has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.solution_job_reviews','INSERT') THEN
     RAISE EXCEPTION 'Verifier role grants are missing or overbroad.';
+  END IF;
+
+
+  -- Runtime must have no table-wide UPDATE/DELETE, no nonce access, and only
+  -- the explicitly approved column-level updates from migration 0009.
+  IF EXISTS (
+    SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'solvex_enterprise'
+       AND c.relkind = 'r'
+       AND (
+         has_table_privilege('solvex_enterprise_runtime', c.oid, 'UPDATE')
+         OR has_table_privilege('solvex_enterprise_runtime', c.oid, 'DELETE')
+       )
+  ) THEN
+    RAISE EXCEPTION 'Runtime role has table-wide UPDATE or DELETE on an enterprise table.';
+  END IF;
+
+  IF has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.worker_dispatch_nonces','SELECT')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.worker_dispatch_nonces','INSERT')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.verifier_attestation_nonces','SELECT')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.verifier_attestation_nonces','INSERT') THEN
+    RAISE EXCEPTION 'Runtime role must not access worker or verifier replay nonce tables.';
+  END IF;
+
+  IF NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_submissions','status','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_submissions','updated_at','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_submissions','tenant_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_submissions','id','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_jobs','status','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_jobs','worker_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_jobs','tenant_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_jobs','authorization_review_id','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_stage_evidence','status','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_stage_evidence','source_sha256','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_stage_evidence','tenant_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_stage_evidence','solution_job_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','object_key','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','verdict','UPDATE') THEN
+    RAISE EXCEPTION 'Runtime column-level UPDATE grants are missing or overbroad.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    WHERE member_role.rolname = 'solvex_enterprise_runtime'
+  ) THEN
+    RAISE EXCEPTION 'Runtime role inherits privileges through role membership.';
   END IF;
 
   IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','INSERT')
