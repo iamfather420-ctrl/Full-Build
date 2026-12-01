@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVerifierAttestation } from "./verifier-boundary";
-import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store";
-import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence";
+import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVerifierAttestation } from "./verifier-boundary.js";
+import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store.js";
+import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -544,7 +544,7 @@ export async function reviewEnterpriseSolutionJob(
  * current legacy SolutionPipeline is not a valid executor because it writes to
  * TENANT_SOVEREIGN_ROOT and mutates global marketplace state.
  */
-import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDispatch } from "./worker-boundary";
+import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDispatch } from "./worker-boundary.js";
 
 /**
  * Internal worker transition. The dispatch must have passed Ed25519 signature,
