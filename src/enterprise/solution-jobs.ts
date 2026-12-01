@@ -358,10 +358,18 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     })),
   };
   const evidenceBundleSha256 = createHash("sha256").update(canonicalEvidenceJson(bundle)).digest("hex");
+  const normalizedStageReceipts = bundle.stages.map(stage => ({
+    stageNumber: stage.stage_number,
+    status: stage.status,
+    durationMs: stage.duration_ms,
+    sourceSha256: stage.source_sha256,
+    customerEvidence: stage.customer_evidence,
+    ...(stage.reason ? { reason: stage.reason } : {}),
+  }));
   return {
     bundle,
     evidenceBundleSha256,
-    stageEvidenceSha256: enterpriseStageEvidenceSha256(bundle.stages),
+    stageEvidenceSha256: enterpriseStageEvidenceSha256(normalizedStageReceipts),
   };
 }
 
