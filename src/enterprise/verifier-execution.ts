@@ -120,10 +120,10 @@ export async function runIndependentEnterpriseVerification(
   if (!verifierId || !verifierProfile) {
     throw new Error("Independent verifier identity and immutable image profile are not configured; verification is blocked.");
   }
-  const { bundle } = await getEnterpriseEvidenceBundleForVerifier(principal, jobId);
+  const { bundle, stageEvidenceSha256 } = await getEnterpriseEvidenceBundleForVerifier(principal, jobId);
   const artifactStore = createS3EnterpriseArtifactStore();
   return executeIndependentEnterpriseVerification({
-    bundle: bundle as unknown as EnterpriseVerifierEvidenceBundle,
+    bundle: { ...bundle, stage_evidence_sha256: stageEvidenceSha256 } as unknown as EnterpriseVerifierEvidenceBundle,
     verifierId,
     verifierProfile,
     artifactStore,
