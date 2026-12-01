@@ -133,9 +133,25 @@ BEGIN
   END IF;
 
   IF EXISTS (
-    SELECT 1 FROM pg_auth_members m
-    JOIN pg_roles member_role ON member_role.oid = m.member
-    WHERE member_role.rolname = 'solvex_enterprise_runtime'
+    SELECT 1
+      FROM information_schema.column_privileges
+     WHERE grantee = 'solvex_enterprise_runtime'
+       AND table_schema = 'solvex_enterprise'
+       AND privilege_type = 'UPDATE'
+       AND NOT (
+         (table_name = 'problem_submissions' AND column_name IN ('status','updated_at'))
+         OR (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
+         OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
+       )
+  ) THEN
+    RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_auth_members m
+      JOIN pg_roles member_role ON member_role.oid = m.member
+     WHERE member_role.rolname = 'solvex_enterprise_runtime'
   ) THEN
     RAISE EXCEPTION 'Runtime role inherits privileges through role membership.';
   END IF;
