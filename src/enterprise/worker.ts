@@ -4,8 +4,8 @@ import {
   verifyEnterpriseWorkerDispatch,
   type EnterpriseWorkerDispatchTrust,
   type VerifiedEnterpriseWorkerDispatch,
-} from "./worker-boundary";
-import { runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline";
+} from "./worker-boundary.js";
+import { runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
 import {
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
@@ -13,7 +13,7 @@ import {
   loadEnterpriseWorkItem,
   recordEnterpriseStageEvidence,
   startEnterpriseSolutionJob,
-} from "./solution-jobs";
+} from "./solution-jobs.js";
 
 const AUTHORITY_FIELDS = ["tenant_id", "tenantId", "role", "imageDigest", "sourceSha256", "workerId", "worker_id", "worker_profile", "sandbox_policy_sha256"] as const;
 
