@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDispatch } from "./worker-boundary";
+import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDispatch } from "./worker-boundary.js";
 import {
   ENTERPRISE_ARTIFACT_MAX_BYTES,
   type EnterpriseArtifactContentType,
   type EnterpriseArtifactStore,
   type StoredEnterpriseArtifact,
-} from "./artifact-store";
+} from "./artifact-store.js";
 
 export interface EnterpriseArtifactMetadata {
   tenantId: string;
