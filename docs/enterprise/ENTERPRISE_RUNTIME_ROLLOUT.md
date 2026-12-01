@@ -17,22 +17,20 @@ This track is the SolveX B2B/enterprise application only. Daisy model hosting, l
 - The current `server.ts` `/readyz` implementation is Daisy-model-specific. It is not an enterprise readiness check.
 - The shared API router mounts OIDC authentication and active tenant membership resolution before enterprise routes.
 - The legacy `src/solutions/SolutionPipeline.ts` contains 21 stages but is not safe to invoke for enterprise tenants: it writes proof records under hard-coded `TENANT_SOVEREIGN_ROOT`, mutates global durable/SQLite state, uses singleton marketplace state, and stage 21 probes marketplace publication.
-- Therefore, solution jobs are queued only after explicit human approval; worker dispatch remains NOT_CONNECTED. The legacy pipeline is not called until it accepts an explicit tenant context and side-effect-free execution profile.
+- Therefore, solution jobs are queued only after explicit human approval. The legacy pipeline is not called.
 - `MarketplaceEngine` remains outside the live multi-tenant enterprise path.
-- `AgateNodeIdentityService` still requires an authoritative entitlement verifier and runtime secrets.
-- Crystal Clear Box still requires a complete tenant-scoped customer evidence API.
+- Customer evidence stays withheld until a persisted source artifact, a separate verifier attestation, human acceptance, and 21 passing stage receipts all exist.
 
-## Release gates — fail closed
-1. Apply reviewed additive Neon migrations 0005 and 0006 through the approved migration workflow after reviewing the target branch and backup.
-2. Run two-tenant RLS integration tests against the actual enterprise runtime role for problems, reviews, jobs, and stage evidence.
-3. Implement a separately authenticated worker identity and dispatch service; prove tenant binding, digest-pinned isolation, no network/side effects, and crash/retry behavior.
-4. Refactor the 21-stage pipeline to accept explicit tenant-scoped repositories and emit actual stage receipts without global singleton or marketplace side effects.
-5. Publish only solutions whose proof bundle is VERIFIED and whose customer evidence passes Crystal Clear Box projection, after separate human authorization.
-6. Implement authoritative entitlement verification and connect AGATE header verification/replay protection before per-node work.
-7. Add integration tests for cross-tenant access, replay rejection, persistence restart readback, worker failure, rollback, and evidence redaction.
-8. Keep enterprise runtime separate from Daisy services. Never reuse Daisy staging or Daisy-specific container images.
-9. Configure runtime secrets only after the enterprise service and key backup/recovery are selected. Never commit or log secrets.
-10. Attach `uarefake.space` only after the independent enterprise service passes deployment and smoke tests.
+## Release gates — enterprise application only
+Daisy hosting and the OS/node layer are out of scope for this track.
+
+1. Apply reviewed Neon migrations 0005, 0006, 0007, and 0008 on the enterprise branch after a backup.
+2. Create `solvex_enterprise_runtime` without ownership, superuser, or RLS bypass. Grant only the privileges in those migrations.
+3. Set `SOLVEX_ENTERPRISE_DATABASE_URL` and `SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL` in the enterprise service secret manager. Never commit them.
+4. Run `scripts/verify_enterprise_migrations.sh` and `scripts/verify_enterprise_tenant_isolation.sh` against that disposable branch. Both require an explicit disposable-branch confirmation and were not run in the environment that produced this commit.
+5. Configure the dispatch issuer, audience, sandbox-policy digest, image allowlist, and public keys. The worker presents a signed one-time dispatch. It cannot choose tenant, role, source pin, or image.
+6. Keep marketplace publication, payments, and independent verification separate. A scored job is not a sale and is not a verifier attestation.
 
 ## Current truthful status
-The tenant-scoped intake, human-review decision, and solution-job queue boundaries are implemented in source. The migration is not automatically applied by this change. Worker dispatch and actual pipeline execution remain NOT_CONNECTED. No customer solution, marketplace offer, purchase, node enrollment, deployment, or production readiness is claimed.
+The tenant-scoped intake, human review, solution-job queue, signed worker-dispatch boundary, independent verifier attestation boundary, and server-side scoring path are implemented. Scoring uses the signed tenant and does not call the legacy pipeline or record its own verifier attestation. Oracle attestation remains blocked, so a normal scored job stops before `REVIEW_REQUIRED`. Customer evidence is not released before artifact, verifier, and human-review gates. Migrations are not applied by this commit. No live two-tenant RLS run was executed here: this environment had no enterprise database URL and no `psql`. `/api/enterprise/readyz` stays `not_ready` until the enterprise database credential and schema probe succeed. This is not a production approval.
+

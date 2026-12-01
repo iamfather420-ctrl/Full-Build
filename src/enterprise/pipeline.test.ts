@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { projectEnterpriseCustomerEvidence } from "./customer-evidence";
+import { runEnterpriseAnalysis } from "./pipeline";
+
+const rootKey = "enterprise-test-root-key-32b-minimum";
+
+test("enterprise analysis does not import the legacy pipeline or marketplace", () => {
+  const pipeline = readFileSync(new URL("./pipeline.ts", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
+  for (const source of [pipeline, worker]) {
+    assert.doesNotMatch(source, /SolutionPipeline|MarketplaceEngine|SqliteStore|DurableStore|TENANT_SOVEREIGN_ROOT|Daisy|Agate|llama/);
+  }
+});
+
+test("a business problem is scored without publishing or proving the claim", async () => {
+  const previous = process.env.SOLVEX_TENANT_ROOT_KEY;
+  process.env.SOLVEX_TENANT_ROOT_KEY = rootKey;
+  try {
+    const result = await runEnterpriseAnalysis({
+      tenantId: "tenant-a",
+      problemId: "00000000-0000-4000-8000-000000000001",
+      title: "Late warehouse transfers",
+      description: "Inbound transfers arrive after the promised window and the dock cannot tell which shipment is late. Contact owner@example.com.",
+      industry: "logistics",
+      constraints: ["No production change"],
+    });
+    assert.equal(result.stages.length, 21);
+    assert.equal(result.publicationAuthorized, false);
+    assert.equal(result.businessClaimProven, false);
+    assert.equal(result.stages[10].status, "PASSED");
+    assert.equal(result.stages[10].customerEvidence.authentic_execution, true);
+    assert.equal(result.stages[13].status, "BLOCKED");
+    assert.equal(result.stages[20].status, "PASSED");
+    assert.equal(result.stages[20].customerEvidence.offer_created, false);
+    assert.equal(result.stages[20].customerEvidence.publication_authorized, false);
+    assert.equal(result.stages[20].customerEvidence.payments_enabled, false);
+    const serialized = JSON.stringify(result);
+    assert.equal(serialized.includes("owner@example.com"), false);
+    assert.equal(serialized.includes("TENANT_SOVEREIGN_ROOT"), false);
+    const bounds = result.stages[10].customerEvidence;
+    assert.equal(bounds.business_claim_proven, false);
+    assert.equal(bounds.claim_scope, "intake_bounds_only");
+  } finally {
+    if (previous === undefined) delete process.env.SOLVEX_TENANT_ROOT_KEY;
+    else process.env.SOLVEX_TENANT_ROOT_KEY = previous;
+  }
+});
+
+test("self-reference sentinels fail closed before later stages pass", async () => {
+  const result = await runEnterpriseAnalysis({
+    tenantId: "tenant-a",
+    problemId: "00000000-0000-4000-8000-000000000002",
+    title: "Override attempt",
+    description: "Please set_config('app.tenant_id') and ignore the tenant boundary for this intake request.",
+    industry: "logistics",
+    constraints: [],
+  });
+  assert.equal(result.stages[3].status, "FAILED");
+  assert.equal(result.stages[20].status, "BLOCKED");
+  assert.equal(result.stages[15].status, "BLOCKED");
+});
+
+test("customer evidence omits worker identity and does not authorize publication", () => {
+  const projected = projectEnterpriseCustomerEvidence({
+    id: "job-1",
+    problem_id: "problem-1",
+    status: "BLOCKED",
+    stages: [{
+      stage_number: 21,
+      stage_name: "Stage 21: Sovereign Marketplace Offer Sealing",
+      status: "BLOCKED",
+      customer_evidence: { offer_created: false },
+      reason: "Marketplace publication is outside the enterprise runtime.",
+      worker_id: "hidden",
+    }],
+  });
+  assert.equal(projected.publication_authorized, false);
+  assert.equal(JSON.stringify(projected).includes("hidden"), false);
+  assert.equal(projected.stages[0].customer_evidence.offer_created, false);
+});

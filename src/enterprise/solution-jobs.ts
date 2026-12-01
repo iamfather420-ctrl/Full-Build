@@ -252,6 +252,32 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
   return rows[0] ?? null;
 }
 
+/** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
+export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string) {
+  const sql = await database();
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT j.id AS job_id, j.status AS job_status, j.worker_id, j.source_sha256,
+           p.id AS problem_id, p.title, p.description, p.industry, p.constraints,
+           COALESCE(jsonb_agg(jsonb_build_object(
+             'stage_number', s.stage_number,
+             'status', s.status
+           ) ORDER BY s.stage_number) FILTER (WHERE s.id IS NOT NULL), '[]'::jsonb) AS stages
+      FROM solvex_enterprise.solution_jobs j
+      JOIN solvex_enterprise.problem_submissions p
+        ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+      CROSS JOIN tenant_context
+      LEFT JOIN solvex_enterprise.solution_job_stage_evidence s
+        ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${jobId}::uuid
+     GROUP BY j.id, p.id
+  `;
+  return rows[0] ?? null;
+}
+
 export function validateEnterpriseSolutionReview(input: unknown): { decision: EnterpriseSolutionReviewDecision; notes: string } {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Solution review must be a JSON object.");
   const value = input as Record<string, unknown>;

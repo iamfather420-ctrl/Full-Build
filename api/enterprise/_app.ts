@@ -4,8 +4,8 @@ import { authMiddleware } from '../../artifacts/api-server/src/middlewares/authM
 import { enterpriseRouter } from '../../src/enterprise/http.js';
 
 /**
- * Isolated enterprise serverless entry point.
- * It deliberately does not import the Daisy proxy/shared app bundle.
+ * Enterprise serverless entry point.
+ * It mounts only the enterprise router.
  */
 const app = express();
 app.disable('x-powered-by');
@@ -19,6 +19,8 @@ app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
   req.log?.error({ err }, 'Enterprise API request failed');
   if (!res.headersSent) res.status(500).json({ state: 'ENTERPRISE_REQUEST_FAILED' });
 });
+
+export { app as enterpriseApp };
 
 export default function handler(req: Request, res: Response) {
   return app(req, res);

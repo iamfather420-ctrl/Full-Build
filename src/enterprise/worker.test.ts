@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { enterpriseWorkerConfigured, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
+import type { EnterpriseAnalysisStage } from "./pipeline";
+
+function stage(stageNumber: number, status: EnterpriseAnalysisStage["status"]): EnterpriseAnalysisStage {
+  return { stageNumber, status, durationMs: 1, customerEvidence: { checked: true } };
+}
+
+test("worker dispatch trust is unconfigured until issuer, audience, policy, allowlist, public keys, and control database are set", () => {
+  const keys = [
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE",
+    "SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256",
+    "SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS",
+    "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+  ] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  try {
+    assert.equal(enterpriseWorkerConfigured(), false);
+    process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER = "solvex-enterprise-control";
+    process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE = "solvex-enterprise-worker";
+    process.env.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256 = "ab".repeat(32);
+    process.env.SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES = `solvex-enterprise@sha256:${"cd".repeat(32)}`;
+    process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS = JSON.stringify({
+      test: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----",
+    });
+    assert.equal(enterpriseWorkerConfigured(), false);
+    process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL = "postgres://disposable.example/enterprise";
+    assert.equal(enterpriseWorkerConfigured(), true);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
+
+test("worker requests cannot supply tenant, role, image, or source authority", () => {
+  assert.equal(workerAuthorityBodyRejected({}), false);
+  assert.equal(workerAuthorityBodyRejected(undefined), false);
+  assert.equal(workerAuthorityBodyRejected({ tenant_id: "other-tenant" }), true);
+  assert.equal(workerAuthorityBodyRejected({ worker_profile: "image" }), true);
+  assert.equal(workerAuthorityBodyRejected({ sourceSha256: "ab".repeat(32) }), true);
+  assert.equal(workerAuthorityBodyRejected([]), true);
+});
+
+test("scoring persistence stops at the first stage that is not PASSED", () => {
+  const persisted = stagesToPersist([
+    stage(1, "PASSED"),
+    stage(2, "PASSED"),
+    stage(3, "BLOCKED"),
+    stage(4, "PASSED"),
+  ]);
+  assert.deepEqual(persisted.map(item => item.stageNumber), [1, 2, 3]);
+});
+
+test("the scoring worker does not verify its own output or choose the dispatch claims", () => {
+  const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
+  assert.match(source, /verifyEnterpriseWorkerDispatch/);
+  assert.doesNotMatch(source, /recordEnterpriseVerifierAttestation|x-enterprise-tenant-id|TENANT_SOVEREIGN_ROOT|SolutionPipeline/);
+  assert.match(source, /independent_verification: "NOT_PERFORMED"/);
+});
+
+test("enterprise isolation probe refuses to run without the disposable confirmation", () => {
+  const result = spawnSync("bash", ["scripts/verify_enterprise_tenant_isolation.sh"], {
+    cwd: fileURLToPath(new URL("../../", import.meta.url)),
+    env: { ...process.env, SOLVEX_ENTERPRISE_DATABASE_URL: "postgres://example", SOLVEX_ENTERPRISE_ISOLATION_TEST_CONFIRM: "no" },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /DISPOSABLE_ENTERPRISE_ONLY/);
+});

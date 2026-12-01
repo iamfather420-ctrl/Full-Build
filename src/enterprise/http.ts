@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { hasVerifiedTenantSession } from "../readiness/authorization";
-import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, validateEnterpriseProblem } from "./persistence";
+import { projectEnterpriseCustomerEvidence } from "./customer-evidence";
+import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence";
 import {
   createEnterpriseSolutionJob,
   EnterpriseSolutionJobConflict,
@@ -13,6 +14,9 @@ import {
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
 } from "./solution-jobs";
+import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, workerAuthorityBodyRejected, EnterpriseWorkerDispatchRejected } from "./worker";
+
+const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface EnterprisePrincipal {
   userId: string;
@@ -43,6 +47,19 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
 
 export const enterpriseRouter = Router();
 
+enterpriseRouter.get("/readyz", async (_req, res) => {
+  const probe = await probeEnterpriseDatabase();
+  res.setHeader("Cache-Control", "no-store");
+  res.status(probe.ready ? 200 : 503).json({
+    status: probe.ready ? "ready" : "not_ready",
+    reason: probe.reason,
+    database: { connected: probe.ready },
+    worker: { configured: enterpriseWorkerConfigured() },
+    publication: "NOT_AUTHORIZED",
+    payments_enabled: false,
+  });
+});
+
 /**
  * This endpoint proves only that the request crossed the shared OIDC and
  * active-membership boundary. A queued solution job is not a worker execution,
@@ -66,11 +83,11 @@ enterpriseRouter.get("/session", (req, res) => {
     role: principal.role,
     capabilities: {
       problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
-      solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED_WORKER_NOT_CONNECTED",
-      solution_generation: "NOT_CONNECTED",
-      sandbox_verification: "NOT_CONNECTED",
+      solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED",
+      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      solution_generation: "TENANT_SCOPED_ANALYSIS_EXTERNAL_GATES_BLOCK",
       marketplace_orders: "NOT_CONNECTED",
-      agate_node_enrollment: "NOT_CONNECTED",
+      publication: "NOT_AUTHORIZED",
     },
   });
 });
@@ -143,7 +160,7 @@ enterpriseRouter.post("/problems/:problemId/review", async (req, res) => {
     res.status(403).json({ state: "HUMAN_REVIEW_AUTHORITY_REQUIRED" });
     return;
   }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.problemId)) {
+  if (!RESOURCE_ID.test(req.params.problemId)) {
     res.status(400).json({ state: "INVALID_PROBLEM_ID" });
     return;
   }
@@ -188,7 +205,7 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
     res.status(403).json({ state: "SOLUTION_JOB_AUTHORITY_REQUIRED" });
     return;
   }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.problemId)) {
+  if (!RESOURCE_ID.test(req.params.problemId)) {
     res.status(400).json({ state: "INVALID_PROBLEM_ID" });
     return;
   }
@@ -201,7 +218,7 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
       state: "SOLUTION_JOB_QUEUED",
       job,
       pipeline_stages_initialized: job.initialized_stages,
-      worker_dispatch: "NOT_CONNECTED",
+      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
       next_step: "SEPARATELY_AUTHENTICATED_TENANT_ISOLATED_WORKER_REQUIRED",
     });
   } catch (error) {
@@ -229,7 +246,7 @@ enterpriseRouter.post("/solution-jobs/:jobId/review", async (req, res) => {
     res.status(403).json({ state: "SOLUTION_REVIEW_AUTHORITY_REQUIRED" });
     return;
   }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.jobId)) {
+  if (!RESOURCE_ID.test(req.params.jobId)) {
     res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
     return;
   }
@@ -311,7 +328,7 @@ enterpriseRouter.get("/solution-jobs/:jobId", async (req, res) => {
     res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
     return;
   }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.jobId)) {
+  if (!RESOURCE_ID.test(req.params.jobId)) {
     res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
     return;
   }
@@ -324,7 +341,7 @@ enterpriseRouter.get("/solution-jobs/:jobId", async (req, res) => {
     res.status(200).json({
       state: "TENANT_SCOPED_SOLUTION_JOB",
       job,
-      worker_dispatch: "NOT_CONNECTED",
+      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
       publication_authorization: "NOT_GRANTED",
     });
   } catch (error) {
@@ -333,5 +350,102 @@ enterpriseRouter.get("/solution-jobs/:jobId", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "SOLUTION_JOB_READ_NOT_CONFIRMED" });
+  }
+});
+
+enterpriseRouter.get("/solution-jobs/:jobId/evidence", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const released = await getEnterpriseCustomerEvidence({ tenantId: principal.tenantId }, req.params.jobId);
+    if (!released) {
+      res.status(409).json({
+        state: "CUSTOMER_EVIDENCE_NOT_RELEASED",
+        required: [
+          "PERSISTED_SOURCE_ARTIFACT",
+          "INDEPENDENT_VERIFIER_ATTESTATION",
+          "HUMAN_REVIEW_ACCEPTED",
+          "ALL_21_STAGE_RECEIPTS_PASSED",
+        ],
+      });
+      return;
+    }
+    res.status(200).json({
+      state: "CUSTOMER_EVIDENCE",
+      evidence: projectEnterpriseCustomerEvidence({
+        id: released.job_id,
+        problem_id: released.job_id,
+        status: "HUMAN_REVIEW_ACCEPTED",
+        stages: released.stages.map(stage => ({
+          stage_number: stage.stage_number,
+          stage_name: stage.stage_name,
+          status: stage.status,
+          customer_evidence: stage.evidence,
+        })),
+      }),
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "EVIDENCE_NOT_CONFIRMED" });
+  }
+});
+
+/**
+ * Scoring entry. Authority comes from the signed one-time dispatch, not from
+ * the request body or a tenant header. This route does not attest verification.
+ */
+enterpriseRouter.post("/internal/solution-jobs/:jobId/run", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (workerAuthorityBodyRejected(req.body)) {
+    res.status(400).json({ state: "WORKER_AUTHORITY_REJECTED" });
+    return;
+  }
+  const authorization = req.get("authorization") ?? "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (!token) {
+    res.status(401).json({ state: "WORKER_AUTHENTICATION_REQUIRED" });
+    return;
+  }
+  if (!enterpriseWorkerConfigured()) {
+    res.status(503).json({ state: "WORKER_NOT_CONFIGURED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_WORKER_TARGET" });
+    return;
+  }
+  try {
+    const dispatch = await authorizeEnterpriseDispatch(token);
+    if (dispatch.claims.job_id.toLowerCase() !== req.params.jobId.toLowerCase()) {
+      res.status(403).json({ state: "WORKER_JOB_MISMATCH" });
+      return;
+    }
+    const result = await dispatchEnterpriseSolutionJob(dispatch);
+    res.status(200).json(result);
+  } catch (error) {
+    if (error instanceof EnterpriseWorkerDispatchRejected) {
+      res.status(401).json({ state: "WORKER_AUTHENTICATION_REQUIRED" });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "SOLUTION_JOB_NOT_RUN", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "SOLUTION_JOB_NOT_SCORED" });
   }
 });
