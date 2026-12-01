@@ -50,7 +50,7 @@ test("rejects altered evidence and digest mismatch", () => {
   changed[4] = { ...changed[4], customerEvidence: { observed: false } };
   const result = verifyEnterpriseEvidenceIntegrity(input({ receipts: changed }));
   assert.equal(result.state, "BLOCKED");
-  assert.match(result.reason ?? "", /evidence bundle digest/);
+  assert.match(result.reason ?? "", /evidence bundle digest/i);
 });
 
 test("rejects missing, duplicated, reordered, or non-passing stages", () => {
