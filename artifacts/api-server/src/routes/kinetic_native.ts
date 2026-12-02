@@ -131,6 +131,30 @@ router.post("/kinetic/solve", async (req, res) => {
     ],
     invariant: "A protocol name or declared policy is not evidence that its executable controls are connected, tested or passing."
   };
+  const executionGuidelines = {
+    productPurpose: "Infinite Space Solution Engine: accept a real problem, develop a factual solution, verify it against evidence and proof, then specify just-in-time software tailored to the actual organization.",
+    architectureRules: [
+      "Keep Kinetic as the SOLVEX solution engine; do not merge Daisy AI/OS or Daisy-only subsystems into this service.",
+      "Keep the 120 paradox reasoning foundation distinct from the 46 security/release gates; neither is a solution score and 120 is not 46.",
+      "Preserve tenant isolation and do not expose one customer's data, evidence, decisions or software specification to another tenant.",
+      "Use only authorized first-party/custom implementation paths; do not call third-party AI model APIs or silently introduce external model providers.",
+      "Generate just-in-time software specifications from the verified customer problem and constraints; do not present placeholders, mock files, demo artifacts or prebuilt sample output as production implementation.",
+      "Keep payments, payment gateways, marketplace transactions and financial execution disabled in this Kinetic service.",
+      "Do not ingest the operator's own infrastructure failures as the business problem unless the operator explicitly selects them as the problem to solve."
+    ],
+    decisionBoundaries: [
+      "Separate problem facts, assumptions, hypotheses, evidence, independent proof and conclusions.",
+      "Every material claim must retain provenance, timestamp, source and confidence/uncertainty; missing data stays UNKNOWN.",
+      "Do not claim business efficacy, savings, ROI, causation or successful deployment without measured and independently checkable results.",
+      "Do not execute external actions, modify customer systems, alter terms or distribute generated software without the required human authorization.",
+      "Preserve an attributable audit record and a defined rollback/recovery path for consequential changes."
+    ],
+    currentStandaloneLimitations: [
+      "This standalone Kinetic route does not execute the full 46-gate framework, 21-stage evidence lifecycle, MMTAI v2/v3, NOPOT, Iris First or Z3 formal verification; these are declared references, not passing runtime checks.",
+      "Independent evidence retrieval, independent verifier attestation, durable immutable audit persistence and signed release authorization remain disconnected.",
+      "No Daisy 54-node subsystem is included in this Kinetic service."
+    ]
+  };
   const manifest = createCrystalClearManifest({ problem, solution });
 
   res.setHeader("Cache-Control", "no-store");
@@ -138,6 +162,7 @@ router.post("/kinetic/solve", async (req, res) => {
     success: true,
     creativeSolutionProtocol,
     solvexProtocolFramework,
+    executionGuidelines,
     status: "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED",
     verification: {
       status: "NOT_VERIFIED",
