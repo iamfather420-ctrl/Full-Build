@@ -45,7 +45,8 @@ test("application forwards the signed token to the isolated worker without consu
     return {
       status: 200,
       body: {
-        state: "SOLUTION_JOB_SCORED",
+        state: "SOLUTION_JOB_SYNTHESIZED",
+        solution_proposal: { status: "DRAFT_UNVERIFIED", evidence_status: "HYPOTHESIS_ONLY" },
         publication_authorized: false,
         marketplace_authorized: false,
         payments_enabled: false,
@@ -54,7 +55,7 @@ test("application forwards the signed token to the isolated worker without consu
     };
   }, async () => {
     const result = await dispatchEnterpriseSolutionJobRemote("signed-one-time-token", JOB);
-    assert.equal(result.state, "SOLUTION_JOB_SCORED");
+    assert.equal(result.state, "SOLUTION_JOB_SYNTHESIZED");
   });
 });
 
