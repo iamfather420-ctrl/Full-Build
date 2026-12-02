@@ -41,6 +41,7 @@ export class DaisyTetherGraph {
 
     if (manifest?.schema_version !== '1.0.0') errors.push('Unsupported tether manifest schema.');
     if (manifest?.expected_node_count !== 54) errors.push('Manifest must declare 54 canonical logical nodes.');
+    if (nodes.length !== 54) errors.push(`Runtime NodeRegistry must expose exactly 54 logical nodes; found ${nodes.length}.`);
     if (!manifest?.topology_id?.trim()) errors.push('Missing topology_id.');
     if (!manifest?.source_ref?.trim()) errors.push('Missing authoritative source_ref.');
     if (!/^[a-f0-9]{64}$/i.test(manifest?.source_sha256 ?? '')) errors.push('source_sha256 must be a SHA-256 digest.');
