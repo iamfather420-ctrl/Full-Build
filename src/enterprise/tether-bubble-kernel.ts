@@ -570,6 +570,6 @@ export const kernelStatus = () => ({
   mode: "TETHER_BUBBLE_SYNTHESIS",
   historicalKeys: HISTORICAL_KEYS.length,
   resolutionTypes: 12,
-  hallucinationRate: "0%",
+  hallucinationRate: "NOT_MEASURED",
   executionModel: "DETERMINISTIC_KEY_SELECTION + TETHER_COUPLING",
 });
