@@ -15,7 +15,7 @@ function json(res: ServerResponse, status: number, value: Record<string, unknown
 }
 
 function configured(): boolean {
-  return enterpriseWorkerConfigured() && workerId.length > 0 && /^\\S+@sha256:[a-f0-9]{64}$/i.test(workerProfile);
+  return enterpriseWorkerConfigured() && workerId.length > 0 && /^\S+@sha256:[a-f0-9]{64}$/i.test(workerProfile);
 }
 
 async function body(req: IncomingMessage): Promise<unknown> {
