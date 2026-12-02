@@ -50,6 +50,12 @@ const server = createServer(async (req, res) => {
     const requestBody = await body(req);
     if (workerAuthorityBodyRejected(requestBody)) return json(res, 400, { state: "WORKER_AUTHORITY_REJECTED" });
     const dispatch = await authorizeEnterpriseDispatch(token);
+    const requestedJobId = requestBody && typeof requestBody === "object" && !Array.isArray(requestBody)
+      ? (requestBody as Record<string, unknown>).job_id
+      : undefined;
+    if (typeof requestedJobId !== "string" || requestedJobId.toLowerCase() !== dispatch.claims.job_id.toLowerCase()) {
+      return json(res, 403, { state: "WORKER_JOB_MISMATCH" });
+    }
     if (dispatch.claims.worker_id !== workerId || dispatch.claims.worker_profile !== workerProfile) {
       return json(res, 403, { state: "WORKER_IDENTITY_MISMATCH" });
     }
