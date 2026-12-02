@@ -40,7 +40,7 @@ interface ApiEnvelope {
 }
 
 async function enterpriseRequest(path: string, init: RequestInit = {}): Promise<ApiEnvelope> {
-  const response = await fetch(\`/api/enterprise\${path}\`, {
+  const response = await fetch(`/api/enterprise${path}`, {
     ...init,
     credentials: "include",
     headers: {
@@ -50,7 +50,7 @@ async function enterpriseRequest(path: string, init: RequestInit = {}): Promise<
   });
   const payload = await response.json().catch(() => ({})) as ApiEnvelope;
   if (!response.ok) {
-    throw new Error(payload.message || payload.state || \`Enterprise request failed (HTTP \${response.status}).\`);
+    throw new Error(payload.message || payload.state || `Enterprise request failed (HTTP ${response.status}).`);
   }
   return payload;
 }
@@ -137,7 +137,7 @@ export function EnterpriseProblemDesk({ currentUser }: { currentUser: UserContex
     setError("");
     setNotice("");
     try {
-      await enterpriseRequest(\`/problems/\${selectedProblem.id}/review\`, {
+      await enterpriseRequest(`/problems/${selectedProblem.id}/review`, {
         method: "POST",
         body: JSON.stringify({
           decision: "ACCEPT_FOR_ANALYSIS",
@@ -158,14 +158,14 @@ export function EnterpriseProblemDesk({ currentUser }: { currentUser: UserContex
     setError("");
     setNotice("");
     try {
-      const payload = await enterpriseRequest(\`/problems/\${selectedProblem.id}/solution-jobs\`, {
+      const payload = await enterpriseRequest(`/problems/${selectedProblem.id}/solution-jobs`, {
         method: "POST",
         body: JSON.stringify({}),
       });
       if (!payload.job?.id) throw new Error("The API did not confirm a persisted solution job.");
       setJobId(payload.job.id);
       setProposal(null);
-      setNotice(\`Solution job queued: \${payload.job.id}. You can now generate its proposal draft.\`);
+      setNotice(`Solution job queued: ${payload.job.id}. You can now generate its proposal draft.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Solution job was not confirmed.");
     } finally {
@@ -179,7 +179,7 @@ export function EnterpriseProblemDesk({ currentUser }: { currentUser: UserContex
     setError("");
     setNotice("");
     try {
-      const payload = await enterpriseRequest(\`/solution-jobs/\${jobId}/proposal\`, {
+      const payload = await enterpriseRequest(`/solution-jobs/${jobId}/proposal`, {
         method: "POST",
         body: JSON.stringify({}),
       });
@@ -198,7 +198,7 @@ export function EnterpriseProblemDesk({ currentUser }: { currentUser: UserContex
     setBusy(true);
     setError("");
     try {
-      const payload = await enterpriseRequest(\`/solution-jobs/\${jobId}/proposal\`);
+      const payload = await enterpriseRequest(`/solution-jobs/${jobId}/proposal`);
       setProposal(payload.proposal ?? null);
       setNotice("Saved tenant proposal loaded.");
     } catch (cause) {
@@ -256,13 +256,13 @@ export function EnterpriseProblemDesk({ currentUser }: { currentUser: UserContex
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
             <div className="text-[10px] uppercase tracking-wider text-slate-500">Enterprise database</div>
-            <div className={\`mt-1 text-sm font-semibold \${databaseReady === true ? "text-emerald-300" : databaseReady === false ? "text-rose-300" : "text-slate-400"}\`}>
+            <div className={`mt-1 text-sm font-semibold ${databaseReady === true ? "text-emerald-300" : databaseReady === false ? "text-rose-300" : "text-slate-400"}`}>
               {databaseReady === true ? "Connected" : databaseReady === false ? "Not ready" : "Checking"}
             </div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
             <div className="text-[10px] uppercase tracking-wider text-slate-500">Isolated worker</div>
-            <div className={\`mt-1 text-sm font-semibold \${workerConfigured === true ? "text-emerald-300" : workerConfigured === false ? "text-amber-300" : "text-slate-400"}\`}>
+            <div className={`mt-1 text-sm font-semibold ${workerConfigured === true ? "text-emerald-300" : workerConfigured === false ? "text-amber-300" : "text-slate-400"}`}>
               {workerConfigured === true ? "Configured" : workerConfigured === false ? "Not configured" : "Checking"}
             </div>
           </div>
@@ -308,7 +308,7 @@ export function EnterpriseProblemDesk({ currentUser }: { currentUser: UserContex
           <div className="max-h-[28rem] space-y-2 overflow-y-auto">
             {problems.length === 0 && <p className="rounded-lg border border-dashed border-slate-700 p-4 text-sm text-slate-500">No problem submissions are visible for this tenant.</p>}
             {problems.map(problem => (
-              <button key={problem.id} onClick={() => void selectProblem(problem)} className={\`w-full rounded-xl border p-3 text-left transition \${selectedProblemId === problem.id ? "border-cyan-500 bg-cyan-950/20" : "border-slate-800 bg-slate-950/60 hover:border-slate-600"}\`}>
+              <button key={problem.id} onClick={() => void selectProblem(problem)} className={`w-full rounded-xl border p-3 text-left transition ${selectedProblemId === problem.id ? "border-cyan-500 bg-cyan-950/20" : "border-slate-800 bg-slate-950/60 hover:border-slate-600"}`}>
                 <div className="flex items-start justify-between gap-3">
                   <span className="text-sm font-semibold text-slate-100">{problem.title}</span>
                   <span className="shrink-0 rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{problem.status}</span>
