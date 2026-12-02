@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import express from "express";
 import test from "node:test";
 import { enterpriseRouter } from "./http";
 
 const JOB = "123e4567-e89b-42d3-a456-426614174000";
 
-async function listen(server: ReturnType<typeof createServer> | ReturnType<ReturnType<typeof express>["listen"]>) {
+async function listen(server: Server): Promise<number> {
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -16,15 +16,17 @@ async function listen(server: ReturnType<typeof createServer> | ReturnType<Retur
   return address.port;
 }
 
-async function close(server: { close(callback?: (error?: Error) => void): unknown }) {
+async function close(server: Server): Promise<void> {
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 }
 
-function createAppServer() {
+async function createAppServer(): Promise<{ server: Server; port: number }> {
   const app = express();
   app.use(express.json());
   app.use(enterpriseRouter);
-  return app.listen(0, "127.0.0.1");
+  const server = app.listen(0, "127.0.0.1");
+  const port = await listen(server);
+  return { server, port };
 }
 
 test("enterprise HTTP route forwards the signed dispatch and requested job ID to the remote worker", async () => {
@@ -46,13 +48,7 @@ test("enterprise HTTP route forwards the signed dispatch and requested job ID to
     }));
   });
   const workerPort = await listen(worker);
-  const appServer = createAppServer();
-  const appPort = await new Promise<number>((resolve, reject) => {
-    appServer.once("error", reject);
-    const address = appServer.address();
-    if (address && typeof address !== "string") resolve(address.port);
-    else reject(new Error("enterprise app did not bind"));
-  });
+  const { server: appServer, port: appPort } = await createAppServer();
   const previous = process.env.SOLVEX_ENTERPRISE_WORKER_URL;
   process.env.SOLVEX_ENTERPRISE_WORKER_URL = `http://127.0.0.1:${workerPort}`;
   try {
@@ -74,13 +70,7 @@ test("enterprise HTTP route forwards the signed dispatch and requested job ID to
 });
 
 test("enterprise HTTP route rejects caller-supplied tenant authority before remote dispatch", async () => {
-  const appServer = createAppServer();
-  const appPort = await new Promise<number>((resolve, reject) => {
-    appServer.once("error", reject);
-    const address = appServer.address();
-    if (address && typeof address !== "string") resolve(address.port);
-    else reject(new Error("enterprise app did not bind"));
-  });
+  const { server: appServer, port: appPort } = await createAppServer();
   try {
     const response = await fetch(`http://127.0.0.1:${appPort}/internal/solution-jobs/${JOB}/run`, {
       method: "POST",
