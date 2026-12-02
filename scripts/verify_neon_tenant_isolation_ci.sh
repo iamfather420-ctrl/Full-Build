@@ -17,6 +17,7 @@ if [[ ! "$SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL" =~ ^postgres(ql)?://[^/@:]+(:
 fi
 host="${BASH_REMATCH[3]}"
 endpoint_id="${host%%.*}"
+endpoint_id="${endpoint_id%-pooler}"
 if [[ "$host" != *.neon.tech || "$endpoint_id" != "$SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID" ]]; then
   echo "BLOCKED: test database endpoint does not match the pinned disposable endpoint." >&2
   exit 2
