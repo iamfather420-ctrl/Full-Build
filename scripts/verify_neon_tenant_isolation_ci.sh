@@ -6,7 +6,7 @@ for key in SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL SOLVEX_NEON_ISOLATION_TEST_EN
   if [[ -z "${!key:-}" ]]; then missing+=("$key"); fi
 done
 if (("${#missing[@]}" > 0)); then
-  printf 'BLOCKED: signed tenant isolation proof not run. Missing: %s\n' "${missing[*]}" >&2
+  printf "BLOCKED: signed tenant isolation proof not run. Missing: %s\\n" "${missing[*]}" >&2
   exit 2
 fi
 
@@ -34,6 +34,4 @@ fi
 command -v psql >/dev/null || { echo "psql is required." >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-psql "$direct_url" \\
-  --no-psqlrc --set=ON_ERROR_STOP=1 \\
-  --file=scripts/verify_enterprise_tenant_isolation_signed.sql
+psql "$direct_url" --no-psqlrc --set=ON_ERROR_STOP=1 --file=scripts/verify_enterprise_tenant_isolation_signed.sql
