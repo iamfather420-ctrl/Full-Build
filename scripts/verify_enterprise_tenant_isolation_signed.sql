@@ -14,7 +14,7 @@ DECLARE
   ];
 BEGIN
   IF current_user <> 'solvex_iso_test' OR session_user <> 'solvex_iso_test' THEN
-    RAISE EXCEPTION 'Must connect directly as solvex_iso_test';
+    RAISE EXCEPTION 'Must connect directly as solvex_iso_test; current_user=%, session_user=%', current_user, session_user;
   END IF;
   IF (SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
       FROM pg_roles WHERE rolname=current_user) THEN
