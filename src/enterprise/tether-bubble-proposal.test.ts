@@ -20,6 +20,12 @@ test("Tether-Bubble proposal generation is deterministic and source-bound", () =
   assert.equal(proposal_sha256, createHash("sha256").update(JSON.stringify(base)).digest("hex"));
 });
 
+test("CRLF and LF source descriptions produce the same canonical source digest", () => {
+  const lf = generateTetherBubbleProposal(input);
+  const crlf = generateTetherBubbleProposal({ ...input, description: input.description.replace(/\\n/g, "\\r\\n") });
+  assert.equal(lf.input_sha256, crlf.input_sha256);
+});
+
 test("problem context participates in deterministic historical-key selection", () => {
   const latency = generateTetherBubbleProposal({
     ...input,
@@ -37,7 +43,7 @@ test("proposal output never promotes heuristic confidence to proof or verificati
   assert.equal(proposal.status, "DRAFT_UNVERIFIED");
   assert.equal(proposal.evidence_status, "HYPOTHESIS_ONLY");
   assert.equal("confidence" in proposal, false);
-  assert.doesNotMatch(proposal.directive, /verified against/i);
+  assert.doesNotMatch(proposal.directive, /verified against/i);\n  assert.ok(proposal.execution_path.every(step => !step.startsWith("CONFIDENCE:")));
   assert.match(proposal.rationale, /not evidence that the proposed intervention works/i);
   assert.ok(proposal.validation_required.length >= 4);
 });
