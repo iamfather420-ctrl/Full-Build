@@ -112,6 +112,12 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
     assert.ok(protocolNames.includes(name), `missing protocol: ${name}`);
   }
   assert.equal(body.solvexProtocolFramework.invariant.includes("not evidence"), true);
+  assert.match(body.executionGuidelines.productPurpose, /Infinite Space Solution Engine/);
+  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /120 paradox/i.test(item) && /46/i.test(item)));
+  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /third-party AI model APIs/i.test(item)));
+  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /payments.*disabled/i.test(item)));
+  assert.ok(body.executionGuidelines.decisionBoundaries.some((item: string) => /UNKNOWN/.test(item)));
+  assert.ok(body.executionGuidelines.currentStandaloneLimitations.some((item: string) => /does not execute the full 46-gate/i.test(item)));
   assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
   assert.equal(body.crystalClear.distribution.authorized, false);
 });
