@@ -32,10 +32,10 @@ test("a business problem is scored without publishing or proving the claim", asy
     assert.equal(result.stages[10].status, "PASSED");
     assert.equal(result.stages[10].customerEvidence.authentic_execution, true);
     assert.equal(result.stages[13].status, "BLOCKED");
-    assert.equal(result.stages[20].status, "PASSED");
-    assert.equal(result.stages[20].customerEvidence.offer_created, false);
-    assert.equal(result.stages[20].customerEvidence.publication_authorized, false);
-    assert.equal(result.stages[20].customerEvidence.payments_enabled, false);
+    assert.equal(result.stages[14].status, "BLOCKED");
+    assert.equal(result.stages[14].customerEvidence.not_executed, true);
+    assert.equal(result.stages[20].status, "BLOCKED");
+    assert.equal(result.stages[20].customerEvidence.not_executed, true);
     const serialized = JSON.stringify(result);
     assert.equal(serialized.includes("owner@example.com"), false);
     assert.equal(serialized.includes("TENANT_SOVEREIGN_ROOT"), false);
@@ -46,6 +46,26 @@ test("a business problem is scored without publishing or proving the claim", asy
     if (previous === undefined) delete process.env.SOLVEX_TENANT_ROOT_KEY;
     else process.env.SOLVEX_TENANT_ROOT_KEY = previous;
   }
+});
+
+test("a blocked customer-code admission gate prevents downstream stage execution", async () => {
+  const result = await runEnterpriseAnalysis({
+    tenantId: "tenant-a",
+    problemId: "00000000-0000-4000-8000-000000000003",
+    title: "Review submitted implementation",
+    description: "Please inspect this submitted source: " + String.fromCharCode(96,96,96) + "ts\nexport const value = 1;\n" + String.fromCharCode(96,96,96),
+    industry: "logistics",
+    constraints: [],
+  });
+  assert.equal(result.stages.length, 21);
+  assert.equal(result.stages[5].status, "BLOCKED");
+  assert.equal(result.stages[5].customerEvidence.customer_code_executed, false);
+  assert.equal(result.stages[6].status, "BLOCKED");
+  assert.equal(result.stages[6].customerEvidence.not_executed, true);
+  assert.equal(result.stages[7].status, "BLOCKED");
+  assert.equal(result.stages[7].customerEvidence.not_executed, true);
+  assert.equal(result.stages[20].status, "BLOCKED");
+  assert.equal(result.stages[20].customerEvidence.not_executed, true);
 });
 
 test("self-reference sentinels fail closed before later stages pass", async () => {

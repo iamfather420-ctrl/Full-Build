@@ -152,7 +152,7 @@ export async function runEnterpriseAnalysis(input: EnterpriseAnalysisInput): Pro
     }
     const sealed = seal(outcome, stageNumber, canonical.sha256, started);
     stages.push(sealed);
-    if (sealed.status === "FAILED" && haltedAt === undefined) haltedAt = stageNumber;
+    if (sealed.status !== "PASSED" && haltedAt === undefined) haltedAt = stageNumber;
     return sealed;
   };
 
