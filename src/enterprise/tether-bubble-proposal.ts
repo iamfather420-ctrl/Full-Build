@@ -33,7 +33,7 @@ export interface TetherBubbleProposal {
 function canonicalInput(input: TetherBubbleProblemInput): string {
   return JSON.stringify({
     title: input.title.trim(),
-    description: input.description.replace(/\\r\\n/g, "\\n").trim(),
+    description: input.description.replace(/\r\n/g, "\n").trim(),
     industry: input.industry.trim(),
     constraints: input.constraints.map(value => value.trim()),
   });
@@ -73,7 +73,7 @@ export function generateTetherBubbleProposal(input: TetherBubbleProblemInput): T
 
   const canonical = canonicalInput(input);
   const inputSha256 = digest(canonical);
-  const context = [input.title, input.description, input.industry, ...input.constraints].join("\\n");
+  const context = [input.title, input.description, input.industry, ...input.constraints].join("\n");
   const vector: ResolutionVector = resolveHeuristic({
     category: input.industry.trim(),
     entropy: 0,
