@@ -68,13 +68,6 @@ BEGIN
     '00000000-0000-4000-8000-0000000000a3','fixture-a','SOLVEX_TETHER_BUBBLE_HEURISTIC_V2',
     'DRAFT_UNVERIFIED','HYPOTHESIS_ONLY',repeat('a',64),repeat('b',64),
     jsonb_build_object('status','DRAFT_UNVERIFIED','evidence_status','HYPOTHESIS_ONLY'));
-  INSERT INTO solvex_enterprise.solution_job_proposals
-    (id,tenant_id,solution_job_id,created_by,generator_id,status,evidence_status,
-     source_sha256,proposal_sha256,proposal)
-  VALUES ('00000000-0000-4000-8000-0000000000b8','tenant-isolation-test-b',
-    '00000000-0000-4000-8000-0000000000b3','fixture-b','SOLVEX_TETHER_BUBBLE_HEURISTIC_V2',
-    'DRAFT_UNVERIFIED','HYPOTHESIS_ONLY',repeat('1',64),repeat('2',64),
-    jsonb_build_object('status','DRAFT_UNVERIFIED','evidence_status','HYPOTHESIS_ONLY'));
   INSERT INTO solvex_enterprise.solution_job_verifications
     (id,tenant_id,solution_job_id,verifier_id,verifier_profile,source_sha256,evidence_bundle_sha256,
      verdict,key_id,signed_payload,signature_base64,payload_sha256,signature_sha256,verified_at)
@@ -117,6 +110,13 @@ BEGIN
   VALUES ('00000000-0000-4000-8000-0000000000b6','tenant-isolation-test-b',
     '00000000-0000-4000-8000-0000000000b3','isolation/b.txt','disposable-test',repeat('1',64),
     'text/plain',1,'fixture-b');
+  INSERT INTO solvex_enterprise.solution_job_proposals
+    (id,tenant_id,solution_job_id,created_by,generator_id,status,evidence_status,
+     source_sha256,proposal_sha256,proposal)
+  VALUES ('00000000-0000-4000-8000-0000000000b8','tenant-isolation-test-b',
+    '00000000-0000-4000-8000-0000000000b3','fixture-b','SOLVEX_TETHER_BUBBLE_HEURISTIC_V2',
+    'DRAFT_UNVERIFIED','HYPOTHESIS_ONLY',repeat('1',64),repeat('2',64),
+    jsonb_build_object('status','DRAFT_UNVERIFIED','evidence_status','HYPOTHESIS_ONLY'));
   INSERT INTO solvex_enterprise.solution_job_verifications
     (id,tenant_id,solution_job_id,verifier_id,verifier_profile,source_sha256,evidence_bundle_sha256,
      verdict,key_id,signed_payload,signature_base64,payload_sha256,signature_sha256,verified_at)
