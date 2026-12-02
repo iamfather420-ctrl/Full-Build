@@ -6,6 +6,8 @@ on:
       - fix/kinetic-standalone-problem-intake-20261202
     paths:
       - .github/workflows/kinetic-live-smoke.yml
+      - artifacts/api-server/src/routes/kinetic_native.ts
+      - artifacts/api-server/src/kinetic-server.test.ts
   workflow_dispatch:
 
 permissions:
@@ -48,4 +50,4 @@ jobs:
           echo "HTTP_STATUS=$status"
           cat /tmp/solve.json
           test "$status" = "200"
-          node -e 'const x=require("/tmp/solve.json"); if(x.success!==true || x.status!=="SOLUTION_GENERATED_DISTRIBUTION_BLOCKED" || !x.solution || x.verification?.status!=="NOT_VERIFIED" || x.crystalClear?.distribution?.authorized!==false || x.crystalClear?.distribution?.status!=="BLOCKED") process.exit(1); console.log("LIVE_KINETIC_SOLVE_OK; distribution remains correctly blocked pending independent verification/authorization")'
+          node -e 'const x=require("/tmp/solve.json"); if(x.success!==true || x.status!=="SOLUTION_GENERATED_DISTRIBUTION_BLOCKED" || x.solution?.solutionKind!=="B2B_ACCOUNTS_RECEIVABLE_OPERATING_PLAN" || !Array.isArray(x.solution?.operatingPlan) || x.solution.operatingPlan.length<5 || !x.solution?.softwareSpecification?.modules?.includes("Dispute case queue with reason codes and ownership") || x.verification?.status!=="NOT_VERIFIED" || x.crystalClear?.distribution?.authorized!==false || x.crystalClear?.distribution?.status!=="BLOCKED") process.exit(1); console.log("LIVE_KINETIC_SOLVE_OK; distribution remains correctly blocked pending independent verification/authorization")'
