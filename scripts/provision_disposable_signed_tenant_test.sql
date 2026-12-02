@@ -1,5 +1,5 @@
 -- TEST-ONLY. Apply only to the disposable SOLVEX isolation test branch.
--- Requires a pre-provisioned LOGIN role named solvex_iso_test.
+-- Requires a pre-provisioned LOGIN role named solvex_ci_isolation.
 -- Creates a per-branch random HMAC key internally; never prints or returns it.
 -- The issuer is restricted to the two fixed fixture tenants and exact test role.
 BEGIN;
@@ -48,7 +48,7 @@ SET search_path = pg_catalog, public, solvex_private
 AS $function$
 DECLARE secret text; claims jsonb; payload text; signature text;
 BEGIN
-  IF session_user <> 'solvex_iso_test' THEN RAISE EXCEPTION 'test role required' USING ERRCODE = '42501'; END IF;
+  IF session_user <> 'solvex_ci_isolation' THEN RAISE EXCEPTION 'test role required' USING ERRCODE = '42501'; END IF;
   IF p_tenant NOT IN ('tenant-enterprise-demo', 'tenant-isolation-test-b') THEN RAISE EXCEPTION 'fixture tenant not allowlisted' USING ERRCODE = '42501'; END IF;
   SELECT secret_value INTO secret FROM solvex_private.isolation_test_secrets
    WHERE secret_name = 'DISPOSABLE_ISOLATION_HMAC';
@@ -66,11 +66,13 @@ $function$;
 
 REVOKE ALL ON FUNCTION solvex_private.current_claims() FROM PUBLIC;
 REVOKE ALL ON FUNCTION solvex_private.issue_ci_isolation_token(text) FROM PUBLIC;
-GRANT USAGE ON SCHEMA solvex_private, solvex_enterprise TO solvex_iso_test;
-GRANT EXECUTE ON FUNCTION solvex_private.current_claims() TO solvex_iso_test;
-GRANT EXECUTE ON FUNCTION solvex_private.issue_ci_isolation_token(text) TO solvex_iso_test;
-GRANT SELECT, INSERT ON solvex_enterprise.problem_submissions, solvex_enterprise.problem_reviews, solvex_enterprise.solution_jobs, solvex_enterprise.solution_job_reviews, solvex_enterprise.solution_job_stage_evidence, solvex_enterprise.worker_dispatch_nonces, solvex_enterprise.solution_job_artifacts, solvex_enterprise.solution_job_verifications, solvex_enterprise.verifier_attestation_nonces TO solvex_iso_test;
-GRANT UPDATE (tenant_id) ON solvex_enterprise.problem_submissions TO solvex_iso_test;
+GRANT USAGE ON SCHEMA solvex_private, solvex_enterprise TO solvex_ci_isolation;
+REVOKE ALL ON TABLE solvex_private.isolation_test_secrets FROM solvex_ci_isolation;
+GRANT EXECUTE ON FUNCTION solvex_private.current_claims() TO solvex_ci_isolation;
+GRANT EXECUTE ON FUNCTION solvex_private.issue_ci_isolation_token(text) TO solvex_ci_isolation;
+GRANT EXECUTE ON FUNCTION solvex_private.current_claims() TO solvex_ci_isolation;
+GRANT SELECT, INSERT ON solvex_enterprise.problem_submissions, solvex_enterprise.problem_reviews, solvex_enterprise.solution_jobs, solvex_enterprise.solution_job_reviews, solvex_enterprise.solution_job_stage_evidence, solvex_enterprise.worker_dispatch_nonces, solvex_enterprise.solution_job_artifacts, solvex_enterprise.solution_job_verifications, solvex_enterprise.verifier_attestation_nonces TO solvex_ci_isolation;
+GRANT UPDATE (tenant_id) ON solvex_enterprise.problem_submissions TO solvex_ci_isolation;
 
 DO $policies$
 DECLARE table_name text;
