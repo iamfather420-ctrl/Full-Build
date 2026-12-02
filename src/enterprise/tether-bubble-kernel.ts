@@ -8,7 +8,7 @@
  *   4. REGISTRY     — Return an immutable ResolutionVector for ledger commit
  *
  * Deterministic: same ParadoxState always selects the same keys and produces the same vector.
- * Zero hallucination: every directive is grounded in a named historical resolution.
+ * Outputs are heuristic proposals only; named historical keys are not evidence of effectiveness.
  */
 
 // ── Resolution types ────────────────────────────────────────────────────────────
@@ -34,8 +34,6 @@ interface HistoricalKey {
   applicationToInstitution: string;
   tags: string[];
   resolutionType: ResolutionType;
-  confidence: number;
-  lamportWeight: number;
 }
 
 const HISTORICAL_KEYS: HistoricalKey[] = [
@@ -46,8 +44,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Treat recursive compliance overhead as a converging series: each additional layer adds proportionally less friction until the total cost stabilises at a finite equilibrium point.",
     tags: ["optimization", "efficiency", "recursive", "iterative", "scale", "latency", "speed", "overhead", "infinite", "loop", "protocol", "layer", "stack"],
     resolutionType: "TETHER_BUBBLE_CALCULUS",
-    confidence: 91,
-    lamportWeight: 9,
   },
   {
     name: "THE DICHOTOMY PARADOX",
@@ -56,8 +52,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Pipeline stage proliferation is a modelling artifact. Apply limit theory: define a convergence bound for the number of process nodes rather than allowing unbounded subdivision.",
     tags: ["pipeline", "stages", "steps", "process", "node", "division", "sub-process", "temporal", "time", "deadline"],
     resolutionType: "TETHER_BUBBLE_CALCULUS",
-    confidence: 90,
-    lamportWeight: 9,
   },
   {
     name: "THE ARROW PARADOX",
@@ -66,8 +60,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Static compliance snapshots (audits, point-in-time reviews) cannot measure systemic agility. Replace with continuous derivative monitoring: rate-of-change dashboards rather than periodic attestations.",
     tags: ["static", "snapshot", "audit", "point", "velocity", "agility", "dynamic", "real-time", "temporal", "measurement", "review"],
     resolutionType: "TETHER_BUBBLE_CALCULUS",
-    confidence: 88,
-    lamportWeight: 8,
   },
   {
     name: "SIMPSON'S PARADOX",
@@ -76,8 +68,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Aggregate compliance metrics mask per-department or per-jurisdiction failure. Partition all KPIs by the confounding dimension (business unit, geography, product line) before drawing systemic conclusions.",
     tags: ["data", "metric", "KPI", "aggregate", "measurement", "hidden", "variable", "silo", "partition", "report", "dashboard", "benchmark", "signal", "noise", "feedback"],
     resolutionType: "TETHER_BUBBLE_INFORMATION_THEORY",
-    confidence: 93,
-    lamportWeight: 9,
   },
   {
     name: "THE MONTY HALL PROBLEM",
@@ -86,8 +76,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Governance frameworks that refuse to update priors when new regulatory evidence arrives are Monty-Hall-locked. Build Bayesian update gates into every compliance cycle: each audit finding must trigger a posterior revision of the risk model.",
     tags: ["probability", "risk", "update", "evidence", "decision", "governance", "framework", "revision", "prior", "posterior", "choice", "switch", "alternative"],
     resolutionType: "TETHER_BUBBLE_BAYESIAN",
-    confidence: 92,
-    lamportWeight: 9,
   },
   {
     name: "THE BIRTHDAY PARADOX",
@@ -96,8 +84,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance conflict probability between n independent rules grows as O(n²) pairings. Reduce rule density: consolidate overlapping mandates to prevent combinatorial collision.",
     tags: ["overlap", "conflict", "combinatorial", "density", "rules", "mandates", "collision", "integration", "interdependency", "coupling", "fragility", "complexity"],
     resolutionType: "TETHER_BUBBLE_BAYESIAN",
-    confidence: 88,
-    lamportWeight: 8,
   },
   {
     name: "THE SORITES PARADOX",
@@ -106,8 +92,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Binary compliance pass/fail frameworks break at boundary thresholds. Replace with graded conformance scores (0.0–1.0) so the institution operates in continuous space rather than flipping between binary states at arbitrary thresholds.",
     tags: ["binary", "threshold", "boundary", "gradient", "graded", "fuzzy", "spectrum", "borderline", "ambiguous", "definition", "standard", "criteria", "compliance", "pass", "fail"],
     resolutionType: "TETHER_BUBBLE_FUZZY_LOGIC",
-    confidence: 91,
-    lamportWeight: 9,
   },
   {
     name: "SHIP OF THESEUS",
@@ -116,8 +100,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Legacy system replacements and cultural transformations need not break institutional identity. Preserve functional continuity and organisational lineage during architectural migration; replace components incrementally without disrupting the continuous operational thread.",
     tags: ["identity", "legacy", "migration", "replacement", "culture", "continuity", "transformation", "refactor", "architecture", "heritage", "vendor", "platform", "transition", "change", "structural"],
     resolutionType: "TETHER_BUBBLE_IDENTITY_THEORY",
-    confidence: 90,
-    lamportWeight: 9,
   },
   {
     name: "THE BARBER PARADOX",
@@ -126,8 +108,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Self-regulatory bodies that govern themselves violate Russell's type boundary. Resolve by introducing a distinct meta-governance tier: a body external to and above the regulated entity whose sole mandate is oversight of the oversight mechanism.",
     tags: ["self-regulatory", "self-reference", "accountability", "governance", "oversight", "recursive", "meta", "regulator", "internal", "external", "boundary", "circular", "self"],
     resolutionType: "TETHER_BUBBLE_SET_THEORY",
-    confidence: 94,
-    lamportWeight: 10,
   },
   {
     name: "THE COASTLINE PARADOX",
@@ -136,8 +116,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance scope is fractal: the finer the regulatory granularity, the larger the compliance surface area. Define the operational measurement scale explicitly. Attempting sub-atomic regulatory precision guarantees infinite surface and infinite cost.",
     tags: ["scope", "boundary", "scale", "measurement", "granularity", "surface", "perimeter", "fractal", "resolution", "detail", "precision", "boundary-spillover", "spillover"],
     resolutionType: "TETHER_BUBBLE_FRACTAL_GEOMETRY",
-    confidence: 89,
-    lamportWeight: 8,
   },
   {
     name: "THE INSPECTION PARADOX",
@@ -146,8 +124,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance audits are renewal-theory-biased: they over-sample large, slow, visible processes and under-sample short, fast, automated ones. Correct by audit-weighting inversely proportional to event frequency.",
     tags: ["audit", "inspection", "sampling", "bias", "frequency", "interval", "observation", "monitoring", "oversight", "review", "surveillance"],
     resolutionType: "TETHER_BUBBLE_BAYESIAN",
-    confidence: 87,
-    lamportWeight: 8,
   },
   {
     name: "THE FRIENDSHIP PARADOX",
@@ -156,8 +132,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "In a compliance network, high-connectivity nodes (shared services, central APIs, core platforms) disproportionately propagate both risk and regulatory burden. Model the compliance graph explicitly; govern by degree-centrality, not by organisational chart position.",
     tags: ["network", "dependency", "integration", "hub", "shared", "central", "platform", "api", "propagation", "contagion", "coupling", "interconnect"],
     resolutionType: "TETHER_BUBBLE_INFORMATION_THEORY",
-    confidence: 86,
-    lamportWeight: 8,
   },
   {
     name: "RICHARD'S PARADOX",
@@ -166,8 +140,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance frameworks that attempt to self-certify truth (internal audit attesting to internal audit quality) violate Tarski's boundary. Mandate that all first-order compliance claims are evaluated by a strictly external, meta-level authority.",
     tags: ["self-certification", "internal", "truth", "attestation", "verification", "transparency", "audit-truth", "audit", "documentation", "reality", "divergence", "policy", "reality"],
     resolutionType: "TETHER_BUBBLE_SET_THEORY",
-    confidence: 92,
-    lamportWeight: 9,
   },
   {
     name: "THE RAVEN PARADOX",
@@ -176,8 +148,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "No single compliance test confirms systemic health. Apply Bayesian accumulation: each control test, each passed audit, each clean log entry incrementally updates the posterior probability of systemic integrity. Never rely on a single attestation.",
     tags: ["evidence", "confirmation", "testing", "probability", "verification", "attestation", "assurance", "trust", "proof", "benchmark", "stress", "test"],
     resolutionType: "TETHER_BUBBLE_BAYESIAN",
-    confidence: 88,
-    lamportWeight: 8,
   },
   {
     name: "THE GRANDFATHER PARADOX",
@@ -186,8 +156,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Regulatory feedback loops that would invalidate their own enabling conditions (e.g., a compliance rule whose enforcement would make the rule impossible to have enacted) must be redesigned for Novikov consistency: every rule must be compatible with the historical conditions that produced it.",
     tags: ["causal", "loop", "feedback", "circular", "dependency", "chicken-egg", "bootstrap", "temporal", "history", "precedent", "legacy", "retroactive"],
     resolutionType: "TETHER_BUBBLE_CAUSAL_LOOP",
-    confidence: 87,
-    lamportWeight: 8,
   },
   {
     name: "THE BOOTSTRAP PARADOX",
@@ -196,8 +164,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Institutional knowledge that appears to have no origin (undocumented tribal knowledge, unattributed architectural decisions) is a bootstrap paradox. Resolve by treating the knowledge loop as the unit: document the output-state and work backward to reconstruct a plausible causal chain for the audit ledger.",
     tags: ["knowledge", "documentation", "origin", "tribal", "undocumented", "expertise", "succession", "obsolescence", "bootstrap", "foundation", "precedent"],
     resolutionType: "TETHER_BUBBLE_CAUSAL_LOOP",
-    confidence: 85,
-    lamportWeight: 8,
   },
   {
     name: "THE DRINKER PARADOX",
@@ -206,8 +172,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "In any non-empty compliance population, there necessarily exists at least one node that is compliant. Use this as an anchor: identify the compliant node first, analyse its properties, and use them as the template for systemic uplift rather than attempting universal simultaneous remediation.",
     tags: ["universal", "systemic", "anchor", "template", "baseline", "compliant", "non-empty", "population", "uplift", "remediation", "centralisation", "decentralisation"],
     resolutionType: "TETHER_BUBBLE_PREDICATE_LOGIC",
-    confidence: 84,
-    lamportWeight: 8,
   },
   {
     name: "THE LOTTERY PARADOX",
@@ -216,8 +180,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Risk models that aggregate individual low-probability failure beliefs into a systemic 'all will succeed' assumption commit the lottery fallacy. Maintain separate belief registers for individual node risk and systemic failure probability.",
     tags: ["risk", "aggregation", "probability", "belief", "systemic", "individual", "failure", "assumption", "model", "portfolio", "diversification"],
     resolutionType: "TETHER_BUBBLE_BAYESIAN",
-    confidence: 86,
-    lamportWeight: 8,
   },
   {
     name: "THE PARADOX OF VOTING",
@@ -226,8 +188,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Multi-stakeholder governance bodies produce voting paradoxes. Resolve by explicit mechanism design: choose the aggregation rule first based on the desired property (majority rule, weighted voting, consensus-required) before the vote, not after.",
     tags: ["consensus", "voting", "stakeholder", "governance", "decision", "participation", "committee", "board", "quorum", "approval", "collective", "alignment"],
     resolutionType: "TETHER_BUBBLE_PREDICATE_LOGIC",
-    confidence: 87,
-    lamportWeight: 8,
   },
   {
     name: "THE PARADOX OF THE COURT",
@@ -236,8 +196,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance obligations whose validity depends on the outcome of the compliance process itself are court-paradox contracts. Break the circularity: define obligation validity against an external, time-stamped regulatory reference, not against the compliance outcome.",
     tags: ["contract", "obligation", "circular", "conditionality", "enforcement", "legal", "accountability", "responsibility", "liability", "diffusion"],
     resolutionType: "TETHER_BUBBLE_PREDICATE_LOGIC",
-    confidence: 89,
-    lamportWeight: 9,
   },
   {
     name: "THE PARADOX OF HEDONISM",
@@ -246,8 +204,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Optimising directly for compliance score (the 'pleasure') produces gaming behaviour. Shift the incentive target to purposeful operational outcome (security, customer protection, systemic stability); compliance score follows as a by-product.",
     tags: ["incentive", "gaming", "metric", "KPI", "target", "score", "optimization", "goodhart", "manipulation", "measure", "performance", "reward"],
     resolutionType: "TETHER_BUBBLE_BEHAVIORAL",
-    confidence: 90,
-    lamportWeight: 9,
   },
   {
     name: "GALILEO'S PARADOX OF THE INFINITE",
@@ -256,8 +212,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "A subset of the compliance rule-set can cover the same regulatory surface as the full set if correctly selected. Identify the minimum covering subset (the bijective map) and eliminate redundant rules that add cardinality without adding coverage.",
     tags: ["infinite", "cardinality", "subset", "coverage", "redundancy", "rules", "proliferation", "elimination", "minimum", "essential", "scale", "complexity"],
     resolutionType: "TETHER_BUBBLE_SET_THEORY",
-    confidence: 88,
-    lamportWeight: 8,
   },
   {
     name: "THE BANACH-TARSKI PARADOX",
@@ -266,8 +220,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Organisational restructurings that appear to double capacity (two teams from one) often violate measure-preservation: the knowledge, trust, and context are non-measurable assets that do not duplicate. Model restructuring under measure-theory constraints.",
     tags: ["restructuring", "reorganisation", "split", "duplicate", "capacity", "resource", "team", "division", "decomposition", "separation", "centralisation", "decentralisation"],
     resolutionType: "TETHER_BUBBLE_SET_THEORY",
-    confidence: 85,
-    lamportWeight: 8,
   },
   {
     name: "THE TELEPORTATION PARADOX",
@@ -276,8 +228,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Cloud migration and platform modernisation debates are teleportation paradoxes. Resolve by specifying the identity criterion up front: if operational continuity (pattern) is the standard, migrate freely; if physical data residency (substrate) is mandated by regulation, constrain accordingly.",
     tags: ["migration", "cloud", "platform", "modernisation", "data", "residency", "sovereignty", "portability", "digital", "transfer", "continuity", "identity"],
     resolutionType: "TETHER_BUBBLE_IDENTITY_THEORY",
-    confidence: 87,
-    lamportWeight: 8,
   },
   {
     name: "THE PARADOX OF ENTAILMENT",
@@ -286,8 +236,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Over-broad compliance rules that claim to entail specific operational constraints often violate relevance: the compliance premise is topically unrelated to the operational conclusion being drawn. Apply relevance logic: require that every compliance mandate demonstrably shares subject-matter with the operational domain it purports to govern.",
     tags: ["relevance", "scope", "applicability", "broad", "over-reach", "entailment", "mandate", "rule", "domain", "subject", "applicable", "jurisdiction"],
     resolutionType: "TETHER_BUBBLE_RELEVANCE_LOGIC",
-    confidence: 88,
-    lamportWeight: 8,
   },
   {
     name: "THE BERRY'S PARADOX",
@@ -296,8 +244,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance documentation that uses compliance-defined terms to define compliance requirements is Berry-paradoxical. All definitional terms must be anchored in an external, pre-existing reference standard (ISO, NIST, regulatory statute) that exists outside the system being documented.",
     tags: ["documentation", "definition", "self-referential", "terminology", "standard", "reference", "specification", "requirement", "policy", "procedure", "meta"],
     resolutionType: "TETHER_BUBBLE_SET_THEORY",
-    confidence: 87,
-    lamportWeight: 8,
   },
   {
     name: "THE HORSE PARADOX",
@@ -306,8 +252,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Generalisation of compliance rules from a sample population fails when the sample and target populations do not overlap at the base case (e.g., rules calibrated on large banks applied to fintechs). Validate the inductive step: confirm the base-case overlap explicitly before generalising.",
     tags: ["generalisation", "induction", "assumption", "extrapolation", "sample", "population", "calibration", "benchmark", "standard", "applicability"],
     resolutionType: "TETHER_BUBBLE_PREDICATE_LOGIC",
-    confidence: 85,
-    lamportWeight: 8,
   },
   {
     name: "THE PIGEONHOLE PRINCIPLE",
@@ -316,8 +260,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "When n mandates compete for fewer than n implementation resources, resource collision is mathematically guaranteed. Resolve by either increasing the resource count above the mandate count or consolidating mandates below the resource count.",
     tags: ["resource", "capacity", "allocation", "collision", "competition", "overlap", "scarcity", "constraint", "bottleneck", "overload", "allocation", "budget"],
     resolutionType: "TETHER_BUBBLE_CALCULUS",
-    confidence: 89,
-    lamportWeight: 9,
   },
   {
     name: "THE POTATO PARADOX",
@@ -326,8 +268,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance overhead that appears to decrease proportionally often reveals that the absolute compliance cost is unchanged while the productive output has shrunk. Track absolute values, not just percentages; percentage metrics mask resource-allocation paradoxes.",
     tags: ["proportion", "percentage", "absolute", "relative", "overhead", "cost", "efficiency", "allocation", "resource", "measurement", "metric", "ratio"],
     resolutionType: "TETHER_BUBBLE_INFORMATION_THEORY",
-    confidence: 84,
-    lamportWeight: 8,
   },
   {
     name: "THE MISSING DOLLAR PARADOX",
@@ -336,8 +276,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Budget discrepancies in multi-department compliance programmes arise from mixing cost-centre reference frames. Enforce a single, canonical reference frame for all financial tracking; prohibit cross-frame arithmetic in compliance cost reporting.",
     tags: ["accounting", "budget", "cost", "financial", "discrepancy", "reference", "frame", "reporting", "allocation", "incentive", "integrity"],
     resolutionType: "TETHER_BUBBLE_INFORMATION_THEORY",
-    confidence: 86,
-    lamportWeight: 8,
   },
   {
     name: "THE TWO-ENVELOPE PARADOX",
@@ -346,8 +284,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Unbounded compliance risk estimates (the 'always switch' fallacy) arise from failing to specify the prior distribution over potential fines or losses. Bound all risk calculations with an explicit, justified distribution; reject any model with an unbounded expected value.",
     tags: ["risk", "unbounded", "estimate", "distribution", "probability", "model", "assumption", "expectation", "value", "financial", "loss", "exposure"],
     resolutionType: "TETHER_BUBBLE_BAYESIAN",
-    confidence: 87,
-    lamportWeight: 8,
   },
   {
     name: "THE PREDESTINATION PARADOX",
@@ -356,8 +292,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Legacy system constraints that appear to block future architectural choices are predestination paradoxes: past architectural decisions have already partially determined the solution space. Map the fixed-past constraints explicitly; design only within the actually available state space.",
     tags: ["legacy", "constraint", "path-dependency", "lock-in", "vendor", "architectural", "fixed", "historical", "technical-debt", "migration", "dependency"],
     resolutionType: "TETHER_BUBBLE_CAUSAL_LOOP",
-    confidence: 86,
-    lamportWeight: 8,
   },
   {
     name: "THE PARADOX OF FICTION",
@@ -366,8 +300,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Simulation, red-team exercises, and stress-tests generate genuine institutional learning even though the scenarios are fictional. Treat stress-test outputs as having the same governance weight as real-incident post-mortems.",
     tags: ["stress-test", "simulation", "scenario", "red-team", "exercise", "hypothetical", "model", "prototype", "test", "planning", "prediction"],
     resolutionType: "TETHER_BUBBLE_BEHAVIORAL",
-    confidence: 83,
-    lamportWeight: 7,
   },
   {
     name: "THE THREE PRISONERS PROBLEM",
@@ -376,8 +308,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "When a regulator provides guidance that appears to clarify one compliance path, the posterior probability of the remaining paths shifts. Model all regulatory guidance as Bayesian evidence that updates the entire compliance probability landscape, not just the stated path.",
     tags: ["information", "asymmetry", "regulatory", "guidance", "update", "evidence", "probability", "conditional", "signal", "communication"],
     resolutionType: "TETHER_BUBBLE_BAYESIAN",
-    confidence: 87,
-    lamportWeight: 8,
   },
   {
     name: "GABRIEL'S HORN",
@@ -386,8 +316,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance documentation surface (number of pages, policies, procedures) can grow infinitely while the substantive compliance volume (actual protected risk) remains finite. Measure compliance by risk-volume covered, not by documentation surface generated.",
     tags: ["documentation", "surface", "volume", "coverage", "policy", "procedure", "infinite", "divergence", "measurement", "dimension", "form", "function"],
     resolutionType: "TETHER_BUBBLE_FRACTAL_GEOMETRY",
-    confidence: 88,
-    lamportWeight: 8,
   },
   {
     name: "SKOLEM'S PARADOX",
@@ -396,8 +324,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "Compliance complexity that appears unmanageable from inside the institution often appears tractable from an external regulatory or consultancy perspective. Mandate periodic external model reviews to obtain the outside-perspective count of the problem set.",
     tags: ["perspective", "internal", "external", "complexity", "management", "oversight", "review", "model", "framework", "countable", "tractable"],
     resolutionType: "TETHER_BUBBLE_SET_THEORY",
-    confidence: 84,
-    lamportWeight: 7,
   },
   {
     name: "THE COIN ROTATION PARADOX",
@@ -406,8 +332,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "When a subsidiary or division 'rotates' around a parent compliance framework, its effective compliance surface is larger than a standalone entity of the same size. Model subsidiary compliance burden as the sum of local rotation and orbital compliance around the parent.",
     tags: ["subsidiary", "parent", "group", "consolidation", "perimeter", "scope", "surface", "rotation", "orbit", "organisation", "hierarchy", "structure"],
     resolutionType: "TETHER_BUBBLE_FRACTAL_GEOMETRY",
-    confidence: 82,
-    lamportWeight: 7,
   },
   {
     name: "THE INTERESTING NUMBER PARADOX",
@@ -416,8 +340,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "No compliance finding is inherently trivial. The 'minor issue' category is not well-defined. Apply the interesting-number resolution: treat every finding as potentially significant and require explicit justification for any de-prioritisation, rather than allowing unexamined dismissal.",
     tags: ["finding", "issue", "minor", "trivial", "priority", "risk", "dismissal", "de-prioritise", "triage", "categorisation", "severity"],
     resolutionType: "TETHER_BUBBLE_PREDICATE_LOGIC",
-    confidence: 83,
-    lamportWeight: 7,
   },
   {
     name: "THE KLEENE-ROSSER PARADOX",
@@ -426,8 +348,6 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
     applicationToInstitution: "AI agent frameworks that allow self-modification of their own compliance logic (the agent evaluates the rules that govern the agent) are Kleene-Rosser paradoxical. Introduce stratification: a separate, immutable compliance layer must govern the agent layer; the agent cannot write to its own governance rules.",
     tags: ["agent", "AI", "autonomous", "self-modification", "governance", "automation", "recursive", "oversight", "delegation", "intelligence", "control", "algorithmic"],
     resolutionType: "TETHER_BUBBLE_SET_THEORY",
-    confidence: 91,
-    lamportWeight: 9,
   },
 ];
 
@@ -480,8 +400,6 @@ export interface ResolutionVector {
   solutionType: ResolutionType;
   directive: string;
   rationale: string;
-  confidence: number;
-  lamportWeight: number;
   executionPath: string[];
   primaryKey?: string;
   secondaryKey?: string;
@@ -489,7 +407,7 @@ export interface ResolutionVector {
 
 // ── Synthesis Engine ─────────────────────────────────────────────────────────────
 export function resolveHeuristic(state: ParadoxState): ResolutionVector {
-  const { category, entropy, ageMs, title } = state;
+  const { category, title } = state;
   const executionPath: string[] = ["SYNTHESIS_ENGINE_v2.0"];
 
   // Stage 1: KEYING — select historical resolution keys
@@ -531,31 +449,19 @@ export function resolveHeuristic(state: ParadoxState): ResolutionVector {
   ].join("\n");
 
   const rationale = [
-    `dAIsy Brain selected ${primary.name} as the primary resolution key because it most closely`,
-    `matches the structural contradiction embedded in "${title}".`,
-    `The ${primary.resolvedBy} framework forces the paradox into equilibrium by reframing`,
-    `the contradiction at the correct level of abstraction.`,
-    `Secondary key ${secondary.name} (${secondary.resolvedBy}) provides independent verification`,
-    `via a complementary resolution pathway, raising combined confidence.`,
-    `Entropy at time of collapse: ${(entropy * 100).toFixed(1)}%.`,
-    `Category: ${category}. Age: ${Math.round(ageMs / 60000)} minutes.`,
+    `The deterministic kernel selected ${primary.name} through tag overlap with the supplied problem context.`,
+    `The ${primary.resolvedBy} framework is a conceptual reframing, not a verified intervention.`,
+    `Secondary key ${secondary.name} provides a complementary conceptual pathway; no independent verification is performed.`,
+    `Category: ${category}.`,
   ].join(" ");
 
-  // Stage 4: Confidence — weighted average of both keys, adjusted for entropy
-  const baseConfidence = Math.round((primary.confidence * 0.65) + (secondary.confidence * 0.35));
-  const entropyBonus = entropy > 0.85 ? 2 : entropy > 0.65 ? 1 : 0;
-  const ageBonus = ageMs > 7 * 24 * 60 * 60 * 1000 ? -3 : 0; // stale penalty
-  const confidence = Math.min(99, Math.max(70, baseConfidence + entropyBonus + ageBonus));
-
+  // Stage 4: Registry — record deterministic key selection only.
   executionPath.push(`STAGE_4:REGISTRY`);
-  executionPath.push(`CONFIDENCE:${confidence}%`);
 
   return {
     solutionType: primary.resolutionType,
     directive,
     rationale,
-    confidence,
-    lamportWeight: primary.lamportWeight,
     executionPath,
     primaryKey: primary.name,
     secondaryKey: secondary.name,
