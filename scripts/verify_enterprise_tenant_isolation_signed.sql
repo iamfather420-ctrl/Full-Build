@@ -1,4 +1,4 @@
--- Signed A/B tenant isolation proof across all nine enterprise tables.
+-- Signed A/B tenant isolation proof across all ten enterprise tables.
 -- Run directly as solvex_ci_isolation on the disposable test branch only.
 -- Uses the test-only HMAC issuer; no production identity or secret is used.
 -- All fixtures are rolled back in one transaction.
@@ -10,7 +10,7 @@ DECLARE
   tables text[] := ARRAY[
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
-    'solution_job_verifications','verifier_attestation_nonces'
+    'solution_job_verifications','verifier_attestation_nonces','solution_job_proposals'
   ];
 BEGIN
   IF current_user <> 'solvex_ci_isolation' OR session_user <> 'solvex_ci_isolation' THEN
@@ -61,6 +61,20 @@ BEGIN
   VALUES ('00000000-0000-4000-8000-0000000000a6','tenant-enterprise-demo',
     '00000000-0000-4000-8000-0000000000a3','isolation/a.txt','disposable-test',repeat('a',64),
     'text/plain',1,'fixture-a');
+  INSERT INTO solvex_enterprise.solution_job_proposals
+    (id,tenant_id,solution_job_id,created_by,generator_id,status,evidence_status,
+     source_sha256,proposal_sha256,proposal)
+  VALUES ('00000000-0000-4000-8000-0000000000a8','tenant-enterprise-demo',
+    '00000000-0000-4000-8000-0000000000a3','fixture-a','SOLVEX_TETHER_BUBBLE_HEURISTIC_V2',
+    'DRAFT_UNVERIFIED','HYPOTHESIS_ONLY',repeat('a',64),repeat('b',64),
+    jsonb_build_object('status','DRAFT_UNVERIFIED','evidence_status','HYPOTHESIS_ONLY'));
+  INSERT INTO solvex_enterprise.solution_job_proposals
+    (id,tenant_id,solution_job_id,created_by,generator_id,status,evidence_status,
+     source_sha256,proposal_sha256,proposal)
+  VALUES ('00000000-0000-4000-8000-0000000000b8','tenant-isolation-test-b',
+    '00000000-0000-4000-8000-0000000000b3','fixture-b','SOLVEX_TETHER_BUBBLE_HEURISTIC_V2',
+    'DRAFT_UNVERIFIED','HYPOTHESIS_ONLY',repeat('1',64),repeat('2',64),
+    jsonb_build_object('status','DRAFT_UNVERIFIED','evidence_status','HYPOTHESIS_ONLY'));
   INSERT INTO solvex_enterprise.solution_job_verifications
     (id,tenant_id,solution_job_id,verifier_id,verifier_profile,source_sha256,evidence_bundle_sha256,
      verdict,key_id,signed_payload,signature_base64,payload_sha256,signature_sha256,verified_at)
