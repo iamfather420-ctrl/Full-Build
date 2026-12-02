@@ -37,6 +37,7 @@ test("application forwards the signed token to the isolated worker without consu
     assert.equal(request.method, "POST");
     assert.equal(new URL(request.url).pathname, "/execute");
     assert.equal(request.headers.get("authorization"), "Bearer signed-one-time-token");
+    assert.deepEqual(await request.json(), { job_id: JOB });
     return {
       status: 200,
       body: {
