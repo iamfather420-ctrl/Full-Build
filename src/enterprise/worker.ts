@@ -17,6 +17,13 @@ import {
 
 const AUTHORITY_FIELDS = ["tenant_id", "tenantId", "role", "imageDigest", "sourceSha256", "workerId", "worker_id", "worker_profile", "sandbox_policy_sha256"] as const;
 
+/** Request target is only a selector; it must exactly match the signed dispatch claim. */
+export function workerRequestJobIdMatches(body: unknown, signedJobId: string): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const requested = (body as Record<string, unknown>).job_id;
+  return typeof requested === "string" && requested.toLowerCase() === signedJobId.toLowerCase();
+}
+
 export function workerAuthorityBodyRejected(body: unknown): boolean {
   if (body === undefined || body === null) return false;
   if (typeof body !== "object" || Array.isArray(body)) return true;
