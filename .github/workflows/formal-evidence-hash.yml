@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/stable-formal-evidence-hash
+      - fix/daisy-paradox-tether-integration-20261202
   pull_request:
     branches:
       - main
