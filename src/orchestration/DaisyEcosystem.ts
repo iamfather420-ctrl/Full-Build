@@ -3,7 +3,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DaisyTetherGraph, type TetherManifest } from '../brain/DaisyBrainGraph.ts';
-import { getDaisyParadoxCorpus } from '../brain/DaisyParadoxCorpus.ts';
+import { getDaisyParadoxCorpus, getDaisyParadoxReasoningComponents } from '../brain/DaisyParadoxCorpus.ts';
 import { EXECUTABLE_PARADOXES } from '../brain/ParadoxPathway.ts';
 import { FileLearningBubbleStore } from '../brain/FileLearningBubbleStore.ts';
 import { LearningBubbleRegistry } from '../brain/LearningBubbleRegistry.ts';
@@ -31,13 +31,14 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
 }> {
   const steps: EcosystemStep[] = [];
   const paradoxCorpus = getDaisyParadoxCorpus();
+  const reasoningComponents = getDaisyParadoxReasoningComponents();
   const generatedDfrlModels = paradoxCorpus.filter((item) =>
     item.group === 'DFRL' && item.classification === 'GENERATED_GENERALIZED_MODEL'
   ).length;
   steps.push({
     step: 'paradox-corpus',
     status: 'COMPLETED',
-    detail: `Loaded ${paradoxCorpus.length} source-preserving records (88 DFRL + 32 DH). ${generatedDfrlModels} DFRL entries are explicitly generalized MODEL_ONLY records, not implementation-level proof.`,
+    detail: `Loaded ${paradoxCorpus.length} source-preserving records (88 DFRL + 32 DH) and prepared ${reasoningComponents.length} unverified PARADOX components for the reasoning-kernel input contract. ${generatedDfrlModels} DFRL entries are generalized MODEL_ONLY records, not implementation-level proof; fresh verification is still required.`,
   });
   steps.push({
     step: 'paradox-node-pathways',
