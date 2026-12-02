@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - proof/sixth-pathway-independent-20261202
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
