@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { DaisyBrainGraph, type SynapseManifest } from '../brain/DaisyBrainGraph.ts';
+import { DaisyTetherGraph, type TetherManifest } from '../brain/DaisyBrainGraph.ts';
 import { FileLearningBubbleStore } from '../brain/FileLearningBubbleStore.ts';
 import { LearningBubbleRegistry } from '../brain/LearningBubbleRegistry.ts';
 import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngineClient.ts';
@@ -39,13 +39,13 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
       : 'GGUF model or inference engine is not configured. No simulated plan was generated.',
   });
 
-  const manifestPath = process.env.DAISY_SYNAPSE_MANIFEST;
+  const manifestPath = process.env.DAISY_TETHER_MANIFEST;
   if (!manifestPath) {
-    steps.push({ step: 'synapse-graph', status: 'BLOCKED', detail: 'No authoritative 120-synapse manifest was recovered. No edges were invented.' });
+    steps.push({ step: 'tether-graph', status: 'BLOCKED', detail: 'No authoritative source-backed tether manifest was configured. The 54-node topology is retained; no tether count or edge relationships are invented.' });
   } else {
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as SynapseManifest;
-    const graph = DaisyBrainGraph.validate(manifest);
-    steps.push({ step: 'synapse-graph', status: graph.valid ? 'COMPLETED' : 'BLOCKED', detail: graph.valid ? `Loaded ${graph.synapse_count} source-backed synapses.` : graph.errors.join(' ') });
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as TetherManifest;
+    const graph = DaisyTetherGraph.validate(manifest);
+    steps.push({ step: 'tether-graph', status: graph.valid ? 'COMPLETED' : 'BLOCKED', detail: graph.valid ? `Loaded ${graph.tether_count} source-backed tethers across ${graph.node_count} logical nodes.` : graph.errors.join(' ') });
   }
 
   const genesis = await new DaisySubsystemExecutors().executeNode('DN-01');
