@@ -24,7 +24,7 @@ async function createAppServer(): Promise<{ server: Server; port: number }> {
   const app = express();
   app.use(express.json());
   app.use(enterpriseRouter);
-  const server = app.listen(0, "127.0.0.1");
+  const server = createServer(app);
   const port = await listen(server);
   return { server, port };
 }
