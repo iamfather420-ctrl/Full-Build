@@ -58,7 +58,7 @@ test('a domain suffix is quarantined and cannot become a trusted bubble', () => 
     license_status: 'UNKNOWN',
     paradox_ids: [],
     node_ids: [],
-    synapse_ids: [],
+    tether_ids: [],
     contradiction_refs: [],
   });
   assert.equal(bubble.training_eligibility, 'INELIGIBLE');
