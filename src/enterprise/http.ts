@@ -84,7 +84,7 @@ enterpriseRouter.get("/session", (req, res) => {
     capabilities: {
       problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
       solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED",
-      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       solution_generation: "TENANT_SCOPED_ANALYSIS_EXTERNAL_GATES_BLOCK",
       marketplace_orders: "NOT_CONNECTED",
       publication: "NOT_AUTHORIZED",
@@ -218,7 +218,7 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
       state: "SOLUTION_JOB_QUEUED",
       job,
       pipeline_stages_initialized: job.initialized_stages,
-      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       next_step: "SEPARATELY_AUTHENTICATED_TENANT_ISOLATED_WORKER_REQUIRED",
     });
   } catch (error) {
@@ -341,7 +341,7 @@ enterpriseRouter.get("/solution-jobs/:jobId", async (req, res) => {
     res.status(200).json({
       state: "TENANT_SCOPED_SOLUTION_JOB",
       job,
-      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       publication_authorization: "NOT_GRANTED",
     });
   } catch (error) {
