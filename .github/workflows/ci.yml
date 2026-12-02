@@ -217,7 +217,7 @@ jobs:
       - name: Daisy cognitive regression, including DN-25 and DN-45
         run: bunx tsx --test --test-concurrency=1 src/brain/CognitiveMilestone.test.ts src/brain/SecurityRepairs.test.ts src/brain/DaisyTrainingEvidence.test.ts src/security/RangeProof.test.ts src/proofs/ExternalProver.test.ts src/nodes/all54Execution.test.ts src/nodes/nodeVerdict.test.ts src/nodes/distributedProtocolModels.test.ts
       - name: Daisy paradox corpus, tether graph, and Learning Bubble regression
-        run: bunx tsx --test --test-concurrency=1 src/brain/LearningBubbleRegistry.test.ts src/brain/DaisyParadoxCorpus.test.ts src/brain/FileLearningBubbleStore.test.ts src/brain/TetherPath.test.ts src/brain/TetherSession.test.ts
+        run: bunx tsx --test --test-concurrency=1 src/brain/LearningBubbleRegistry.test.ts src/brain/DaisyParadoxCorpus.test.ts src/brain/FileLearningBubbleStore.test.ts src/brain/TetherPath.test.ts src/brain/TetherSession.test.ts src/brain/ParadoxPathwayExecutor.test.ts
       - name: 3-of-3 independent model consensus and Neon replay-store tests
         run: bun run test:consensus
       - name: Production deployment requires fresh 3-of-3 consensus certificate
