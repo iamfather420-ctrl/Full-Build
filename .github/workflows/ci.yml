@@ -222,6 +222,10 @@ jobs:
         run: bun run test:production-consensus
       - name: Enterprise tenant intake and solution-job boundary tests
         run: bun run test:enterprise-solution-jobs
+      - name: Standalone enterprise worker HTTP boundary tests
+        run: bun run test:enterprise-worker-service
+      - name: Authenticated application-to-worker dispatch transport tests
+        run: bun run test:enterprise-worker-remote
       - name: Signed enterprise worker dispatch and replay-protection tests
         run: bun run test:enterprise-worker-boundary
       - name: Independent enterprise verifier attestation trust tests
