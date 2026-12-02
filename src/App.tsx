@@ -9,6 +9,7 @@ import {
   Activity,
   Key,
   Layers,
+  FileText,
 } from 'lucide-react';
 import { Header } from './components/Header';
 import { PayPalHub } from './components/PayPalHub';
@@ -19,6 +20,7 @@ import { ProofBundlesView } from './components/ProofBundlesView';
 import { DaisyBrainView } from './components/DaisyBrainView';
 import { AuditLedgerView } from './components/AuditLedgerView';
 import { EnterpriseAuditRunner } from './components/EnterpriseAuditRunner';
+import { EnterpriseProblemDesk } from './components/EnterpriseProblemDesk';
 import { ReadinessConsole } from './components/ReadinessConsole';
 import { SovereignRole, UserContext } from './auth/AuthService';
 import { DurableStore } from './database/DurableStore';
@@ -35,7 +37,8 @@ type ActiveTab =
   | 'DAISY_BRAIN'
   | 'MERKLE_LEDGER'
   | 'AUDIT_SUITE'
-  | 'READINESS';
+  | 'READINESS'
+  | 'BDC_SOLUTIONS';
 
 export default function App() {
   const durableStore = DurableStore.getInstance();
@@ -233,6 +236,18 @@ export default function App() {
           </button>
 
           <button
+            onClick={() => setActiveTab('BDC_SOLUTIONS')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-2 ${
+              activeTab === 'BDC_SOLUTIONS'
+                ? 'bg-cyan-700 text-white font-semibold'
+                : 'text-slate-400 hover:text-white hover:bg-slate-900'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 text-cyan-300" />
+            <span>BDC Problem Desk</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('AUDIT_SUITE')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-2 ${
               activeTab === 'AUDIT_SUITE'
@@ -387,6 +402,8 @@ export default function App() {
         {activeTab === 'READINESS' && <ReadinessConsole />}
 
         {activeTab === 'AUDIT_SUITE' && <EnterpriseAuditRunner />}
+
+        {activeTab === 'BDC_SOLUTIONS' && <EnterpriseProblemDesk currentUser={currentUser} />}
       </main>
 
       {/* Enterprise Footer */}
