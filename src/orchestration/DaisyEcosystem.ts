@@ -5,6 +5,7 @@ import path from 'node:path';
 import { DaisyTetherGraph, type TetherManifest } from '../brain/DaisyBrainGraph.ts';
 import { getDaisyParadoxCorpus, getDaisyParadoxReasoningComponents } from '../brain/DaisyParadoxCorpus.ts';
 import { EXECUTABLE_PARADOXES } from '../brain/ParadoxPathway.ts';
+import { executeParadoxPathways } from '../brain/ParadoxPathwayExecutor.ts';
 import { FileLearningBubbleStore } from '../brain/FileLearningBubbleStore.ts';
 import { LearningBubbleRegistry } from '../brain/LearningBubbleRegistry.ts';
 import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngineClient.ts';
@@ -44,6 +45,12 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     step: 'paradox-node-pathways',
     status: EXECUTABLE_PARADOXES.length === 120 ? 'COMPLETED' : 'WITHHELD',
     detail: `${EXECUTABLE_PARADOXES.length} of 120 corpus records have explicit executable paradox-to-node mappings in ParadoxPathway. Unmapped records are not assigned invented node routes.`,
+  });
+  const pathwayExecution = await executeParadoxPathways();
+  steps.push({
+    step: 'paradox-pathway-composition',
+    status: pathwayExecution.candidate ? 'COMPLETED' : 'BLOCKED',
+    detail: `${pathwayExecution.proofs.filter((proof) => proof.authentic && proof.proved).length}/${EXECUTABLE_PARADOXES.length} mapped paradox solvers returned authentic successful Z3 receipts. The next connection is the five-output-to-composite-kernel bridge; ${pathwayExecution.candidate ? `candidate ${pathwayExecution.candidate.candidate_id} is pending fresh verification` : `kernel composition withheld: ${pathwayExecution.blocked_reason ?? 'no candidate produced'}`}.`,
   });
   const runtime = new LocalInferenceRuntime();
   const info = await runtime.probe();
