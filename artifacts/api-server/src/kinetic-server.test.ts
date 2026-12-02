@@ -93,6 +93,15 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.equal(body.solution.evidenceStatus, "NO_EXTERNAL_EVIDENCE_CONNECTED; BUSINESS_BASELINE_REQUIRED");
   assert.equal(body.solution.releaseStatus, "CANDIDATE_ONLY_REQUIRES_BUSINESS_REVIEW");
   assert.ok(body.solution.validationPlan.length >= 4);
+  assert.ok(body.solution.diagnosis.rootCauseHypotheses.some((item: any) => /liquidity/i.test(item.cause)));
+  assert.ok(body.solution.diagnosis.rootCauseHypotheses.some((item: any) => /administrative/i.test(item.cause)));
+  assert.ok(body.solution.operatingPlan[2].actions.some((action: string) => /UNKNOWN/.test(action)));
+  assert.equal(body.solution.jurisdictionalReview.status, "REQUIRED_BEFORE_LEGAL_ESCALATION_OR_TERM_CHANGES");
+  assert.match(body.solution.jurisdictionalReview.legalConclusion, /NONE_MADE/);
+  assert.ok(body.solution.jurisdictionalReview.requiredChecks.some((check: string) => /private B2B/i.test(check)));
+  const discountPlan = body.solution.operatingPlan[4];
+  assert.ok(discountPlan.actions.some((action: string) => /break-even annual funding rate/i.test(action)));
+  assert.ok(body.solution.softwareSpecification.acceptanceTests.some((item: string) => /Prompt Payment Act or EU/i.test(item)));
   assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
   assert.equal(body.crystalClear.distribution.authorized, false);
 });
