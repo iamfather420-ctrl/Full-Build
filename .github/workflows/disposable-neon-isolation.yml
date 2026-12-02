@@ -10,15 +10,6 @@ on:
       - "scripts/verify_neon_tenant_isolation_ci.sh"
       - "scripts/verify_enterprise_migrations.sh"
       - "packages/db/migrations/**"
-  push:
-    branches: [fix/disposable-neon-signed-isolation-20261201]
-    paths:
-      - ".github/workflows/disposable-neon-isolation.yml"
-      - "scripts/provision_disposable_signed_tenant_test.sql"
-      - "scripts/verify_enterprise_tenant_isolation_signed.sql"
-      - "scripts/verify_neon_tenant_isolation_ci.sh"
-      - "scripts/verify_enterprise_migrations.sh"
-      - "packages/db/migrations/**"
   workflow_dispatch:
 
 permissions:
