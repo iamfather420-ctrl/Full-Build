@@ -40,9 +40,16 @@ export class EnterpriseSolutionJobUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "EnterpriseSolutionJobUnavailable"; }
 }
 
-async function database() {
-  const url = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
-  if (!url) throw new EnterpriseSolutionJobUnavailable("Enterprise database credential is unavailable.");
+async function database(scope: "runtime" | "worker" = "runtime") {
+  const url = scope === "worker"
+    ? process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL
+    : process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  if (!url) {
+    const credential = scope === "worker"
+      ? "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL"
+      : "SOLVEX_ENTERPRISE_DATABASE_URL";
+    throw new EnterpriseSolutionJobUnavailable(`${credential} is unavailable; database access is fail-closed.`);
+  }
   const { neon } = await import("@neondatabase/serverless");
   return neon(url);
 }
@@ -227,8 +234,12 @@ export async function createEnterpriseSolutionJob(
   return rows[0];
 }
 
-export async function getEnterpriseSolutionJob(principal: { tenantId: string }, jobId: string) {
-  const sql = await database();
+export async function getEnterpriseSolutionJob(
+  principal: { tenantId: string },
+  jobId: string,
+  scope: "runtime" | "worker" = "runtime",
+) {
+  const sql = await database(scope);
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
@@ -254,7 +265,7 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
 
 /** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
 export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string) {
-  const sql = await database();
+  const sql = await database("worker");
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
@@ -553,7 +564,7 @@ import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDi
  */
 export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
-  const sql = await database();
+  const sql = await database("worker");
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
@@ -581,7 +592,7 @@ export async function recordEnterpriseStageEvidence(
   if (receiptInput.sourceSha256 !== claims.source_sha256) {
     throw new EnterpriseSolutionJobUnavailable("Stage receipt source digest does not match the signed worker dispatch.");
   }
-  const sql = await database();
+  const sql = await database("worker");
   const stageName = `Stage ${receiptInput.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[receiptInput.stageNumber - 1]}`;
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (

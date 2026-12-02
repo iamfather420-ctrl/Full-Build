@@ -18,6 +18,7 @@ test("worker dispatch trust is unconfigured until issuer, audience, policy, allo
     "SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES",
     "SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS",
     "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+    "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
   ] as const;
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -31,7 +32,9 @@ test("worker dispatch trust is unconfigured until issuer, audience, policy, allo
       test: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----",
     });
     assert.equal(enterpriseWorkerConfigured(), false);
-    process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL = "postgres://disposable.example/enterprise";
+    process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL = "postgres://disposable.example/control";
+    assert.equal(enterpriseWorkerConfigured(), false);
+    process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL = "postgres://disposable.example/worker";
     assert.equal(enterpriseWorkerConfigured(), true);
   } finally {
     for (const key of keys) {

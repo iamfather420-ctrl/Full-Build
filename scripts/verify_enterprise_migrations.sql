@@ -20,6 +20,7 @@ END $$;
 \i packages/db/migrations/0007_enterprise_worker_dispatch_nonces.sql
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
 \i packages/db/migrations/0009_enterprise_runtime_least_privilege.sql
+\i packages/db/migrations/0010_enterprise_worker_least_privilege.sql
 
 DO $$
 DECLARE
@@ -71,16 +72,55 @@ BEGIN
   END LOOP;
 
   IF NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.worker_dispatch_nonces','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.worker_dispatch_nonces','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_submissions','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','SELECT')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','status','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','worker_id','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','worker_profile','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','source_sha256','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','started_at','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','finished_at','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','status','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','duration_ms','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','source_sha256','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','customer_evidence','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','reason','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','recorded_at','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_submissions','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','INSERT')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_reviews','INSERT')
-     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_verifications','INSERT') THEN
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_artifacts','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_verifications','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.verifier_attestation_nonces','INSERT') THEN
     RAISE EXCEPTION 'Worker role grants are missing or overbroad.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM information_schema.column_privileges
+     WHERE grantee = 'solvex_enterprise_worker'
+       AND table_schema = 'solvex_enterprise'
+       AND privilege_type = 'UPDATE'
+       AND NOT (
+         (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
+         OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
+       )
+  ) THEN
+    RAISE EXCEPTION 'Worker role has UPDATE privileges outside the explicit worker column allowlist.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_auth_members m
+      JOIN pg_roles member_role ON member_role.oid = m.member
+     WHERE member_role.rolname = 'solvex_enterprise_worker'
+  ) THEN
+    RAISE EXCEPTION 'Worker role inherits privileges through role membership.';
   END IF;
 
   IF NOT has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.verifier_attestation_nonces','INSERT')
