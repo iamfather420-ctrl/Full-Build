@@ -4,7 +4,7 @@
 **Repository:** `iamfather420-ctrl/Full-Build`
 **Base:** `main` at `7d03d55c`
 **Feature branch:** `feat/solvex-enterprise-execution-engine-20261202`
-**Feature commit:** `d2b5e130` (`Integrate enterprise executor and independent verifier boundaries`)
+**Current feature commit:** `9e59ea73` (`docs: preserve full milestone evidence report`)
 
 ## Executive status
 
@@ -64,9 +64,9 @@ The executor currently validates and executes the registry contract but this bra
 
 - **Service identity:** Existing signed dispatch boundary is implemented in `worker-boundary.ts`.
 - **Dispatch protections:** Ed25519 signature verification, issuer/audience checks, immutable worker image allowlist, sandbox-policy digest, one-time nonce replay protection, bounded lifetime, and tenant/job binding are implemented and tested.
-- **Separate service/process:** **Not implemented on this branch.**
-- **Container isolation evidence:** **None.** Existing sandbox Docker assets were reviewed, but no dedicated production worker image or runtime policy was created or verified.
-- **Worker image digest:** **Not available.** No production worker image was built or deployed.
+- **Separate service/process:** Implemented as `services/enterprise-worker.ts` and tested as a real child-process HTTP boundary; not deployed.
+- **Container isolation evidence:** A separate `Dockerfile.enterprise-worker` exists with an unprivileged runtime user, but Docker build and runtime-policy verification were not possible in this sandbox.
+- **Worker image digest:** Base-image digest is pinned in source; no production worker image was built or deployed.
 - **Current live behavior:** The application route still executes `runEnterpriseAnalysis` in the application process.
 
 ## E. Independent verifier
@@ -126,7 +126,7 @@ These are local tests only. They do not constitute live deployment, database, st
 ## J. Remaining blockers
 
 1. Build and register the actual 21 stage implementations, including immutable IDs, versions, schemas, evidence receipts, and recovery contracts.
-2. Create a genuinely separate worker service/process with a pinned image digest, non-privileged container policy, default-deny network, resource limits, tenant boundaries, short-lived credentials, lease/recovery handling, and duplicate-dispatch prevention.
+2. Build and independently verify the standalone worker image, then prove default-deny network, resource limits, tenant boundaries, short-lived credentials, lease/recovery handling, and duplicate-dispatch prevention in isolated infrastructure.
 3. Wire authenticated dispatch from the enterprise API to that worker instead of executing in the application process.
 4. Create and connect a separate verifier service with its own identity, image, control-plane credentials, read-only worker evidence access, and persisted verification result lifecycle.
 5. Add artifact ingestion and worker retrieval paths that perform a genuine non-production round trip through distinct identities.
