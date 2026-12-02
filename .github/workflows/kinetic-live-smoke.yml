@@ -1,0 +1,51 @@
+name: Kinetic live endpoint smoke test
+
+on:
+  push:
+    branches:
+      - fix/kinetic-standalone-problem-intake-20261202
+    paths:
+      - .github/workflows/kinetic-live-smoke.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-http-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wait for Render service and verify health/readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="https://solvex-kinetic.onrender.com"
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent --show-error --max-time 20 "$BASE_URL/healthz" -o /tmp/health.json; then
+              break
+            fi
+            echo "Render endpoint not reachable yet (attempt $attempt/12)"
+            sleep 10
+          done
+          test -s /tmp/health.json
+          node -e 'const x=require("/tmp/health.json"); if(x.status!=="ok" || x.service!=="solvex-kinetic" || x.paymentsEnabled!==false) process.exit(1); console.log("HEALTH_OK", JSON.stringify(x))'
+          curl --fail --silent --show-error --max-time 20 "$BASE_URL/readyz" -o /tmp/ready.json
+          node -e 'const x=require("/tmp/ready.json"); if(x.status!=="ready" || x.synthesis!=="available" || x.independentEvidence!=="not_connected" || x.formalProof!=="not_connected" || x.externalModelProviders!=="disabled") process.exit(1); console.log("READY_OK", JSON.stringify(x))'
+      - name: Submit a real B2B problem through the deployed Kinetic API
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="https://solvex-kinetic.onrender.com"
+          cat > /tmp/problem.json <<'JSON'
+          {
+            "title": "Enterprise late-invoice cash-flow pressure",
+            "description": "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
+            "category": "b2b-cash-flow"
+          }
+          JSON
+          status=$(curl --silent --show-error --max-time 90 -o /tmp/solve.json -w "%{http_code}" -H "content-type: application/json" --data-binary @/tmp/problem.json "$BASE_URL/kinetic/solve")
+          echo "HTTP_STATUS=$status"
+          cat /tmp/solve.json
+          test "$status" = "200"
+          node -e 'const x=require("/tmp/solve.json"); if(x.success!==true || x.status!=="SOLUTION_GENERATED_DISTRIBUTION_BLOCKED" || !x.solution || x.verification?.status!=="NOT_VERIFIED" || x.crystalClear?.distribution?.authorized!==false || x.crystalClear?.distribution?.status!=="BLOCKED") process.exit(1); console.log("LIVE_KINETIC_SOLVE_OK; distribution remains correctly blocked pending independent verification/authorization")'
