@@ -7,9 +7,9 @@
 
 ## Executive summary
 
-The repositories contain meaningful pre-existing Daisy components. The current Full-Build PR adds a tested CPU reference weight engine, a local evidence gate, a build ledger, a Discover-Engine HTTP client, and a scenario joining those pieces. It does **not** yet connect the complete existing 54-node brain, a canonical 120-synapse topology, Learning Bubble lifecycle, and a usable Daisy language-model runtime into one operational learning system.
+The repositories contain meaningful pre-existing Daisy components. Full-Build contains a CPU reference weight engine, local evidence gates, a build ledger, a Discover-Engine HTTP client, a 54-node registry, and Learning Bubble components. The system is not yet one operational end-to-end learning system: the canonical tether manifest, complete paradox-to-node routing, usable Daisy language-model runtime, and durable verified-learning path remain unresolved.
 
-The strongest immediate engineering opportunity is to reuse the existing 54-node registry and executor, connect the actual inference runtime when its model and executable are supplied, and add a real, provenance-aware Learning Bubble and synapse-graph runtime. The original authoritative 120-edge topology was not found in the scanned Full-Build tree; it must not be fabricated.
+The strongest immediate engineering opportunity is to connect the 120-record paradox corpus to the 54-node logical brain through recovered, source-backed tethers, connect the actual inference runtime when its model and executable are supplied, and persist provenance-aware Learning Bubbles. The 120 corpus count does not specify a tether count; the original authoritative tether manifest was not found and must not be fabricated.
 
 ## Repository and PR state observed
 
@@ -63,9 +63,9 @@ The code currently defines:
 
 That 120 count is explicitly a paradox/proof corpus count in the activation-gate schema. It is not evidence of a 120-edge synapse graph.
 
-A repository-tree scan found no dedicated canonical 120-synapse registry or 120-edge topology file. `DaisyReasoningKernel.ts` accepts caller-supplied `TetherEdge[]`, but does not itself define, persist, or validate a canonical set of 120 synapses.
+A repository-tree scan found no dedicated canonical tether manifest. `DaisyReasoningKernel.ts` accepts caller-supplied `TetherEdge[]`, but does not itself define or persist the complete topology. The former `DaisyBrainGraph.ts` validator incorrectly required exactly 120 synapse edges; this is a semantic count error because 120 describes the paradox/operator corpus, not the tether graph. The correction is recorded in the 2026-12-02 integration addendum below.
 
-Do not generate arbitrary edges to satisfy a count. Recover the original topology from authoritative source material before declaring all 120 synapses implemented.
+Do not generate arbitrary edges or infer an edge count from the corpus. Recover the actual source-backed relationships before declaring the 54-node tether topology complete.
 
 ### Learning Bubble / tether findings
 
@@ -74,7 +74,7 @@ The Android project contains:
 - `app/src/main/java/com/example/engine/TetherManager.kt` — browser/session tether management and token transfer.
 - `app/src/main/java/com/example/data/DaisyEntities.kt` — tether nodes, ingress files, discovery links, consensus tasks, and logs.
 
-These are useful foundations, but the inspected `TetherBubble` entity does not yet model evidence provenance, verification status, paradox/node associations, synapse links, training eligibility, version history, or contradiction state. The inspected `TetherManager` manages tethered external UI sessions; it is not the 120-edge cognitive synapse runtime.
+These are useful foundations, but the inspected `TetherBubble` entity does not yet model evidence provenance, verification status, paradox/node associations, tether links, training eligibility, version history, or contradiction state. The inspected `TetherManager` manages tethered external UI sessions; it is not the 120-edge cognitive synapse runtime.
 
 ### Historical architecture note
 
@@ -124,7 +124,7 @@ These are useful foundations, but the inspected `TetherBubble` entity does not y
 ## Critical integration gaps
 
 1. The 54-node registry/executor is not invoked by the current `DaisyEcosystem` scenario.
-2. No canonical 120-synapse topology was found. The 120-item activation corpus is 88+32 paradox records, not synapse edges.
+2. The 120-item activation corpus is 88+32 paradox records, not tether edges. The 54-node tether graph still lacks its authoritative source manifest and complete routing.
 3. Learning Bubble persistence is too minimal for verified recursive learning.
 4. The actual Daisy language model is unavailable in the inspected workspace; `FirstPartyInferenceRuntime` is a stub and the CLI runtime requires external model/engine artifacts.
 5. Discovery-Engine integration currently covers authenticated assertion passage review, not the full research/solver/training-data lifecycle.
@@ -139,7 +139,7 @@ These are useful foundations, but the inspected `TetherBubble` entity does not y
 
 1. Preserve PR #127 and #8 unmerged; keep production closed and payments disabled.
 2. Reconcile the 54-node artifacts with actual executor outcomes and correct any misleading aggregate pass semantics.
-3. Define a versioned brain-graph contract that loads the authoritative 54 nodes and requires an externally supplied, source-backed 120-synapse manifest. Fail closed if the manifest is absent or invalid.
+3. Define a versioned 54-node tether-graph contract that requires source-backed tether relationships without assuming a fixed count. Fail closed if the manifest is absent or invalid.
 4. Implement a provenance-aware Learning Bubble lifecycle and tests; keep unverified bubbles ineligible for training.
 5. Connect Daisy orchestration to the brain graph, node executor, Learning Bubble store, Discovery Engine client, Weight Engine, and inference router through typed interfaces.
 6. Add strict response validation and request correlation to Discover-Engine client; extend Discover-Engine only with explicitly scoped, authenticated endpoints and preserve its no-publication rule.
@@ -222,3 +222,31 @@ The 46-gate run reports 43 passed, 3 blocked, 0 failed. PayPal Sandbox OAuth was
 Remaining blockers are explicit: Fly Stage 14 still rejects the repair branch because the deployed Fly trust policy does not yet include the new branch allowlist; Coinbase Commerce has no configured `COINBASE_API_KEY`; the EVM bridge has no configured `ETH_RPC_URL`; Lean4, Isabelle/HOL, and Coq have not been invoked; and DN-49, DN-51, and DN-53 still require a trusted license signer, HSM attestation, and a real range-proof verifier respectively.
 
 The PR includes the Stage 14 trust-policy change, but it has not been merged or deployed to Fly. Production remains closed, payments remain disabled, and no PR merge or production deployment has been performed.
+
+
+## Integration addendum — 2026-12-02
+
+Work on branch `fix/daisy-paradox-tether-integration-20261202` corrects the corpus/topology conflation in the source code:
+
+- `src/brain/DaisyBrainGraph.ts` now validates a 54-node logical topology and a non-empty, variable-length set of source-backed tether relationships. It no longer requires 120 edges.
+- `src/orchestration/DaisyEcosystem.ts` reads `DAISY_TETHER_MANIFEST` and reports the tether graph as BLOCKED when no authoritative manifest is configured. It no longer describes a missing 120-synapse manifest.
+- `src/brain/DaisyParadoxCorpus.ts` joins the existing 88 DFRL registry records and 32 DH formal contracts into 120 uniquely identified records without treating them as nodes or tethers.
+- The ecosystem now reports that only five explicit paradox-to-node pathways are present in `ParadoxPathway.ts`; the other 115 records are not assigned invented node routes.
+- The DFRL source registry itself marks 68 of its 88 entries as `GENERATED_GENERALIZED_MODEL` with `MODEL_ONLY` scope. Corpus presence is not proof that those entries are independently implementation-verified.
+- Learning Bubble reference fields are renamed from `synapse_ids` to `tether_ids`; the local file store normalizes legacy records on read.
+- Tests were added or updated for the 88+32 corpus distinction, generalized-model scope, and variable-count source-backed tether validation.
+
+These changes are committed to the integration branch but have not yet been run in the repository's CI environment. No merge or production deployment is claimed.
+
+### Neon inspection — 2026-12-02
+
+Read-only inspection of project `plain-lake-48931656` (the `uarefake.space AI registry` project), default branch `production` (`br-noisy-surf-axrdle48`), found two databases:
+
+- `neondb`: contains the existing registry and enterprise tables.
+- `uarefake.space`: currently has no application tables.
+
+The ten public registry tables contain: 2 agent personas, 4 model records, 2 appforge blueprints, 5 cognitive brain layers, 2 cognitive pipeline runs, 4 control-board node rows, 2 control-board policies, 0 mesh telemetry events, 2 paradox-invariant evaluations, and 3 paradox-operator rows.
+
+The three `paradox_operator_registry` rows are generic `OPERATOR-01..03` entries (ZK-KYC, AMM, and SIM themes), not the 88 DFRL + 32 DH reasoning corpus. The four `control_board_nodes` rows are infrastructure telemetry rows, not the 54 logical Daisy node definitions. Their last heartbeat timestamps are from 2026-08-27, so they cannot be treated as current live health. This database does not yet represent the corrected 120/54/tether architecture.
+
+No Neon rows, schema, credentials, branches, or production settings were changed during this inspection. A schema migration is intentionally deferred until the intended registry shape and source-of-truth mapping are reviewed; blindly inserting 120 paradoxes into the existing three-row operator table would mix unrelated schemas and misrepresent the data.
