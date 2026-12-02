@@ -352,8 +352,8 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
 ];
 
 // ── Key selector ────────────────────────────────────────────────────────────────
-// Scores each historical key against the paradox title using tag overlap.
-// Deterministic: same title always produces same ranking.
+// Scores each historical key against the submitted problem context using tag overlap.
+// Deterministic: the same context always produces the same ranking.
 function selectKeys(title: string, count: number = 2, context: string = title): HistoricalKey[] {
   const words = context.toLowerCase().split(/[\s\W]+/).filter(w => w.length > 2);
 
@@ -441,8 +441,8 @@ export function resolveHeuristic(state: ParadoxState): ResolutionVector {
     secondary.applicationToInstitution,
     ``,
     `━━ SYNTHESIS DIRECTIVE ━━`,
-    `The "${title}" paradox is resolved by injecting the [${primary.resolvedBy}] framework`,
-    `(keyed from ${primary.name}) as the primary equilibrating force, verified against`,
+    `The "${title}" problem may be addressed by exploring the [${primary.resolvedBy}] framework`,
+    `(keyed from ${primary.name}) as a candidate primary framework, then compared conceptually with`,
     `the [${secondary.resolvedBy}] framework (keyed from ${secondary.name}).`,
     ``,
     `EXECUTION PATH: ${executionPath.filter(s => s.startsWith("KEY_") || s.startsWith("TETHER")).join(" → ")}`,
