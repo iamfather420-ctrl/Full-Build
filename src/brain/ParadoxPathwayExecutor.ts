@@ -1,6 +1,6 @@
-import { DaisyReasoningKernel, type CompositeCandidate, type ReasoningComponent } from './DaisyReasoningKernel.ts';
-import { EXECUTABLE_PARADOXES, paradoxSolverEdges } from './ParadoxPathway.ts';
-import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine, type Z3ProofResult } from '../proofs/Z3FormalProofEngine.ts';
+import { DaisyReasoningKernel, type CompositeCandidate, type ReasoningComponent } from './DaisyReasoningKernel';
+import { EXECUTABLE_PARADOXES, paradoxSolverEdges } from './ParadoxPathway';
+import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine, type Z3ProofResult } from '../proofs/Z3FormalProofEngine';
 
 export interface ParadoxPathwayProof {
   paradox_code: string;
