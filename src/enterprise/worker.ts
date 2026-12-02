@@ -63,7 +63,9 @@ function trustConfig(): Omit<EnterpriseWorkerDispatchTrust, "replayStore"> | nul
 }
 
 export function enterpriseWorkerConfigured(): boolean {
-  return trustConfig() !== null && Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL);
+  return trustConfig() !== null &&
+    Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) &&
+    Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL);
 }
 
 /** Persist only the passing prefix and the first non-passing stage. Later stages are not recorded. */
@@ -78,8 +80,10 @@ export function stagesToPersist(stages: readonly EnterpriseAnalysisStage[]): Ent
 
 export async function authorizeEnterpriseDispatch(token: string): Promise<VerifiedEnterpriseWorkerDispatch> {
   const trust = trustConfig();
-  if (!trust || !process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) {
-    throw new EnterpriseSolutionJobUnavailable("Enterprise worker dispatch trust is not configured.");
+  if (!trust ||
+      !process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL ||
+      !process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL) {
+    throw new EnterpriseSolutionJobUnavailable("Enterprise worker dispatch trust and both dedicated worker database credentials are required.");
   }
   const replayStore = await createNeonEnterpriseWorkerReplayStore();
   return verifyEnterpriseWorkerDispatch(token, { ...trust, replayStore });
@@ -121,7 +125,7 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
       reason: stage.reason,
     });
   }
-  const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id);
+  const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
   return {
     state: "SOLUTION_JOB_SCORED",
     publication_authorized: false,
