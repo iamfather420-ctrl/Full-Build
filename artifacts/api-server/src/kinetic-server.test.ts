@@ -86,4 +86,13 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "kinetic_synthesis")?.status, "PASSED");
   assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "immutable_audit_persistence")?.status, "BLOCKED");
   assert.ok(body.solution);
+  assert.equal(body.solution.solutionKind, "B2B_ACCOUNTS_RECEIVABLE_OPERATING_PLAN");
+  assert.match(body.solution.recommendation, /accounts-receivable/i);
+  assert.ok(body.solution.operatingPlan.length >= 5);
+  assert.ok(body.solution.softwareSpecification.modules.includes("Dispute case queue with reason codes and ownership"));
+  assert.equal(body.solution.evidenceStatus, "NO_EXTERNAL_EVIDENCE_CONNECTED; BUSINESS_BASELINE_REQUIRED");
+  assert.equal(body.solution.releaseStatus, "CANDIDATE_ONLY_REQUIRES_BUSINESS_REVIEW");
+  assert.ok(body.solution.validationPlan.length >= 4);
+  assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
+  assert.equal(body.crystalClear.distribution.authorized, false);
 });
