@@ -6,7 +6,7 @@ for key in SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL SOLVEX_NEON_ISOLATION_TEST_EN
   if [[ -z "${!key:-}" ]]; then missing+=("$key"); fi
 done
 if (("${#missing[@]}" > 0)); then
-  printf 'BLOCKED: signed tenant isolation proof not run. Missing: %s\\n' "${missing[*]}" >&2
+  printf 'BLOCKED: signed tenant isolation proof not run. Missing: %s\n' "${missing[*]}" >&2
   exit 2
 fi
 
