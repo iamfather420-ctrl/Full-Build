@@ -2,7 +2,7 @@
 set -euo pipefail
 
 missing=()
-for key in SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID; do
+for key in SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID; do
   if [[ -z "${!key:-}" ]]; then missing+=("$key"); fi
 done
 if (("${#missing[@]}" > 0)); then
@@ -11,7 +11,7 @@ if (("${#missing[@]}" > 0)); then
 fi
 
 # Attest the Neon endpoint ID before psql. Never print the URL or credentials.
-if [[ ! "$SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL" =~ ^postgres(ql)?://[^/@:]+(:[^/@]*)?@([^/:?]+)(:[0-9]+)?/[^?]+ ]]; then
+if [[ ! "$SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL" =~ ^postgres(ql)?://[^/@:]+(:[^/@]*)?@([^/:?]+)(:[0-9]+)?/[^?]+ ]]; then
   echo "BLOCKED: expected a Neon PostgreSQL connection URL." >&2
   exit 2
 fi
@@ -25,6 +25,6 @@ fi
 command -v psql >/dev/null || { echo "psql is required." >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-psql "$SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL" \
+psql "$SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL" \
   --no-psqlrc --set=ON_ERROR_STOP=1 \
   --file=scripts/verify_enterprise_tenant_isolation_signed.sql
