@@ -5,4 +5,4 @@ ENV PORT=8080
 COPY . .
 RUN rm -f bun.lock && bun install
 EXPOSE 8080
-CMD ["sh", "-c", "bun run test:kinetic && bun run start:kinetic"]
+CMD ["sh", "-c", "KINETIC_TEST_MODE=true bun test artifacts/api-server/src/kinetic-server.test.ts && bun run start:kinetic"]
