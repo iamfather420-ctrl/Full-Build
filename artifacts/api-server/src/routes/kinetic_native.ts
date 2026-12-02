@@ -90,11 +90,54 @@ router.post("/kinetic/solve", async (req, res) => {
     requiredNextInputs: ["Affected users and process", "Measured frequency and impact", "Current workflow and constraints", "Available evidence", "Success criteria"],
     evidenceStatus: "NOT_VERIFIED"
   };
+  const creativeSolutionProtocol = {
+    protocol: "SOLVEX_CREATIVE_SOLUTION_PROTOCOL",
+    purpose: "Explore useful, original and testable alternatives without presenting novelty as proof.",
+    stages: [
+      "FRAME: restate the user's actual problem, affected parties, desired outcome and constraints.",
+      "DIVERGE: generate materially different solution paths, including process, policy, product/software and operational alternatives where relevant.",
+      "CHALLENGE: identify assumptions, counterexamples, unintended consequences, abuse paths and who could be harmed.",
+      "HYPOTHESIZE: state the mechanism by which each candidate is expected to work and what evidence would support it.",
+      "PROTOTYPE: define the smallest reversible test that can distinguish competing hypotheses.",
+      "EVALUATE: compare feasibility, cost, time, risk, accessibility, maintainability and measurable impact.",
+      "FALSIFY: define failure conditions and evidence that would disprove or invalidate the proposal.",
+      "REFINE: preserve useful ideas, record rejected alternatives and reasons, and iterate only from observed results."
+    ],
+    requiredArtifacts: ["Problem statement", "Constraints and assumptions", "Distinct candidate alternatives", "Testable hypotheses", "Risks and mitigations", "Success measures", "Disproof/stop conditions", "Provenance and version history"],
+    guardrails: ["Creativity does not override safety, law, permissions, evidence or human authorization.", "Do not fabricate sources, data, novelty, test results or user requirements.", "Prefer reversible experiments; consequential actions require explicit human approval.", "Preserve attribution, licensing and provenance for reused material."]
+  };
+  const solvexProtocolFramework = {
+    governingPrinciples: [
+      "Capability is not authority; authority is not authorization; authorization is not execution.",
+      "Information is not evidence; evidence is not proof; proof must be independently checkable.",
+      "Prove before power; humans authorize consequential actions.",
+      "Fail closed when required evidence, permissions, validation or authorization is absent.",
+      "No simulated success, fabricated transactions, self-certification or silent policy/permission changes."
+    ],
+    namedProtocols: [
+      { name: "Crystal Clear Black Box Protocol", intent: "Make inputs, decisions, transformations, outputs, failures and provenance traceable.", runtimeStatus: "HASH_MANIFEST_PRESENT; SIGNATURE_AND_IMMUTABLE_STORAGE_NOT_ESTABLISHED" },
+      { name: "Reversibility Protocol", intent: "Make changes reversible or define a tested recovery path before execution.", runtimeStatus: "POLICY_DECLARED; PER_ACTION_RECOVERY_ENFORCEMENT_NOT_CONNECTED" },
+      { name: "Human Authorization Principle", intent: "Require explicit human approval for consequential or externally visible actions.", runtimeStatus: "DISTRIBUTION_BLOCKED; AUTHORIZATION_WORKFLOW_NOT_CONNECTED" },
+      { name: "Fail-Closed Principle", intent: "Block action when mandatory checks fail or are unavailable.", runtimeStatus: "DISTRIBUTION_BLOCKED_ON_MISSING_PROOF_AND_AUTHORIZATION" },
+      { name: "Audit Trail / Immutable Evidence", intent: "Preserve attributable, timestamped, tamper-evident records.", runtimeStatus: "HASHED_MANIFEST_ONLY; DURABLE_IMMUTABLE_LEDGER_NOT_CONNECTED" },
+      { name: "MMTAI Protocol v2", intent: "Apply documented modular multi-track governance contracts.", runtimeStatus: "REFERENCE_ONLY_NOT_EXECUTED_BY_STANDALONE_KINETIC" },
+      { name: "MMTAI Protocol v3", intent: "Apply documented multi-track coordination and control contracts.", runtimeStatus: "REFERENCE_ONLY_NOT_EXECUTED_BY_STANDALONE_KINETIC" },
+      { name: "NOPOT Protocol", intent: "Preserve the user's named NOPOT governance constraints.", runtimeStatus: "REFERENCE_ONLY; EXECUTABLE_CONTRACT_NOT_CONNECTED" },
+      { name: "21% Iris First Protocol", intent: "Preserve the user's named Iris-first prioritization protocol.", runtimeStatus: "REFERENCE_ONLY; EXECUTABLE_CONTRACT_NOT_CONNECTED" },
+      { name: "Z3/SMT Formal Verification", intent: "Prove only explicitly encoded properties within the solver's stated model and bounds.", runtimeStatus: "NOT_CONNECTED_TO_THIS_STANDALONE_ROUTE" },
+      { name: "46-gate verification framework", intent: "Treat gates as security/release checkpoints, not as a solution score.", runtimeStatus: "NOT_RUN_BY_THIS_STANDALONE_ROUTE" },
+      { name: "120 paradox reasoning foundation", intent: "Use documented paradoxes as reasoning constraints, never as a score or proof.", runtimeStatus: "NOT_CONNECTED_TO_THIS_STANDALONE_ROUTE" },
+      { name: "21-stage evidence lifecycle", intent: "Track evidence from intake through validation, review, authorization and verification.", runtimeStatus: "NOT_CONNECTED_TO_THIS_STANDALONE_ROUTE" }
+    ],
+    invariant: "A protocol name or declared policy is not evidence that its executable controls are connected, tested or passing."
+  };
   const manifest = createCrystalClearManifest({ problem, solution });
 
   res.setHeader("Cache-Control", "no-store");
   res.json({
     success: true,
+    creativeSolutionProtocol,
+    solvexProtocolFramework,
     status: "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED",
     verification: {
       status: "NOT_VERIFIED",
