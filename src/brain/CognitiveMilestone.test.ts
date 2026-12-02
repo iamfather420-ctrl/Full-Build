@@ -28,7 +28,7 @@ function eligibleInput(content: string, evidence: string[]): LearningBubbleInput
     license_status: 'AUTHORIZED',
     paradox_ids: ['DH-P-002'],
     node_ids: ['DN-21'],
-    synapse_ids: [],
+    tether_ids: [],
     contradiction_refs: [],
   };
 }
