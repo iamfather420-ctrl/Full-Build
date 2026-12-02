@@ -34,6 +34,8 @@ jobs:
           bun-version: 1.4.5
       - name: Install exact dependencies from the committed Bun lockfile
         run: bun install --frozen-lockfile
+      - name: Standalone Kinetic intake and synthesis workflow tests
+        run: bun run test:kinetic
       - name: Build and publish digest-pinned Stage 6 sandbox
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
