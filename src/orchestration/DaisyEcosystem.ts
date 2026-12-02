@@ -3,6 +3,8 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DaisyTetherGraph, type TetherManifest } from '../brain/DaisyBrainGraph.ts';
+import { getDaisyParadoxCorpus } from '../brain/DaisyParadoxCorpus.ts';
+import { EXECUTABLE_PARADOXES } from '../brain/ParadoxPathway.ts';
 import { FileLearningBubbleStore } from '../brain/FileLearningBubbleStore.ts';
 import { LearningBubbleRegistry } from '../brain/LearningBubbleRegistry.ts';
 import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngineClient.ts';
@@ -28,6 +30,20 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
   artifactSha256: string | null;
 }> {
   const steps: EcosystemStep[] = [];
+  const paradoxCorpus = getDaisyParadoxCorpus();
+  const generatedDfrlModels = paradoxCorpus.filter((item) =>
+    item.group === 'DFRL' && item.classification === 'GENERATED_GENERALIZED_MODEL'
+  ).length;
+  steps.push({
+    step: 'paradox-corpus',
+    status: 'COMPLETED',
+    detail: `Loaded ${paradoxCorpus.length} source-preserving records (88 DFRL + 32 DH). ${generatedDfrlModels} DFRL entries are explicitly generalized MODEL_ONLY records, not implementation-level proof.`,
+  });
+  steps.push({
+    step: 'paradox-node-pathways',
+    status: EXECUTABLE_PARADOXES.length === 120 ? 'COMPLETED' : 'WITHHELD',
+    detail: `${EXECUTABLE_PARADOXES.length} of 120 corpus records have explicit executable paradox-to-node mappings in ParadoxPathway. Unmapped records are not assigned invented node routes.`,
+  });
   const runtime = new LocalInferenceRuntime();
   const info = await runtime.probe();
   const generation = await runtime.generate({ messages: [{ role: 'user', content: objective }] });
