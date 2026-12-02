@@ -309,7 +309,7 @@ export async function createEnterpriseSolutionProposal(
        AND solution_job_id = ${jobId}::uuid
   `;
   const saved = rows[0] as Record<string, unknown> | undefined;
-  if (!saved || saved.source_sha256 !== proposal.input_sha256) {
+  if (!saved || saved.source_sha256 !== proposal.input_sha256 || saved.proposal_sha256 !== proposal.proposal_sha256) {
     throw new EnterpriseSolutionJobConflict("An existing proposal is bound to a different source snapshot; regenerate only through a new authorized job.");
   }
   return saved;
@@ -332,7 +332,14 @@ export async function getEnterpriseSolutionProposal(
      WHERE tenant_id = tenant_context.tenant_id
        AND solution_job_id = ${jobId}::uuid
   `;
-  return rows[0] ?? null;
+  const saved = rows[0] as Record<string, unknown> | undefined;
+  if (!saved) return null;
+  const proposal = saved.proposal as Record<string, unknown> | undefined;
+  if (!proposal || proposal.input_sha256 !== saved.source_sha256 ||
+      proposal.proposal_sha256 !== saved.proposal_sha256) {
+    throw new EnterpriseSolutionJobUnavailable("Stored proposal digest binding could not be confirmed.");
+  }
+  return saved;
 }
 
 export async function getEnterpriseSolutionJob(
