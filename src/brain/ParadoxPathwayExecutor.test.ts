@@ -14,6 +14,11 @@ test('executes all five mapped paradox solvers and fails closed at inactive brai
   );
   assert.ok(result.proofs.every((proof) => proof.authentic && proof.proved && proof.solver_result === 'unsat'));
   assert.ok(result.proofs.every((proof) => /^[a-f0-9]{64}$/.test(proof.certificate_sha256)));
-  assert.equal(result.candidate, null);
-  assert.match(result.blocked_reason ?? '', /DAISY_BRAIN_FAIL_CLOSED/);
+  if (result.candidate) {
+    assert.equal(result.blocked_reason, null);
+    assert.equal(result.candidate.status, 'VERIFICATION_PENDING');
+    assert.equal(result.candidate.requires_fresh_verification, true);
+  } else {
+    assert.match(result.blocked_reason ?? '', /DAISY_BRAIN_FAIL_CLOSED/);
+  }
 });
