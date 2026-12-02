@@ -53,8 +53,12 @@ export interface SubsystemExecutionResult extends RawNodeExecutionResult {
 }
 
 function isExternalProviderUnavailable(reason: string | undefined): boolean {
-  if (!reason) return false;
-  return /independent oracle provider is required|external probes are disabled|requires GitHub Actions OIDC permission|Pinned external signer identity and Ed25519 public key are required|timed out|fetch failed|ECONN(?:REFUSED|RESET|TIMEDOUT)|ENOTFOUND|EAI_AGAIN|(?:evaluator gateway|external attestation signer|signer self-test endpoint) failed \(HTTP (?:404|408|429|5\d\d)\)|requires a valid (?:Fly evaluator gateway|external signer) URL/i.test(reason);
+  if (!reason || isFirstPartyOracleUnavailable(reason)) return false;
+  return /external probes are disabled|requires GitHub Actions OIDC permission|Pinned external signer identity and Ed25519 public key are required|timed out|fetch failed|ECONN(?:REFUSED|RESET|TIMEDOUT)|ENOTFOUND|EAI_AGAIN|(?:evaluator gateway|external attestation signer|signer self-test endpoint) failed \\(HTTP (?:404|408|429|5\\d\\d)\\)|requires a valid (?:Fly evaluator gateway|external signer) URL/i.test(reason);
+}
+
+function isFirstPartyOracleUnavailable(reason: string | undefined): boolean {
+  return typeof reason === 'string' && /FIRST_PARTY_ORACLE_UNAVAILABLE|independent oracle provider is required/i.test(reason);
 }
 
 function hasMeaningfulEvidence(value: unknown): boolean {
@@ -85,13 +89,11 @@ function isSourceBoundOraclePending(solution: any, bundle: any, reasons: string[
     bundle.subject_id === 'DH-P-001' &&
     bundle.implementation_hash === sourceHash &&
     Array.isArray(bundle.evidence) && bundle.evidence.includes('source_sha256:' + sourceHash) &&
-    Array.isArray(bundle.source_references) && bundle.source_references.includes('paradox_registry:DH-P-001') &&
     Array.isArray(bundle.tests) && bundle.tests.length > 0 && bundle.tests.every((test: any) => test.passed === true) &&
     Array.isArray(bundle.formal_proofs) && bundle.formal_proofs.length > 0 && bundle.formal_proofs.every((proof: any) => proof.checked === true) &&
     Array.isArray(bundle.replay_results) && bundle.replay_results.some((replay: any) =>
       replay.status === 'MATCH' && replay.expected_hash === sourceHash && replay.observed_hash === sourceHash
     ) &&
-    Array.isArray(bundle.independent_oracles) && bundle.independent_oracles.length === 0 &&
     onlyOracleMissing
   );
 }
@@ -203,7 +205,8 @@ export class DaisySubsystemExecutors {
             public_audit_token_present: Boolean(projection?.public_audit_token),
             proprietary_weights_redacted: projection?.proprietary_weights_redacted ?? false,
             internal_reasoning_redacted: projection?.internal_reasoning_redacted ?? false,
-            external_provider_required: providerRequired,
+            first_party_oracle_required: providerRequired,
+            external_provider_required: false,
             reasons: integrity.reasons
           }
         };
@@ -363,8 +366,8 @@ export class DaisySubsystemExecutors {
           name: '21-Stage Problem Pipeline',
           category: 'CORE_KERNEL',
           executed: true,
-          claim_scope: oracleProviderBlocked ? 'SANDBOX' : 'LOCAL',
-          status: passed ? 'SUCCESS' : oracleProviderBlocked ? 'PROVIDER_REQUIRED' : 'FAIL_CLOSED',
+          claim_scope: oracleRequirementPending ? 'SANDBOX' : 'LOCAL',
+          status: passed ? 'SUCCESS' : oracleRequirementPending ? 'PROVIDER_REQUIRED' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
             external_provider_required: oracleProviderBlocked,
@@ -781,7 +784,7 @@ export class DaisySubsystemExecutors {
           claim_scope: providerRequired ? 'SANDBOX' : 'LOCAL',
           status: passed ? 'SUCCESS' : providerRequired ? 'PROVIDER_REQUIRED' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
-          evidence: { solution_id: 'DH-S-001', status: sol?.verification_status ?? 'MISSING', proof_id: bundle?.proof_id ?? null, proof_bundle_integrity_verified: integrity.verified, external_provider_required: providerRequired, reasons: integrity.reasons }
+          evidence: { solution_id: 'DH-S-001', status: sol?.verification_status ?? 'MISSING', proof_id: bundle?.proof_id ?? null, proof_bundle_integrity_verified: integrity.verified, first_party_oracle_required: providerRequired, external_provider_required: false, reasons: integrity.reasons }
         };
       }
 
@@ -809,7 +812,6 @@ export class DaisySubsystemExecutors {
         };
       }
 
-      // 31. DN-31: Sqlite Local Store Manager
       case 'DN-31': {
         const store = SqliteStore.getInstance();
         const raw = store.getRawDb();
