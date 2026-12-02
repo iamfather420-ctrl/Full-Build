@@ -1,0 +1,26 @@
+name: Sixth Pathway Independent Z3 Recheck
+
+on:
+  push:
+    branches:
+      - proof/sixth-pathway-independent-20261202
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  independent-z3-recheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact source revision
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Independently re-execute five paradox contracts, clean-context replay, and mutations
+        run: bunx tsx scripts/verify_sixth_pathway_independent.ts
