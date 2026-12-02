@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main, fix/46-gate-baseline-lifecycle-sandbox]
+    branches: [main, fix/46-gate-baseline-lifecycle-sandbox, fix/enterprise-remote-worker-dispatch-20261202]
 
 permissions:
   contents: read
