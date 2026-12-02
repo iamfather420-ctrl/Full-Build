@@ -41,7 +41,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/healthz") {
       if (!configured()) return json(res, 503, { status: "blocked", reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE" });
-      return json(res, 200, { status: "ready", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile });
+      return json(res, 200, { status: "configured", readiness: "NOT_LIVE_VERIFIED", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile });
     }
     if (req.method !== "POST" || req.url !== "/execute") return json(res, 404, { state: "NOT_FOUND" });
     if (!configured()) return json(res, 503, { state: "WORKER_NOT_CONFIGURED" });
