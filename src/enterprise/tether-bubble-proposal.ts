@@ -100,7 +100,7 @@ export function generateTetherBubbleProposal(input: TetherBubbleProblemInput): T
     secondary_key: vector.secondaryKey ?? "UNASSIGNED",
     directive: rewriteAsProposal(vector.directive),
     rationale: `The deterministic kernel selected ${vector.primaryKey ?? "a primary key"} and ${vector.secondaryKey ?? "a secondary key"} through tag overlap with the submitted problem context. These are conceptual resolution frameworks, not evidence that the proposed intervention works. The generated content is a draft for human review.`,
-    execution_path: vector.executionPath,
+    execution_path: vector.executionPath.filter(step => !step.startsWith("CONFIDENCE:")),
     input_sha256: inputSha256,
     validation_required: [
       "Confirm that the selected historical principles actually apply to the submitted problem.",
