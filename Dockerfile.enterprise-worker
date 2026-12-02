@@ -1,0 +1,18 @@
+# Standalone SOLVEX enterprise worker. Deploy separately from the web application.
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
+
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=10001
+ENV SOLVEX_DEPLOYMENT_PROFILE=enterprise-worker
+
+COPY package.json bun.lock ./
+COPY packages ./packages
+RUN bun install --frozen-lockfile --production
+COPY src ./src
+COPY services ./services
+
+# Network policy and resource limits remain deployment-level acceptance gates.
+USER bun
+EXPOSE 10001
+CMD ["bun", "services/enterprise-worker.ts"]

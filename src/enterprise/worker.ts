@@ -17,6 +17,13 @@ import {
 
 const AUTHORITY_FIELDS = ["tenant_id", "tenantId", "role", "imageDigest", "sourceSha256", "workerId", "worker_id", "worker_profile", "sandbox_policy_sha256"] as const;
 
+/** Request target is only a selector; it must exactly match the signed dispatch claim. */
+export function workerRequestJobIdMatches(body: unknown, signedJobId: string): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const requested = (body as Record<string, unknown>).job_id;
+  return typeof requested === "string" && requested.toLowerCase() === signedJobId.toLowerCase();
+}
+
 export function workerAuthorityBodyRejected(body: unknown): boolean {
   if (body === undefined || body === null) return false;
   if (typeof body !== "object" || Array.isArray(body)) return true;
@@ -128,3 +135,74 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
 }
 
 export { EnterpriseWorkerDispatchRejected };
+
+
+/** Remote worker transport. The application forwards the signed dispatch token;
+ * only the isolated worker verifies and consumes it. */
+export class EnterpriseRemoteWorkerDispatchError extends Error {
+  constructor(readonly status: number, readonly state: string) {
+    super("Remote enterprise worker rejected or could not complete dispatch.");
+    this.name = "EnterpriseRemoteWorkerDispatchError";
+  }
+}
+
+function enterpriseWorkerUrl(): URL | null {
+  const raw = process.env.SOLVEX_ENTERPRISE_WORKER_URL?.trim() ?? "";
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+    if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
+        url.username || url.password || url.search || url.hash) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+export function enterpriseWorkerRemoteConfigured(): boolean {
+  return enterpriseWorkerUrl() !== null;
+}
+
+/** Forward the exact one-time token to the worker; never verify or consume it in the web process. */
+export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: string) {
+  const base = enterpriseWorkerUrl();
+  if (!base) throw new EnterpriseSolutionJobUnavailable("Remote enterprise worker URL is not configured securely.");
+  if (!token || token.length > 16_384 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+    throw new EnterpriseRemoteWorkerDispatchError(401, "WORKER_AUTHENTICATION_REQUIRED");
+  }
+  const endpoint = new URL("/execute", base);
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ job_id: jobId }),
+      signal: AbortSignal.timeout(30_000),
+      redirect: "error",
+    });
+  } catch {
+    throw new EnterpriseSolutionJobUnavailable("Remote worker could not be reached; execution result is unconfirmed.");
+  }
+  const raw = await response.text();
+  if (raw.length > 1_048_576) throw new EnterpriseSolutionJobUnavailable("Remote worker response exceeded the allowed size.");
+  let payload: unknown;
+  try { payload = JSON.parse(raw); }
+  catch { throw new EnterpriseSolutionJobUnavailable("Remote worker returned a non-JSON response."); }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new EnterpriseSolutionJobUnavailable("Remote worker response shape is invalid.");
+  }
+  const result = payload as Record<string, unknown>;
+  if (!response.ok) {
+    const state = typeof result.state === "string" ? result.state : "WORKER_EXECUTION_BLOCKED";
+    throw new EnterpriseRemoteWorkerDispatchError(response.status, state);
+  }
+  if (result.state !== "SOLUTION_JOB_SCORED" ||
+      result.publication_authorized !== false ||
+      result.marketplace_authorized !== false ||
+      result.payments_enabled !== false ||
+      result.independent_verification !== "NOT_PERFORMED") {
+    throw new EnterpriseSolutionJobUnavailable("Remote worker response failed the fail-closed result contract.");
+  }
+  return result;
+}
