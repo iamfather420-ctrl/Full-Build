@@ -14,7 +14,7 @@ import {
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
 } from "./solution-jobs.js";
-import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, workerAuthorityBodyRejected, EnterpriseWorkerDispatchRejected } from "./worker.js";
+import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
 
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -54,7 +54,7 @@ enterpriseRouter.get("/readyz", async (_req, res) => {
     status: probe.ready ? "ready" : "not_ready",
     reason: probe.reason,
     database: { connected: probe.ready },
-    worker: { configured: enterpriseWorkerConfigured() },
+    worker: { configured: enterpriseWorkerRemoteConfigured() },
     publication: "NOT_AUTHORIZED",
     payments_enabled: false,
   });
@@ -84,7 +84,7 @@ enterpriseRouter.get("/session", (req, res) => {
     capabilities: {
       problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
       solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED",
-      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
       solution_generation: "TENANT_SCOPED_ANALYSIS_EXTERNAL_GATES_BLOCK",
       marketplace_orders: "NOT_CONNECTED",
       publication: "NOT_AUTHORIZED",
@@ -218,7 +218,7 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
       state: "SOLUTION_JOB_QUEUED",
       job,
       pipeline_stages_initialized: job.initialized_stages,
-      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
       next_step: "SEPARATELY_AUTHENTICATED_TENANT_ISOLATED_WORKER_REQUIRED",
     });
   } catch (error) {
@@ -341,7 +341,7 @@ enterpriseRouter.get("/solution-jobs/:jobId", async (req, res) => {
     res.status(200).json({
       state: "TENANT_SCOPED_SOLUTION_JOB",
       job,
-      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
       publication_authorization: "NOT_GRANTED",
     });
   } catch (error) {
@@ -417,7 +417,7 @@ enterpriseRouter.post("/internal/solution-jobs/:jobId/run", async (req, res) => 
     res.status(401).json({ state: "WORKER_AUTHENTICATION_REQUIRED" });
     return;
   }
-  if (!enterpriseWorkerConfigured()) {
+  if (!enterpriseWorkerRemoteConfigured()) {
     res.status(503).json({ state: "WORKER_NOT_CONFIGURED" });
     return;
   }
@@ -426,24 +426,20 @@ enterpriseRouter.post("/internal/solution-jobs/:jobId/run", async (req, res) => 
     return;
   }
   try {
-    const dispatch = await authorizeEnterpriseDispatch(token);
-    if (dispatch.claims.job_id.toLowerCase() !== req.params.jobId.toLowerCase()) {
-      res.status(403).json({ state: "WORKER_JOB_MISMATCH" });
-      return;
-    }
-    const result = await dispatchEnterpriseSolutionJob(dispatch);
+    const result = await dispatchEnterpriseSolutionJobRemote(token, req.params.jobId);
     res.status(200).json(result);
   } catch (error) {
-    if (error instanceof EnterpriseWorkerDispatchRejected) {
-      res.status(401).json({ state: "WORKER_AUTHENTICATION_REQUIRED" });
+    if (error instanceof EnterpriseRemoteWorkerDispatchError) {
+      const status = [401, 403, 409, 503].includes(error.status) ? error.status : 503;
+      res.status(status).json({ state: error.state });
       return;
     }
     if (error instanceof EnterpriseSolutionJobConflict) {
-      res.status(409).json({ state: "SOLUTION_JOB_NOT_RUN", message: error.message });
+      res.status(409).json({ state: "SOLUTION_JOB_NOT_RUN" });
       return;
     }
     if (error instanceof EnterpriseSolutionJobUnavailable) {
-      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      res.status(503).json({ state: "WORKER_DISPATCH_UNCONFIRMED" });
       return;
     }
     res.status(503).json({ state: "SOLUTION_JOB_NOT_SCORED" });
