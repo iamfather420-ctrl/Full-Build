@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getDaisyParadoxCorpus } from './DaisyParadoxCorpus';
+import { getDaisyParadoxCorpus, getDaisyParadoxReasoningComponents } from './DaisyParadoxCorpus';
 
 test('Daisy reasoning corpus preserves 88 DFRL plus 32 DH records as 120 unique entries', () => {
   const corpus = getDaisyParadoxCorpus();
@@ -18,4 +18,12 @@ test('generalized DFRL records remain explicitly classified as model-only', () =
   );
   assert.equal(generalized.length, 68);
   assert.ok(generalized.every((item) => item.declared_scope === 'MODEL_ONLY'));
+});
+
+test('all corpus entries enter the reasoning kernel as unverified paradox components', () => {
+  const components = getDaisyParadoxReasoningComponents();
+  assert.equal(components.length, 120);
+  assert.ok(components.every((item) => item.kind === 'PARADOX'));
+  assert.ok(components.every((item) => item.verified === false));
+  assert.ok(components.every((item) => Boolean(item.provenance)));
 });
