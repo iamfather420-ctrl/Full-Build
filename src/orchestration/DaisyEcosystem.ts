@@ -87,7 +87,7 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     license_status: 'UNKNOWN',
     paradox_ids: [],
     node_ids: ['DN-01'],
-    synapse_ids: [],
+    tether_ids: [],
     contradiction_refs: [],
   });
   steps.push({
