@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import test from "node:test";
+import { dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
+
+const JOB = "123e4567-e89b-42d3-a456-426614174000";
+
+async function withWorker(handler: (request: Request) => { status: number; body: unknown }, run: () => Promise<void>) {
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const request = new Request(`http://127.0.0.1${req.url}`, {
+      method: req.method,
+      headers: req.headers as HeadersInit,
+      body: chunks.length ? Buffer.concat(chunks) : undefined,
+    });
+    const result = handler(request);
+    res.statusCode = result.status;
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(result.body));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("test worker did not bind");
+  const previous = process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+  process.env.SOLVEX_ENTERPRISE_WORKER_URL = `http://127.0.0.1:${address.port}`;
+  try { await run(); }
+  finally {
+    if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_URL = previous;
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+}
+
+test("application forwards the signed token to the isolated worker without consuming it locally", async () => {
+  await withWorker(request => {
+    assert.equal(request.method, "POST");
+    assert.equal(new URL(request.url).pathname, "/execute");
+    assert.equal(request.headers.get("authorization"), "Bearer signed-one-time-token");
+    return {
+      status: 200,
+      body: {
+        state: "SOLUTION_JOB_SCORED",
+        publication_authorized: false,
+        marketplace_authorized: false,
+        payments_enabled: false,
+        independent_verification: "NOT_PERFORMED",
+      },
+    };
+  }, async () => {
+    const result = await dispatchEnterpriseSolutionJobRemote("signed-one-time-token", JOB);
+    assert.equal(result.state, "SOLUTION_JOB_SCORED");
+  });
+});
+
+test("application preserves remote worker authentication rejection", async () => {
+  await withWorker(() => ({ status: 401, body: { state: "WORKER_AUTHENTICATION_REQUIRED" } }), async () => {
+    await assert.rejects(
+      dispatchEnterpriseSolutionJobRemote("invalid-token", JOB),
+      error => error instanceof EnterpriseRemoteWorkerDispatchError &&
+        error.status === 401 && error.state === "WORKER_AUTHENTICATION_REQUIRED",
+    );
+  });
+});
+
+test("application rejects non-loopback plaintext worker URLs", async () => {
+  const previous = process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+  process.env.SOLVEX_ENTERPRISE_WORKER_URL = "http://worker.internal";
+  try {
+    await assert.rejects(dispatchEnterpriseSolutionJobRemote("token", JOB));
+  } finally {
+    if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_URL = previous;
+  }
+});
+
+test("application rejects malformed job IDs before making a remote request", async () => {
+  const previous = process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+  process.env.SOLVEX_ENTERPRISE_WORKER_URL = "https://worker.example.invalid";
+  try {
+    await assert.rejects(dispatchEnterpriseSolutionJobRemote("token", "not-a-uuid"));
+  } finally {
+    if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_URL = previous;
+  }
+});
