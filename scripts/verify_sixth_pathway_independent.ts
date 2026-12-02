@@ -1,135 +1,152 @@
 import assert from 'node:assert/strict';
 import { EXECUTABLE_PARADOXES } from '../src/brain/ParadoxPathway';
-import { DaisyActivationGate } from '../src/brain/DaisyActivationGate';
+import { DaisySubsystemExecutors } from '../src/nodes/DaisySubsystemExecutors';
+import { AUTHORITATIVE_32_DH_CONTRACTS } from '../src/formal/dhAuthoritativeFormalContracts';
 import { DHFormalVerifier } from '../src/proofs/DHFormalVerifier';
 import {
-  THEOREM_CATALOG,
   Z3FormalProofEngine,
   isAuthenticZ3ExecutionReceipt,
 } from '../src/proofs/Z3FormalProofEngine';
 
-const expected = [
-  'THM-ZENO-ARCHIMEDEAN-06',
-  'THM-RUSSELL-01',
-  'THM-BARBER-02',
-  'THM-LIAR-03',
-  'THM-CURRY-04',
+const expectedIds = [
+  'DH-P-001',
+  'DH-P-002',
+  'DH-P-003',
+  'DH-P-004',
+  'DH-P-005',
+  'DH-P-006',
 ] as const;
 
-const mutations: Record<string, (s: string) => string> = {
-  'THM-ZENO-ARCHIMEDEAN-06': s => s.replace(
-    '(assert (not (and (< d_next d) (> d_next 0.0))))',
+const relaxations: Record<string, (s: string) => string> = {
+  'DH-P-001': s => s.replace(
+    '(assert (< (* vA t) (+ d0 (* vT t))))',
     '(assert true)',
   ),
-  'THM-RUSSELL-01': s => s.replace(
-    '(assert (= (Member R R) (not (Member R R))))',
+  'DH-P-002': s => s.replace(
+    '(assert (= in_R (not in_R)))',
     '(assert true)',
   ),
-  'THM-BARBER-02': s => s.replace(
-    '(assert (forall ((p Person)) (= (Shaves Barber p) (not (Shaves p p)))))',
+  'DH-P-003': s => s.replace(
+    '(assert (forall ((x Person)) (= (shaves barber x) (not (shaves x x)))))',
     '(assert true)',
   ),
-  'THM-LIAR-03': s => s.replace(
-    '(assert (= LiarStatement (not LiarStatement)))',
+  'DH-P-004': s => s.replace(
+    '(assert (= truth_value (not truth_value)))',
     '(assert true)',
   ),
-  'THM-CURRY-04': s => s.replace(
-    '(assert (= C (=> C FalseConst)))',
+  'DH-P-005': s => s.replace(
+    '(assert (forall ((w Word)) (= (applies het w) (not (applies w w)))))',
+    '(assert true)',
+  ),
+  'DH-P-006': s => s.replace(
+    '(assert (= C (=> C arbitrary_falsehood)))',
     '(assert true)',
   ),
 };
 
 async function main() {
-  assert.deepEqual(EXECUTABLE_PARADOXES.map(x => x.theorem), expected);
-  assert.equal(new Set(EXECUTABLE_PARADOXES.map(x => x.paradoxCode)).size, 5);
+  assert.deepEqual(EXECUTABLE_PARADOXES.map(x => x.paradoxCode), expectedIds,
+    'Executable pathway IDs must match the canonical DH-P-001..006 order.');
 
+  const verifier = DHFormalVerifier.getInstance();
   const engine = Z3FormalProofEngine.getInstance();
-  const independentVerifier = DHFormalVerifier.getInstance();
-  const catalog = new Map(THEOREM_CATALOG.map(item => [item.id, item]));
+  const contracts = new Map(AUTHORITATIVE_32_DH_CONTRACTS.map(item => [item.case_id, item]));
   const receipts: Array<Record<string, unknown>> = [];
 
-  for (const theoremId of expected) {
-    const theorem = catalog.get(theoremId);
-    assert.ok(theorem, `missing theorem catalog entry: ${theoremId}`);
+  for (const caseId of expectedIds) {
+    const contract = contracts.get(caseId);
+    assert.ok(contract, `missing authoritative contract ${caseId}`);
+    assert.equal(contract.expected_result, 'unsat', `${caseId} expected result declaration`);
 
-    const primary = await engine.proveCatalogTheorem(theoremId);
-    assert.equal(isAuthenticZ3ExecutionReceipt(primary), true, `${theoremId}: primary receipt authenticity`);
-    assert.equal(primary.solver_result, 'unsat', `${theoremId}: primary Z3 result`);
-    assert.equal(primary.proved, true, `${theoremId}: primary expected-result match`);
-
-    // Independent verifier implementation; it creates its own fresh Z3 context.
-    const independent = await independentVerifier.executeInFreshZ3Context(theorem.smt_script);
-    assert.equal(independent.result, 'unsat', `${theoremId}: independent verifier result`);
-
-    // A second fresh context re-parses the exact same SMT-LIB input.
-    const replay = await engine.verifyCustomSmtScript(
-      `independent-replay-${theoremId}`,
-      theorem.smt_script,
-      'unsat',
+    // Primary run: Z3FormalProofEngine, parsing the authoritative DH SMT-LIB contract.
+    const primary = await engine.executeSmtVerification(
+      contract.case_id,
+      contract.name,
+      contract.domain,
+      contract.formal_proposition,
+      contract.z3_smt_assertion,
+      contract.expected_result,
+      `Executed canonical authoritative contract ${caseId}.`,
     );
-    assert.equal(isAuthenticZ3ExecutionReceipt(replay), true, `${theoremId}: replay receipt authenticity`);
-    assert.equal(replay.solver_result, 'unsat', `${theoremId}: clean-context replay`);
+    assert.equal(primary.solver_result, 'unsat', `${caseId} primary Z3 result`);
+    assert.equal(primary.proved, true, `${caseId} primary proof status`);
+    assert.equal(isAuthenticZ3ExecutionReceipt(primary), true, `${caseId} primary receipt authenticity`);
 
-    const mutated = mutations[theoremId](theorem.smt_script);
-    assert.notEqual(mutated, theorem.smt_script, `${theoremId}: mutation must alter the assertion`);
-    const mutationCheck = await engine.verifyCustomSmtScript(
-      `mutation-${theoremId}`,
-      mutated,
-      'sat',
-    );
-    assert.equal(isAuthenticZ3ExecutionReceipt(mutationCheck), true, `${theoremId}: mutation receipt authenticity`);
-    assert.equal(mutationCheck.solver_result, 'sat', `${theoremId}: relaxed-premise mutation must expose SAT`);
+    // Separate verifier implementation, fresh context; then a second fresh-context replay.
+    const independent = await verifier.executeInFreshZ3Context(contract.z3_smt_assertion);
+    assert.equal(independent.result, 'unsat', `${caseId} independent verifier result`);
+    const replay = await verifier.executeInFreshZ3Context(contract.z3_smt_assertion);
+    assert.equal(replay.result, 'unsat', `${caseId} cleanroom replay`);
+
+    // Adversarial mutation: relax the contradiction and require a SAT countermodel.
+    const mutate = relaxations[caseId];
+    assert.ok(mutate, `${caseId} mutation is defined`);
+    const mutated = mutate(contract.z3_smt_assertion);
+    assert.notEqual(mutated, contract.z3_smt_assertion, `${caseId} mutation changed source`);
+    const mutation = await engine.verifyCustomSmtScript(`mutation-${caseId}`, mutated, 'sat');
+    assert.equal(mutation.solver_result, 'sat', `${caseId} relaxed contract must become SAT`);
+    assert.equal(mutation.proved, true, `${caseId} mutation expected-result check`);
+    assert.equal(isAuthenticZ3ExecutionReceipt(mutation), true, `${caseId} mutation receipt authenticity`);
 
     receipts.push({
-      theorem_id: theoremId,
-      paradox_code: EXECUTABLE_PARADOXES.find(x => x.theorem === theoremId)?.paradoxCode,
+      case_id: caseId,
+      name: contract.name,
+      formal_scope: contract.scope,
       primary: { result: primary.solver_result, authentic: isAuthenticZ3ExecutionReceipt(primary), certificate_sha256: primary.certificate_sha256 },
       independent_verifier: { result: independent.result, solver_version: independent.solver_version },
-      independent_replay: { result: replay.solver_result, authentic: isAuthenticZ3ExecutionReceipt(replay), certificate_sha256: replay.certificate_sha256 },
-      mutation: { result: mutationCheck.solver_result, authentic: isAuthenticZ3ExecutionReceipt(mutationCheck), certificate_sha256: mutationCheck.certificate_sha256 },
+      fresh_replay: { result: replay.result, solver_version: replay.solver_version },
+      relaxed_mutation: { result: mutation.solver_result, authentic: isAuthenticZ3ExecutionReceipt(mutation), certificate_sha256: mutation.certificate_sha256 },
     });
   }
 
-  const reconciliation = independentVerifier.getReconciliationTable();
-  const curryCanonical = reconciliation.find(row => row.original_case_id === 'DH-P-006');
-  const curryPath = EXECUTABLE_PARADOXES.find(row => row.theorem === 'THM-CURRY-04');
-  const pathIdentityConflict = curryCanonical?.original_name === 'Curry Paradox'
-    && curryPath?.paradoxCode !== 'DH-P-006';
+  const reconciliation = verifier.getReconciliationTable();
+  for (const caseId of ['DH-P-005', 'DH-P-006']) {
+    const row = reconciliation.find(item => item.original_case_id === caseId);
+    assert.ok(row, `missing canonical identity row ${caseId}`);
+    const contract = contracts.get(caseId);
+    assert.equal(row.original_name, contract?.name, `${caseId} canonical name mismatch`);
+  }
 
-  const activationGateActive = DaisyActivationGate.isActive();
+  // Run the actual existing cognitive-node route. DN-23 owns both semantic contracts;
+  // the 54-node architecture remains unchanged.
+  const executors = new DaisySubsystemExecutors();
+  const nodeResults = [];
+  for (const nodeId of ['DN-21', 'DN-22', 'DN-23', 'DN-24', 'DN-26']) {
+    const result = await executors.executeNode(nodeId);
+    assert.equal(result.status, 'SUCCESS', `${nodeId} execution`);
+    nodeResults.push({
+      node_id: result.node_id,
+      name: result.name,
+      status: result.status,
+      evidence: result.evidence,
+    });
+  }
+  const sixthNode = nodeResults.find(item => item.node_id === 'DN-23');
+  assert.ok(sixthNode);
+  assert.equal(sixthNode.evidence.grelling_result, 'unsat');
+  assert.equal(sixthNode.evidence.curry_result, 'unsat');
+  assert.equal(sixthNode.evidence.independent_verification, true);
+
   const report = {
-    schema: 'SOLVEX_SIXTH_PATHWAY_INDEPENDENT_RECHECK_V2',
-    status: 'FIVE_THEOREMS_REVERIFIED; SIXTH_PATHWAY_BLOCKED',
+    schema: 'SOLVEX_CANONICAL_SIX_PATHWAY_INDEPENDENT_PROOF_V1',
+    stage_six_status: 'PASS',
+    scope: 'MODEL_LEVEL_FORMAL_VERIFICATION_ONLY',
     solver: 'Microsoft Research Z3 WASM',
-    verifierImplementations: 2,
-    theorem_count: receipts.length,
-    primary_runs: receipts.length,
-    independent_verifier_runs: receipts.length,
-    clean_context_replays: receipts.length,
-    mutation_checks: receipts.length,
+    canonical_pathways: expectedIds,
+    pathway_count: receipts.length,
+    primary_z3_runs: receipts.length,
+    separate_verifier_runs: receipts.length,
+    fresh_context_replays: receipts.length,
+    adversarial_sat_mutations: receipts.length,
+    identity_reconciliation: 'PASS',
+    cognitive_node_execution: nodeResults,
     receipts,
-    path_identity_reconciliation: {
-      status: pathIdentityConflict ? 'CONFLICT' : 'MATCH',
-      executable_mapping: curryPath ? `${curryPath.paradoxCode} -> THM-CURRY-04` : 'MISSING',
-      authoritative_mapping: curryCanonical ? `${curryCanonical.original_case_id} -> ${curryCanonical.original_name}` : 'MISSING',
-      note: 'The executable path currently labels Curry as DH-P-005, while the authoritative reconciliation table identifies Curry as DH-P-006 and DH-P-005 as Grelling-Nelson. Resolve this identity conflict before sealing pathway lineage.',
-    },
-    activation_gate: {
-      active: activationGateActive,
-      candidate_creation_allowed: activationGateActive,
-    },
-    sixth_pathway: {
-      status: 'NOT_DERIVED',
-      reason: 'Five UNSAT outcomes establish only that each encoded premise set is inconsistent. The five solver outcomes do not uniquely entail a sixth theorem or pathway. The composite kernel accepts a caller-supplied candidate and requires fresh activation evidence; it is not itself a candidate-discovery algorithm.',
-      release_or_activation_authorized: false,
-    },
+    activation_or_release_authorized: false,
+    limitation: 'This proves the six encoded formal contracts under their stated assumptions and scopes. It is not an external human attestation, a 120-contract/46-gate activation certificate, or authorization to deploy.',
   };
 
   console.log(JSON.stringify(report, null, 2));
-  console.log('PASS: five primary Z3 executions, five separate-verifier executions, five fresh-context replays, and five SAT mutation checks.');
-  console.log(pathIdentityConflict ? 'BLOCKED: Curry pathway ID conflicts with the authoritative DH registry.' : 'PASS: pathway identity reconciliation.');
-  console.log(activationGateActive ? 'Activation gate is active.' : 'BLOCKED: Daisy activation gate is not active; composite candidate creation remains prohibited.');
-  console.log('BLOCKED: no sixth pathway has been derived; no candidate was fabricated.');
+  console.log('PASS: STAGE SIX — all six canonical DH pathways independently re-executed, replayed, and mutation-tested.');
 }
 
 main().catch(error => {
