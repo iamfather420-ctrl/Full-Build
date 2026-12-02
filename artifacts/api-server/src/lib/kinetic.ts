@@ -109,9 +109,7 @@ async function synthesizeParadox(
     category: problem.category,
     entropy,
     ageMs: Date.now() - new Date(problem.createdAt).getTime(),
-    accretionGapUSD: Math.max(0, floorUSD - submittedImpact),
     title: problem.title,
-    paymentOffer: problem.paymentOffer,
   };
   const resolution = resolveHeuristic(paradoxState);
 
