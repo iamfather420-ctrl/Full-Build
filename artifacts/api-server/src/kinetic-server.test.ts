@@ -102,6 +102,16 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   const discountPlan = body.solution.operatingPlan[4];
   assert.ok(discountPlan.actions.some((action: string) => /break-even annual funding rate/i.test(action)));
   assert.ok(body.solution.softwareSpecification.acceptanceTests.some((item: string) => /Prompt Payment Act or EU/i.test(item)));
+  assert.equal(body.creativeSolutionProtocol.protocol, "SOLVEX_CREATIVE_SOLUTION_PROTOCOL");
+  for (const stage of ["FRAME:", "DIVERGE:", "CHALLENGE:", "HYPOTHESIZE:", "PROTOTYPE:", "EVALUATE:", "FALSIFY:", "REFINE:"]) {
+    assert.ok(body.creativeSolutionProtocol.stages.some((item: string) => item.startsWith(stage)));
+  }
+  assert.ok(body.creativeSolutionProtocol.guardrails.some((item: string) => /human authorization/i.test(item)));
+  const protocolNames = body.solvexProtocolFramework.namedProtocols.map((item: any) => item.name);
+  for (const name of ["Crystal Clear Black Box Protocol", "Reversibility Protocol", "Human Authorization Principle", "Fail-Closed Principle", "Audit Trail / Immutable Evidence", "MMTAI Protocol v2", "MMTAI Protocol v3", "NOPOT Protocol", "21% Iris First Protocol", "Z3/SMT Formal Verification", "46-gate verification framework", "120 paradox reasoning foundation", "21-stage evidence lifecycle"]) {
+    assert.ok(protocolNames.includes(name), `missing protocol: ${name}`);
+  }
+  assert.equal(body.solvexProtocolFramework.invariant.includes("not evidence"), true);
   assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
   assert.equal(body.crystalClear.distribution.authorized, false);
 });
