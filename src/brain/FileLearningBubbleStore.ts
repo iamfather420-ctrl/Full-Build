@@ -6,7 +6,8 @@ type LegacyLearningBubble = LearningBubble & { synapse_ids?: string[] };
 
 function normalizeBubble(value: unknown): LearningBubble {
   const legacy = value as LegacyLearningBubble;
-  const { synapse_ids: _legacySynapseIds, ...current } = legacy;
+  const current = { ...legacy };
+  delete current.synapse_ids;
   return { ...current, tether_ids: legacy.tether_ids ?? legacy.synapse_ids ?? [] };
 }
 
