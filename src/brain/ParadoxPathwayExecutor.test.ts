@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { executeParadoxPathways } from './ParadoxPathwayExecutor.ts';
-import { EXECUTABLE_PARADOXES } from './ParadoxPathway.ts';
+import { executeParadoxPathways } from './ParadoxPathwayExecutor';
+import { EXECUTABLE_PARADOXES } from './ParadoxPathway';
 
 test('executes all five mapped paradox solvers and respects the brain activation gate', async () => {
   const result = await executeParadoxPathways();
