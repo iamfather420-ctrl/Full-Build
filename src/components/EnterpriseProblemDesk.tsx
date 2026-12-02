@@ -208,6 +208,28 @@ export function EnterpriseProblemDesk({ currentUser }: { currentUser: UserContex
     }
   }
 
+  async function selectProblem(problem: ProblemRecord) {
+    setSelectedProblemId(problem.id);
+    setJobId("");
+    setProposal(null);
+    setError("");
+    try {
+      const existing = await enterpriseRequest(`/problems/${problem.id}/solution-job`);
+      if (!existing.job?.id) return;
+      setJobId(existing.job.id);
+      try {
+        const saved = await enterpriseRequest(`/solution-jobs/${existing.job.id}/proposal`);
+        setProposal(saved.proposal ?? null);
+      } catch (cause) {
+        if (!(cause instanceof Error) || cause.message !== "SOLUTION_PROPOSAL_NOT_FOUND") {
+          setError(cause instanceof Error ? cause.message : "Saved proposal could not be loaded.");
+        }
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Existing solution job could not be loaded.");
+    }
+  }
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
@@ -286,7 +308,7 @@ export function EnterpriseProblemDesk({ currentUser }: { currentUser: UserContex
           <div className="max-h-[28rem] space-y-2 overflow-y-auto">
             {problems.length === 0 && <p className="rounded-lg border border-dashed border-slate-700 p-4 text-sm text-slate-500">No problem submissions are visible for this tenant.</p>}
             {problems.map(problem => (
-              <button key={problem.id} onClick={() => { setSelectedProblemId(problem.id); setJobId(""); setProposal(null); }} className={\`w-full rounded-xl border p-3 text-left transition \${selectedProblemId === problem.id ? "border-cyan-500 bg-cyan-950/20" : "border-slate-800 bg-slate-950/60 hover:border-slate-600"}\`}>
+              <button key={problem.id} onClick={() => void selectProblem(problem)} className={\`w-full rounded-xl border p-3 text-left transition \${selectedProblemId === problem.id ? "border-cyan-500 bg-cyan-950/20" : "border-slate-800 bg-slate-950/60 hover:border-slate-600"}\`}>
                 <div className="flex items-start justify-between gap-3">
                   <span className="text-sm font-semibold text-slate-100">{problem.title}</span>
                   <span className="shrink-0 rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{problem.status}</span>
