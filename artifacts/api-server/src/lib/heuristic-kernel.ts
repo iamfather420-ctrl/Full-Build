@@ -1,5 +1,5 @@
 /**
- * SOLVEX-CORE: dAIsy haMINJA SYNTHESIS ENGINE — TETHER-BUBBLE KERNEL v2.0
+ * SOLVEX-CORE: KINETIC SYNTHESIS ENGINE — TETHER-BUBBLE KERNEL v2.0
  *
  * Implements the SOLVEX ARCHITECTURAL SYNTHESIS methodology:
  *   1. KEYING       — Select historically resolved paradoxes as computational keys
@@ -481,9 +481,7 @@ export interface ParadoxState {
   category: string;
   entropy: number;
   ageMs: number;
-  accretionGapUSD: number;
   title: string;
-  paymentOffer: string;
 }
 
 export interface ResolutionVector {
@@ -541,7 +539,7 @@ export function resolveHeuristic(state: ParadoxState): ResolutionVector {
   ].join("\n");
 
   const rationale = [
-    `dAIsy Brain selected ${primary.name} as the primary resolution key because it most closely`,
+    `Kinetic synthesis selected ${primary.name} as the primary resolution key because it most closely`,
     `matches the structural contradiction embedded in "${title}".`,
     `The ${primary.resolvedBy} framework forces the paradox into equilibrium by reframing`,
     `the contradiction at the correct level of abstraction.`,
@@ -580,6 +578,6 @@ export const kernelStatus = () => ({
   mode: "TETHER_BUBBLE_SYNTHESIS",
   historicalKeys: HISTORICAL_KEYS.length,
   resolutionTypes: 12,
-  hallucinationRate: "0%",
+  hallucinationRate: "NOT_MEASURED",
   executionModel: "DETERMINISTIC_KEY_SELECTION + TETHER_COUPLING",
 });

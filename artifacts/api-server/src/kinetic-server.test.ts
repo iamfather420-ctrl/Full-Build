@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { app } from "./kinetic-server";
+import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
+
+let server: ReturnType<typeof app.listen>;
+let baseUrl: string;
+
+before(async () => {
+  server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Test server did not bind a TCP port.");
+  baseUrl = `http://127.0.0.1:${address.port}`;
+});
+
+after(async () => {
+  await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+});
+
+test("health endpoint reports the standalone Kinetic service", async () => {
+  const response = await fetch(`${baseUrl}/healthz`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    status: "ok",
+    service: "solvex-kinetic",
+    paymentsEnabled: false,
+  });
+});
+
+test("readiness does not claim disconnected proof or evidence engines", async () => {
+  const response = await fetch(`${baseUrl}/readyz`);
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 200);
+  assert.equal(body.synthesis, "available");
+  assert.equal(body.independentEvidence, "not_connected");
+  assert.equal(body.formalProof, "not_connected");
+  assert.equal(body.externalModelProviders, "disabled");
+});
+
+test("Kinetic rejects incomplete problem intake", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Late deliveries" }),
+  });
+  assert.equal(response.status, 400);
+});
+
+test("Crystal Clear manifest is deterministic and detects content tampering", () => {
+  const input = {
+    problem: { title: "Late invoices", description: "Customers pay after due dates.", category: "b2b-cash-flow" },
+    solution: { directive: "Test candidate", confidence: 50 },
+    createdAt: "2026-12-02T19:57:00.000Z",
+  };
+  const first = createCrystalClearManifest(input);
+  const second = createCrystalClearManifest(input);
+  assert.equal(first.manifestDigest, second.manifestDigest);
+  assert.equal(verifyCrystalClearManifest(first), true);
+  assert.equal(first.integrity.status, "HASHED_NOT_SIGNED");
+  assert.equal(first.immutability.status, "NOT_ESTABLISHED");
+  assert.equal(first.distribution.authorized, false);
+  assert.equal(first.distribution.status, "BLOCKED");
+  const tampered = { ...first, solutionDigest: "0".repeat(64) };
+  assert.equal(verifyCrystalClearManifest(tampered), false);
+});
+
+test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distribution", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "Enterprise late-invoice cash-flow pressure",
+      description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
+      category: "b2b-cash-flow",
+    }),
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+  assert.equal(body.verification?.status, "NOT_VERIFIED");
+  assert.equal(body.crystalClear?.integrity?.status, "HASHED_NOT_SIGNED");
+  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
+  assert.equal(body.crystalClear?.distribution?.authorized, false);
+  assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "kinetic_synthesis")?.status, "PASSED");
+  assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "immutable_audit_persistence")?.status, "BLOCKED");
+  assert.ok(body.solution);
+  assert.equal(body.solution.solutionKind, "B2B_ACCOUNTS_RECEIVABLE_OPERATING_PLAN");
+  assert.match(body.solution.recommendation, /accounts-receivable/i);
+  assert.ok(body.solution.operatingPlan.length >= 5);
+  assert.ok(body.solution.softwareSpecification.modules.includes("Dispute case queue with reason codes and ownership"));
+  assert.equal(body.solution.evidenceStatus, "NO_EXTERNAL_EVIDENCE_CONNECTED; BUSINESS_BASELINE_REQUIRED");
+  assert.equal(body.solution.releaseStatus, "CANDIDATE_ONLY_REQUIRES_BUSINESS_REVIEW");
+  assert.ok(body.solution.validationPlan.length >= 4);
+  assert.ok(body.solution.diagnosis.rootCauseHypotheses.some((item: any) => /liquidity/i.test(item.cause)));
+  assert.ok(body.solution.diagnosis.rootCauseHypotheses.some((item: any) => /administrative/i.test(item.cause)));
+  assert.ok(body.solution.operatingPlan[2].actions.some((action: string) => /UNKNOWN/.test(action)));
+  assert.equal(body.solution.jurisdictionalReview.status, "REQUIRED_BEFORE_LEGAL_ESCALATION_OR_TERM_CHANGES");
+  assert.match(body.solution.jurisdictionalReview.legalConclusion, /NONE_MADE/);
+  assert.ok(body.solution.jurisdictionalReview.requiredChecks.some((check: string) => /private B2B/i.test(check)));
+  const discountPlan = body.solution.operatingPlan[4];
+  assert.ok(discountPlan.actions.some((action: string) => /break-even annual funding rate/i.test(action)));
+  assert.ok(body.solution.softwareSpecification.acceptanceTests.some((item: string) => /Prompt Payment Act or EU/i.test(item)));
+  assert.equal(body.creativeSolutionProtocol.protocol, "SOLVEX_CREATIVE_SOLUTION_PROTOCOL");
+  for (const stage of ["FRAME:", "DIVERGE:", "CHALLENGE:", "HYPOTHESIZE:", "PROTOTYPE:", "EVALUATE:", "FALSIFY:", "REFINE:"]) {
+    assert.ok(body.creativeSolutionProtocol.stages.some((item: string) => item.startsWith(stage)));
+  }
+  assert.ok(body.creativeSolutionProtocol.guardrails.some((item: string) => /human authorization/i.test(item)));
+  const protocolNames = body.solvexProtocolFramework.namedProtocols.map((item: any) => item.name);
+  for (const name of ["Crystal Clear Black Box Protocol", "Reversibility Protocol", "Human Authorization Principle", "Fail-Closed Principle", "Audit Trail / Immutable Evidence", "MMTAI Protocol v2", "MMTAI Protocol v3", "NOPOT Protocol", "21% Iris First Protocol", "Z3/SMT Formal Verification", "46-gate verification framework", "120 paradox reasoning foundation", "21-stage evidence lifecycle"]) {
+    assert.ok(protocolNames.includes(name), `missing protocol: ${name}`);
+  }
+  assert.equal(body.solvexProtocolFramework.invariant.includes("not evidence"), true);
+  assert.match(body.executionGuidelines.productPurpose, /Infinite Space Solution Engine/);
+  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /120 paradox/i.test(item) && /46/i.test(item)));
+  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /third-party AI model APIs/i.test(item)));
+  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /payments.*disabled/i.test(item)));
+  assert.ok(body.executionGuidelines.decisionBoundaries.some((item: string) => /UNKNOWN/.test(item)));
+  assert.ok(body.executionGuidelines.currentStandaloneLimitations.some((item: string) => /does not execute the full 46-gate/i.test(item)));
+  assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
+  assert.equal(body.crystalClear.distribution.authorized, false);
+});
