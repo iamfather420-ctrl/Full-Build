@@ -95,7 +95,7 @@ function asConstraints(value: unknown): string[] {
 }
 
 /**
- * Score one queued job using only the signed dispatch.
+ * Synthesize one queued job using the existing Kinetic/Tether-Bubble kernel and signed dispatch.
  * This is not an independent verifier and it does not authorize publication.
  */
 export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
