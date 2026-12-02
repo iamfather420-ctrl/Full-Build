@@ -5,16 +5,20 @@ import { dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchErro
 
 const JOB = "123e4567-e89b-42d3-a456-426614174000";
 
-async function withWorker(handler: (request: Request) => { status: number; body: unknown }, run: () => Promise<void>) {
+async function withWorker(handler: (request: Request) => Promise<{ status: number; body: unknown }> | { status: number; body: unknown }, run: () => Promise<void>) {
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const request = new Request(`http://127.0.0.1${req.url}`, {
       method: req.method,
-      headers: req.headers as HeadersInit,
-      body: chunks.length ? Buffer.concat(chunks) : undefined,
+      headers: Object.entries(req.headers).reduce((headers, [name, value]) => {
+        if (typeof value === "string") headers.set(name, value);
+        else if (Array.isArray(value)) headers.set(name, value.join(", "));
+        return headers;
+      }, new Headers()),
+      body: chunks.length ? Buffer.concat(chunks).toString("utf8") : undefined,
     });
-    const result = handler(request);
+    const result = await handler(request);
     res.statusCode = result.status;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(result.body));
@@ -33,7 +37,7 @@ async function withWorker(handler: (request: Request) => { status: number; body:
 }
 
 test("application forwards the signed token to the isolated worker without consuming it locally", async () => {
-  await withWorker(request => {
+  await withWorker(async request => {
     assert.equal(request.method, "POST");
     assert.equal(new URL(request.url).pathname, "/execute");
     assert.equal(request.headers.get("authorization"), "Bearer signed-one-time-token");
