@@ -16,7 +16,7 @@ function bubbleInput(overrides: Partial<LearningBubbleInput> = {}): LearningBubb
     license_status: 'AUTHORIZED' as const,
     paradox_ids: ['DFRL-P-001'],
     node_ids: ['DN-01'],
-    synapse_ids: ['DS-001'],
+    tether_ids: ['DS-001'],
     contradiction_refs: [],
     ...overrides,
   };
