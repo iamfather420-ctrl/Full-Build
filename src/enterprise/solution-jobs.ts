@@ -235,6 +235,26 @@ export async function createEnterpriseSolutionJob(
   return rows[0];
 }
 
+/** Read the existing tenant-scoped job for a problem without creating a duplicate. */
+export async function getEnterpriseSolutionJobForProblem(
+  principal: { tenantId: string },
+  problemId: string,
+) {
+  const sql = await database("runtime");
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT j.id, j.tenant_id, j.problem_id, j.status, j.created_at
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.problem_id = ${problemId}::uuid
+     LIMIT 1
+  `;
+  return rows[0] ?? null;
+}
+
 /**
  * Generate and persist a tenant-scoped Tether-Bubble proposal draft.
  * This is a deterministic heuristic proposal, not a worker execution or proof.
