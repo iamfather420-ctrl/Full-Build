@@ -135,3 +135,21 @@ These are local tests only. They do not constitute live deployment, database, st
 8. Push the branch and open a review PR; do not merge or deploy production until the above gates pass and a human authorizes release.
 
 **Final conclusion:** The branch improves the repository's fail-closed execution and evidence boundaries, but the SOLVEX final acceptance condition is not met. Production execution must remain blocked.
+
+## Follow-up milestone update
+
+Added on the same feature branch after PR #237:
+
+- `services/enterprise-worker.ts` — standalone HTTP worker process with `/healthz` and `/execute`, dedicated worker identity checks, signed dispatch authorization, request-authority rejection, and fail-closed responses.
+- `services/enterprise-worker.test.ts` — actual child-process HTTP boundary test proving the service remains blocked without dedicated identity and dispatch trust, with clean shutdown verification.
+- `Dockerfile.enterprise-worker` — separate worker image definition running as the unprivileged `bun` user. The base image digest is intentionally a review placeholder; deployment remains blocked until a reviewed digest is selected and independently verified.
+- `package.json` — `test:enterprise-worker-service` script.
+
+Validation update:
+
+- `npm run test:enterprise-worker-service` — 1 passed; clean process exit verified.
+- `npm run lint` — passed.
+- `git diff --check` — passed.
+- A standalone compiler invocation with explicit file arguments reported an existing TypeScript 7 DOM/`Buffer` overload diagnostic in `src/enterprise/artifact-store.ts`; the repository-authoritative `npm run lint` remains green.
+
+This adds a genuine separate worker process boundary, but the web application dispatch path is not yet switched to the service URL, durable worker checkpoint/recovery is not yet proven, and an authenticated verifier request protocol/service deployment is still missing. The final acceptance condition therefore remains BLOCKED.
