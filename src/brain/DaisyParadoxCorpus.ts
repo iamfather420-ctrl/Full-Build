@@ -1,5 +1,6 @@
 import { REAL_88_PARADOX_REGISTRY } from '../data/paradoxData';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
+import type { ReasoningComponent } from './DaisyReasoningKernel';
 
 export type DaisyParadoxGroup = 'DFRL' | 'DH';
 
@@ -66,4 +67,17 @@ export function getDaisyParadoxCorpus(): DaisyParadoxRecord[] {
     throw new Error('DAISY_PARADOX_CORPUS_BLOCKED: combined corpus must contain 120 unique source records.');
   }
   return corpus;
+}
+
+/**
+ * Adapts corpus records into DaisyReasoningKernel inputs. They deliberately
+ * enter as unverified components: registry presence is not fresh proof.
+ */
+export function getDaisyParadoxReasoningComponents(): ReasoningComponent[] {
+  return getDaisyParadoxCorpus().map((record) => ({
+    id: record.id,
+    kind: 'PARADOX',
+    verified: false,
+    provenance: record.source_ref,
+  }));
 }
