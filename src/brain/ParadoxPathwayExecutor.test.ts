@@ -3,7 +3,7 @@ import test from 'node:test';
 import { executeParadoxPathways } from './ParadoxPathwayExecutor.ts';
 import { EXECUTABLE_PARADOXES } from './ParadoxPathway.ts';
 
-test('executes all five mapped paradox solvers and fails closed at inactive brain composition gate', async () => {
+test('executes all five mapped paradox solvers and respects the brain activation gate', async () => {
   const result = await executeParadoxPathways();
 
   assert.equal(result.connection, 'FIVE_SOLVER_OUTPUTS_TO_COMPOSITE_REASONING_KERNEL');
