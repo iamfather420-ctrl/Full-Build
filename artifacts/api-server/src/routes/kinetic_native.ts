@@ -1,48 +1,49 @@
 import { Router } from "express";
-import { collapseAll } from "../lib/kinetic";
-import { bridgeAll, getEvidenceBundle } from "../lib/vault-bridge";
+import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 
 const router = Router();
 
-router.post("/kinetic/collapse-all", async (req, res) => {
-  try {
-    req.log.warn("KINETIC: bulk collapse-all requested");
-    const result = await collapseAll();
-    res.json({ success: true, ...result });
-  } catch (err: any) {
-    req.log.error({ err }, "kinetic/collapse-all error");
-    res.status(500).json({ error: err.message });
+/**
+ * Run a plain-language business problem through the existing deterministic
+ * Kinetic synthesis kernel. This path is stateless: no payment, Daisy, vault,
+ * escrow, marketplace, or database writes occur.
+ *
+ * The returned synthesis is a proposal, not independent evidence or proof.
+ */
+router.post("/kinetic/solve", async (req, res) => {
+  const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+  const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
+  const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
+  if (!title || !description) {
+    res.status(400).json({ error: "title and description are required" });
+    return;
   }
-});
+  if (title.length > 300 || description.length > 12000 || category.length > 80) {
+    res.status(413).json({ error: "problem input exceeds supported length" });
+    return;
+  }
 
-router.post("/kinetic/bridge-all", async (req, res) => {
-  try {
-    req.log.warn("KINETIC: bulk bridge-all requested");
-    const result = await bridgeAll();
-    res.json({ success: true, ...result });
-  } catch (err: any) {
-    req.log.error({ err }, "kinetic/bridge-all error");
-    res.status(500).json({ error: err.message });
-  }
-});
-
-router.get("/brain/:paradoxId/bridge", async (req, res) => {
-  try {
-    const paradoxId = parseInt(req.params.paradoxId, 10);
-    if (isNaN(paradoxId)) {
-      res.status(400).json({ error: "paradoxId must be an integer" });
-      return;
-    }
-    const bundle = await getEvidenceBundle(paradoxId);
-    if (bundle.length === 0) {
-      res.status(404).json({ error: "No bridge manifest found for this paradox" });
-      return;
-    }
-    res.json({ paradoxId, manifests: bundle });
-  } catch (err: any) {
-    req.log.error({ err }, "brain/:paradoxId/bridge error");
-    res.status(500).json({ error: err.message });
-  }
+  const problemText = `${title}\n\n${description}`;
+  const input: ParadoxState = {
+    title: problemText,
+    category,
+    entropy: 0,
+    ageMs: 0,
+  };
+  const resolution = resolveHeuristic(input);
+  res.json({
+    success: true,
+    status: "SYNTHESIS_ONLY",
+    verification: {
+      status: "NOT_VERIFIED",
+      evidenceChecked: false,
+      independentProof: false,
+      explanation: "The Kinetic heuristic generated a candidate synthesis. No external evidence or independent proof was evaluated.",
+    },
+    engine: kernelStatus(),
+    input: { title, description, category },
+    solution: resolution,
+  });
 });
 
 export default router;
