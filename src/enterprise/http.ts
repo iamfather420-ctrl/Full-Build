@@ -9,6 +9,7 @@ import {
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
+  getEnterpriseSolutionJobForProblem,
   getEnterpriseCustomerEvidence,
   isEnterpriseSolutionReviewer,
   reviewEnterpriseProblem,
@@ -147,6 +148,36 @@ enterpriseRouter.get("/problems", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "READ_NOT_CONFIRMED" });
+  }
+});
+
+/** Read an existing job for a tenant problem without creating or authorizing one. */
+enterpriseRouter.get("/problems/:problemId/solution-job", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.problemId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_ID" });
+    return;
+  }
+  try {
+    const job = await getEnterpriseSolutionJobForProblem(
+      { tenantId: principal.tenantId },
+      req.params.problemId,
+    );
+    res.status(200).json({
+      state: job ? "TENANT_SCOPED_SOLUTION_JOB" : "NO_SOLUTION_JOB",
+      job,
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED" });
+      return;
+    }
+    res.status(503).json({ state: "SOLUTION_JOB_READ_NOT_CONFIRMED" });
   }
 });
 
