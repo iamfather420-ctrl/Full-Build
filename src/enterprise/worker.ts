@@ -128,3 +128,74 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
 }
 
 export { EnterpriseWorkerDispatchRejected };
+
+
+/** Remote worker transport. The application forwards the signed dispatch token;
+ * only the isolated worker verifies and consumes it. */
+export class EnterpriseRemoteWorkerDispatchError extends Error {
+  constructor(readonly status: number, readonly state: string) {
+    super("Remote enterprise worker rejected or could not complete dispatch.");
+    this.name = "EnterpriseRemoteWorkerDispatchError";
+  }
+}
+
+function enterpriseWorkerUrl(): URL | null {
+  const raw = process.env.SOLVEX_ENTERPRISE_WORKER_URL?.trim() ?? "";
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+    if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
+        url.username || url.password || url.search || url.hash) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+export function enterpriseWorkerRemoteConfigured(): boolean {
+  return enterpriseWorkerUrl() !== null;
+}
+
+/** Forward the exact one-time token to the worker; never verify or consume it in the web process. */
+export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: string) {
+  const base = enterpriseWorkerUrl();
+  if (!base) throw new EnterpriseSolutionJobUnavailable("Remote enterprise worker URL is not configured securely.");
+  if (!token || token.length > 16_384 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+    throw new EnterpriseWorkerDispatchRejected("Signed worker dispatch token or target is invalid.");
+  }
+  const endpoint = new URL("/execute", base);
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(30_000),
+      redirect: "error",
+    });
+  } catch {
+    throw new EnterpriseSolutionJobUnavailable("Remote worker could not be reached; execution result is unconfirmed.");
+  }
+  const raw = await response.text();
+  if (raw.length > 1_048_576) throw new EnterpriseSolutionJobUnavailable("Remote worker response exceeded the allowed size.");
+  let payload: unknown;
+  try { payload = JSON.parse(raw); }
+  catch { throw new EnterpriseSolutionJobUnavailable("Remote worker returned a non-JSON response."); }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new EnterpriseSolutionJobUnavailable("Remote worker response shape is invalid.");
+  }
+  const result = payload as Record<string, unknown>;
+  if (!response.ok) {
+    const state = typeof result.state === "string" ? result.state : "WORKER_EXECUTION_BLOCKED";
+    throw new EnterpriseRemoteWorkerDispatchError(response.status, state);
+  }
+  if (result.state !== "SOLUTION_JOB_SCORED" ||
+      result.publication_authorized !== false ||
+      result.marketplace_authorized !== false ||
+      result.payments_enabled !== false ||
+      result.independent_verification !== "NOT_PERFORMED") {
+    throw new EnterpriseSolutionJobUnavailable("Remote worker response failed the fail-closed result contract.");
+  }
+  return result;
+}
