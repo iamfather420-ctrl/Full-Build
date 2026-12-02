@@ -22,7 +22,7 @@ export interface ParadoxPathwayExecution {
 /**
  * Executes the five explicitly mapped paradox solvers and connects their
  * authentic receipts to the composite reasoning kernel. It does not invent
- * a sixth paradox or a new node/tether destination. The activation gate remains
+ * a sixth paradox, a synthetic sixth edge, or a new node/tether destination. The activation gate remains
  * authoritative: if the brain is not ACTIVE, candidate composition is withheld.
  */
 export async function executeParadoxPathways(): Promise<ParadoxPathwayExecution> {
