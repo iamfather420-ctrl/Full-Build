@@ -25,7 +25,7 @@ test('a Learning Bubble survives a new process-level store and stays ineligible 
     license_status: 'UNKNOWN',
     paradox_ids: [],
     node_ids: ['DN-01'],
-    synapse_ids: [],
+    tether_ids: [],
     contradiction_refs: [],
   });
   const stored = new FileLearningBubbleStore(directory).get(created.bubble_id);
