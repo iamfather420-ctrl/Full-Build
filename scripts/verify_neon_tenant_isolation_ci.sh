@@ -26,7 +26,7 @@ fi
 
 # This disposable Neon compute has pooling disabled. Strip the optional
 # -pooler hostname label so PostgreSQL authenticates the named role directly.
-direct_url="${SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL/-pooler./.}"
+direct_url="${test_database_url/-pooler./.}"
 if [[ "$direct_url" == "$test_database_url" && "$host" == *-pooler.* ]]; then
   echo "BLOCKED: failed to normalize the Neon pooler hostname." >&2
   exit 2
