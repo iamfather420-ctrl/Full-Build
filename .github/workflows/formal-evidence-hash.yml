@@ -29,6 +29,8 @@ jobs:
         run: bun run test:formal-hash
       - name: Typecheck
         run: bun run lint
+      - name: Execute five mapped paradox solvers and test kernel bridge
+        run: bunx tsx --test --test-concurrency=1 src/brain/ParadoxPathwayExecutor.test.ts
       - name: Build application bundle
         run: bun run build
       - name: Check enterprise invariants
