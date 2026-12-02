@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVerifierAttestation } from "./verifier-boundary.js";
 import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store.js";
 import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
+import { generateTetherBubbleProposal } from "./tether-bubble-proposal.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -232,6 +233,106 @@ export async function createEnterpriseSolutionJob(
     throw new EnterpriseSolutionJobConflict("No accepted problem authorization exists, or a solution job already exists for this problem.");
   }
   return rows[0];
+}
+
+/**
+ * Generate and persist a tenant-scoped Tether-Bubble proposal draft.
+ * This is a deterministic heuristic proposal, not a worker execution or proof.
+ */
+export async function createEnterpriseSolutionProposal(
+  principal: { tenantId: string; userId: string },
+  jobId: string,
+) {
+  const sql = await database("runtime");
+  const workRows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT j.id AS job_id, j.status AS job_status,
+           p.title, p.description, p.industry, p.constraints
+      FROM solvex_enterprise.solution_jobs j
+      JOIN solvex_enterprise.problem_submissions p
+        ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${jobId}::uuid
+  `;
+  const work = workRows[0] as {
+    job_id?: string; job_status?: string; title?: string; description?: string;
+    industry?: string; constraints?: unknown;
+  } | undefined;
+  if (!work) throw new EnterpriseSolutionJobConflict("Solution job is not visible in the verified tenant.");
+  if (work.job_status !== "QUEUED") {
+    throw new EnterpriseSolutionJobConflict("A proposal draft can only be generated for a queued, human-authorized job.");
+  }
+  let constraints: string[] = [];
+  if (Array.isArray(work.constraints)) {
+    constraints = work.constraints.filter((item): item is string => typeof item === "string");
+  } else if (typeof work.constraints === "string") {
+    try {
+      const parsed: unknown = JSON.parse(work.constraints);
+      if (Array.isArray(parsed)) constraints = parsed.filter((item): item is string => typeof item === "string");
+    } catch { /* invalid stored constraints remain empty; no authority is inferred */ }
+  }
+  const proposal = generateTetherBubbleProposal({
+    title: String(work.title ?? ""),
+    description: String(work.description ?? ""),
+    industry: String(work.industry ?? ""),
+    constraints,
+  });
+  const proposalId = randomUUID();
+  const inserted = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    INSERT INTO solvex_enterprise.solution_job_proposals
+      (id, tenant_id, solution_job_id, created_by, generator_id, status,
+       evidence_status, source_sha256, proposal_sha256, proposal)
+    SELECT ${proposalId}::uuid, tenant_context.tenant_id, ${jobId}::uuid,
+           ${principal.userId}, ${proposal.generator_id}, ${proposal.status},
+           ${proposal.evidence_status}, ${proposal.input_sha256},
+           ${proposal.proposal_sha256}, ${JSON.stringify(proposal)}::jsonb
+      FROM tenant_context
+    ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
+    RETURNING id, tenant_id, solution_job_id, generator_id, status,
+              evidence_status, source_sha256, proposal_sha256, proposal, created_at
+  `;
+  const rows = inserted.length ? inserted : await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT id, tenant_id, solution_job_id, generator_id, status,
+           evidence_status, source_sha256, proposal_sha256, proposal, created_at
+      FROM solvex_enterprise.solution_job_proposals
+      CROSS JOIN tenant_context
+     WHERE tenant_id = tenant_context.tenant_id
+       AND solution_job_id = ${jobId}::uuid
+  `;
+  const saved = rows[0] as Record<string, unknown> | undefined;
+  if (!saved || saved.source_sha256 !== proposal.input_sha256) {
+    throw new EnterpriseSolutionJobConflict("An existing proposal is bound to a different source snapshot; regenerate only through a new authorized job.");
+  }
+  return saved;
+}
+
+/** Read a proposal only inside the verified tenant boundary. */
+export async function getEnterpriseSolutionProposal(
+  principal: { tenantId: string },
+  jobId: string,
+) {
+  const sql = await database("runtime");
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT id, tenant_id, solution_job_id, generator_id, status,
+           evidence_status, source_sha256, proposal_sha256, proposal, created_at
+      FROM solvex_enterprise.solution_job_proposals
+      CROSS JOIN tenant_context
+     WHERE tenant_id = tenant_context.tenant_id
+       AND solution_job_id = ${jobId}::uuid
+  `;
+  return rows[0] ?? null;
 }
 
 export async function getEnterpriseSolutionJob(
