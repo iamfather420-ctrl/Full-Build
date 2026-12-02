@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DaisyTetherGraph, type TetherManifest } from '../brain/DaisyBrainGraph.ts';
 import { getDaisyParadoxCorpus, getDaisyParadoxReasoningComponents } from '../brain/DaisyParadoxCorpus.ts';
 import { EXECUTABLE_PARADOXES } from '../brain/ParadoxPathway.ts';
-import { executeParadoxPathways } from '../brain/ParadoxPathwayExecutor.ts';
+import { executeParadoxPathways } from '../brain/ParadoxPathwayExecutor';
 import { FileLearningBubbleStore } from '../brain/FileLearningBubbleStore.ts';
 import { LearningBubbleRegistry } from '../brain/LearningBubbleRegistry.ts';
 import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngineClient.ts';
