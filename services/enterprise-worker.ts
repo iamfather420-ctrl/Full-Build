@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, workerAuthorityBodyRejected } from "../src/enterprise/worker.js";
+import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
 
 const port = Number(process.env.PORT ?? 10001);
 const workerId = process.env.SOLVEX_ENTERPRISE_WORKER_ID?.trim() ?? "";
@@ -50,10 +50,7 @@ const server = createServer(async (req, res) => {
     const requestBody = await body(req);
     if (workerAuthorityBodyRejected(requestBody)) return json(res, 400, { state: "WORKER_AUTHORITY_REJECTED" });
     const dispatch = await authorizeEnterpriseDispatch(token);
-    const requestedJobId = requestBody && typeof requestBody === "object" && !Array.isArray(requestBody)
-      ? (requestBody as Record<string, unknown>).job_id
-      : undefined;
-    if (typeof requestedJobId !== "string" || requestedJobId.toLowerCase() !== dispatch.claims.job_id.toLowerCase()) {
+    if (!workerRequestJobIdMatches(requestBody, dispatch.claims.job_id)) {
       return json(res, 403, { state: "WORKER_JOB_MISMATCH" });
     }
     if (dispatch.claims.worker_id !== workerId || dispatch.claims.worker_profile !== workerProfile) {
