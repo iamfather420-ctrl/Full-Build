@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
+import { dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError, workerRequestJobIdMatches } from "./worker.js";
 
 const JOB = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -88,4 +88,13 @@ test("application rejects malformed job IDs before making a remote request", asy
     if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_URL;
     else process.env.SOLVEX_ENTERPRISE_WORKER_URL = previous;
   }
+});
+
+test("worker accepts only a request job ID matching the signed dispatch target", () => {
+  assert.equal(workerRequestJobIdMatches({ job_id: JOB }, JOB), true);
+  assert.equal(workerRequestJobIdMatches({ job_id: JOB.toUpperCase() }, JOB), true);
+  assert.equal(workerRequestJobIdMatches({ job_id: "123e4567-e89b-42d3-a456-426614174001" }, JOB), false);
+  assert.equal(workerRequestJobIdMatches({}, JOB), false);
+  assert.equal(workerRequestJobIdMatches(null, JOB), false);
+  assert.equal(workerRequestJobIdMatches({ tenant_id: "tenant-forged", job_id: JOB }, JOB), true);
 });
