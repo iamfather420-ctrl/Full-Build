@@ -1,5 +1,5 @@
 -- Signed A/B tenant isolation proof across all nine enterprise tables.
--- Run directly as solvex_ci_isolation on the disposable test branch only.
+-- Run directly as solvex_iso_test on the disposable test branch only.
 -- Uses the test-only HMAC issuer; no production identity or secret is used.
 -- All fixtures are rolled back in one transaction.
 BEGIN;
@@ -13,8 +13,8 @@ DECLARE
     'solution_job_verifications','verifier_attestation_nonces'
   ];
 BEGIN
-  IF current_user <> 'solvex_ci_isolation' OR session_user <> 'solvex_ci_isolation' THEN
-    RAISE EXCEPTION 'Must connect directly as solvex_ci_isolation; current_user=%, session_user=%', current_user, session_user;
+  IF current_user <> 'solvex_iso_test' OR session_user <> 'solvex_iso_test' THEN
+    RAISE EXCEPTION 'Must connect directly as solvex_iso_test; current_user=%, session_user=%', current_user, session_user;
   END IF;
   IF (SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
       FROM pg_roles WHERE rolname=current_user) THEN
