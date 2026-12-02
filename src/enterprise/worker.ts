@@ -162,7 +162,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
   const base = enterpriseWorkerUrl();
   if (!base) throw new EnterpriseSolutionJobUnavailable("Remote enterprise worker URL is not configured securely.");
   if (!token || token.length > 16_384 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
-    throw new EnterpriseWorkerDispatchRejected("Signed worker dispatch token or target is invalid.");
+    throw new EnterpriseRemoteWorkerDispatchError(401, "WORKER_AUTHENTICATION_REQUIRED");
   }
   const endpoint = new URL("/execute", base);
   let response: Response;
@@ -170,7 +170,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     response = await fetch(endpoint, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
-      body: "{}",
+      body: JSON.stringify({ job_id: jobId }),
       signal: AbortSignal.timeout(30_000),
       redirect: "error",
     });
