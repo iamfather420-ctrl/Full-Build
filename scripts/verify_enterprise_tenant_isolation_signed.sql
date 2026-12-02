@@ -1,9 +1,8 @@
 -- Signed A/B tenant isolation proof across all nine enterprise tables.
--- Run on the disposable test branch; explicitly assume the restricted role before proof.
+-- Run directly as solvex_iso_test on the disposable test branch only.
 -- Uses the test-only HMAC issuer; no production identity or secret is used.
 -- All fixtures are rolled back in one transaction.
 BEGIN;
-SET LOCAL ROLE solvex_iso_test;
 DO $proof$
 DECLARE
   token_a text; token_b text; visible_rows integer; denied boolean;
@@ -14,8 +13,8 @@ DECLARE
     'solution_job_verifications','verifier_attestation_nonces'
   ];
 BEGIN
-  IF current_user <> 'solvex_iso_test' OR session_user NOT IN ('solvex_iso_test','neondb_owner') THEN
-    RAISE EXCEPTION 'Must execute as solvex_iso_test (direct login or owner SET ROLE); current_user=%, session_user=%', current_user, session_user;
+  IF current_user <> 'solvex_iso_test' OR session_user <> 'solvex_iso_test' THEN
+    RAISE EXCEPTION 'Must connect directly as solvex_iso_test; current_user=%, session_user=%', current_user, session_user;
   END IF;
   IF (SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
       FROM pg_roles WHERE rolname=current_user) THEN
@@ -163,8 +162,7 @@ END
 $proof$;
 ROLLBACK;
 SELECT 'SIGNED_TENANT_ISOLATION_PASS' AS result,
-       'solvex_iso_test' AS executed_as,
-       session_user AS connected_as,
+       current_user AS executed_as,
        (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
          WHERE n.nspname='solvex_enterprise' AND c.relkind='r'
            AND c.relrowsecurity AND c.relforcerowsecurity) AS forced_rls_table_count,
