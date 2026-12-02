@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { InMemoryLearningBubbleStore, LearningBubbleRegistry, type LearningBubbleInput } from './LearningBubbleRegistry';
-import { DaisyBrainGraph, type SynapseManifest } from './DaisyBrainGraph';
+import { DaisyTetherGraph, type TetherManifest } from './DaisyBrainGraph';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -49,11 +49,28 @@ test('Learning Bubble revisions preserve identity and increment version', () => 
   assert.equal(second.version, 2);
 });
 
-test('brain graph refuses to invent or accept a missing 120-edge manifest', () => {
-  const manifest: SynapseManifest = {
-    schema_version: '1.0.0', topology_id: 'test-topology', expected_node_count: 54,
-    expected_synapse_count: 120, source_ref: 'authoritative-source', source_sha256: hash('source'), synapses: [],
+test('54-node tether graph accepts source-backed relationships without a fixed edge count', () => {
+  const manifest: TetherManifest = {
+    schema_version: '1.0.0',
+    topology_id: 'test-topology',
+    expected_node_count: 54,
+    source_ref: 'authoritative-source',
+    source_sha256: hash('source'),
+    tethers: [{
+      tether_id: 'T-001',
+      from_node_id: 'DN-01',
+      to_node_id: 'DN-02',
+      relation: 'AUTHORITY_GUARD',
+      enabled: true,
+      source_ref: 'authoritative-source#T-001',
+    }],
   };
-  assert.equal(DaisyBrainGraph.validate(manifest).valid, false);
-  assert.throws(() => new DaisyBrainGraph(manifest), /Exactly 120/);
+  const result = DaisyTetherGraph.validate(manifest);
+  assert.equal(result.valid, true);
+  assert.equal(result.node_count, 54);
+  assert.equal(result.tether_count, 1);
+
+  const empty = { ...manifest, tethers: [] };
+  assert.equal(DaisyTetherGraph.validate(empty).valid, false);
+  assert.throws(() => new DaisyTetherGraph(empty), /At least one source-backed tether/);
 });
