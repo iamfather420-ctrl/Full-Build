@@ -1,14 +1,14 @@
 import { Router } from "express";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
+import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 
 const router = Router();
 
 /**
- * Run a plain-language business problem through the existing deterministic
- * Kinetic synthesis kernel. This path is stateless: no payment, Daisy, vault,
- * escrow, marketplace, or database writes occur.
- *
- * The returned synthesis is a proposal, not independent evidence or proof.
+ * Run a plain-language business problem through Kinetic and the Crystal Clear
+ * compliance boundary. The boundary hashes the result and fails closed:
+ * it never claims independent proof, durable immutability, or authorization
+ * when those controls are not connected.
  */
 router.post("/kinetic/solve", async (req, res) => {
   const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
@@ -23,26 +23,30 @@ router.post("/kinetic/solve", async (req, res) => {
     return;
   }
 
-  const problemText = `${title}\n\n${description}`;
+  const problem = { title, description, category };
   const input: ParadoxState = {
-    title: problemText,
+    title: `${title}\n\n${description}`,
     category,
     entropy: 0,
     ageMs: 0,
   };
-  const resolution = resolveHeuristic(input);
+  const solution = resolveHeuristic(input);
+  const manifest = createCrystalClearManifest({ problem, solution });
+
+  res.setHeader("Cache-Control", "no-store");
   res.json({
     success: true,
-    status: "SYNTHESIS_ONLY",
+    status: "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED",
     verification: {
       status: "NOT_VERIFIED",
       evidenceChecked: false,
       independentProof: false,
-      explanation: "The Kinetic heuristic generated a candidate synthesis. No external evidence or independent proof was evaluated.",
+      explanation: "Kinetic generated a candidate synthesis. The Crystal Clear boundary hashed the manifest but independent evidence, verification, durable immutability, and release authorization are not connected.",
     },
     engine: kernelStatus(),
-    input: { title, description, category },
-    solution: resolution,
+    input: problem,
+    solution,
+    crystalClear: manifest,
   });
 });
 
