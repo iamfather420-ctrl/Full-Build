@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { app } from "./kinetic-server";
+import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
 
 let server: ReturnType<typeof app.listen>;
 let baseUrl: string;
@@ -46,21 +47,43 @@ test("Kinetic rejects incomplete problem intake", async () => {
   assert.equal(response.status, 400);
 });
 
-test("Kinetic returns an explicitly unverified synthesis for a real problem", async () => {
+test("Crystal Clear manifest is deterministic and detects content tampering", () => {
+  const input = {
+    problem: { title: "Late invoices", description: "Customers pay after due dates.", category: "b2b-cash-flow" },
+    solution: { directive: "Test candidate", confidence: 50 },
+    createdAt: "2026-12-02T19:57:00.000Z",
+  };
+  const first = createCrystalClearManifest(input);
+  const second = createCrystalClearManifest(input);
+  assert.equal(first.manifestDigest, second.manifestDigest);
+  assert.equal(verifyCrystalClearManifest(first), true);
+  assert.equal(first.integrity.status, "HASHED_NOT_SIGNED");
+  assert.equal(first.immutability.status, "NOT_ESTABLISHED");
+  assert.equal(first.distribution.authorized, false);
+  assert.equal(first.distribution.status, "BLOCKED");
+  const tampered = { ...first, solutionDigest: "0".repeat(64) };
+  assert.equal(verifyCrystalClearManifest(tampered), false);
+});
+
+test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distribution", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      title: "Enterprise supplier lead-time volatility",
-      description: "A manufacturer receives inconsistent supplier lead times, causing excess safety stock and production rescheduling. Propose an operational response that reduces uncertainty without assuming new data or guaranteed savings.",
-      category: "operations",
+      title: "Enterprise late-invoice cash-flow pressure",
+      description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
+      category: "b2b-cash-flow",
     }),
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
   assert.equal(body.success, true);
-  assert.equal(body.status, "SYNTHESIS_ONLY");
+  assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
   assert.equal(body.verification?.status, "NOT_VERIFIED");
-  assert.equal(body.verification?.evidenceChecked, false);
+  assert.equal(body.crystalClear?.integrity?.status, "HASHED_NOT_SIGNED");
+  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
+  assert.equal(body.crystalClear?.distribution?.authorized, false);
+  assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "kinetic_synthesis")?.status, "PASSED");
+  assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "immutable_audit_persistence")?.status, "BLOCKED");
   assert.ok(body.solution);
 });
