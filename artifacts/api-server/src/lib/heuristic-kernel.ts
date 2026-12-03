@@ -87,7 +87,11 @@ const GENERIC_KEY_TERMS = new Set([
   "their", "then", "than", "through", "between", "within", "without", "using",
   "based", "must", "only", "paradox", "contradiction", "conflict", "problem",
   "issue", "solution", "analysis", "system", "theory", "case", "unresolved",
-  "new", "enterprise", "organization", "organizations"
+  "new", "enterprise", "organization", "organizations", "evidence", "source", "sources",
+  "claim", "claims", "model", "models", "sign", "signs", "position", "positions",
+  "reading", "readings", "translation", "language", "historical", "baseline", "test",
+  "task", "output", "inscription", "reference", "references", "time", "future",
+  "green", "blue", "color", "colour", "one", "two", "box", "predictor", "choose"
 ]);
 
 /** Select only exact, non-generic token matches; never inject fallback keys. */
