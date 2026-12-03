@@ -40,7 +40,8 @@ test("enterprise HTTP route forwards the signed dispatch and requested job ID to
     res.statusCode = 200;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({
-      state: "SOLUTION_JOB_SCORED",
+      state: "SOLUTION_JOB_SYNTHESIZED",
+      solution_proposal: { status: "DRAFT_UNVERIFIED", evidence_status: "HYPOTHESIS_ONLY" },
       publication_authorized: false,
       marketplace_authorized: false,
       payments_enabled: false,
@@ -60,7 +61,7 @@ test("enterprise HTTP route forwards the signed dispatch and requested job ID to
     assert.equal(response.status, 200);
     assert.equal(forwardedAuthorization, "Bearer signed-dispatch-token");
     assert.deepEqual(forwardedBody, { job_id: JOB });
-    assert.equal((await response.json() as Record<string, unknown>).state, "SOLUTION_JOB_SCORED");
+    assert.equal((await response.json() as Record<string, unknown>).state, "SOLUTION_JOB_SYNTHESIZED");
   } finally {
     if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_URL;
     else process.env.SOLVEX_ENTERPRISE_WORKER_URL = previous;

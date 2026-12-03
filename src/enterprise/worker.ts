@@ -95,7 +95,7 @@ function asConstraints(value: unknown): string[] {
 }
 
 /**
- * Score one queued job using only the signed dispatch.
+ * Synthesize one queued job using the existing Kinetic/Tether-Bubble kernel and signed dispatch.
  * This is not an independent verifier and it does not authorize publication.
  */
 export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
@@ -127,7 +127,8 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
   }
   const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
   return {
-    state: "SOLUTION_JOB_SCORED",
+    state: analysis.solutionProposal ? "SOLUTION_JOB_SYNTHESIZED" : "SOLUTION_JOB_BLOCKED",
+    solution_proposal: analysis.solutionProposal ?? null,
     publication_authorized: false,
     marketplace_authorized: false,
     payments_enabled: false,
@@ -201,7 +202,13 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     const state = typeof result.state === "string" ? result.state : "WORKER_EXECUTION_BLOCKED";
     throw new EnterpriseRemoteWorkerDispatchError(response.status, state);
   }
-  if (result.state !== "SOLUTION_JOB_SCORED" ||
+  const proposal = result.solution_proposal;
+  const synthesized = result.state === "SOLUTION_JOB_SYNTHESIZED" &&
+    proposal !== null && typeof proposal === "object" &&
+    (proposal as Record<string, unknown>).status === "DRAFT_UNVERIFIED" &&
+    (proposal as Record<string, unknown>).evidence_status === "HYPOTHESIS_ONLY";
+  const blocked = result.state === "SOLUTION_JOB_BLOCKED" && proposal === null;
+  if ((!synthesized && !blocked) ||
       result.publication_authorized !== false ||
       result.marketplace_authorized !== false ||
       result.payments_enabled !== false ||

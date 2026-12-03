@@ -21,6 +21,7 @@ END $$;
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
 \i packages/db/migrations/0009_enterprise_runtime_least_privilege.sql
 \i packages/db/migrations/0010_enterprise_worker_least_privilege.sql
+\i packages/db/migrations/0011_enterprise_solution_proposals.sql
 
 DO $$
 DECLARE
@@ -28,7 +29,7 @@ DECLARE
   required_tables TEXT[] := ARRAY[
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
-    'solution_job_verifications','verifier_attestation_nonces'
+    'solution_job_verifications','verifier_attestation_nonces','solution_job_proposals'
   ];
   role_name TEXT;
 BEGIN
@@ -197,7 +198,9 @@ BEGIN
   END IF;
 
   IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','INSERT')
-     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','SELECT') THEN
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_proposals','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_proposals','INSERT') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
 END $$;
@@ -211,7 +214,7 @@ WHERE n.nspname = 'solvex_enterprise'
   AND c.relname IN (
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
-    'solution_job_verifications','verifier_attestation_nonces'
+    'solution_job_verifications','verifier_attestation_nonces','solution_job_proposals'
   )
   AND c.relrowsecurity
   AND c.relforcerowsecurity;

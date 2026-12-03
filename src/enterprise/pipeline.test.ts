@@ -29,6 +29,11 @@ test("a business problem is scored without publishing or proving the claim", asy
     assert.equal(result.stages.length, 21);
     assert.equal(result.publicationAuthorized, false);
     assert.equal(result.businessClaimProven, false);
+    assert.equal(result.solutionProposal?.status, "DRAFT_UNVERIFIED");
+    assert.equal(result.solutionProposal?.evidence_status, "HYPOTHESIS_ONLY");
+    assert.match(result.solutionProposal?.proposal_sha256 ?? "", /^[a-f0-9]{64}$/);
+    assert.equal(result.stages[2].customerEvidence.synthesis_engine, "SOLVEX_TETHER_BUBBLE_HEURISTIC_V2");
+    assert.equal(result.stages[2].customerEvidence.synthesis_status, "DRAFT_UNVERIFIED");
     assert.equal(result.stages[10].status, "PASSED");
     assert.equal(result.stages[10].customerEvidence.authentic_execution, true);
     assert.equal(result.stages[13].status, "BLOCKED");

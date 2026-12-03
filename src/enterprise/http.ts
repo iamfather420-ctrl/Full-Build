@@ -4,9 +4,12 @@ import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
 import {
   createEnterpriseSolutionJob,
+  createEnterpriseSolutionProposal,
+  getEnterpriseSolutionProposal,
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
+  getEnterpriseSolutionJobForProblem,
   getEnterpriseCustomerEvidence,
   isEnterpriseSolutionReviewer,
   reviewEnterpriseProblem,
@@ -85,7 +88,7 @@ enterpriseRouter.get("/session", (req, res) => {
       problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
       solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED",
       worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
-      solution_generation: "TENANT_SCOPED_ANALYSIS_EXTERNAL_GATES_BLOCK",
+      solution_generation: "TENANT_SCOPED_TETHER_BUBBLE_DRAFT_AFTER_HUMAN_REVIEW",
       marketplace_orders: "NOT_CONNECTED",
       publication: "NOT_AUTHORIZED",
     },
@@ -145,6 +148,36 @@ enterpriseRouter.get("/problems", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "READ_NOT_CONFIRMED" });
+  }
+});
+
+/** Read an existing job for a tenant problem without creating or authorizing one. */
+enterpriseRouter.get("/problems/:problemId/solution-job", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.problemId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_ID" });
+    return;
+  }
+  try {
+    const job = await getEnterpriseSolutionJobForProblem(
+      { tenantId: principal.tenantId },
+      req.params.problemId,
+    );
+    res.status(200).json({
+      state: job ? "TENANT_SCOPED_SOLUTION_JOB" : "NO_SOLUTION_JOB",
+      job,
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED" });
+      return;
+    }
+    res.status(503).json({ state: "SOLUTION_JOB_READ_NOT_CONFIRMED" });
   }
 });
 
@@ -350,6 +383,87 @@ enterpriseRouter.get("/solution-jobs/:jobId", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "SOLUTION_JOB_READ_NOT_CONFIRMED" });
+  }
+});
+
+/** Generate a deterministic, tenant-scoped proposal draft after human review and queue creation. */
+enterpriseRouter.post("/solution-jobs/:jobId/proposal", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "SOLUTION_PROPOSAL_AUTHORITY_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const result = await createEnterpriseSolutionProposal(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.jobId,
+    );
+    res.status(201).json({
+      state: "SOLUTION_PROPOSAL_GENERATED",
+      proposal: result.proposal,
+      evidence_status: "HYPOTHESIS_ONLY",
+      independent_verification: "NOT_PERFORMED",
+      customer_release: "NOT_AUTHORIZED",
+      publication_authorization: "NOT_GRANTED",
+      payments_enabled: false,
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "SOLUTION_PROPOSAL_NOT_AVAILABLE", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED" });
+      return;
+    }
+    res.status(503).json({ state: "SOLUTION_PROPOSAL_NOT_CONFIRMED" });
+  }
+});
+
+enterpriseRouter.get("/solution-jobs/:jobId/proposal", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const proposal = await getEnterpriseSolutionProposal(
+      { tenantId: principal.tenantId },
+      req.params.jobId,
+    );
+    if (!proposal) {
+      res.status(404).json({ state: "SOLUTION_PROPOSAL_NOT_FOUND" });
+      return;
+    }
+    res.status(200).json({
+      state: "TENANT_SCOPED_SOLUTION_PROPOSAL",
+      proposal: proposal.proposal,
+      evidence_status: proposal.evidence_status,
+      independent_verification: "NOT_PERFORMED",
+      customer_release: "NOT_AUTHORIZED",
+      publication_authorization: "NOT_GRANTED",
+      payments_enabled: false,
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "PERSISTENCE_BLOCKED" });
+      return;
+    }
+    res.status(503).json({ state: "SOLUTION_PROPOSAL_READ_NOT_CONFIRMED" });
   }
 });
 
