@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "./independent-verifier.js";
+
+const sha = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
+
+function fixture() {
+  const artifact = Buffer.from(JSON.stringify({ title: "Candidate", status: "DRAFT" }));
+  const sourceSha = sha(artifact);
+  const bundle = {
+    tenant_id: "tenant-a",
+    job_id: "123e4567-e89b-42d3-a456-426614174000",
+    worker_id: "worker-a",
+    source_sha256: sourceSha,
+    problem: { title: "Test problem", description: "A sufficiently detailed test problem", industry: "test", constraints: [] },
+    artifact: { object_key: "tenant-a/job/source.json", storage_profile: "private", artifact_sha256: sourceSha, content_type: "application/json", size_bytes: artifact.length },
+    stages: Array.from({ length: 21 }, (_, i) => ({
+      stage_number: i + 1, stage_name: `stage-${i + 1}`, status: "PASSED",
+      duration_ms: 1, source_sha256: sourceSha, customer_evidence: {}, reason: null,
+      recorded_at: "2026-12-03T00:00:00.000Z",
+    })),
+  };
+  const evidenceBundleSha = sha(canonicalEnterpriseVerifierJson(bundle));
+  return {
+    bundle,
+    evidence_bundle_sha256: evidenceBundleSha,
+    source_artifact_base64: artifact.toString("base64"),
+  };
+}
+
+test("independent verifier recomputes bundle and artifact digests but never upgrades integrity into factual proof", () => {
+  const result = assessEnterpriseVerificationInput(fixture(), "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_COMPLETE");
+  assert.equal(result.integrity, "VERIFIED");
+  assert.equal(result.factual_verdict, "UNVERIFIED");
+  assert.equal(result.release_authorization, "BLOCKED");
+  assert.equal(result.attestation, "NOT_ISSUED");
+  assert.equal(result.checks.ordered_stage_receipts, "PASSED");
+});
+
+test("independent verifier blocks source artifact tampering", () => {
+  const input = fixture();
+  input.source_artifact_base64 = Buffer.from("tampered").toString("base64");
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.integrity, "FAILED");
+  assert.ok(result.blockers.includes("SOURCE_ARTIFACT_DIGEST_OR_SIZE_MISMATCH"));
+});
+
+test("independent verifier blocks stage receipt gaps and worker/verifier identity reuse", () => {
+  const input = fixture();
+  input.bundle.stages.pop();
+  input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
+  const missingStage = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(missingStage.state, "ASSESSMENT_BLOCKED");
+  assert.ok(missingStage.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"));
+
+  const sameIdentity = assessEnterpriseVerificationInput(fixture(), "worker-a");
+  assert.equal(sameIdentity.state, "ASSESSMENT_BLOCKED");
+  assert.ok(sameIdentity.blockers.includes("TENANT_JOB_OR_ARTIFACT_BINDING_INVALID"));
+});
