@@ -119,7 +119,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     const matched = overlap(discriminatingProblemTerms, paradoxTermSets[index]);
     // At least one discriminating signal must match the paradox identity/domain,
     // not merely a generic phrase buried in its formal description.
-    const namedTerms = tokens([p.id, p.name, p.domain]);
+    const namedTerms = tokens([p.id, p.name, p.domain].join(" "));
     const namedMatched = overlap(discriminatingProblemTerms, namedTerms);
     const activated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
     return {
