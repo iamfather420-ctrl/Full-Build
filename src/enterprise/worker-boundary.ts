@@ -230,30 +230,3 @@ export async function createNeonEnterpriseWorkerReplayStore(): Promise<Enterpris
   };
 }
 
-
-/** Control-plane confirmation: accepts only a nonce already consumed by the isolated worker. */
-export async function createNeonEnterpriseConsumedDispatchStore(): Promise<EnterpriseWorkerReplayStore> {
-  const url = process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL;
-  if (!url) throw new EnterpriseWorkerDispatchRejected("Dedicated worker control-plane database credential is not configured.");
-  const { neon } = await import("@neondatabase/serverless");
-  const sql = neon(url);
-  return {
-    async consume(input) {
-      const rows = await sql`
-        WITH tenant_context AS MATERIALIZED (
-          SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
-        )
-        SELECT nonce_sha256
-          FROM solvex_enterprise.worker_dispatch_nonces n
-          CROSS JOIN tenant_context
-         WHERE n.tenant_id = tenant_context.tenant_id
-           AND n.nonce_sha256 = ${input.nonceSha256}
-           AND n.solution_job_id = ${input.jobId}::uuid
-           AND n.worker_id = ${input.workerId}
-           AND n.expires_at > NOW()
-         LIMIT 1
-      `;
-      return rows.length === 1;
-    },
-  };
-}
