@@ -4,6 +4,7 @@ import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuris
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
 import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution";
+import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
 
 const router = Router();
 
@@ -67,6 +68,28 @@ function buildLateInvoiceSolution(problem: { title: string; description: string;
  * business domain is recognised. Historical paradox keys are not presented
  * as a business solution. Unrecognised domains remain explicitly exploratory.
  */
+router.post("/kinetic/sap-saas-connector/preview", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const result = runConnectorSandbox(req.body?.direction, req.body?.payload);
+    res.status(200).json(result);
+  } catch (error) {
+    if (error instanceof ConnectorPayloadError) {
+      res.status(400).json({
+        contract: "SOLVEX_JIT_SAP_SAAS_CONNECTOR_SANDBOX_V1",
+        state: "PAYLOAD_REJECTED",
+        error: error.message,
+        externalSystemsContacted: false,
+        persisted: false,
+        productionWriteAuthorized: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
+    res.status(400).json({ state: "PAYLOAD_REJECTED", externalSystemsContacted: false, persisted: false });
+  }
+});
+
 router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   if (req.path === "/kinetic/execute") {
     const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
