@@ -4,6 +4,8 @@ on:
     paths:
       - "artifacts/api-server/src/lib/sap-saas-connector.ts"
       - "artifacts/api-server/src/lib/sap-saas-connector.test.ts"
+      - "artifacts/api-server/src/lib/sap-saas-solution.ts"
+      - "artifacts/api-server/src/lib/sap-saas-solution.test.ts"
       - "artifacts/api-server/src/routes/kinetic_native.ts"
       - "package.json"
       - ".github/workflows/sap-saas-connector.yml"
