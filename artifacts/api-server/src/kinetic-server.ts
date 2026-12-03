@@ -60,6 +60,16 @@ if (process.env.KINETIC_TEST_MODE !== "true") {
               activation: parsed.tetherNetwork?.corpus,
               activatedNodes: parsed.tetherNetwork?.brain?.activated_nodes,
               eventLinks: parsed.tetherNetwork?.tether_bubble?.event_links,
+              executionTrace: parsed.tetherNetwork?.execution_trace ? {
+                schema_version: parsed.tetherNetwork.execution_trace.schema_version,
+                semantics: parsed.tetherNetwork.execution_trace.semantics,
+                event_count: parsed.tetherNetwork.execution_trace.event_count,
+                event_kinds: parsed.tetherNetwork.execution_trace.event_kinds,
+                sample_events: [
+                  ...(parsed.tetherNetwork.execution_trace.events || []).slice(0, 3),
+                  ...(parsed.tetherNetwork.execution_trace.events || []).slice(-3)
+                ]
+              } : null,
               solution: parsed.solution,
               crystalClear: parsed.crystalClear
             }));
