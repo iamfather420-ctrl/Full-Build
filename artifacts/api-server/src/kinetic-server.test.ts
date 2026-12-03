@@ -185,7 +185,7 @@ test("Linear A competing readings remain isolated and unresolved without branch-
   assert.ok(network.execution_trace.events.some((event: any) => event.kind === "HYPOTHESIS_BRANCH_COMPARISON" && event.destination === "claim-a" && event.trigger_evidence.includes("ab056")));
   assert.ok(network.execution_trace.events.some((event: any) => event.kind === "HYPOTHESIS_BRANCH_COMPARISON" && event.destination === "claim-b" && event.trigger_evidence.includes("ab057")));
   assert.match(analysis.proofBoundary, /not evidence that a sign reading is correct/i);
-  const heuristic = resolveHeuristic({ category: "linear-a-contradiction-baseline", entropy: 0, ageMs: 0, title: "Linear A HT 117a transcription conflict. Two readings disagree at the same sign position." });
+  const heuristic = resolveHeuristic({ category: "linear-a-contradiction-baseline", entropy: 0, ageMs: 0, title: "Linear A HT 117a — unresolved contradiction between two transcription layers. Preserve both source readings and their exact sign sequences at the same disputed position. Do not select or translate either one. Source claim A: te-*56-re, sign sequence AB004 AB056 AB027. Source claim B: te-ja-re, sign sequence AB004 AB057 AB027. The documenting source leaves this unresolved; separate observed source facts from routing signals and unknowns." });
   assert.equal(heuristic.solutionType, "SOVEREIGN_HOLD");
   assert.equal(heuristic.primaryKey, undefined);
 });
