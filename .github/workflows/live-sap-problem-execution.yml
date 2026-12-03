@@ -8,21 +8,33 @@ on:
 jobs:
   execute-sap-problem:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
-      - name: Wait for the merged SAP capability to reach Render
+      - name: Wait for this exact commit to reach Render
         shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           ready=0
-          for attempt in $(seq 1 30); do
-            body="$(curl -fsS --max-time 10 https://solvex-kinetic-120-clone.onrender.com/kinetic/sap-saas-connector/status || true)"
-            if printf '%s' "$body" | grep -q 'B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR'; then
+          for attempt in $(seq 1 75); do
+            body="$(curl -sS --max-time 15 https://solvex-kinetic-120-clone.onrender.com/kinetic/sap-saas-connector/status || true)"
+            if printf '%s' "$body" | node -e '
+              let s="";
+              process.stdin.on("data", d => s += d);
+              process.stdin.on("end", () => {
+                try {
+                  const r = JSON.parse(s);
+                  process.exit(r.solutionKind === "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR" &&
+                    r.buildCommit === process.env.EXPECTED_COMMIT ? 0 : 1);
+                } catch { process.exit(1); }
+              });
+            '; then
               printf '%s\n' "$body"
               ready=1
               break
             fi
-            echo "SAP capability not deployed yet (attempt $attempt/30)"
+            echo "Render has not reported expected commit $EXPECTED_COMMIT (attempt $attempt/75)"
             sleep 20
           done
           test "$ready" -eq 1
