@@ -73,7 +73,7 @@ test("the scoring worker does not verify its own output or choose the dispatch c
   assert.match(source, /paradox_eater_receipt/);
   assert.match(source, /SOLUTION_JOB_BLOCKED/);
   assert.match(source, /authorizeCompletedEnterpriseDispatch/);
-  assert.match(source, /createNeonEnterpriseConsumedDispatchStore/);
+  assert.match(source, /createEnterpriseCompletedJobDispatchConfirmationStore/);
   assert.match(source, /storeEnterpriseJobArtifact/);
   assert.match(source, /source_artifact_persisted: true/);
 });
