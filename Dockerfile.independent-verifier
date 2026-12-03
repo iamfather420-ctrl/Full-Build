@@ -11,6 +11,9 @@ RUN bun install --frozen-lockfile --production
 COPY src ./src
 COPY services ./services
 
+# The image is accepted only if independent digest and tamper tests pass.
+RUN bun test src/enterprise/independent-verifier.test.ts
+
 USER bun
 EXPOSE 10002
 CMD ["bun", "services/independent-verifier.ts"]
