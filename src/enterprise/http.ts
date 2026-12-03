@@ -14,6 +14,7 @@ import {
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
   getEnterpriseSourceArtifactForVerifier,
+  recordEnterpriseIntegrityAssessment,
 } from "./solution-jobs.js";
 import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
 
@@ -344,9 +345,15 @@ enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req
   }
   try {
     const assessment = await requestIndependentIntegrityAssessment(principal, req.params.jobId);
+    const persistence = await recordEnterpriseIntegrityAssessment({
+      tenantId: principal.tenantId,
+      jobId: req.params.jobId,
+      assessment: assessment as Parameters<typeof recordEnterpriseIntegrityAssessment>[0]["assessment"],
+    });
     res.status(200).json({
       state: "INDEPENDENT_INTEGRITY_ASSESSMENT_COMPLETE",
       assessment,
+      persistence: { status: "PERSISTED", id: persistence.id },
       factual_verification: "UNVERIFIED",
       release_authorization: "BLOCKED",
       production_signature: "NOT_ISSUED",
