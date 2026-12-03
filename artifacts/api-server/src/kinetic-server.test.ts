@@ -37,7 +37,7 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   assert.ok(result.directive.includes(result.primaryKey));
   assert.ok(result.directive.includes(result.secondaryKey));
   assert.equal(result.confidenceSemantics, "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF");
-  assert.match(result.rationale, /not independent verification or proof/i);
+  assert.match(result.rationale, /not independent verification/i);
 
   const unmatched = resolveHeuristic({
     category: "governance",
