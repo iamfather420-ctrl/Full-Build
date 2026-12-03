@@ -70,6 +70,14 @@ function buildLateInvoiceSolution(problem: { title: string; description: string;
  */
 router.post("/kinetic/sap-saas-connector/preview", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
+  const supplied = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  if (!expected || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
+    res.status(expected ? 401 : 503).json({ state: expected ? "AUTHENTICATION_REQUIRED" : "EXECUTION_AUTH_NOT_CONFIGURED" });
+    return;
+  }
   try {
     const result = runConnectorSandbox(req.body?.direction, req.body?.payload);
     res.status(200).json(result);
