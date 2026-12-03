@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { runKineticEnterpriseCandidate } from "./kinetic-bridge";
+import { validateEnterpriseStageReceipt } from "./solution-jobs";
 
 test("Kinetic bridge attaches the full solution and hashes its exact canonical JSON", async () => {
   const previousUrl = process.env.SOLVEX_KINETIC_URL;
@@ -28,6 +29,18 @@ test("Kinetic bridge attaches the full solution and hashes its exact canonical J
     assert.equal(result.paradoxEaterReceipt?.status, "INGESTED_AND_ROUTED");
     assert.equal(result.tetherSummary?.canonicalNodeCount, 54);
     assert.equal(result.tetherSummary?.eventLinkCount, 1);
+    assert.doesNotThrow(() => validateEnterpriseStageReceipt({
+      stageNumber: 1, status: "PASSED", durationMs: 1, sourceSha256: "a".repeat(64),
+      customerEvidence: {
+        kinetic_execution: "CANDIDATE_ATTACHED",
+        kinetic_engine_status: result.engineStatus,
+        kinetic_solution_sha256: result.solutionSha256,
+        kinetic_solution: result.solution,
+        paradox_eater_receipt: result.paradoxEaterReceipt,
+        tether_summary: result.tetherSummary,
+        verification_status: "NOT_VERIFIED",
+      },
+    }));
   } finally {
     globalThis.fetch = previousFetch;
     if (previousUrl === undefined) delete process.env.SOLVEX_KINETIC_URL;
