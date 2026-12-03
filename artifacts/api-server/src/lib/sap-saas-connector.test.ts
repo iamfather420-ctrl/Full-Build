@@ -8,19 +8,19 @@ const sap = {
   PurchaseOrderByCustomer: "PO-7788",
   TransactionCurrency: "USD",
   RequestedDeliveryDate: "2026-12-18",
-  to_Item: { results: [{ Material: "MAT-100", RequestedQuantity: 12, RequestedQuantityUnit: "EA", NetAmount: 1499.95 }] },
+  to_Item: { results: [{ SalesOrderItem: "000010", Material: "MAT-100", RequestedQuantity: 12, RequestedQuantityUnit: "EA", NetAmount: 1499.95 }] },
 };
 const saas = {
   salesOrderId: "50001234", customerId: "100045", customerPurchaseOrder: "PO-7788",
   currency: "USD", requestedDeliveryDate: "2026-12-18",
-  items: [{ materialId: "MAT-100", quantity: 12, unit: "EA", netAmount: 1499.95 }],
+  items: [{ lineId: "000010", materialId: "MAT-100", quantity: 12, unit: "EA", netAmount: 1499.95 }],
 };
 
 test("maps SAP OData sales order into canonical SaaS order", () => {
   assert.deepEqual(mapSapToSaas(sap), saas);
 });
 test("maps canonical SaaS order back into SAP OData shape", () => {
-  const result = mapSaasToSap(saas) as typeof sap;
+  const result = mapSaasToSap(saas) as unknown as typeof sap;
   assert.equal(result.SalesOrder, sap.SalesOrder);
   assert.equal(result.to_Item.results[0].Material, "MAT-100");
   assert.equal(result.to_Item.results[0].SalesOrderItem, "000010");
