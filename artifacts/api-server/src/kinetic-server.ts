@@ -77,6 +77,7 @@ OUTPUT REQUIREMENT: preserve the inscription identifier, position, both exact re
               activation: parsed.tetherNetwork?.corpus,
               activatedNodes: parsed.tetherNetwork?.brain?.activated_nodes,
               eventLinks: parsed.tetherNetwork?.tether_bubble?.event_links,
+              hypothesisAnalysis: parsed.tetherNetwork?.hypothesis_analysis,
               solution: parsed.solution,
               crystalClear: parsed.crystalClear
             }));
