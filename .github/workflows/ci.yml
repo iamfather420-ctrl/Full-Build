@@ -222,6 +222,8 @@ jobs:
         run: bun run test:production-consensus
       - name: Enterprise tenant intake and solution-job boundary tests
         run: bun run test:enterprise-solution-jobs
+      - name: Paradox candidate intake refuses identity collisions without corpus edits
+        run: bun run test:paradox-candidate-intake
       - name: Standalone enterprise worker HTTP boundary tests
         run: bun run test:enterprise-worker-service
       - name: Authenticated application-to-worker dispatch transport tests
