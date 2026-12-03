@@ -19,6 +19,10 @@ const saas = {
 test("maps SAP OData sales order into canonical SaaS order", () => {
   assert.deepEqual(mapSapToSaas(sap), saas);
 });
+test("accepts SAP OData v2 d envelope and date-time values", () => {
+  const wrapped = { d: { ...sap, RequestedDeliveryDate: "2026-12-18T00:00:00" } };
+  assert.deepEqual(mapSapToSaas(wrapped), saas);
+});
 test("maps canonical SaaS order back into SAP OData shape", () => {
   const result = mapSaasToSap(saas) as unknown as typeof sap;
   assert.equal(result.SalesOrder, sap.SalesOrder);
