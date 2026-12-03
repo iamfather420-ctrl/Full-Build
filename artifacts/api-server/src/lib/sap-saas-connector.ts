@@ -25,24 +25,24 @@ function text(value: unknown, label: string, max = 128): string {
 function isoDate(value: unknown, label: string): string {
   const raw = text(value, label, 40);
   let candidate = raw;
-  const sapDate = /^\\/Date\\((-?\\d+)(?:[+-]\\d+)?\\)\\/$/.exec(raw);
+  const sapDate = /^\/Date\((-?\d+)(?:[+-]\d+)?\)\/$/.exec(raw);
   if (sapDate) {
     const parsed = new Date(Number(sapDate[1]));
     if (Number.isNaN(parsed.getTime())) throw new ConnectorPayloadError(label + " contains an invalid SAP date.");
     candidate = parsed.toISOString().slice(0, 10);
-  } else if (/^\\d{4}-\\d{2}-\\d{2}T/.test(raw)) {
+  } else if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
     const parsed = new Date(raw);
     if (Number.isNaN(parsed.getTime())) throw new ConnectorPayloadError(label + " contains an invalid ISO date-time.");
     candidate = parsed.toISOString().slice(0, 10);
   }
   let normalized = "";
   try { normalized = new Date(candidate + "T00:00:00.000Z").toISOString().slice(0, 10); } catch { normalized = ""; }
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(candidate) || normalized !== candidate) throw new ConnectorPayloadError(label + " must be a real SAP date or YYYY-MM-DD date.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate) || normalized !== candidate) throw new ConnectorPayloadError(label + " must be a real SAP date or YYYY-MM-DD date.");
   return candidate;
 }
 function money(value: unknown, label: string): number {
   const parsed = typeof value === "number" ? value :
-    typeof value === "string" && /^\\d+(?:\\.\\d{1,2})?$/.test(value) ? Number(value) : Number.NaN;
+    typeof value === "string" && /^\d+(?:\.\d{1,2})?$/.test(value) ? Number(value) : Number.NaN;
   if (!Number.isFinite(parsed) || parsed < 0 || Math.abs(Math.round(parsed * 100) - parsed * 100) > 1e-8) {
     throw new ConnectorPayloadError(label + " must be a non-negative amount with at most two decimal places.");
   }
@@ -50,7 +50,7 @@ function money(value: unknown, label: string): number {
 }
 function quantity(value: unknown, label: string): number {
   const parsed = typeof value === "number" ? value :
-    typeof value === "string" && /^\\d+(?:\\.\\d+)?$/.test(value) ? Number(value) : Number.NaN;
+    typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : Number.NaN;
   if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1_000_000) throw new ConnectorPayloadError(label + " must be greater than zero and no more than 1,000,000.");
   return parsed;
 }
