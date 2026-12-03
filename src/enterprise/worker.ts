@@ -96,7 +96,7 @@ export async function authorizeEnterpriseDispatch(token: string): Promise<Verifi
 /** Re-verify a completed worker token only after the isolated worker has consumed its nonce. */
 export async function authorizeCompletedEnterpriseDispatch(token: string): Promise<VerifiedEnterpriseWorkerDispatch> {
   const trust = trustConfig();
-  if (!trust || !process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) {
+  if (!trust) {
     throw new EnterpriseSolutionJobUnavailable("Control-plane dispatch trust is unavailable; artifact persistence is blocked.");
   }
   const replayStore = await createEnterpriseCompletedJobDispatchConfirmationStore();
