@@ -7,7 +7,7 @@ export type CanonicalSalesOrder = {
   customerPurchaseOrder: string;
   currency: string;
   requestedDeliveryDate: string;
-  items: Array<{ materialId: string; quantity: number; unit: string; netAmount: number }>;
+  items: Array<{ lineId: string; materialId: string; quantity: number; unit: string; netAmount: number }>;
 };
 
 export class ConnectorPayloadError extends Error {
@@ -24,13 +24,15 @@ function text(value: unknown, label: string, max = 128): string {
 }
 function isoDate(value: unknown, label: string): string {
   const raw = text(value, label, 10);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(raw) || new Date(raw + "T00:00:00.000Z").toISOString().slice(0, 10) !== raw) {
+  let normalized = "";
+  try { normalized = new Date(raw + "T00:00:00.000Z").toISOString().slice(0, 10); } catch { normalized = ""; }
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(raw) || normalized !== raw) {
     throw new ConnectorPayloadError(label + " must be a real YYYY-MM-DD date.");
   }
   return raw;
 }
 function money(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || Math.round(value * 100) !== value * 100) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || Math.abs(Math.round(value * 100) - value * 100) > 1e-8) {
     throw new ConnectorPayloadError(label + " must be a non-negative amount with at most two decimal places.");
   }
   return value;
@@ -57,7 +59,7 @@ function canonical(value: unknown): CanonicalSalesOrder {
     requestedDeliveryDate: isoDate(root.requestedDeliveryDate, "requestedDeliveryDate"),
     items: root.items.map((item, index) => {
       const row = record(item, "items[" + index + "]");
-      const fields = ["materialId", "quantity", "unit", "netAmount"];
+      const fields = ["lineId", "materialId", "quantity", "unit", "netAmount"];
       if (Object.keys(row).some(key => !fields.includes(key))) throw new ConnectorPayloadError("items[" + index + "] contains an unmapped field.");
       return {
         materialId: text(row.materialId, "items[" + index + "].materialId"),
@@ -77,9 +79,9 @@ export function mapSapToSaas(payload: unknown): CanonicalSalesOrder {
   if (Object.keys(itemNav).some(key => key !== "results") || !Array.isArray(itemNav.results)) throw new ConnectorPayloadError("SAP to_Item.results is required.");
   const items = itemNav.results.map((raw, index) => {
     const item = record(raw, "SAP item " + index);
-    const fields = ["Material", "RequestedQuantity", "RequestedQuantityUnit", "NetAmount"];
+    const fields = ["SalesOrderItem", "Material", "RequestedQuantity", "RequestedQuantityUnit", "NetAmount"];
     if (Object.keys(item).some(key => !fields.includes(key))) throw new ConnectorPayloadError("SAP item contains an unmapped field.");
-    return { materialId: item.Material, quantity: item.RequestedQuantity, unit: item.RequestedQuantityUnit, netAmount: item.NetAmount };
+    return { lineId: item.SalesOrderItem, materialId: item.Material, quantity: item.RequestedQuantity, unit: item.RequestedQuantityUnit, netAmount: item.NetAmount };
   });
   return canonical({
     salesOrderId: sap.SalesOrder,
@@ -100,7 +102,7 @@ export function mapSaasToSap(payload: unknown): Record<string, unknown> {
     TransactionCurrency: order.currency,
     RequestedDeliveryDate: order.requestedDeliveryDate,
     to_Item: { results: order.items.map((item, index) => ({
-      SalesOrderItem: String((index + 1) * 10).padStart(6, "0"),
+      SalesOrderItem: item.lineId,
       Material: item.materialId,
       RequestedQuantity: item.quantity,
       RequestedQuantityUnit: item.unit,
