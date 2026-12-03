@@ -6,6 +6,7 @@ import {
   type VerifiedEnterpriseWorkerDispatch,
 } from "./worker-boundary.js";
 import { runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
+import { runKineticEnterpriseCandidate, KineticEnterpriseBridgeUnavailable } from "./kinetic-bridge.js";
 import {
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
@@ -107,6 +108,36 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
     throw new EnterpriseSolutionJobConflict("Solution job is not queued for the signed worker dispatch.");
   }
   await startEnterpriseSolutionJob(dispatch);
+  let kinetic;
+  try {
+    kinetic = await runKineticEnterpriseCandidate({
+      title: String(work.title),
+      description: String(work.description),
+      category: String(work.industry || "business"),
+    });
+  } catch (error) {
+    const reason = error instanceof KineticEnterpriseBridgeUnavailable
+      ? error.message : "Kinetic candidate execution failed closed.";
+    await recordEnterpriseStageEvidence(dispatch, {
+      stageNumber: 1,
+      status: "BLOCKED",
+      durationMs: 0,
+      sourceSha256: dispatch.claims.source_sha256,
+      customerEvidence: { kinetic_execution: "BLOCKED", candidate_attached: false },
+      reason,
+    });
+    const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
+    return {
+      state: "SOLUTION_JOB_BLOCKED",
+      block_reason: "KINETIC_CANDIDATE_UNAVAILABLE",
+      publication_authorized: false,
+      marketplace_authorized: false,
+      payments_enabled: false,
+      business_claim_proven: false,
+      independent_verification: "NOT_PERFORMED",
+      job: blockedJob,
+    };
+  }
   const analysis = await runEnterpriseAnalysis({
     tenantId: dispatch.claims.tenant_id,
     problemId: String(work.problem_id),
@@ -115,7 +146,20 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
     industry: String(work.industry),
     constraints: asConstraints(work.constraints),
   });
-  for (const stage of stagesToPersist(analysis.stages)) {
+  const stages = analysis.stages.map(stage => stage.stageNumber === 1 ? {
+    ...stage,
+    customerEvidence: {
+      ...stage.customerEvidence,
+      kinetic_execution: "CANDIDATE_ATTACHED",
+      kinetic_engine_status: kinetic.engineStatus,
+      kinetic_solution_sha256: kinetic.solutionSha256,
+      kinetic_solution: kinetic.solution,
+      paradox_eater_receipt: kinetic.paradoxEaterReceipt,
+      tether_summary: kinetic.tetherSummary,
+      verification_status: "NOT_VERIFIED",
+    },
+  } : stage);
+  for (const stage of stagesToPersist(stages)) {
     await recordEnterpriseStageEvidence(dispatch, {
       stageNumber: stage.stageNumber,
       status: stage.status,
@@ -128,6 +172,8 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
   const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
   return {
     state: "SOLUTION_JOB_SCORED",
+    kinetic_solution_sha256: kinetic.solutionSha256,
+    kinetic_candidate_attached_to_evidence: true,
     publication_authorized: false,
     marketplace_authorized: false,
     payments_enabled: false,
@@ -201,7 +247,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     const state = typeof result.state === "string" ? result.state : "WORKER_EXECUTION_BLOCKED";
     throw new EnterpriseRemoteWorkerDispatchError(response.status, state);
   }
-  if (result.state !== "SOLUTION_JOB_SCORED" ||
+  if (!["SOLUTION_JOB_SCORED", "SOLUTION_JOB_BLOCKED"].includes(String(result.state)) ||
       result.publication_authorized !== false ||
       result.marketplace_authorized !== false ||
       result.payments_enabled !== false ||
