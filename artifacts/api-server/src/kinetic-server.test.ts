@@ -250,7 +250,7 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       title: "Enterprise third-party and software supply-chain cyber-risk blind spot",
-      description: "Map supplier dependencies and fourth-party concentration; preserve unknowns when evidence is missing.",
+      description: "Large organizations depend on suppliers, subcontractors, cloud services and software vendors. Build an evidence-led supplier dependency graph, qualify evidence freshness and provenance, identify shared-provider concentration, map verified incidents to affected business services, and test recovery and exit options. Missing fourth-party edges must remain UNKNOWN. No supplier scanning, accusation, blocking, contract termination or production change.",
       category: "b2b-third-party-cyber-risk",
     }),
   });
