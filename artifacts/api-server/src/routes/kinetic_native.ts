@@ -75,6 +75,8 @@ router.get("/kinetic/sap-saas-connector/status", (_req, res) => {
     status: "ready",
     connector: "SOLVEX_JIT_SAP_SAAS_CONNECTOR_SANDBOX_V1",
     solutionKind: "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR",
+    // Render injects this immutable revision identifier into each deployed service.
+    buildCommit: process.env.RENDER_GIT_COMMIT ?? null,
   });
 });
 
