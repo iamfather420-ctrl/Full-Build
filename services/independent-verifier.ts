@@ -4,7 +4,6 @@ import { assessEnterpriseVerificationInput } from "../src/enterprise/independent
 
 const port = Number(process.env.PORT ?? 10002);
 const verifierId = process.env.SOLVEX_VERIFIER_ID?.trim() ?? "";
-const verifierProfile = process.env.SOLVEX_VERIFIER_PROFILE?.trim() ?? "";
 const requestToken = process.env.SOLVEX_VERIFIER_REQUEST_TOKEN ?? "";
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be an integer from 1 through 65535.");
@@ -53,7 +52,7 @@ const server = createServer(async (req, res) => {
       status: "READY_FOR_INTEGRITY_ASSESSMENT",
       service: "solvex-independent-verifier",
       verifier_id: verifierId,
-      verifier_profile: verifierProfile,
+      verifier_profile_attestation: "NOT_CONFIGURED",
       factual_verification: "NOT_CONFIGURED",
       signing: "DISABLED",
     });
