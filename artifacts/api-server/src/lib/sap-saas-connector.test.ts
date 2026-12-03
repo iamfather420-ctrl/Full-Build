@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ConnectorPayloadError, mapSapToSaas, mapSaasToSap, runConnectorSandbox } from "./sap-saas-connector.js";
+
+const sap = {
+  SalesOrder: "50001234",
+  SoldToParty: "100045",
+  PurchaseOrderByCustomer: "PO-7788",
+  TransactionCurrency: "USD",
+  RequestedDeliveryDate: "2026-12-18",
+  to_Item: { results: [{ Material: "MAT-100", RequestedQuantity: 12, RequestedQuantityUnit: "EA", NetAmount: 1499.95 }] },
+};
+const saas = {
+  salesOrderId: "50001234", customerId: "100045", customerPurchaseOrder: "PO-7788",
+  currency: "USD", requestedDeliveryDate: "2026-12-18",
+  items: [{ materialId: "MAT-100", quantity: 12, unit: "EA", netAmount: 1499.95 }],
+};
+
+test("maps SAP OData sales order into canonical SaaS order", () => {
+  assert.deepEqual(mapSapToSaas(sap), saas);
+});
+test("maps canonical SaaS order back into SAP OData shape", () => {
+  const result = mapSaasToSap(saas) as typeof sap;
+  assert.equal(result.SalesOrder, sap.SalesOrder);
+  assert.equal(result.to_Item.results[0].Material, "MAT-100");
+  assert.equal(result.to_Item.results[0].SalesOrderItem, "000010");
+});
+test("sandbox produces deterministic payload digests and never writes externally", () => {
+  const a = runConnectorSandbox("SAP_TO_SAAS", sap);
+  const b = runConnectorSandbox("SAP_TO_SAAS", sap);
+  assert.equal(a.outputSha256, b.outputSha256);
+  assert.match(a.inputSha256, /^[a-f0-9]{64}$/);
+  assert.equal(a.state, "PAYLOAD_VALIDATED");
+  assert.equal(a.externalSystemsContacted, false);
+  assert.equal(a.persisted, false);
+  assert.equal(a.productionWriteAuthorized, false);
+});
+test("rejects unmapped SAP fields rather than silently dropping them", () => {
+  assert.throws(() => mapSapToSaas({ ...sap, SecretField: "do-not-drop" }), ConnectorPayloadError);
+});
+test("rejects invalid dates and negative amounts", () => {
+  assert.throws(() => mapSaasToSap({ ...saas, requestedDeliveryDate: "2026-02-31" }), ConnectorPayloadError);
+  assert.throws(() => mapSaasToSap({ ...saas, items: [{ ...saas.items[0], netAmount: -1 }] }), ConnectorPayloadError);
+});
