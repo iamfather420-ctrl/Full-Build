@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { app } from "./kinetic-server";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
 import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
+import { runTetherNetwork } from "./lib/tether-network";
 
 let server: ReturnType<typeof app.listen>;
 let baseUrl: string;
@@ -139,4 +140,20 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.ok(body.executionGuidelines.currentStandaloneLimitations.some((item: string) => /does not execute the full 46-gate/i.test(item)));
   assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
   assert.equal(body.crystalClear.distribution.authorized, false);
+});
+
+test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
+  const network = runTetherNetwork({
+    title: "Russell self-reference set theory contradiction",
+    description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction.",
+    category: "SET_THEORY",
+  });
+  assert.equal(network.corpus.considered, 120);
+  assert.deepEqual(network.corpus.composition, { dfrl: 88, dh: 32 });
+  assert.equal(network.brain.canonical_nodes, 54);
+  assert.ok(network.corpus.activated > 0);
+  assert.ok(network.brain.activated_nodes > 0);
+  assert.ok(network.tether_bubble.event_links > 0);
+  assert.equal(network.tether_bubble.topology, "RUNTIME_DERIVED_ACTIVATION_EVENTS_NOT_CANONICAL_MANIFEST");
+  assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
 });
