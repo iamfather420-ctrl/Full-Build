@@ -13,6 +13,7 @@ import {
   reviewEnterpriseSolutionJob,
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
+  getEnterpriseSourceArtifactForVerifier,
 } from "./solution-jobs.js";
 import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
 
@@ -46,6 +47,49 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
 }
 
 export const enterpriseRouter = Router();
+
+async function requestIndependentIntegrityAssessment(principal: EnterprisePrincipal, jobId: string) {
+  const baseUrl = process.env.SOLVEX_INDEPENDENT_VERIFIER_URL?.trim();
+  const token = process.env.SOLVEX_INDEPENDENT_VERIFIER_TOKEN ?? "";
+  if (!baseUrl || token.length < 32) {
+    throw new EnterpriseSolutionJobUnavailable("Independent verifier service is not configured; assessment is fail-closed.");
+  }
+  const input = await getEnterpriseSourceArtifactForVerifier(
+    { tenantId: principal.tenantId }, jobId,
+  );
+  let endpoint: URL;
+  try { endpoint = new URL("/verify", baseUrl); }
+  catch { throw new EnterpriseSolutionJobUnavailable("Independent verifier URL is invalid."); }
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      bundle: input.bundle,
+      evidence_bundle_sha256: input.evidenceBundleSha256,
+      source_artifact_base64: Buffer.from(input.sourceArtifact).toString("base64"),
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) {
+    throw new EnterpriseSolutionJobUnavailable(`Independent verifier returned HTTP ${response.status}; assessment is not confirmed.`);
+  }
+  const assessment = await response.json() as Record<string, unknown>;
+  if (assessment.state !== "ASSESSMENT_COMPLETE" ||
+      assessment.integrity !== "VERIFIED" ||
+      assessment.factual_verdict !== "UNVERIFIED" ||
+      assessment.release_authorization !== "BLOCKED" ||
+      assessment.attestation !== "NOT_ISSUED" ||
+      assessment.job_id !== jobId ||
+      assessment.source_sha256 !== input.sourceSha256 ||
+      assessment.evidence_bundle_sha256 !== input.evidenceBundleSha256) {
+    throw new EnterpriseSolutionJobUnavailable("Independent verifier response failed tenant/job/digest/status binding checks.");
+  }
+  return assessment;
+}
+
 
 enterpriseRouter.get("/readyz", async (_req, res) => {
   const probe = await probeEnterpriseDatabase();
@@ -278,6 +322,45 @@ enterpriseRouter.post("/solution-jobs/:jobId/review", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "SOLUTION_REVIEW_NOT_CONFIRMED" });
+  }
+});
+
+
+/** Runs a separately deployed integrity assessment. It cannot assert factual truth or authorize release. */
+enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "INDEPENDENT_ASSESSMENT_AUTHORITY_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const assessment = await requestIndependentIntegrityAssessment(principal, req.params.jobId);
+    res.status(200).json({
+      state: "INDEPENDENT_INTEGRITY_ASSESSMENT_COMPLETE",
+      assessment,
+      factual_verification: "UNVERIFIED",
+      release_authorization: "BLOCKED",
+      production_signature: "NOT_ISSUED",
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "INDEPENDENT_ASSESSMENT_BLOCKED", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "INDEPENDENT_ASSESSMENT_INPUT_INCOMPLETE", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "INDEPENDENT_ASSESSMENT_NOT_CONFIRMED" });
   }
 });
 
