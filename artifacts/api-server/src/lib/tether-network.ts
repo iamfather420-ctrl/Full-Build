@@ -5,7 +5,7 @@ import { NodeRegistry } from "../../../../src/nodes/NodeRegistry";
 
 type ParadoxRecord = { id: string; name: string; domain: string; text: string; source: string; scope: string };
 type NodeRecord = { id: string; name: string; category: string; purpose: string; mode: string };
-type Activation = { id: string; score: number; matched_terms: string[]; status: "ACTIVATED" | "DORMANT" };
+type Activation = { id: string; score: number; matched_terms: string[]; named_matched_terms: string[]; status: "ACTIVATED" | "DORMANT" };
 type EvidenceHypothesis = { id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string };
 
 const STOP = new Set([
@@ -117,8 +117,18 @@ export function runTetherNetwork(problem: { title: string; description: string; 
   const minimumDistinctSignals = 2;
   const paradoxStates: Activation[] = paradoxes.map((p, index) => {
     const matched = overlap(discriminatingProblemTerms, paradoxTermSets[index]);
-    const activated = matched.length >= minimumDistinctSignals;
-    return { id: p.id, score: matched.length, matched_terms: matched, status: activated ? "ACTIVATED" : "DORMANT" };
+    // At least one discriminating signal must match the paradox identity/domain,
+    // not merely a generic phrase buried in its formal description.
+    const namedTerms = tokens([p.id, p.name, p.domain]);
+    const namedMatched = overlap(discriminatingProblemTerms, namedTerms);
+    const activated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
+    return {
+      id: p.id,
+      score: matched.length,
+      matched_terms: matched,
+      named_matched_terms: namedMatched,
+      status: activated ? "ACTIVATED" : "DORMANT"
+    };
   });
   const active = paradoxStates.filter((p) => p.status === "ACTIVATED");
   const executionTrace: Array<Record<string, unknown>> = [];
@@ -216,7 +226,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     model: "TETHER_BUBBLE_EVENT_DRIVEN_GRAPH_V1",
     status: active.length && activatedNodes.length ? "ACTIVATION_PROPAGATED" : "NO_RELEVANT_ACTIVATION",
     execution_semantics: "CONCURRENT_PROBLEM_CONDITIONED_ACTIVATION_WITH_NODE_PROPAGATION",
-    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY", maxDocumentFrequency, minimumDistinctSignals, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
+    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH", maxDocumentFrequency, minimumDistinctSignals, requiresNamedOrDomainMatch: true, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
     brain: { canonical_nodes: nodes.length, activated_nodes: activatedNodes.length, activated_node_ids: activatedNodes.map((n) => n.id) },
     tether_bubble: {
       event_links: tetherEvents.length,
