@@ -17,5 +17,5 @@ test("builds a SAP On-Prem to SaaS JIT integration solution with explicit bounda
   assert.ok(result.acceptanceTests.length >= 8);
 });
 test("does not apply the SAP playbook to unrelated problem domains", () => {
-  assert.equal(buildSapSaasIntegrationSolution({ title: "late invoices", description: "receivables", category: "finance" }), null);
+  assert.equal(buildSapSaasIntegrationSolution({ title: "Enterprise late-invoice cash-flow pressure", description: "B2B suppliers report customers paying after invoice due dates.", category: "b2b-cash-flow" }), null);
 });
