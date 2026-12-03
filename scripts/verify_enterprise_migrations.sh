@@ -32,18 +32,25 @@ fi
 host="${BASH_REMATCH[3]}"
 raw_label="${host%%.*}"
 endpoint_id="${raw_label%-pooler}"
+# Public Neon Auth fallback compiled into src/auth/neonAuthClient.ts.
+# This branch is not a disposable migration target. Refuse it even when the
+# pinned id is edited to match the pooler hostname.
+public_auth_fallback_endpoint_id="ep-silent-mode-b4j1qb27"
 neon_host=no
 [[ "$host" == *.neon.tech ]] && neon_host=yes
 pooler_label=no
 [[ "$raw_label" == *-pooler ]] && pooler_label=yes
 pin_match=no
 [[ "$neon_host" == yes && "$endpoint_id" == "$SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID" ]] && pin_match=yes
+auth_fallback=no
+[[ "$endpoint_id" == "$public_auth_fallback_endpoint_id" ]] && auth_fallback=yes
 
 print_endpoint_attestation() {
   echo "migration_host_is_neon_tech=${neon_host}"
   echo "migration_label_has_pooler_suffix=${pooler_label}"
   echo "migration_endpoint_pin=${SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID}"
   echo "migration_endpoint_matches_pin=${pin_match}"
+  echo "migration_endpoint_is_public_auth_fallback=${auth_fallback}"
   if [[ "$neon_host" == yes ]]; then
     echo "migration_endpoint_id=${endpoint_id}"
   else
@@ -54,6 +61,12 @@ print_endpoint_attestation() {
 if [[ "$attest_only" -eq 1 ]]; then
   print_endpoint_attestation
   exit 0
+fi
+
+if [[ "$auth_fallback" == yes ]]; then
+  echo "BLOCKED: migration URL endpoint is the public Neon Auth fallback branch. Enterprise migrations were not applied." >&2
+  print_endpoint_attestation >&2
+  exit 2
 fi
 
 # Gate on the raw hostname label. Pooler stripping is reported above but does
