@@ -69,7 +69,7 @@ function buildLateInvoiceSolution(problem: { title: string; description: string;
 router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   if (req.path === "/kinetic/execute") {
     const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
-    const supplied = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+    const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
     const expectedBytes = Buffer.from(expected);
     const suppliedBytes = Buffer.from(supplied);
     if (!expected || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
