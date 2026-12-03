@@ -188,7 +188,9 @@ test("third-party supply-chain risk receives a domain-specific candidate and rej
   assert.equal(body.crystalClear.distribution.authorized, false);
   assert.equal(body.routingAssessment.solutionType, "SOVEREIGN_HOLD");
   assert.equal(body.tetherNetwork.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
-  assert.ok(body.tetherNetwork.corpus.activated < 20, "generic enterprise language must not activate most of the 120-key registry");
+  assert.ok(body.tetherNetwork.corpus.activated <= 5, "only high-specificity, low-document-frequency signals may activate paradox records");
+  assert.equal(body.tetherNetwork.corpus.activationPolicy.method, "CORPUS_DERIVED_DOCUMENT_FREQUENCY");
+  assert.equal(body.tetherNetwork.corpus.activationPolicy.minimumDistinctSignals, 2);
   assert.equal(body.routingAssessment.confidence, 0);
 });
 
