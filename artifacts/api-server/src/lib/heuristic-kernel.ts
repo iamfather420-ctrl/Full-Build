@@ -100,7 +100,7 @@ function selectKeys(problemText: string, count: number = 2): HistoricalKey[] {
     .filter(word => word.length > 2 && !GENERIC_KEY_TERMS.has(word)));
   const scored = HISTORICAL_KEYS.map(key => ({
     key,
-    matchedTerms: toTags([key.name]).filter(tag => words.has(tag)),
+    matchedTerms: toTags(key.name).filter(tag => words.has(tag)),
   })).filter(item => item.matchedTerms.length > 0)
     .sort((a, b) => b.matchedTerms.length - a.matchedTerms.length || a.key.name.localeCompare(b.key.name));
   return scored.slice(0, count).map(item => item.key);
