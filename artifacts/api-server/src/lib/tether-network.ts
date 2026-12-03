@@ -8,7 +8,21 @@ type NodeRecord = { id: string; name: string; category: string; purpose: string;
 type Activation = { id: string; score: number; matched_terms: string[]; status: "ACTIVATED" | "DORMANT" };
 type EvidenceHypothesis = { id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string };
 
-const STOP = new Set(["the","and","for","with","from","that","this","into","when","where","what","which","does","not","all","are","can","under","over","its","their","then","than","through","between","within","without","using","based","must","only","paradox","contradiction","conflict","problem","issue","solution","analysis","system","theory","unresolved"]);
+const STOP = new Set([
+  "the","and","for","with","from","that","this","into","when","where","what","which","does","not","all","are","can","under","over","its","their","then","than","through","between","within","without","using","based","must","only","paradox","contradiction","conflict","problem","issue","solution","analysis","system","theory","unresolved",
+  // Generic enterprise vocabulary must not create spurious paradox or node activation.
+  "enterprise","organization","organizations","business","company","companies","supplier","suppliers",
+  "vendor","vendors","third","fourth","party","parties","supply","chain","software","cyber","security",
+  "risk","risks","resilience","dependency","dependencies","provider","providers","cloud","service","services",
+  "data","access","privilege","process","processes","contract","contracts","procurement","legal","operations",
+  "operational","incident","incidents","evidence","verified","verification","proof","source","sources",
+  "public","report","global","large","critical","impact","owner","owners","workflow","workflows",
+  "integration","integrations","audit","auditable","privacy","confidentiality","continuity","recovery",
+  "concentration","exposure","baseline","measurement","measurements","human","authorization","approval",
+  "approved","candidate","customer","customers","challenge","challenges","vulnerability","vulnerabilities",
+  "subcontractor","subcontractors","hosting","region","regions","assessment","assessments","questionnaire",
+  "questionnaires","current","records","record","known","unknown","missing","stale","fragmented"
+]);
 function tokens(value: string): Set<string> {
   return new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((x) => x.length > 2 && !STOP.has(x)));
 }
