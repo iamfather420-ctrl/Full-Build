@@ -2,7 +2,7 @@ import { Router } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
-import { runTetherNetwork } from "../lib/tether-network";
+import { ingestWithParadoxEater } from "../lib/paradox-eater";
 import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution";
 
 const router = Router();
@@ -104,7 +104,8 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const hypotheses = (rawHypotheses ?? []) as Array<{ id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string }>;
   const input: ParadoxState = { title: `${title}\n\n${description}`, category, entropy: 0, ageMs: 0 };
   const heuristic = resolveHeuristic(input);
-  const tetherNetwork = runTetherNetwork(problem, hypotheses);
+  const paradoxEater = ingestWithParadoxEater(problem, hypotheses);
+  const tetherNetwork = paradoxEater.tetherNetwork;
   const domainSolution = buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
@@ -151,7 +152,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       { name: "21% Iris First Protocol", intent: "Preserve the user's named Iris-first prioritization protocol.", runtimeStatus: "REFERENCE_ONLY; EXECUTABLE_CONTRACT_NOT_CONNECTED" },
       { name: "Z3/SMT Formal Verification", intent: "Prove only explicitly encoded properties within the solver's stated model and bounds.", runtimeStatus: "NOT_CONNECTED_TO_THIS_STANDALONE_ROUTE" },
       { name: "46-gate verification framework", intent: "Treat gates as security/release checkpoints, not as a solution score.", runtimeStatus: "NOT_RUN_BY_THIS_STANDALONE_ROUTE" },
-      { name: "120 paradox reasoning foundation", intent: "Use documented paradoxes as reasoning constraints, never as a score or proof.", runtimeStatus: "NOT_CONNECTED_TO_THIS_STANDALONE_ROUTE" },
+      { name: "120 paradox reasoning foundation", intent: "Use documented paradoxes as reasoning constraints, never as a score or proof.", runtimeStatus: "CONNECTED_THROUGH_PARADOX_EATER_AND_TETHER_BUBBLE_ROUTING; NOT_PROOF" },
       { name: "21-stage evidence lifecycle", intent: "Track evidence from intake through validation, review, authorization and verification.", runtimeStatus: "NOT_CONNECTED_TO_THIS_STANDALONE_ROUTE" }
     ],
     invariant: "A protocol name or declared policy is not evidence that its executable controls are connected, tested or passing."
@@ -175,9 +176,10 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       "Preserve an attributable audit record and a defined rollback/recovery path for consequential changes."
     ],
     currentStandaloneLimitations: [
-      "This standalone Kinetic route does not execute the full 46-gate framework, 21-stage evidence lifecycle, MMTAI v2/v3, NOPOT, Iris First or Z3 formal verification; these are declared references, not passing runtime checks.",
+      "The Kinetic resolver, Paradox Eater intake, 120-record paradox corpus, Tether Bubble event routing and canonical 54-node registry are connected in this route; activation is deterministic routing, not semantic proof.",
+      "The full 46-gate framework, 21-stage evidence lifecycle, MMTAI v2/v3, NOPOT, Iris First and Z3 formal verification remain outside this standalone route.",
       "Independent evidence retrieval, independent verifier attestation, durable immutable audit persistence and signed release authorization remain disconnected.",
-      "No Daisy 54-node subsystem is included in this Kinetic service."
+      "The Daisy cognitive runtime / Daisy OS is not included; only the canonical 54-node registry is used as Tether routing targets."
     ]
   };
   const manifest = createCrystalClearManifest({ problem, solution });
@@ -196,6 +198,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       explanation: "Kinetic generated a domain-specific candidate plan. External evidence, business baseline validation, independent verification, durable immutable audit storage, and release authorization are not connected."
     },
     engine: { ...kernelStatus(), businessSolutionMode: domainSolution ? "DOMAIN_PLAYBOOK" : "EXPLORATORY_ONLY" },
+    paradoxEater: paradoxEater.receipt,
     tetherNetwork,
     routingAssessment: heuristic,
     input: problem,
