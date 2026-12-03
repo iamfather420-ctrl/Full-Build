@@ -26,23 +26,28 @@ function isoDate(value: unknown, label: string): string {
   const raw = text(value, label, 10);
   let normalized = "";
   try { normalized = new Date(raw + "T00:00:00.000Z").toISOString().slice(0, 10); } catch { normalized = ""; }
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(raw) || normalized !== raw) {
-    throw new ConnectorPayloadError(label + " must be a real YYYY-MM-DD date.");
-  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || normalized !== raw) throw new ConnectorPayloadError(label + " must be a real YYYY-MM-DD date.");
   return raw;
 }
 function money(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || Math.abs(Math.round(value * 100) - value * 100) > 1e-8) {
+  const parsed = typeof value === "number" ? value :
+    typeof value === "string" && /^\d+(?:\.\d{1,2})?$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isFinite(parsed) || parsed < 0 || Math.abs(Math.round(parsed * 100) - parsed * 100) > 1e-8) {
     throw new ConnectorPayloadError(label + " must be a non-negative amount with at most two decimal places.");
   }
-  return value;
+  return parsed;
 }
 function quantity(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1_000_000) throw new ConnectorPayloadError(label + " must be greater than zero and no more than 1,000,000.");
-  return value;
+  const parsed = typeof value === "number" ? value :
+    typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1_000_000) throw new ConnectorPayloadError(label + " must be greater than zero and no more than 1,000,000.");
+  return parsed;
 }
 function hash(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  let serialized: string | undefined;
+  try { serialized = JSON.stringify(value); } catch { serialized = undefined; }
+  if (typeof serialized !== "string") throw new ConnectorPayloadError("payload must be valid JSON data.");
+  return createHash("sha256").update(serialized).digest("hex");
 }
 function canonical(value: unknown): CanonicalSalesOrder {
   const root = record(value, "Canonical SaaS order");
@@ -62,6 +67,7 @@ function canonical(value: unknown): CanonicalSalesOrder {
       const fields = ["lineId", "materialId", "quantity", "unit", "netAmount"];
       if (Object.keys(row).some(key => !fields.includes(key))) throw new ConnectorPayloadError("items[" + index + "] contains an unmapped field.");
       return {
+        lineId: text(row.lineId, "items[" + index + "].lineId", 12),
         materialId: text(row.materialId, "items[" + index + "].materialId"),
         quantity: quantity(row.quantity, "items[" + index + "].quantity"),
         unit: text(row.unit, "items[" + index + "].unit", 12).toUpperCase(),
@@ -101,7 +107,7 @@ export function mapSaasToSap(payload: unknown): Record<string, unknown> {
     PurchaseOrderByCustomer: order.customerPurchaseOrder,
     TransactionCurrency: order.currency,
     RequestedDeliveryDate: order.requestedDeliveryDate,
-    to_Item: { results: order.items.map((item, index) => ({
+    to_Item: { results: order.items.map(item => ({
       SalesOrderItem: item.lineId,
       Material: item.materialId,
       RequestedQuantity: item.quantity,
