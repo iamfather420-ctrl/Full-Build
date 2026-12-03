@@ -48,7 +48,8 @@ CONFLICT: both layers describe the same position in the same inscription but dis
 
 TASK: Run the existing SOLVEX Kinetic/Tether Bubble baseline on this contradiction. Keep Source Claim A and Source Claim B as separate competing claims. Identify which paradox records and nodes the current router activates from the explicit evidence. Do not convert sign IDs into invented meanings, do not infer a translation, and do not treat a lexical match as proof. If the current runtime cannot compare or adjudicate the branches, say so explicitly and return UNRESOLVED rather than choosing one.
 
-OUTPUT REQUIREMENT: preserve the inscription identifier, position, both exact readings, both sign sequences, source provenance, and the disputed position. Separate observed source facts from engine-generated routing signals and unknowns. This is a baseline capability test, not a claim that Linear A has been deciphered. Category: linear-a-contradiction-baseline.`
+OUTPUT REQUIREMENT: preserve the inscription identifier, position, both exact readings, both sign sequences, source provenance, and the disputed position. Separate observed source facts from engine-generated routing signals and unknowns. This is a baseline capability test, not a claim that Linear A has been deciphered. Category: linear-a-contradiction-baseline.`,
+        category: "linear-a-contradiction-baseline"
       };
       void (async () => {
         try {
