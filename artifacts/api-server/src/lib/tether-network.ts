@@ -52,7 +52,7 @@ function analyzeCompetingHypotheses(hypotheses: EvidenceHypothesis[], paradoxes:
     hypotheses: branches, sharedEvidenceTokens: shared,
     conflictDetected: normalized.length > 1 && sameUnit && sameFeature,
     adjudication: "UNRESOLVED",
-    adjudicationReason: "The router can compare branch-specific evidence tokens but has no independent palaeographic evidence or validated decipherment model to select a reading.",
+    adjudicationReason: "The router can compare branch-specific evidence tokens but has no independent, domain-specific evidence model or validated adjudicator to select between the competing claims.",
     proofBoundary: "A paradox match, token overlap, or activation event is not evidence that a sign reading is correct.",
   };
 }
