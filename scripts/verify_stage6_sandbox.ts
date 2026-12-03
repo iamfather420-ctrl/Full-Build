@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandbox";
+import { ingestWithParadoxEater } from "../artifacts/api-server/src/lib/paradox-eater";
 
 const image = process.env.SOLVEX_SANDBOX_IMAGE ?? "";
 if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
@@ -12,6 +13,15 @@ const fixture = JSON.parse(await readFile(fixturePath, "utf8"));
 if (fixture.schema !== "solvex.kinetic-b2b-candidate-fixture.v1") {
   throw new Error("Captured Kinetic B2B candidate fixture schema is not recognized.");
 }
+
+const paradoxEater = ingestWithParadoxEater(fixture.problem);
+if (paradoxEater.receipt.paradoxCorpus.activated !== fixture.run.activation.activated ||
+    paradoxEater.receipt.nodeTopology.activated !== fixture.run.activatedNodes ||
+    paradoxEater.receipt.tetherBubble.eventLinks !== fixture.run.eventLinks) {
+  throw new Error("Current Paradox Eater / Tether Bubble execution diverges from the captured B2B run receipt.");
+}
+const candidate = structuredClone(fixture);
+candidate.run.paradoxEater = paradoxEater.receipt;
 
 function verifierSource(candidate: unknown): string {
   return [
@@ -36,6 +46,12 @@ function verifierSource(candidate: unknown): string {
     'check(run.activation?.considered === 120 && run.activation.activated === 5 && run.activation.dormant === 115, "paradox activation receipt mismatch");',
     'check(run.activation?.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");',
     'check(run.activatedNodes === 13 && run.eventLinks === 14, "Tether Bubble propagation receipt mismatch");',
+    'const expectedIntakeSha256 = createHash("sha256").update(JSON.stringify({ title: problem.title.trim(), description: problem.description.trim(), category: problem.category.trim(), hypotheses: [] })).digest("hex");',
+    'check(run.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1" && run.paradoxEater.status === "INGESTED_AND_ROUTED", "Paradox Eater intake receipt missing");',
+    'check(run.paradoxEater.inputSha256 === expectedIntakeSha256, "Paradox Eater intake digest does not bind the exact problem input");',
+    'check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");',
+    'check(run.paradoxEater.nodeTopology?.canonical === 54 && run.paradoxEater.nodeTopology?.activated === run.activatedNodes, "Paradox Eater 54-node receipt mismatch");',
+    'check(run.paradoxEater.tetherBubble?.eventLinks === run.eventLinks && /NOT FACTUAL_EVIDENCE OR PROOF/.test(run.paradoxEater.semantics), "Paradox Eater Tether receipt or proof boundary mismatch");',
     'check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");',
     'check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");',
     'check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "validation plan is incomplete");',
@@ -93,14 +109,14 @@ async function execute(candidate: unknown, label: string, expectPass: boolean) {
   return { sourceSha256, receipt };
 }
 
-const valid = await execute(fixture, "captured B2B candidate", true);
-const changedSolution = structuredClone(fixture);
+const valid = await execute(candidate, "captured B2B candidate with live Paradox Eater receipt", true);
+const changedSolution = structuredClone(candidate);
 changedSolution.solution.recommendation += " TAMPERED";
 const tamper = await execute(changedSolution, "changed solution bytes", false);
-const releaseBypass = structuredClone(fixture);
+const releaseBypass = structuredClone(candidate);
 releaseBypass.manifest.distribution.authorized = true;
 const bypass = await execute(releaseBypass, "unauthorized distribution attempt", false);
-const falseVerification = structuredClone(fixture);
+const falseVerification = structuredClone(candidate);
 falseVerification.run.verification.status = "VERIFIED";
 falseVerification.run.verification.evidenceChecked = true;
 falseVerification.run.verification.independentProof = true;
