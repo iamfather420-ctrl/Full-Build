@@ -81,35 +81,25 @@ if (HISTORICAL_KEYS.length !== 120) {
 // ── Key selector ────────────────────────────────────────────────────────────────
 // Scores each historical key against the paradox title using tag overlap.
 // Deterministic: same title always produces same ranking.
-function selectKeys(title: string, count: number = 2): HistoricalKey[] {
-  const words = title.toLowerCase().split(/[\s\W]+/).filter(w => w.length > 2);
+const GENERIC_KEY_TERMS = new Set([
+  "the", "and", "for", "with", "from", "that", "this", "into", "when", "where",
+  "what", "which", "does", "not", "all", "are", "can", "under", "over", "its",
+  "their", "then", "than", "through", "between", "within", "without", "using",
+  "based", "must", "only", "paradox", "contradiction", "conflict", "problem",
+  "issue", "solution", "analysis", "system", "theory", "case", "unresolved",
+  "new", "enterprise", "organization", "organizations"
+]);
 
-  const scored = HISTORICAL_KEYS.map(key => {
-    let score = 0;
-    for (const tag of key.tags) {
-      for (const word of words) {
-        if (word.includes(tag) || tag.includes(word)) {
-          score += tag === word ? 2 : 1; // exact match weighted higher
-        }
-      }
-    }
-    return { key, score };
-  });
-
-  const matched = scored.filter(x => x.score > 0).sort((a, b) => b.score - a.score);
-
-  if (matched.length === 0) {
-    // Fallback: Achilles (universal convergence) + Sorites (boundary resolution)
-    return [HISTORICAL_KEYS[0], HISTORICAL_KEYS[6]];
-  }
-
-  // Ensure primary and secondary are different resolution types where possible
-  const primary = matched[0].key;
-  const secondary = matched.find(
-    (x, i) => i > 0 && x.key.resolutionType !== primary.resolutionType
-  )?.key ?? (matched[1]?.key ?? HISTORICAL_KEYS[6]);
-
-  return [primary, secondary].slice(0, count);
+/** Select only exact, non-generic token matches; never inject fallback keys. */
+function selectKeys(problemText: string, count: number = 2): HistoricalKey[] {
+  const words = new Set(problemText.toLowerCase().split(/[\s\W_]+/)
+    .filter(word => word.length > 2 && !GENERIC_KEY_TERMS.has(word)));
+  const scored = HISTORICAL_KEYS.map(key => ({
+    key,
+    matchedTerms: key.tags.filter(tag => words.has(tag)),
+  })).filter(item => item.matchedTerms.length > 0)
+    .sort((a, b) => b.matchedTerms.length - a.matchedTerms.length || a.key.name.localeCompare(b.key.name));
+  return scored.slice(0, count).map(item => item.key);
 }
 
 // ── Constant-time comparison (side-channel hardened) ──────────────────────────
@@ -143,11 +133,23 @@ export interface ResolutionVector {
 
 // ── Synthesis Engine ─────────────────────────────────────────────────────────────
 export function resolveHeuristic(state: ParadoxState): ResolutionVector {
-  const { category, entropy, ageMs, title } = state;
-  const executionPath: string[] = ["SYNTHESIS_ENGINE_v2.0"];
-
-  // Stage 1: KEYING — select historical resolution keys
+  const { category, entropy, ageMs, title } = st  // Stage 1: KEYING — require two distinct, evidence-matched historical keys.
   executionPath.push("STAGE_1:KEYING");
+  const selectedKeys = selectKeys(title, 2);
+  if (selectedKeys.length < 2) {
+    executionPath.push("NO_TWO_KEY_MATCH:SOVEREIGN_HOLD");
+    return {
+      solutionType: "SOVEREIGN_HOLD",
+      directive: "No two distinct historical keys met the exact non-generic relevance threshold. Hold for an explicit domain adapter; do not inject unrelated fallback paradoxes.",
+      rationale: "The 120-record registry was available for comparison, but fewer than two relevant keys were identified by exact token overlap. This routing hold is not proof that no solution exists.",
+      confidence: 0,
+      lamportWeight: 0,
+      executionPath,
+      confidenceSemantics: "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF",
+    };
+  }
+  const [primary, secondary] = selectedKeys;
+E_1:KEYING");
   const [primary, secondary] = selectKeys(title, 2);
   executionPath.push(`KEY_PRIMARY:${primary.name}`);
   executionPath.push(`KEY_SECONDARY:${secondary.name}`);
