@@ -312,3 +312,64 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
   assert.match(network.execution_trace.semantics, /NOT A TRANSCRIPT OF NODE THOUGHTS/);
   assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
 });
+
+
+test("Kinetic generates the SAP On-Prem to SaaS JIT solution and keeps release blocked", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "SAP On-Prem to vendor SaaS bidirectional integration",
+      description: "Enterprise client is blocking a $150,000/year contract. The supplied baseline estimates $50,000 internal development cost and a six-week integration bottleneck. Deliver a serverless JIT middleware REST API connector with bidirectional schema mapping and a payload verification sandbox.",
+      category: "B2B Enterprise SaaS",
+    }),
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(body.solution?.solutionKind, "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR");
+  assert.equal(body.solution?.financialAssessment?.proposedCommercialModel?.firstYearTotalUsd, 45000);
+  assert.equal(body.solution?.verificationStatus, "TECHNICAL_SANDBOX_IMPLEMENTED; CUSTOMER_SCHEMAS_AND_LIVE_CONNECTIVITY_NOT_VERIFIED");
+  assert.equal(body.verification?.status, "NOT_VERIFIED");
+  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
+  assert.equal(body.crystalClear?.distribution?.authorized, false);
+});
+
+
+test("authenticated SAP connector preview validates payload without external writes", async () => {
+  const previous = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "test-only-kinetic-execution-token";
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/sap-saas-connector/preview`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer test-only-kinetic-execution-token",
+      },
+      body: JSON.stringify({
+        direction: "SAP_TO_SAAS",
+        payload: {
+          SalesOrder: "50001234",
+          SoldToParty: "100045",
+          PurchaseOrderByCustomer: "PO-7788",
+          TransactionCurrency: "USD",
+          RequestedDeliveryDate: "2026-12-18",
+          to_Item: { results: [{ SalesOrderItem: "000010", Material: "MAT-100", RequestedQuantity: 12, RequestedQuantityUnit: "EA", NetAmount: 1499.95 }] },
+        },
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.state, "PAYLOAD_VALIDATED");
+    assert.match(body.inputSha256, /^[a-f0-9]{64}$/);
+    assert.match(body.outputSha256, /^[a-f0-9]{64}$/);
+    assert.equal(body.mappedPayload.items[0].lineId, "000010");
+    assert.equal(body.externalSystemsContacted, false);
+    assert.equal(body.persisted, false);
+    assert.equal(body.productionWriteAuthorized, false);
+    assert.equal(body.releaseAuthorized, false);
+  } finally {
+    if (previous === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previous;
+  }
+});
