@@ -43,10 +43,15 @@ function quantity(value: unknown, label: string): number {
   if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1_000_000) throw new ConnectorPayloadError(label + " must be greater than zero and no more than 1,000,000.");
   return parsed;
 }
+function stableJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
+  const object = value as Record<string, unknown>;
+  return "{" + Object.keys(object).sort().map(key => JSON.stringify(key) + ":" + stableJson(object[key])).join(",") + "}";
+}
 function hash(value: unknown): string {
-  let serialized: string | undefined;
-  try { serialized = JSON.stringify(value); } catch { serialized = undefined; }
-  if (typeof serialized !== "string") throw new ConnectorPayloadError("payload must be valid JSON data.");
+  let serialized: string;
+  try { serialized = stableJson(value); } catch { throw new ConnectorPayloadError("payload must be valid JSON data."); }
   return createHash("sha256").update(serialized).digest("hex");
 }
 function canonical(value: unknown): CanonicalSalesOrder {
@@ -78,14 +83,16 @@ function canonical(value: unknown): CanonicalSalesOrder {
 }
 
 export function mapSapToSaas(payload: unknown): CanonicalSalesOrder {
-  const sap = record(payload, "SAP payload");
-  const allowed = ["SalesOrder", "SoldToParty", "PurchaseOrderByCustomer", "TransactionCurrency", "RequestedDeliveryDate", "to_Item"];
+  const envelope = record(payload, "SAP payload");
+  if (Object.keys(envelope).some(key => key !== "d")) throw new ConnectorPayloadError("SAP OData envelope contains an unmapped field.");
+  const sap = Object.prototype.hasOwnProperty.call(envelope, "d") ? record(envelope.d, "SAP OData d") : envelope;
+  const allowed = ["SalesOrder", "SoldToParty", "PurchaseOrderByCustomer", "TransactionCurrency", "RequestedDeliveryDate", "to_Item", "__metadata"];
   if (Object.keys(sap).some(key => !allowed.includes(key))) throw new ConnectorPayloadError("SAP payload contains an unmapped top-level field.");
   const itemNav = record(sap.to_Item, "SAP to_Item");
-  if (Object.keys(itemNav).some(key => key !== "results") || !Array.isArray(itemNav.results)) throw new ConnectorPayloadError("SAP to_Item.results is required.");
+  if (Object.keys(itemNav).some(key => key !== "results" && key !== "__metadata") || !Array.isArray(itemNav.results)) throw new ConnectorPayloadError("SAP to_Item.results is required.");
   const items = itemNav.results.map((raw, index) => {
     const item = record(raw, "SAP item " + index);
-    const fields = ["SalesOrderItem", "Material", "RequestedQuantity", "RequestedQuantityUnit", "NetAmount"];
+    const fields = ["SalesOrderItem", "Material", "RequestedQuantity", "RequestedQuantityUnit", "NetAmount", "__metadata"];
     if (Object.keys(item).some(key => !fields.includes(key))) throw new ConnectorPayloadError("SAP item contains an unmapped field.");
     return { lineId: item.SalesOrderItem, materialId: item.Material, quantity: item.RequestedQuantity, unit: item.RequestedQuantityUnit, netAmount: item.NetAmount };
   });
