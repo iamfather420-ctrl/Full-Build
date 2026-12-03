@@ -33,7 +33,14 @@ function analyzeCompetingHypotheses(hypotheses: EvidenceHypothesis[], paradoxes:
       provenance: hypothesis.provenance, evidenceUnit: hypothesis.evidenceUnit,
       disputedFeature: hypothesis.disputedFeature, evidenceTokens: [...hypothesis.normalizedTokens].sort(),
       sharedEvidenceTokens: shared, discriminatingEvidenceTokens: discriminating,
-      branchSpecificParadoxMatches: matches, branchSpecificParadoxMatchCount: matches.length,
+      branchSpecificParadoxMatches: matches,
+      branchSpecificParadoxMatchCount: matches.length,
+      branchSpecificActivation: {
+        status: matches.length ? "BRANCH_SPECIFIC_ROUTING_MATCHES_FOUND" : "NO_BRANCH_SPECIFIC_PARADOX_MATCH",
+        activatedParadoxIds: matches.map((item) => item.paradoxId),
+        activationCount: matches.length,
+        semantics: "DISCRIMINATING_SIGN_ID_OVERLAP_ONLY; NOT SEMANTIC DECIPHERMENT",
+      },
       semantics: "EVIDENCE_TOKEN_COMPARISON_ONLY; NOT SEMANTIC DECIPHERMENT",
     };
   });
@@ -96,6 +103,24 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     const eventId = createHash("sha256").update(JSON.stringify(event)).digest("hex").slice(0, 24);
     executionTrace.push({ event_id: eventId, ...event });
   };
+  // Keep each competing claim isolated and record its discriminating evidence comparison.
+  for (const branch of hypothesisAnalysis?.hypotheses ?? []) {
+    recordTrace({
+      kind: "HYPOTHESIS_BRANCH_COMPARISON",
+      source: "EVIDENCE_HYPOTHESIS",
+      destination: branch.id,
+      trigger_evidence: branch.discriminatingEvidenceTokens,
+      message: {
+        shared_evidence_tokens: branch.sharedEvidenceTokens,
+        branch_specific_paradox_match_count: branch.branchSpecificParadoxMatchCount,
+        branch_specific_activation_status: branch.branchSpecificActivation.status,
+      },
+      state_before: { adjudication: "NOT_EVALUATED" },
+      state_after: { adjudication: "UNRESOLVED" },
+      response: branch.branchSpecificActivation.status,
+      semantics: "ISOLATED_EVIDENCE_TOKEN_COMPARISON; NOT SEMANTIC_DECIPHERMENT_OR_PROOF",
+    });
+  }
   // Record the actual lexical evidence that caused each paradox record to activate.
   for (const activation of active) {
     recordTrace({
@@ -175,7 +200,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     execution_trace: {
       schema_version: "SOLVEX_TETHER_TRACE_V1",
       event_count: executionTrace.length,
-      event_kinds: ["PARADOX_ACTIVATION", "NODE_RECEIVE_AND_AGGREGATE"],
+      event_kinds: ["HYPOTHESIS_BRANCH_COMPARISON", "PARADOX_ACTIVATION", "NODE_RECEIVE_AND_AGGREGATE"],
       semantics: "AUDITABLE_DETERMINISTIC_ROUTER_TRACE; NOT A TRANSCRIPT OF NODE THOUGHTS",
       events: executionTrace,
     },
