@@ -138,6 +138,7 @@ export interface ResolutionVector {
   executionPath: string[];
   primaryKey?: string;
   secondaryKey?: string;
+  confidenceSemantics: "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF";
 }
 
 // ── Synthesis Engine ─────────────────────────────────────────────────────────────
@@ -188,8 +189,8 @@ export function resolveHeuristic(state: ParadoxState): ResolutionVector {
     `matches the structural contradiction embedded in "${title}".`,
     `The ${primary.resolvedBy} framework forces the paradox into equilibrium by reframing`,
     `the contradiction at the correct level of abstraction.`,
-    `Secondary key ${secondary.name} (${secondary.resolvedBy}) provides independent verification`,
-    `via a complementary resolution pathway, raising combined confidence.`,
+    `Secondary key ${secondary.name} (${secondary.resolvedBy}) provides a second heuristic comparison`,
+    `via a complementary routing key; this is not independent verification or proof.`,
     `Entropy at time of collapse: ${(entropy * 100).toFixed(1)}%.`,
     `Category: ${category}. Age: ${Math.round(ageMs / 60000)} minutes.`,
   ].join(" ");
@@ -212,6 +213,7 @@ export function resolveHeuristic(state: ParadoxState): ResolutionVector {
     executionPath,
     primaryKey: primary.name,
     secondaryKey: secondary.name,
+    confidenceSemantics: "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF",
   };
 }
 
