@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
@@ -59,4 +59,34 @@ const receipt = {
   cgroup_memory_limit_bytes: memoryLimit,
   cgroup_oom_events: oomEvents
 };
-process.stdout.write(JSON.stringify(receipt));
+// TEST_ONLY: generate an ephemeral Ed25519 identity inside this isolated
+// verifier process. The private key never leaves the container and is never
+// trusted for production release authorization.
+const verifierId = randomUUID();
+const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+const claims = {
+  v: 1,
+  issuer: 'SOLVEX_STAGE6_SANDBOX_TEST_VERIFIER',
+  audience: 'SOLVEX_STAGE6_HOST_VALIDATOR',
+  verifier_id: verifierId,
+  verifier_profile: 'solvex-stage6-networkless-sandbox-verifier-v1',
+  source_sha256: inputSha,
+  accepted,
+  exit_code: receipt.exit_code,
+  timed_out: receipt.timed_out,
+  cgroup_oom_events: receipt.cgroup_oom_events,
+  verdict: accepted && receipt.timed_out === false && receipt.cgroup_oom_events === 0 ? 'ACCEPTED' : 'REJECTED',
+  nonce: randomUUID(),
+  iat: Math.floor(Date.now() / 1000)
+};
+const payload = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
+const signature = sign(null, Buffer.from(payload, 'utf8'), privateKey).toString('base64url');
+const attestation = {
+  algorithm: 'Ed25519',
+  verifier_id: verifierId,
+  public_key_pem: publicKey.export({ type: 'spki', format: 'pem' }),
+  payload,
+  signature,
+  key_scope: 'TEST_ONLY_EPHEMERAL; NOT_A_PRODUCTION_TRUST_ROOT'
+};
+process.stdout.write(JSON.stringify({ ...receipt, attestation }));

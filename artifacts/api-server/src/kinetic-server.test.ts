@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { app } from "./kinetic-server";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
@@ -242,6 +243,30 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
   assert.match(analysis.adjudicationReason, /domain-specific evidence model/i);
   assert.doesNotMatch(analysis.adjudicationReason, /palaeographic|Linear A|decipherment/i);
   assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
+});
+
+test("Paradox Eater intake is connected to Kinetic and emits a topology-bound receipt", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(JSON.parse(await readFile(
+      new URL("../../../sandbox/fixtures/kinetic-b2b-candidate-2026-12-03.json", import.meta.url),
+      "utf8",
+    )).problem),
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.paradoxEater?.schemaVersion, "SOLVEX_PARADOX_EATER_INTAKE_V1");
+  assert.equal(body.paradoxEater?.status, "INGESTED_AND_ROUTED");
+  assert.match(body.paradoxEater?.inputSha256, /^[a-f0-9]{64}$/);
+  assert.equal(body.paradoxEater?.paradoxCorpus?.considered, 120);
+  assert.deepEqual(body.paradoxEater?.paradoxCorpus?.composition, { dfrl: 88, dh: 32 });
+  assert.equal(body.paradoxEater?.nodeTopology?.canonical, 54);
+  assert.ok(body.paradoxEater?.tetherBubble?.eventLinks > 0);
+  assert.match(body.paradoxEater?.semantics, /NOT FACTUAL_EVIDENCE_OR_PROOF/);
+  assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
+  assert.equal(body.verification?.status, "NOT_VERIFIED");
+  assert.equal(body.crystalClear?.distribution?.authorized, false);
 });
 
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
