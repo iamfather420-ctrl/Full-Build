@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
+import { runTetherNetwork } from "../lib/tether-network";
 
 const router = Router();
 
@@ -80,6 +81,7 @@ router.post("/kinetic/solve", async (req, res) => {
   const problem = { title, description, category };
   const input: ParadoxState = { title: `${title}\n\n${description}`, category, entropy: 0, ageMs: 0 };
   const heuristic = resolveHeuristic(input);
+  const tetherNetwork = runTetherNetwork(problem);
   const domainSolution = buildLateInvoiceSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
@@ -171,6 +173,7 @@ router.post("/kinetic/solve", async (req, res) => {
       explanation: "Kinetic generated a domain-specific candidate plan. External evidence, business baseline validation, independent verification, durable immutable audit storage, and release authorization are not connected."
     },
     engine: { ...kernelStatus(), businessSolutionMode: domainSolution ? "DOMAIN_PLAYBOOK" : "EXPLORATORY_ONLY" },
+    tetherNetwork,
     input: problem,
     solution,
     crystalClear: manifest
