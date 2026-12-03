@@ -51,7 +51,7 @@ function verifierSource(candidate: unknown): string {
     'check(run.paradoxEater.inputSha256 === expectedIntakeSha256, "Paradox Eater intake digest does not bind the exact problem input");',
     'check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");',
     'check(run.paradoxEater.nodeTopology?.canonical === 54 && run.paradoxEater.nodeTopology?.activated === run.activatedNodes, "Paradox Eater 54-node receipt mismatch");',
-    'check(run.paradoxEater.tetherBubble?.eventLinks === run.eventLinks && /NOT FACTUAL_EVIDENCE OR PROOF/.test(run.paradoxEater.semantics), "Paradox Eater Tether receipt or proof boundary mismatch");',
+    'check(run.paradoxEater.tetherBubble?.eventLinks === run.eventLinks && /NOT FACTUAL_EVIDENCE_OR_PROOF/.test(run.paradoxEater.semantics), "Paradox Eater Tether receipt or proof boundary mismatch");',
     'check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");',
     'check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");',
     'check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "validation plan is incomplete");',
