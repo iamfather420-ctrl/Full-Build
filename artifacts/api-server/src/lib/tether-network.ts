@@ -6,6 +6,7 @@ import { NodeRegistry } from "../../../../src/nodes/NodeRegistry";
 type ParadoxRecord = { id: string; name: string; domain: string; text: string; source: string; scope: string };
 type NodeRecord = { id: string; name: string; category: string; purpose: string; mode: string };
 type Activation = { id: string; score: number; matched_terms: string[]; status: "ACTIVATED" | "DORMANT" };
+type EvidenceHypothesis = { id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string };
 
 const STOP = new Set(["the","and","for","with","from","that","this","into","when","where","what","which","does","not","all","are","can","under","over","its","their","then","than","through","between","within","without","using","based","must","only"]);
 function tokens(value: string): Set<string> {
@@ -14,6 +15,41 @@ function tokens(value: string): Set<string> {
 function overlap(a: Set<string>, b: Set<string>): string[] {
   return [...a].filter((term) => b.has(term)).sort();
 }
+
+function analyzeCompetingHypotheses(hypotheses: EvidenceHypothesis[], paradoxes: ParadoxRecord[]) {
+  if (!hypotheses.length) return null;
+  const normalized = hypotheses.map((hypothesis) => ({ ...hypothesis, normalizedTokens: tokens(hypothesis.evidenceTokens.join(" ")) }));
+  const shared = normalized.length > 1
+    ? [...normalized.map((h) => h.normalizedTokens).reduce((a, b) => new Set([...a].filter((x) => b.has(x))))].sort()
+    : [];
+  const branches = normalized.map((hypothesis) => {
+    const discriminating = [...hypothesis.normalizedTokens].filter((term) => !shared.includes(term)).sort();
+    const matches = paradoxes.map((paradox) => ({
+      paradoxId: paradox.id,
+      matchedTerms: overlap(new Set(discriminating), tokens([paradox.id, paradox.name, paradox.domain, paradox.text].join(" "))),
+    })).filter((item) => item.matchedTerms.length > 0);
+    return {
+      id: hypothesis.id, label: hypothesis.label, statement: hypothesis.statement,
+      provenance: hypothesis.provenance, evidenceUnit: hypothesis.evidenceUnit,
+      disputedFeature: hypothesis.disputedFeature, evidenceTokens: [...hypothesis.normalizedTokens].sort(),
+      sharedEvidenceTokens: shared, discriminatingEvidenceTokens: discriminating,
+      branchSpecificParadoxMatches: matches, branchSpecificParadoxMatchCount: matches.length,
+      semantics: "EVIDENCE_TOKEN_COMPARISON_ONLY; NOT SEMANTIC DECIPHERMENT",
+    };
+  });
+  const sameUnit = new Set(normalized.map((h) => h.evidenceUnit)).size === 1;
+  const sameFeature = new Set(normalized.map((h) => h.disputedFeature)).size === 1;
+  return {
+    schemaVersion: "SOLVEX_HYPOTHESIS_BRANCHES_V1",
+    comparisonMode: "BRANCH_ISOLATED_DISCRIMINATING_EVIDENCE",
+    hypotheses: branches, sharedEvidenceTokens: shared,
+    conflictDetected: normalized.length > 1 && sameUnit && sameFeature,
+    adjudication: "UNRESOLVED",
+    adjudicationReason: "The router can compare branch-specific evidence tokens but has no independent palaeographic evidence or validated decipherment model to select a reading.",
+    proofBoundary: "A paradox match, token overlap, or activation event is not evidence that a sign reading is correct.",
+  };
+}
+
 function corpus(): ParadoxRecord[] {
   const dfrl = REAL_88_PARADOX_REGISTRY.map((p) => ({
     id: p.code, name: p.name, domain: p.domain,
@@ -37,8 +73,9 @@ function corpus(): ParadoxRecord[] {
  * All 120 source records are considered; only relevant records fire.
  * Runtime links are observed activation events, not a fabricated canonical tether manifest.
  */
-export function runTetherNetwork(problem: { title: string; description: string; category: string }) {
+export function runTetherNetwork(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = []) {
   const paradoxes = corpus();
+  const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
   const nodes = NodeRegistry.getInstance().getAllNodes() as NodeRecord[];
   if (nodes.length !== 54 || new Set(nodes.map((n) => n.id)).size !== 54) {
     throw new Error(`TETHER_RUNTIME_BLOCKED: expected 54 canonical nodes, found ${nodes.length}`);
@@ -142,6 +179,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
       semantics: "AUDITABLE_DETERMINISTIC_ROUTER_TRACE; NOT A TRANSCRIPT OF NODE THOUGHTS",
       events: executionTrace,
     },
+    hypothesis_analysis: hypothesisAnalysis,
     paradox_activations: paradoxStates,
     node_activations: activatedNodes,
     proof_boundary: {
