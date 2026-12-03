@@ -263,7 +263,7 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
   assert.deepEqual(body.paradoxEater?.paradoxCorpus?.composition, { dfrl: 88, dh: 32 });
   assert.equal(body.paradoxEater?.nodeTopology?.canonical, 54);
   assert.ok(body.paradoxEater?.tetherBubble?.eventLinks > 0);
-  assert.match(body.paradoxEater?.semantics, /NOT FACTUAL_EVIDENCE OR PROOF/);
+  assert.match(body.paradoxEater?.semantics, /NOT FACTUAL_EVIDENCE_OR_PROOF/);
   assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
   assert.equal(body.verification?.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear?.distribution?.authorized, false);
