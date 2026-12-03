@@ -29,7 +29,7 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
     category: "b2b-cash-flow",
     entropy: 0.5,
     ageMs: 0,
-    title: "Enterprise late-invoice cash-flow pressure",
+    title: "Russell set membership and Barber self-reference",
   });
   assert.ok(result.primaryKey);
   assert.ok(result.secondaryKey);
@@ -38,6 +38,16 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   assert.ok(result.directive.includes(result.secondaryKey));
   assert.equal(result.confidenceSemantics, "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF");
   assert.match(result.rationale, /not independent verification or proof/i);
+
+  const unmatched = resolveHeuristic({
+    category: "governance",
+    entropy: 0.5,
+    ageMs: 0,
+    title: "Transparency privacy accountability and confidentiality",
+  });
+  assert.equal(unmatched.solutionType, "SOVEREIGN_HOLD");
+  assert.equal(unmatched.confidence, 0);
+  assert.match(unmatched.directive, /explicit domain adapter/i);
 });
 
 test("health endpoint reports the standalone Kinetic service", async () => {
