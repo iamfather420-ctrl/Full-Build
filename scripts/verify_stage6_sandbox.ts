@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandbox";
-import { ingestWithParadoxEater } from "../artifacts/api-server/src/lib/paradox-eater";
 
 const image = process.env.SOLVEX_SANDBOX_IMAGE ?? "";
 if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
@@ -14,14 +13,51 @@ if (fixture.schema !== "solvex.kinetic-b2b-candidate-fixture.v1") {
   throw new Error("Captured Kinetic B2B candidate fixture schema is not recognized.");
 }
 
-const paradoxEater = ingestWithParadoxEater(fixture.problem);
-if (paradoxEater.receipt.paradoxCorpus.activated !== fixture.run.activation.activated ||
-    paradoxEater.receipt.nodeTopology.activated !== fixture.run.activatedNodes ||
-    paradoxEater.receipt.tetherBubble.eventLinks !== fixture.run.eventLinks) {
-  throw new Error("Current Paradox Eater / Tether Bubble execution diverges from the captured B2B run receipt.");
+// Generate a fresh candidate from the current PR's actual Kinetic HTTP route.
+// The resulting object is then passed across the process boundary into the
+// digest-pinned, networkless sandbox below.
+process.env.KINETIC_TEST_MODE = "true";
+const { app } = await import("../artifacts/api-server/src/kinetic-server");
+const server = app.listen(0, "127.0.0.1");
+await new Promise<void>((resolve) => server.once("listening", resolve));
+const address = server.address();
+if (!address || typeof address === "string") throw new Error("Kinetic sandbox-input server did not bind a TCP port.");
+let generated: any;
+try {
+  const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(fixture.problem),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!response.ok) throw new Error(`Current Kinetic route returned HTTP ${response.status}: ${await response.text()}`);
+  generated = await response.json();
+} finally {
+  await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
-const candidate = structuredClone(fixture);
-candidate.run.paradoxEater = paradoxEater.receipt;
+const tether = generated.tetherNetwork;
+const candidate = {
+  schema: fixture.schema,
+  sourceCommit: process.env.GITHUB_SHA ?? "unknown",
+  problem: generated.input,
+  solution: generated.solution,
+  manifest: generated.crystalClear,
+  run: {
+    title: generated.input.title,
+    status: generated.status,
+    verification: generated.verification,
+    engine: generated.engine,
+    activation: {
+      considered: tether.corpus.considered,
+      activated: tether.corpus.activated,
+      dormant: tether.corpus.dormant,
+      activationPolicy: tether.corpus.activationPolicy,
+    },
+    activatedNodes: tether.brain.activated_nodes,
+    eventLinks: tether.tether_bubble.event_links,
+    paradoxEater: generated.paradoxEater,
+  },
+};
 
 function verifierSource(candidate: unknown): string {
   return [
