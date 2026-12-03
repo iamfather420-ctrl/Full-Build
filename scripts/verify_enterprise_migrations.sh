@@ -21,6 +21,7 @@ if [[ ! "$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL" =~ ^postgres(ql)?://[^/@
 fi
 host="${BASH_REMATCH[3]}"
 endpoint_id="${host%%.*}"
+endpoint_id="${endpoint_id%-pooler}"
 echo "Detected disposable migration endpoint ID: ${endpoint_id}; expected: ${SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID}"
 if [[ "$host" != *.neon.tech || "$endpoint_id" != "$SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID" ]]; then
   echo "BLOCKED: migration endpoint does not match the pinned disposable endpoint." >&2
