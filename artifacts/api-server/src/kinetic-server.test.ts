@@ -163,6 +163,35 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
 });
 
 
+test("third-party supply-chain risk receives a domain-specific candidate and rejects generic paradox matches", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "Enterprise third-party and software supply-chain cyber-risk blind spot",
+      description: "Large organizations depend on suppliers, subcontractors, cloud services and software vendors. Build an evidence-led supplier dependency graph, qualify evidence freshness and provenance, identify shared-provider concentration, map verified incidents to affected business services, and test recovery and exit options. Missing fourth-party edges must remain UNKNOWN. No supplier scanning, accusation, blocking, contract termination or production change.",
+      category: "b2b-third-party-cyber-risk-and-operational-resilience"
+    })
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(body.solution.solutionKind, "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM");
+  assert.equal(body.solution.evidenceStatus, "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED");
+  assert.equal(body.solution.releaseStatus, "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW");
+  assert.ok(body.solution.operatingPlan.length >= 6);
+  assert.ok(body.solution.softwareSpecification.modules.includes("Supplier-to-service-to-business-process dependency graph"));
+  assert.ok(body.solution.softwareSpecification.acceptanceTests.some((item: string) => /Tenant A cannot.*Tenant B/i.test(item)));
+  assert.ok(body.solution.measurement.metrics.some((item: any) => item.name === "Verified dependency coverage"));
+  assert.match(body.solution.recommendation, /dependency and resilience control plane/i);
+  assert.equal(body.verification.status, "NOT_VERIFIED");
+  assert.equal(body.crystalClear.distribution.authorized, false);
+  assert.equal(body.solution.exploratoryKernelOutput, undefined);
+  assert.equal(body.tetherNetwork.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
+  assert.ok(body.tetherNetwork.corpus.activated < 20, "generic enterprise language must not activate most of the 120-key registry");
+  assert.equal(body.exploratoryKernelOutput.solutionType, "SOVEREIGN_HOLD");
+});
+
 test("Linear A competing readings remain isolated and unresolved without branch-specific evidence", () => {
   const network = runTetherNetwork(
     { title: "Linear A HT 117a transcription conflict", description: "Two readings disagree at the same sign position.", category: "linear-a-contradiction-baseline" },
