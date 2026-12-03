@@ -28,6 +28,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Attest disposable migration endpoint id
+        if: "${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL != '' }}"
+        run: bash scripts/verify_enterprise_migrations.sh --attest-endpoint-only
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
