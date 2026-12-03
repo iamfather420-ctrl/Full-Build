@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { runTetherNetwork } from "../lib/tether-network";
+import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution";
 
 const router = Router();
 
@@ -104,7 +105,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const input: ParadoxState = { title: `${title}\n\n${description}`, category, entropy: 0, ageMs: 0 };
   const heuristic = resolveHeuristic(input);
   const tetherNetwork = runTetherNetwork(problem, hypotheses);
-  const domainSolution = buildLateInvoiceSolution(problem);
+  const domainSolution = buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
     recommendation: "This problem has not matched a validated domain playbook. Do not treat historical paradox matching as a factual solution.",
