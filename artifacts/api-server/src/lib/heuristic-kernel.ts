@@ -133,79 +133,75 @@ export interface ResolutionVector {
 
 // ── Synthesis Engine ─────────────────────────────────────────────────────────────
 export function resolveHeuristic(state: ParadoxState): ResolutionVector {
-  const { category, entropy, ageMs, title } = st  // Stage 1: KEYING — require two distinct, evidence-matched historical keys.
-  executionPath.push("STAGE_1:KEYING");
+  const { category, entropy, ageMs, title } = state;
+  const executionPath: string[] = ['SYNTHESIS_ENGINE_v2.0'];
+
+  // Stage 1: only select historical keys with exact, non-generic problem-token matches.
+  executionPath.push('STAGE_1:KEYING');
   const selectedKeys = selectKeys(title, 2);
   if (selectedKeys.length < 2) {
-    executionPath.push("NO_TWO_KEY_MATCH:SOVEREIGN_HOLD");
+    executionPath.push('NO_TWO_KEY_MATCH:SOVEREIGN_HOLD');
     return {
-      solutionType: "SOVEREIGN_HOLD",
-      directive: "No two distinct historical keys met the exact non-generic relevance threshold. Hold for an explicit domain adapter; do not inject unrelated fallback paradoxes.",
-      rationale: "The 120-record registry was available for comparison, but fewer than two relevant keys were identified by exact token overlap. This routing hold is not proof that no solution exists.",
+      solutionType: 'SOVEREIGN_HOLD',
+      directive: 'No two distinct historical keys met the exact non-generic relevance threshold. Hold for an explicit domain adapter; do not inject unrelated fallback paradoxes.',
+      rationale: 'The 120-record registry was available for comparison, but fewer than two relevant keys were identified by exact token overlap. This routing hold is not proof that no solution exists.',
       confidence: 0,
       lamportWeight: 0,
       executionPath,
-      confidenceSemantics: "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF",
+      confidenceSemantics: 'HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF',
     };
   }
   const [primary, secondary] = selectedKeys;
-E_1:KEYING");
-  const [primary, secondary] = selectKeys(title, 2);
   executionPath.push(`KEY_PRIMARY:${primary.name}`);
   executionPath.push(`KEY_SECONDARY:${secondary.name}`);
 
-  // Stage 2: TETHERING — bridge keys to the paradox node
-  executionPath.push("STAGE_2:TETHERING");
+  // Stage 2: TETHERING — bridge only the selected, explicitly matched keys.
+  executionPath.push('STAGE_2:TETHERING');
   executionPath.push(`TETHER:${primary.resolutionType}→${secondary.resolutionType}`);
 
-  // Stage 3: RESOLUTION — synthesise directive
-  executionPath.push("STAGE_3:RESOLUTION");
-
+  // Stage 3: RESOLUTION — present a candidate synthesis, never a proof claim.
+  executionPath.push('STAGE_3:RESOLUTION');
   const directive = [
-    `━━ TETHER-BUBBLE COUPLING ━━`,
-    ``,
+    '━━ TETHER-BUBBLE COUPLING ━━',
+    '',
     `PRIMARY KEY: ${primary.name}`,
     `Resolved by: ${primary.resolvedBy}`,
     `Principle: ${primary.principle}`,
-    ``,
-    `INSTITUTIONAL APPLICATION OF PRIMARY KEY:`,
+    '',
+    'INSTITUTIONAL APPLICATION OF PRIMARY KEY:',
     primary.applicationToInstitution,
-    ``,
+    '',
     `SECONDARY KEY: ${secondary.name}`,
     `Resolved by: ${secondary.resolvedBy}`,
     `Principle: ${secondary.principle}`,
-    ``,
-    `INSTITUTIONAL APPLICATION OF SECONDARY KEY:`,
+    '',
+    'INSTITUTIONAL APPLICATION OF SECONDARY KEY:',
     secondary.applicationToInstitution,
-    ``,
-    `━━ SYNTHESIS DIRECTIVE ━━`,
-    `The "${title}" paradox is resolved by injecting the [${primary.resolvedBy}] framework`,
-    `(keyed from ${primary.name}) as the primary equilibrating force, verified against`,
-    `the [${secondary.resolvedBy}] framework (keyed from ${secondary.name}).`,
-    ``,
-    `EXECUTION PATH: ${executionPath.filter(s => s.startsWith("KEY_") || s.startsWith("TETHER")).join(" → ")}`,
-  ].join("\n");
+    '',
+    '━━ CANDIDATE SYNTHESIS — NOT A VERIFIED RESOLUTION ━━',
+    `The problem input is paired with the [${primary.resolvedBy}] framework`,
+    `(keyed from ${primary.name}) and compared with the [${secondary.resolvedBy}] framework`,
+    `(keyed from ${secondary.name}). This is a heuristic candidate pathway, not proof.`,
+    '',
+    `EXECUTION PATH: ${executionPath.filter(s => s.startsWith('KEY_') || s.startsWith('TETHER')).join(' → ')}`,
+  ].join('\n');
 
   const rationale = [
-    `Kinetic synthesis selected ${primary.name} as the primary resolution key because it most closely`,
-    `matches the structural contradiction embedded in "${title}".`,
-    `The ${primary.resolvedBy} framework forces the paradox into equilibrium by reframing`,
-    `the contradiction at the correct level of abstraction.`,
-    `Secondary key ${secondary.name} (${secondary.resolvedBy}) provides a second heuristic comparison`,
-    `via a complementary routing key; this is not independent verification or proof.`,
+    `Kinetic synthesis selected ${primary.name} as a candidate key using exact non-generic token overlap with the supplied problem text.`,
+    `The ${primary.resolvedBy} framework is offered as a comparison lens, not as a proven solution.`,
+    `Secondary key ${secondary.name} (${secondary.resolvedBy}) provides a second heuristic comparison, not independent verification.`,
     `Entropy at time of collapse: ${(entropy * 100).toFixed(1)}%.`,
     `Category: ${category}. Age: ${Math.round(ageMs / 60000)} minutes.`,
-  ].join(" ");
+  ].join(' ');
 
-  // Stage 4: Confidence — weighted average of both keys, adjusted for entropy
+  // Legacy score retained for compatibility; it is not calibrated probability.
   const baseConfidence = Math.round((primary.confidence * 0.65) + (secondary.confidence * 0.35));
   const entropyBonus = entropy > 0.85 ? 2 : entropy > 0.65 ? 1 : 0;
-  const ageBonus = ageMs > 7 * 24 * 60 * 60 * 1000 ? -3 : 0; // stale penalty
+  const ageBonus = ageMs > 7 * 24 * 60 * 60 * 1000 ? -3 : 0;
   const confidence = Math.min(99, Math.max(70, baseConfidence + entropyBonus + ageBonus));
 
-  executionPath.push(`STAGE_4:REGISTRY`);
+  executionPath.push('STAGE_4:REGISTRY');
   executionPath.push(`CONFIDENCE:${confidence}%`);
-
   return {
     solutionType: primary.resolutionType,
     directive,
@@ -215,10 +211,9 @@ E_1:KEYING");
     executionPath,
     primaryKey: primary.name,
     secondaryKey: secondary.name,
-    confidenceSemantics: "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF",
+    confidenceSemantics: 'HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF',
   };
 }
-
 // ── Kernel status ───────────────────────────────────────────────────────────────
 export const HEURISTIC_KERNEL_VERSION = "3.0.0-tether-bubble-120";
 export const kernelStatus = () => ({
