@@ -86,7 +86,7 @@ jobs:
           image_tag="$IMAGE:stage6-$GITHUB_SHA"
           docker tag solvex-sandbox:stage6 "$image_tag"
           docker push "$image_tag"
-          digest="$(docker buildx imagetools inspect "$image_tag" | awk '/^Digest:/ { print $2; exit }')"
+          digest="$(docker image inspect "$image_tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | awk -v prefix="$IMAGE@" 'index($0,prefix)==1 { sub(prefix,""); print; exit }')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Published image digest could not be verified" >&2; exit 1; }
           echo "image=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
           echo "PUBLISHED_IMAGE=$IMAGE@$digest"
