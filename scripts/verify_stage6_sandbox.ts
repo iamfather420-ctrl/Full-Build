@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandbox";
 
 const image = process.env.SOLVEX_SANDBOX_IMAGE ?? "";
@@ -121,6 +121,44 @@ async function execute(candidate: unknown, label: string, expectPass: boolean) {
   catch { throw new Error(label + " sandbox did not return a parseable execution receipt: " + (result.error ?? "no receipt")); }
   const noResourceFailure = receipt.timed_out === false && receipt.cgroup_oom_events === 0;
   const receiptBound = receipt.input_sha256 === sourceSha256 && /^[a-f0-9]{64}$/.test(String(receipt.input_sha256));
+  const attestation = receipt.attestation as Record<string, unknown> | undefined;
+  if (!attestation || attestation.algorithm !== "Ed25519" ||
+      typeof attestation.payload !== "string" || typeof attestation.signature !== "string" ||
+      typeof attestation.public_key_pem !== "string") {
+    throw new Error(label + " did not return a TEST_ONLY Ed25519 sandbox attestation.");
+  }
+  const attestationBytes = Buffer.from(attestation.payload, "utf8");
+  const attestationSignature = Buffer.from(attestation.signature, "base64url");
+  let attestedClaims: Record<string, unknown>;
+  try {
+    const validSignature = verifySignature(
+      null,
+      attestationBytes,
+      createPublicKey(attestation.public_key_pem),
+      attestationSignature,
+    );
+    if (!validSignature) throw new Error("signature invalid");
+    attestedClaims = JSON.parse(Buffer.from(attestation.payload, "base64url").toString("utf8")) as Record<string, unknown>;
+  } catch {
+    throw new Error(label + " sandbox Ed25519 attestation signature is invalid.");
+  }
+  const expectedVerdict = expectPass ? "ACCEPTED" : "REJECTED";
+  if (attestedClaims.v !== 1 ||
+      attestedClaims.issuer !== "SOLVEX_STAGE6_SANDBOX_TEST_VERIFIER" ||
+      attestedClaims.audience !== "SOLVEX_STAGE6_HOST_VALIDATOR" ||
+      attestedClaims.verifier_profile !== "solvex-stage6-networkless-sandbox-verifier-v1" ||
+      attestedClaims.verifier_id !== attestation.verifier_id ||
+      attestedClaims.source_sha256 !== sourceSha256 ||
+      attestedClaims.accepted !== receipt.accepted ||
+      attestedClaims.exit_code !== receipt.exit_code ||
+      attestedClaims.timed_out !== receipt.timed_out ||
+      attestedClaims.cgroup_oom_events !== receipt.cgroup_oom_events ||
+      attestedClaims.verdict !== expectedVerdict ||
+      typeof attestedClaims.nonce !== "string" ||
+      typeof attestedClaims.iat !== "number" ||
+      attestation.key_scope !== "TEST_ONLY_EPHEMERAL; NOT_A_PRODUCTION_TRUST_ROOT") {
+    throw new Error(label + " sandbox Ed25519 attestation claims do not bind the execution receipt.");
+  }
   if (expectPass) {
     const telemetryPresent = Number.isFinite(receipt.cgroup_memory_peak_bytes) &&
       Number.isFinite(receipt.cgroup_memory_limit_bytes) && Number.isFinite(receipt.cgroup_oom_events);
@@ -162,6 +200,8 @@ console.log(JSON.stringify({
   stage: 6,
   status: "PASSED",
   verifier: "NETWORKLESS_DIGEST_PINNED_SANDBOX",
+  sandboxAttestation: "TEST_ONLY_EPHEMERAL_ED25519_VERIFIED",
+  productionTrust: "NOT_ESTABLISHED; EPHEMERAL_TEST_KEY_ONLY",
   image_digest: image.split("@sha256:")[1],
   candidate: {
     title: fixture.run.title,
