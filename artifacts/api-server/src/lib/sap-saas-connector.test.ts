@@ -38,7 +38,11 @@ test("sandbox produces deterministic payload digests and never writes externally
 test("rejects unmapped SAP fields rather than silently dropping them", () => {
   assert.throws(() => mapSapToSaas({ ...sap, SecretField: "do-not-drop" }), ConnectorPayloadError);
 });
-test("accepts SAP OData decimal strings and normalizes them", () => {\n  const stringDecimals = { ...sap, to_Item: { results: [{ ...sap.to_Item.results[0], RequestedQuantity: "12", NetAmount: "1499.95" }] } };\n  assert.deepEqual(mapSapToSaas(stringDecimals), saas);\n});\ntest("rejects invalid dates and negative amounts", () => {
+test("accepts SAP OData decimal strings and normalizes them", () => {
+  const stringDecimals = { ...sap, to_Item: { results: [{ ...sap.to_Item.results[0], RequestedQuantity: "12", NetAmount: "1499.95" }] } };
+  assert.deepEqual(mapSapToSaas(stringDecimals), saas);
+});
+test("rejects invalid dates and negative amounts", () => {
   assert.throws(() => mapSaasToSap({ ...saas, requestedDeliveryDate: "2026-02-31" }), ConnectorPayloadError);
   assert.throws(() => mapSaasToSap({ ...saas, items: [{ ...saas.items[0], netAmount: -1 }] }), ConnectorPayloadError);
 });
