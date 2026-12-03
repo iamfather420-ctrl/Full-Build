@@ -1,5 +1,5 @@
 /**
- * SOLVEX-CORE: KINETIC SYNTHESIS ENGINE — TETHER-BUBBLE KERNEL v2.0
+ * SOLVEX-CORE: KINETIC SYNTHESIS ENGINE — TETHER-BUBBLE KERNEL v3.0 (120-CONTRACT REGISTRY)
  *
  * Implements the SOLVEX ARCHITECTURAL SYNTHESIS methodology:
  *   1. KEYING       — Select historically resolved paradoxes as computational keys
