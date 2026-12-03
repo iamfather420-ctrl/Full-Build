@@ -71,6 +71,29 @@ test("readiness does not claim disconnected proof or evidence engines", async ()
   assert.equal(body.externalModelProviders, "disabled");
 });
 
+test("Render Kinetic service mounts the enterprise control plane and fails closed without its DB", async () => {
+  const previousDatabase = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  const previousWorker = process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+  delete process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  delete process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+  try {
+    const response = await fetch(`${baseUrl}/api/enterprise/readyz`);
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 503);
+    assert.equal(body.status, "not_ready");
+    assert.equal(body.reason, "credential_missing");
+    assert.equal(body.database.connected, false);
+    assert.equal(body.worker.configured, false);
+    assert.equal(body.publication, "NOT_AUTHORIZED");
+    assert.equal(body.payments_enabled, false);
+  } finally {
+    if (previousDatabase === undefined) delete process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+    else process.env.SOLVEX_ENTERPRISE_DATABASE_URL = previousDatabase;
+    if (previousWorker === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_URL;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_URL = previousWorker;
+  }
+});
+
 test("Kinetic rejects incomplete problem intake", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",

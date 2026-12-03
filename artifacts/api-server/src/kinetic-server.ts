@@ -1,9 +1,13 @@
 import express from "express";
+import cookieParser from "cookie-parser";
+import { authMiddleware } from "./middlewares/authMiddleware";
+import { enterpriseRouter } from "../../../src/enterprise/http.js";
 import kineticRouter from "./routes/kinetic_native";
 
 export const app = express();
 app.disable("x-powered-by");
 app.use(express.json({ limit: "64kb", strict: true }));
+app.use(cookieParser());
 
 app.get("/healthz", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -24,6 +28,9 @@ app.get("/readyz", (_req, res) => {
 });
 
 app.use(kineticRouter);
+app.use("/api/enterprise", (req, res, next) => {
+  Promise.resolve(authMiddleware(req, res, next)).catch(next);
+}, enterpriseRouter);
 
 const port = Number(process.env.PORT ?? 8080);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {

@@ -6,6 +6,7 @@ import {
   type VerifiedEnterpriseWorkerDispatch,
 } from "./worker-boundary.js";
 import { runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
+import { runKineticEnterpriseCandidate, KineticEnterpriseBridgeUnavailable } from "./kinetic-bridge.js";
 import {
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
@@ -13,6 +14,9 @@ import {
   loadEnterpriseWorkItem,
   recordEnterpriseStageEvidence,
   startEnterpriseSolutionJob,
+  serializeEnterpriseSourceArtifact,
+  storeEnterpriseJobArtifact,
+  createEnterpriseCompletedJobDispatchConfirmationStore,
 } from "./solution-jobs.js";
 
 const AUTHORITY_FIELDS = ["tenant_id", "tenantId", "role", "imageDigest", "sourceSha256", "workerId", "worker_id", "worker_profile", "sandbox_policy_sha256"] as const;
@@ -89,6 +93,16 @@ export async function authorizeEnterpriseDispatch(token: string): Promise<Verifi
   return verifyEnterpriseWorkerDispatch(token, { ...trust, replayStore });
 }
 
+/** Re-verify the signed dispatch against the completed tenant/job/worker receipt state before artifact persistence. */
+export async function authorizeCompletedEnterpriseDispatch(token: string): Promise<VerifiedEnterpriseWorkerDispatch> {
+  const trust = trustConfig();
+  if (!trust) {
+    throw new EnterpriseSolutionJobUnavailable("Control-plane dispatch trust is unavailable; artifact persistence is blocked.");
+  }
+  const replayStore = await createEnterpriseCompletedJobDispatchConfirmationStore();
+  return verifyEnterpriseWorkerDispatch(token, { ...trust, replayStore });
+}
+
 function asConstraints(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is string => typeof item === "string");
@@ -107,6 +121,36 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
     throw new EnterpriseSolutionJobConflict("Solution job is not queued for the signed worker dispatch.");
   }
   await startEnterpriseSolutionJob(dispatch);
+  let kinetic;
+  try {
+    kinetic = await runKineticEnterpriseCandidate({
+      title: String(work.title),
+      description: String(work.description),
+      category: String(work.industry || "business"),
+    });
+  } catch (error) {
+    const reason = error instanceof KineticEnterpriseBridgeUnavailable
+      ? error.message : "Kinetic candidate execution failed closed.";
+    await recordEnterpriseStageEvidence(dispatch, {
+      stageNumber: 1,
+      status: "BLOCKED",
+      durationMs: 0,
+      sourceSha256: dispatch.claims.source_sha256,
+      customerEvidence: { kinetic_execution: "BLOCKED", candidate_attached: false },
+      reason,
+    });
+    const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
+    return {
+      state: "SOLUTION_JOB_BLOCKED",
+      block_reason: "KINETIC_CANDIDATE_UNAVAILABLE",
+      publication_authorized: false,
+      marketplace_authorized: false,
+      payments_enabled: false,
+      business_claim_proven: false,
+      independent_verification: "NOT_PERFORMED",
+      job: blockedJob,
+    };
+  }
   const analysis = await runEnterpriseAnalysis({
     tenantId: dispatch.claims.tenant_id,
     problemId: String(work.problem_id),
@@ -115,7 +159,20 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
     industry: String(work.industry),
     constraints: asConstraints(work.constraints),
   });
-  for (const stage of stagesToPersist(analysis.stages)) {
+  const stages = analysis.stages.map(stage => stage.stageNumber === 1 ? {
+    ...stage,
+    customerEvidence: {
+      ...stage.customerEvidence,
+      kinetic_execution: "CANDIDATE_ATTACHED",
+      kinetic_engine_status: kinetic.engineStatus,
+      kinetic_solution_sha256: kinetic.solutionSha256,
+      kinetic_solution: kinetic.solution,
+      paradox_eater_receipt: kinetic.paradoxEaterReceipt,
+      tether_summary: kinetic.tetherSummary,
+      verification_status: "NOT_VERIFIED",
+    },
+  } : stage);
+  for (const stage of stagesToPersist(stages)) {
     await recordEnterpriseStageEvidence(dispatch, {
       stageNumber: stage.stageNumber,
       status: stage.status,
@@ -128,6 +185,8 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
   const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
   return {
     state: "SOLUTION_JOB_SCORED",
+    kinetic_solution_sha256: kinetic.solutionSha256,
+    kinetic_candidate_attached_to_evidence: true,
     publication_authorized: false,
     marketplace_authorized: false,
     payments_enabled: false,
@@ -201,12 +260,53 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     const state = typeof result.state === "string" ? result.state : "WORKER_EXECUTION_BLOCKED";
     throw new EnterpriseRemoteWorkerDispatchError(response.status, state);
   }
-  if (result.state !== "SOLUTION_JOB_SCORED" ||
+  if (!["SOLUTION_JOB_SCORED", "SOLUTION_JOB_BLOCKED"].includes(String(result.state)) ||
       result.publication_authorized !== false ||
       result.marketplace_authorized !== false ||
       result.payments_enabled !== false ||
       result.independent_verification !== "NOT_PERFORMED") {
     throw new EnterpriseSolutionJobUnavailable("Remote worker response failed the fail-closed result contract.");
   }
-  return result;
+  if (result.state === "SOLUTION_JOB_SCORED") {
+    try {
+      const completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
+      if (completedDispatch.claims.job_id !== jobId) {
+        throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_JOB_MISMATCH");
+      }
+      const source = await loadEnterpriseWorkItem(
+        { tenantId: completedDispatch.claims.tenant_id },
+        completedDispatch.claims.job_id,
+        "runtime",
+      );
+      if (!source) throw new EnterpriseSolutionJobUnavailable("SOURCE_PROBLEM_UNAVAILABLE");
+      const sourceArtifact = serializeEnterpriseSourceArtifact({
+        title: String(source.title),
+        description: String(source.description),
+        industry: String(source.industry),
+        constraints: asConstraints(source.constraints),
+      });
+      const storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
+      return {
+        ...result,
+        source_artifact_persisted: true,
+        source_artifact_status: "PERSISTED",
+        source_artifact_sha256: storedArtifact.artifactSha256,
+        independent_verification: "NOT_PERFORMED",
+      };
+    } catch (error) {
+      const reason = error instanceof EnterpriseSolutionJobConflict
+        ? "COMPLETED_JOB_OR_SOURCE_DIGEST_MISMATCH"
+        : error instanceof EnterpriseSolutionJobUnavailable
+          ? error.message
+          : "SOURCE_ARTIFACT_STORAGE_UNAVAILABLE";
+      return {
+        ...result,
+        source_artifact_persisted: false,
+        source_artifact_status: "BLOCKED",
+        source_artifact_block_reason: reason,
+        independent_verification: "NOT_PERFORMED",
+      };
+    }
+  }
+  return { ...result, source_artifact_persisted: false, source_artifact_status: "NOT_REQUIRED" };
 }

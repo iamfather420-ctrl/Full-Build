@@ -6,6 +6,7 @@ import {
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
   validateEnterpriseStageReceipt,
+  serializeEnterpriseSourceArtifact,
 } from "./solution-jobs";
 
 test("enterprise solution pipeline has exactly 21 ordered stage definitions", () => {
@@ -79,4 +80,19 @@ test("final solution review is explicit and bounded", () => {
   assert.throws(() => validateEnterpriseSolutionReview({
     decision: "REJECT", notes: "x".repeat(2001)
   }), /notes/);
+});
+
+
+test("source artifact serialization is deterministic and binds the exact persisted problem fields", () => {
+  const input = {
+    title: "Supplier dependency risk",
+    description: "Identify critical supplier dependencies and recovery gaps.",
+    industry: "technology",
+    constraints: ["tenant isolation", "human approval"],
+  };
+  const first = serializeEnterpriseSourceArtifact(input);
+  const second = serializeEnterpriseSourceArtifact(input);
+  assert.deepEqual(first, second);
+  assert.equal(first.toString("utf8"), JSON.stringify(input));
+  assert.deepEqual(JSON.parse(first.toString("utf8")), input);
 });

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVerifierAttestation } from "./verifier-boundary.js";
 import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store.js";
 import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
+import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -264,8 +265,12 @@ export async function getEnterpriseSolutionJob(
 }
 
 /** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
-export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string) {
-  const sql = await database("worker");
+export function serializeEnterpriseSourceArtifact(input: { title: string; description: string; industry: string; constraints: string[] }): Buffer {
+  return Buffer.from(JSON.stringify({ title: input.title, description: input.description, industry: input.industry, constraints: input.constraints }), "utf8");
+}
+
+export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string, scope: "runtime" | "worker" = "worker") {
+  const sql = await database(scope);
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
@@ -287,6 +292,39 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
      GROUP BY j.id, p.id
   `;
   return rows[0] ?? null;
+}
+
+/** Confirms a completed, tenant-bound worker result before the control plane stores its source bytes. */
+export async function createEnterpriseCompletedJobDispatchConfirmationStore(): Promise<EnterpriseWorkerReplayStore> {
+  const sql = await database("runtime");
+  return {
+    async consume(input) {
+      if (input.expiresAt.getTime() <= Date.now()) return false;
+      const rows = await sql`
+        WITH tenant_context AS MATERIALIZED (
+          SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
+        )
+        SELECT j.id
+          FROM solvex_enterprise.solution_jobs j
+          CROSS JOIN tenant_context
+         WHERE j.tenant_id = tenant_context.tenant_id
+           AND j.id = ${input.jobId}::uuid
+           AND j.status = 'REVIEW_REQUIRED'
+           AND j.worker_id = ${input.workerId}
+           AND j.source_sha256 IS NOT NULL
+           AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+                 WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                   AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+           AND NOT EXISTS (
+             SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence s
+              WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                AND s.status <> 'PASSED'
+           )
+         LIMIT 1
+      `;
+      return rows.length === 1;
+    },
+  };
 }
 
 export function validateEnterpriseSolutionReview(input: unknown): { decision: EnterpriseSolutionReviewDecision; notes: string } {
@@ -689,9 +727,10 @@ export async function storeEnterpriseJobArtifact(
       CROSS JOIN tenant_context
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${claims.job_id}::uuid
-       AND j.status = 'RUNNING'
+       AND j.status = 'REVIEW_REQUIRED'
        AND j.worker_id = ${claims.worker_id}
        AND j.source_sha256 = ${claims.source_sha256}
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id AND s.status = 'PASSED') = 21
        AND NOT EXISTS (
          SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
           WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
@@ -723,7 +762,7 @@ export async function storeEnterpriseJobArtifact(
           CROSS JOIN tenant_context
          WHERE j.tenant_id = tenant_context.tenant_id
            AND j.id = ${metadata.jobId}::uuid
-           AND j.status = 'RUNNING'
+           AND j.status = 'REVIEW_REQUIRED'
            AND j.worker_id = ${metadata.workerId}
            AND j.source_sha256 = ${metadata.sourceSha256}
         ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
