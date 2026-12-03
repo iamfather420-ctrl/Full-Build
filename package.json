@@ -66,7 +66,8 @@
     "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts",
     "start:enterprise": "tsx server-enterprise.ts",
     "start:kinetic": "tsx artifacts/api-server/src/kinetic-server.ts",
-    "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts"
+    "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts",
+    "test:sap-saas-connector": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/sap-saas-connector.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
