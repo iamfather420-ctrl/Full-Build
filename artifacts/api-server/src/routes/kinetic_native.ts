@@ -197,6 +197,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     },
     engine: { ...kernelStatus(), businessSolutionMode: domainSolution ? "DOMAIN_PLAYBOOK" : "EXPLORATORY_ONLY" },
     tetherNetwork,
+    routingAssessment: heuristic,
     input: problem,
     solution,
     crystalClear: manifest
