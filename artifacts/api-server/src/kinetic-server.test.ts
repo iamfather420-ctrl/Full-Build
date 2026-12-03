@@ -150,6 +150,26 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.equal(body.crystalClear.distribution.authorized, false);
 });
 
+
+test("Linear A competing readings remain isolated and unresolved without branch-specific evidence", () => {
+  const network = runTetherNetwork(
+    { title: "Linear A HT 117a transcription conflict", description: "Two readings disagree at the same sign position.", category: "linear-a-contradiction-baseline" },
+    [
+      { id: "claim-a", label: "SigLA reading", statement: "te-*56-re", evidenceTokens: ["AB004", "AB056", "AB027"], provenance: "SigLA word-list layer", evidenceUnit: "HT-117a-position-2", disputedFeature: "sign-2" },
+      { id: "claim-b", label: "Glyph-by-glyph reading", statement: "te-ja-re", evidenceTokens: ["AB004", "AB057", "AB027"], provenance: "lineara.eu glyph-by-glyph layer", evidenceUnit: "HT-117a-position-2", disputedFeature: "sign-2" }
+    ]
+  );
+  const analysis = network.hypothesis_analysis as any;
+  assert.equal(analysis.schemaVersion, "SOLVEX_HYPOTHESIS_BRANCHES_V1");
+  assert.equal(analysis.conflictDetected, true);
+  assert.equal(analysis.adjudication, "UNRESOLVED");
+  assert.deepEqual(analysis.sharedEvidenceTokens, ["ab004", "ab027"]);
+  assert.deepEqual(analysis.hypotheses.map((h: any) => h.discriminatingEvidenceTokens), [["ab056"], ["ab057"]]);
+  assert.equal(analysis.hypotheses[0].branchSpecificParadoxMatchCount, 0);
+  assert.equal(analysis.hypotheses[1].branchSpecificParadoxMatchCount, 0);
+  assert.match(analysis.proofBoundary, /not evidence that a sign reading is correct/i);
+});
+
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
   const network = runTetherNetwork({
     title: "Russell self-reference set theory contradiction",
