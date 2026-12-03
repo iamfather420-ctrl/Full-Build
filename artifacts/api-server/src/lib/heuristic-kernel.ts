@@ -43,7 +43,7 @@ interface HistoricalKey {
 }
 
 const toTags = (...values: string[]): string[] => Array.from(new Set(
-  values.flatMap(value => value.toLowerCase().split(/[\\s\\W_]+/).filter(word => word.length > 2))
+  values.flatMap(value => value.toLowerCase().split(/[\s\W_]+/).filter(word => word.length > 2))
 ));
 
 /**
