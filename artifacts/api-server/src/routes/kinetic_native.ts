@@ -177,7 +177,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     ],
     currentStandaloneLimitations: [
       "The Kinetic resolver, Paradox Eater intake, 120-record paradox corpus, Tether Bubble event routing and canonical 54-node registry are connected in this route; activation is deterministic routing, not semantic proof.",
-      "The full 46-gate framework, 21-stage evidence lifecycle, MMTAI v2/v3, NOPOT, Iris First and Z3 formal verification remain outside this standalone route.",
+      "This standalone Kinetic route does not execute the full 46-gate framework or 21-stage evidence lifecycle; MMTAI v2/v3, NOPOT, Iris First and Z3 formal verification also remain outside this route.",
       "Independent evidence retrieval, independent verifier attestation, durable immutable audit persistence and signed release authorization remain disconnected.",
       "The Daisy cognitive runtime / Daisy OS is not included; only the canonical 54-node registry is used as Tether routing targets."
     ]
