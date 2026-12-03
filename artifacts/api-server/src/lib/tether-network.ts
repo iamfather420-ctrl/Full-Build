@@ -51,6 +51,28 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     return { id: p.id, score: matched.length, matched_terms: matched, status: matched.length ? "ACTIVATED" : "DORMANT" };
   });
   const active = paradoxStates.filter((p) => p.status === "ACTIVATED");
+  const executionTrace: Array<Record<string, unknown>> = [];
+  let traceSequence = 0;
+  const recordTrace = (entry: Record<string, unknown>) => {
+    const sequence = ++traceSequence;
+    const event = { sequence, ...entry };
+    const eventId = createHash("sha256").update(JSON.stringify(event)).digest("hex").slice(0, 24);
+    executionTrace.push({ event_id: eventId, ...event });
+  };
+  // Record the actual lexical evidence that caused each paradox record to activate.
+  for (const activation of active) {
+    recordTrace({
+      kind: "PARADOX_ACTIVATION",
+      source: "PROBLEM_INPUT",
+      destination: activation.id,
+      trigger_evidence: activation.matched_terms,
+      message: { activation_score: activation.score, status: activation.status },
+      state_before: { status: "DORMANT", score: 0 },
+      state_after: { status: activation.status, score: activation.score },
+      response: "ACTIVATED_BY_TOKEN_OVERLAP",
+      semantics: "OBSERVED_DETERMINISTIC_ROUTING_EVENT_NOT_FREE_FORM_REASONING",
+    });
+  }
   const nodeStates = new Map<string, { score: number; matched_terms: Set<string>; fired_by: Set<string> }>();
   const tetherEvents: Array<{ event_id: string; from: string; to: string; relation: string; matched_terms: string[] }> = [];
 
@@ -68,12 +90,33 @@ export function runTetherNetwork(problem: { title: string; description: string; 
       .slice(0, 3);
     for (const hit of ranked) {
       const current = nodeStates.get(hit.node.id) ?? { score: 0, matched_terms: new Set<string>(), fired_by: new Set<string>() };
+      const before = {
+        activation_score: current.score,
+        matched_terms: [...current.matched_terms].sort(),
+        fired_by: [...current.fired_by].sort(),
+      };
       current.score += hit.matched.length;
       hit.matched.forEach((term) => current.matched_terms.add(term));
       current.fired_by.add(p.id);
       nodeStates.set(hit.node.id, current);
       const payload = { from: p.id, to: hit.node.id, relation: "problem-conditioned semantic activation", matched_terms: hit.matched };
-      tetherEvents.push({ event_id: createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 24), ...payload });
+      const eventId = createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 24);
+      tetherEvents.push({ event_id: eventId, ...payload });
+      recordTrace({
+        kind: "NODE_RECEIVE_AND_AGGREGATE",
+        source: p.id,
+        destination: hit.node.id,
+        trigger_evidence: hit.matched,
+        message: { relation: payload.relation, matched_terms: hit.matched },
+        state_before: before,
+        state_after: {
+          activation_score: current.score,
+          matched_terms: [...current.matched_terms].sort(),
+          fired_by: [...current.fired_by].sort(),
+        },
+        response: "MATCHED_TERMS_ACCEPTED_AND_AGGREGATED",
+        semantics: "RECORDED_ROUTER_STATE_CHANGE; NODE_INTERNAL_REASONING_NOT_IMPLEMENTED_OR_INFERRED",
+      });
     }
   }
 
@@ -91,6 +134,13 @@ export function runTetherNetwork(problem: { title: string; description: string; 
       event_links: tetherEvents.length,
       topology: "RUNTIME_DERIVED_ACTIVATION_EVENTS_NOT_CANONICAL_MANIFEST",
       events: tetherEvents,
+    },
+    execution_trace: {
+      schema_version: "SOLVEX_TETHER_TRACE_V1",
+      event_count: executionTrace.length,
+      event_kinds: ["PARADOX_ACTIVATION", "NODE_RECEIVE_AND_AGGREGATE"],
+      semantics: "AUDITABLE_DETERMINISTIC_ROUTER_TRACE; NOT A TRANSCRIPT OF NODE THOUGHTS",
+      events: executionTrace,
     },
     paradox_activations: paradoxStates,
     node_activations: activatedNodes,
