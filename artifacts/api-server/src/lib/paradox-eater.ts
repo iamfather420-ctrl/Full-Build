@@ -1,0 +1,78 @@
+import { createHash } from "node:crypto";
+import { runTetherNetwork } from "./tether-network";
+
+export interface ParadoxEaterProblem {
+  title: string;
+  description: string;
+  category: string;
+}
+
+export interface ParadoxEaterHypothesis {
+  id: string;
+  label: string;
+  statement: string;
+  evidenceTokens: string[];
+  provenance: string;
+  evidenceUnit: string;
+  disputedFeature: string;
+}
+
+/**
+ * Explicit intake boundary for the Infinite Space Solution Engine.
+ *
+ * This stage does not claim semantic understanding or proof: it records a
+ * canonical problem digest, validates the live registry topology, and hands
+ * the normalized intake to the existing Tether Bubble / 54-node router.
+ */
+export function ingestWithParadoxEater(
+  problem: ParadoxEaterProblem,
+  hypotheses: ParadoxEaterHypothesis[] = [],
+) {
+  const canonicalInput = JSON.stringify({
+    title: problem.title.trim(),
+    description: problem.description.trim(),
+    category: problem.category.trim(),
+    hypotheses: hypotheses.map((item) => ({
+      id: item.id,
+      label: item.label,
+      statement: item.statement,
+      evidenceTokens: [...item.evidenceTokens].sort(),
+      provenance: item.provenance,
+      evidenceUnit: item.evidenceUnit,
+      disputedFeature: item.disputedFeature,
+    })),
+  });
+  const inputSha256 = createHash("sha256").update(canonicalInput).digest("hex");
+  const tetherNetwork = runTetherNetwork(problem, hypotheses);
+
+  if (tetherNetwork.corpus.considered !== 120 ||
+      tetherNetwork.corpus.composition.dfrl !== 88 ||
+      tetherNetwork.corpus.composition.dh !== 32 ||
+      tetherNetwork.brain.canonical_nodes !== 54) {
+    throw new Error("PARADOX_EATER_BLOCKED: canonical 120-paradox / 54-node topology is incomplete");
+  }
+
+  return {
+    receipt: {
+      schemaVersion: "SOLVEX_PARADOX_EATER_INTAKE_V1",
+      status: "INGESTED_AND_ROUTED",
+      inputSha256,
+      hypothesisCount: hypotheses.length,
+      paradoxCorpus: {
+        considered: tetherNetwork.corpus.considered,
+        composition: tetherNetwork.corpus.composition,
+        activated: tetherNetwork.corpus.activated,
+      },
+      nodeTopology: {
+        canonical: tetherNetwork.brain.canonical_nodes,
+        activated: tetherNetwork.brain.activated_nodes,
+      },
+      tetherBubble: {
+        eventLinks: tetherNetwork.tether_bubble.event_links,
+        topology: tetherNetwork.tether_bubble.topology,
+      },
+      semantics: "DETERMINISTIC_INTAKE_AND_ROUTING_RECEIPT; NOT FACTUAL_EVIDENCE_OR_PROOF",
+    },
+    tetherNetwork,
+  };
+}
