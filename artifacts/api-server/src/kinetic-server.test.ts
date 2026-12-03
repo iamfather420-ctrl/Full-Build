@@ -99,6 +99,14 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.equal(response.status, 200);
   assert.equal(body.success, true);
   assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+  assert.equal(body.tetherNetwork?.corpus?.considered, 120);
+  assert.deepEqual(body.tetherNetwork?.corpus?.composition, { dfrl: 88, dh: 32 });
+  assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
+  assert.ok(body.tetherNetwork?.corpus?.activated > 0);
+  assert.ok(body.tetherNetwork?.brain?.activated_nodes > 0);
+  assert.ok(body.tetherNetwork?.tether_bubble?.event_links > 0);
+  assert.equal(body.tetherNetwork?.proof_boundary?.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
+
   assert.equal(body.verification?.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear?.integrity?.status, "HASHED_NOT_SIGNED");
   assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
