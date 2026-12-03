@@ -1,0 +1,68 @@
+name: Live SAP problem execution
+on:
+  push:
+    branches: [main]
+    paths:
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - ".github/workflows/live-sap-problem-execution.yml"
+jobs:
+  execute-sap-problem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Wait for the merged SAP capability to reach Render
+        shell: bash
+        run: |
+          set -euo pipefail
+          ready=0
+          for attempt in $(seq 1 30); do
+            body="$(curl -fsS --max-time 10 https://solvex-kinetic-120-clone.onrender.com/kinetic/sap-saas-connector/status || true)"
+            if printf '%s' "$body" | grep -q 'B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR'; then
+              printf '%s\n' "$body"
+              ready=1
+              break
+            fi
+            echo "SAP capability not deployed yet (attempt $attempt/30)"
+            sleep 20
+          done
+          test "$ready" -eq 1
+      - name: Submit the selected B2B problem to live Kinetic
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 90 \
+            -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/solve \
+            -H 'content-type: application/json' \
+            --data-binary @- > sap-problem-result.json <<'JSON'
+          {
+            "title": "SAP On-Prem to vendor SaaS bidirectional integration",
+            "description": "Enterprise client blocking a $150,000/year contract because custom bi-directional data integration between legacy SAP On-Prem ERP and vendor SaaS is unresolved. Supplied financial baseline: $150,000 stuck annual contract value, $50,000 estimated internal development cost, six-week timeline bottleneck. Required deliverable: serverless JIT middleware REST API connector with bi-directional schema mapping and payload verification sandbox. Proposed commercial terms: $15,000 upfront and $2,500 monthly managed API retainer.",
+            "category": "B2B Enterprise SaaS"
+          }
+          JSON
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const r = JSON.parse(fs.readFileSync('sap-problem-result.json', 'utf8'));
+          if (r.success !== true) throw new Error('Kinetic did not report successful solution generation');
+          if (r.solution?.solutionKind !== 'B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR') throw new Error('Unexpected solution kind: ' + r.solution?.solutionKind);
+          if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Verification boundary changed unexpectedly');
+          if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Crystal Clear release boundary was not blocked');
+          console.log(JSON.stringify({
+            success: r.success,
+            solutionKind: r.solution.solutionKind,
+            verification: r.verification.status,
+            distribution: r.crystalClear.distribution.status,
+            authorized: r.crystalClear.distribution.authorized,
+            engine: r.engine,
+            activation: r.activation,
+            solution: r.solution
+          }, null, 2));
+          NODE
+      - name: Preserve live execution receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-sap-problem-execution
+          path: sap-problem-result.json
+          if-no-files-found: ignore
+          retention-days: 14
