@@ -97,15 +97,16 @@ jobs:
           SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID: ep-orange-violet-bcak5wja
         run: bash scripts/verify_neon_tenant_isolation_ci.sh
       - name: Signed OIDC tenant-claim lifecycle and RLS integration test
-        if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL != '' && env.SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID != '' }}
+        if: "${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL != '' && env.SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID != '' }}"
         env:
           SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
         run: bun run test:oidc-tenant-claims
       - name: Report blocked OIDC lifecycle integration target
-        if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (env.SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL == '' || env.SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID == '') }}
-        run: echo "BLOCKED: OIDC lifecycle test not run; no separately attested disposable OIDC base-schema target is configured."
+        if: "${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (env.SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL == '' || env.SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID == '') }}"
+        run: |
+          echo "BLOCKED: OIDC lifecycle test not run; no separately attested disposable OIDC base-schema target is configured."
       - name: Apply enterprise migrations on disposable Neon branch and verify RLS/grants
-        if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL != '' }}
+        if: "${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL != '' }}"
         env:
           SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
         run: bash scripts/verify_enterprise_migrations.sh
@@ -113,7 +114,7 @@ jobs:
         if: ${{ github.actor == 'dependabot[bot]' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
         run: echo "Neon secret-dependent integration tests were skipped because GitHub does not expose repository secrets to Dependabot or fork pull-request workflows. They remain required on trusted main-branch and authorized non-fork runs."
       - name: Report isolated OIDC integration secret requirement
-        if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL == '' }}
+        if: "${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL == '' }}"
         run: echo "OIDC database integration was not run because SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL is not configured in this trusted run; configure the owner connection for a disposable branch to enable this CI step."
       - name: Stage 7 strict static typing regression tests
         run: bun run test:stage7-static-typing
