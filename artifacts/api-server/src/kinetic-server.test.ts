@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { app } from "./kinetic-server";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
+import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
 
 let server: ReturnType<typeof app.listen>;
 let baseUrl: string;
@@ -16,6 +17,24 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+});
+
+test("Kinetic kernel loads all 120 existing formal contracts as resolution keys", () => {
+  const status = kernelStatus();
+  assert.equal(status.historicalKeys, 120);
+  assert.equal(status.formalContracts, 120);
+  assert.deepEqual(status.registryComposition, { dfrl: 88, dh: 32 });
+  const result = resolveHeuristic({
+    category: "b2b-cash-flow",
+    entropy: 0.5,
+    ageMs: 0,
+    title: "Enterprise late-invoice cash-flow pressure",
+  });
+  assert.ok(result.primaryKey);
+  assert.ok(result.secondaryKey);
+  assert.notEqual(result.primaryKey, result.secondaryKey);
+  assert.ok(result.directive.includes(result.primaryKey));
+  assert.ok(result.directive.includes(result.secondaryKey));
 });
 
 test("health endpoint reports the standalone Kinetic service", async () => {
