@@ -1,0 +1,131 @@
+import { createHash } from "node:crypto";
+
+export type ConnectorDirection = "SAP_TO_SAAS" | "SAAS_TO_SAP";
+export type CanonicalSalesOrder = {
+  salesOrderId: string;
+  customerId: string;
+  customerPurchaseOrder: string;
+  currency: string;
+  requestedDeliveryDate: string;
+  items: Array<{ materialId: string; quantity: number; unit: string; netAmount: number }>;
+};
+
+export class ConnectorPayloadError extends Error {
+  constructor(message: string) { super(message); this.name = "ConnectorPayloadError"; }
+}
+
+function record(value: unknown, label: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new ConnectorPayloadError(label + " must be an object.");
+  return value as Record<string, unknown>;
+}
+function text(value: unknown, label: string, max = 128): string {
+  if (typeof value !== "string" || value.trim().length === 0 || value.length > max) throw new ConnectorPayloadError(label + " must be a non-empty string of at most " + max + " characters.");
+  return value.trim();
+}
+function isoDate(value: unknown, label: string): string {
+  const raw = text(value, label, 10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(raw) || new Date(raw + "T00:00:00.000Z").toISOString().slice(0, 10) !== raw) {
+    throw new ConnectorPayloadError(label + " must be a real YYYY-MM-DD date.");
+  }
+  return raw;
+}
+function money(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || Math.round(value * 100) !== value * 100) {
+    throw new ConnectorPayloadError(label + " must be a non-negative amount with at most two decimal places.");
+  }
+  return value;
+}
+function quantity(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1_000_000) throw new ConnectorPayloadError(label + " must be greater than zero and no more than 1,000,000.");
+  return value;
+}
+function hash(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+function canonical(value: unknown): CanonicalSalesOrder {
+  const root = record(value, "Canonical SaaS order");
+  const allowed = ["salesOrderId", "customerId", "customerPurchaseOrder", "currency", "requestedDeliveryDate", "items"];
+  if (Object.keys(root).some(key => !allowed.includes(key))) throw new ConnectorPayloadError("Canonical SaaS order contains an unmapped field.");
+  if (!Array.isArray(root.items) || root.items.length < 1 || root.items.length > 500) throw new ConnectorPayloadError("items must contain 1 to 500 entries.");
+  const currency = text(root.currency, "currency", 3).toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) throw new ConnectorPayloadError("currency must be a three-letter ISO currency code.");
+  return {
+    salesOrderId: text(root.salesOrderId, "salesOrderId"),
+    customerId: text(root.customerId, "customerId"),
+    customerPurchaseOrder: text(root.customerPurchaseOrder, "customerPurchaseOrder"),
+    currency,
+    requestedDeliveryDate: isoDate(root.requestedDeliveryDate, "requestedDeliveryDate"),
+    items: root.items.map((item, index) => {
+      const row = record(item, "items[" + index + "]");
+      const fields = ["materialId", "quantity", "unit", "netAmount"];
+      if (Object.keys(row).some(key => !fields.includes(key))) throw new ConnectorPayloadError("items[" + index + "] contains an unmapped field.");
+      return {
+        materialId: text(row.materialId, "items[" + index + "].materialId"),
+        quantity: quantity(row.quantity, "items[" + index + "].quantity"),
+        unit: text(row.unit, "items[" + index + "].unit", 12).toUpperCase(),
+        netAmount: money(row.netAmount, "items[" + index + "].netAmount"),
+      };
+    }),
+  };
+}
+
+export function mapSapToSaas(payload: unknown): CanonicalSalesOrder {
+  const sap = record(payload, "SAP payload");
+  const allowed = ["SalesOrder", "SoldToParty", "PurchaseOrderByCustomer", "TransactionCurrency", "RequestedDeliveryDate", "to_Item"];
+  if (Object.keys(sap).some(key => !allowed.includes(key))) throw new ConnectorPayloadError("SAP payload contains an unmapped top-level field.");
+  const itemNav = record(sap.to_Item, "SAP to_Item");
+  if (Object.keys(itemNav).some(key => key !== "results") || !Array.isArray(itemNav.results)) throw new ConnectorPayloadError("SAP to_Item.results is required.");
+  const items = itemNav.results.map((raw, index) => {
+    const item = record(raw, "SAP item " + index);
+    const fields = ["Material", "RequestedQuantity", "RequestedQuantityUnit", "NetAmount"];
+    if (Object.keys(item).some(key => !fields.includes(key))) throw new ConnectorPayloadError("SAP item contains an unmapped field.");
+    return { materialId: item.Material, quantity: item.RequestedQuantity, unit: item.RequestedQuantityUnit, netAmount: item.NetAmount };
+  });
+  return canonical({
+    salesOrderId: sap.SalesOrder,
+    customerId: sap.SoldToParty,
+    customerPurchaseOrder: sap.PurchaseOrderByCustomer,
+    currency: sap.TransactionCurrency,
+    requestedDeliveryDate: sap.RequestedDeliveryDate,
+    items,
+  });
+}
+
+export function mapSaasToSap(payload: unknown): Record<string, unknown> {
+  const order = canonical(payload);
+  return {
+    SalesOrder: order.salesOrderId,
+    SoldToParty: order.customerId,
+    PurchaseOrderByCustomer: order.customerPurchaseOrder,
+    TransactionCurrency: order.currency,
+    RequestedDeliveryDate: order.requestedDeliveryDate,
+    to_Item: { results: order.items.map((item, index) => ({
+      SalesOrderItem: String((index + 1) * 10).padStart(6, "0"),
+      Material: item.materialId,
+      RequestedQuantity: item.quantity,
+      RequestedQuantityUnit: item.unit,
+      NetAmount: item.netAmount,
+    })) },
+  };
+}
+
+export function runConnectorSandbox(direction: ConnectorDirection, payload: unknown) {
+  if (direction !== "SAP_TO_SAAS" && direction !== "SAAS_TO_SAP") throw new ConnectorPayloadError("direction must be SAP_TO_SAAS or SAAS_TO_SAP.");
+  const inputSha256 = hash(payload);
+  const mapped = direction === "SAP_TO_SAAS" ? mapSapToSaas(payload) : mapSaasToSap(payload);
+  const outputSha256 = hash(mapped);
+  return {
+    contract: "SOLVEX_JIT_SAP_SAAS_CONNECTOR_SANDBOX_V1",
+    state: "PAYLOAD_VALIDATED",
+    executionMode: "LOCAL_MAPPING_ONLY",
+    direction,
+    mappingVersion: "1.0.0",
+    inputSha256,
+    outputSha256,
+    mappedPayload: mapped,
+    externalSystemsContacted: false,
+    persisted: false,
+    productionWriteAuthorized: false,
+    releaseAuthorized: false,
+  };
+}
