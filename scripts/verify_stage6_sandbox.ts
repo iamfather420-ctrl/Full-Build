@@ -52,7 +52,7 @@ function verifierSource(candidate: unknown): string {
     'check(Array.isArray(solution.assumptionsAndConstraints) && solution.assumptionsAndConstraints.length > 0, "candidate assumptions are missing");',
     'process.stdout.write("SOLVEX_B2B_CANDIDATE_INTEGRITY_AND_POLICY_PASS");',
     ''
-  ].join("\\n");
+  ].join("\n");
 }
 
 const memoryLimitBytes = 256 * 1024 * 1024;
