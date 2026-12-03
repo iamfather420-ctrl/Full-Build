@@ -5,6 +5,7 @@ import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
 import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution";
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
+import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 
 const router = Router();
 
@@ -137,7 +138,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const heuristic = resolveHeuristic(input);
   const paradoxEater = ingestWithParadoxEater(problem, hypotheses);
   const tetherNetwork = paradoxEater.tetherNetwork;
-  const domainSolution = buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
+  const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
     recommendation: "This problem has not matched a validated domain playbook. Do not treat historical paradox matching as a factual solution.",
