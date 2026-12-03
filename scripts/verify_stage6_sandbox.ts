@@ -77,7 +77,7 @@ async function execute(candidate: unknown, label: string, expectPass: boolean) {
       Number(receipt.cgroup_memory_peak_bytes) <= memoryLimitBytes &&
       Number(receipt.cgroup_memory_limit_bytes) <= memoryLimitBytes &&
       receipt.cgroup_oom_events === 0;
-    if (!passed) throw new Error(label + " did not pass isolated execution and resource checks: " + JSON.stringify({ result: result.error, receipt }));
+    if (!passed) throw new Error(label + " did not pass isolated execution and resource checks: " + JSON.stringify({ passed: result.passed, exitCode: result.exitCode, timedOut: result.timedOut, oomKilled: result.oomKilled, error: result.error, receipt }));
   } else {
     const rejectedAsExpected = !result.passed && receipt.accepted === false &&
       typeof receipt.exit_code === "number" && receipt.exit_code !== 0 &&
