@@ -2,6 +2,7 @@ import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
   verifyEnterpriseWorkerDispatch,
+  createNeonEnterpriseConsumedDispatchStore,
   type EnterpriseWorkerDispatchTrust,
   type VerifiedEnterpriseWorkerDispatch,
 } from "./worker-boundary.js";
@@ -14,6 +15,8 @@ import {
   loadEnterpriseWorkItem,
   recordEnterpriseStageEvidence,
   startEnterpriseSolutionJob,
+  serializeEnterpriseSourceArtifact,
+  storeEnterpriseJobArtifact,
 } from "./solution-jobs.js";
 
 const AUTHORITY_FIELDS = ["tenant_id", "tenantId", "role", "imageDigest", "sourceSha256", "workerId", "worker_id", "worker_profile", "sandbox_policy_sha256"] as const;
@@ -87,6 +90,16 @@ export async function authorizeEnterpriseDispatch(token: string): Promise<Verifi
     throw new EnterpriseSolutionJobUnavailable("Enterprise worker dispatch trust and both dedicated worker database credentials are required.");
   }
   const replayStore = await createNeonEnterpriseWorkerReplayStore();
+  return verifyEnterpriseWorkerDispatch(token, { ...trust, replayStore });
+}
+
+/** Re-verify a completed worker token only after the isolated worker has consumed its nonce. */
+export async function authorizeCompletedEnterpriseDispatch(token: string): Promise<VerifiedEnterpriseWorkerDispatch> {
+  const trust = trustConfig();
+  if (!trust || !process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) {
+    throw new EnterpriseSolutionJobUnavailable("Control-plane dispatch trust is unavailable; artifact persistence is blocked.");
+  }
+  const replayStore = await createNeonEnterpriseConsumedDispatchStore();
   return verifyEnterpriseWorkerDispatch(token, { ...trust, replayStore });
 }
 
@@ -254,5 +267,30 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       result.independent_verification !== "NOT_PERFORMED") {
     throw new EnterpriseSolutionJobUnavailable("Remote worker response failed the fail-closed result contract.");
   }
-  return result;
+  if (result.state === "SOLUTION_JOB_SCORED") {
+    const completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
+    if (completedDispatch.claims.job_id !== jobId) {
+      throw new EnterpriseSolutionJobUnavailable("Completed worker token does not match the requested job; artifact persistence is blocked.");
+    }
+    const source = await loadEnterpriseWorkItem(
+      { tenantId: completedDispatch.claims.tenant_id },
+      completedDispatch.claims.job_id,
+      "runtime",
+    );
+    if (!source) throw new EnterpriseSolutionJobUnavailable("Tenant-scoped source problem is unavailable; artifact persistence is blocked.");
+    const sourceArtifact = serializeEnterpriseSourceArtifact({
+      title: String(source.title),
+      description: String(source.description),
+      industry: String(source.industry),
+      constraints: asConstraints(source.constraints),
+    });
+    const storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
+    return {
+      ...result,
+      source_artifact_persisted: true,
+      source_artifact_sha256: storedArtifact.artifactSha256,
+      independent_verification: "NOT_PERFORMED",
+    };
+  }
+  return { ...result, source_artifact_persisted: false };
 }
