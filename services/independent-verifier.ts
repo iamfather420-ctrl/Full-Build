@@ -46,7 +46,7 @@ const server = createServer(async (req, res) => {
     if (!configured()) return json(res, 503, {
       status: "BLOCKED",
       service: "solvex-independent-verifier",
-      reason: "VERIFIER_ID_PROFILE_OR_SERVICE_AUTH_NOT_CONFIGURED",
+      reason: "VERIFIER_ID_OR_SERVICE_AUTH_NOT_CONFIGURED",
     });
     return json(res, 200, {
       status: "READY_FOR_INTEGRITY_ASSESSMENT",
