@@ -60,6 +60,22 @@ EXPERIMENTAL TASK: Analyze this historically situated text as a language-and-sym
             signal: AbortSignal.timeout(120_000),
           });
           const body = await response.text();
+          try {
+            const parsed = JSON.parse(body);
+            console.log("[SOLVEX-EXPERIMENT-SUMMARY] " + JSON.stringify({
+              title: parsed.input?.title,
+              status: parsed.status,
+              verification: parsed.verification,
+              engine: parsed.engine,
+              activation: parsed.tetherNetwork?.corpus,
+              activatedNodes: parsed.tetherNetwork?.brain?.activated_nodes,
+              eventLinks: parsed.tetherNetwork?.tether_bubble?.event_links,
+              solution: parsed.solution,
+              crystalClear: parsed.crystalClear
+            }));
+          } catch (summaryError) {
+            console.error("[SOLVEX-EXPERIMENT-SUMMARY] unable to parse response summary", summaryError);
+          }
           console.log("[SOLVEX-B2B-ONE-SHOT] " + JSON.stringify({
             submittedAt: new Date().toISOString(),
             httpStatus: response.status,
