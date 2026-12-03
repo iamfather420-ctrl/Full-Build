@@ -186,10 +186,10 @@ test("third-party supply-chain risk receives a domain-specific candidate and rej
   assert.match(body.solution.recommendation, /dependency and resilience control plane/i);
   assert.equal(body.verification.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear.distribution.authorized, false);
-  assert.equal(body.solution.exploratoryKernelOutput, undefined);
+  assert.equal(body.routingAssessment.solutionType, "SOVEREIGN_HOLD");
   assert.equal(body.tetherNetwork.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
   assert.ok(body.tetherNetwork.corpus.activated < 20, "generic enterprise language must not activate most of the 120-key registry");
-  assert.equal(body.exploratoryKernelOutput.solutionType, "SOVEREIGN_HOLD");
+  assert.equal(body.routingAssessment.confidence, 0);
 });
 
 test("Linear A competing readings remain isolated and unresolved without branch-specific evidence", () => {
