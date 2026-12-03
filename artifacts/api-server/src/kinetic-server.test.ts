@@ -163,5 +163,10 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
   assert.ok(network.brain.activated_nodes > 0);
   assert.ok(network.tether_bubble.event_links > 0);
   assert.equal(network.tether_bubble.topology, "RUNTIME_DERIVED_ACTIVATION_EVENTS_NOT_CANONICAL_MANIFEST");
+  assert.equal(network.execution_trace.schema_version, "SOLVEX_TETHER_TRACE_V1");
+  assert.ok(network.execution_trace.event_count > network.tether_bubble.event_links);
+  assert.ok(network.execution_trace.events.some((event: any) => event.kind === "PARADOX_ACTIVATION" && event.trigger_evidence.length > 0));
+  assert.ok(network.execution_trace.events.some((event: any) => event.kind === "NODE_RECEIVE_AND_AGGREGATE" && event.state_after.activation_score > event.state_before.activation_score));
+  assert.match(network.execution_trace.semantics, /NOT A TRANSCRIPT OF NODE THOUGHTS/);
   assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
 });
