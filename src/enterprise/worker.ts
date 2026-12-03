@@ -2,7 +2,6 @@ import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
   verifyEnterpriseWorkerDispatch,
-  createNeonEnterpriseConsumedDispatchStore,
   type EnterpriseWorkerDispatchTrust,
   type VerifiedEnterpriseWorkerDispatch,
 } from "./worker-boundary.js";
@@ -17,6 +16,7 @@ import {
   startEnterpriseSolutionJob,
   serializeEnterpriseSourceArtifact,
   storeEnterpriseJobArtifact,
+  createEnterpriseCompletedJobDispatchConfirmationStore,
 } from "./solution-jobs.js";
 
 const AUTHORITY_FIELDS = ["tenant_id", "tenantId", "role", "imageDigest", "sourceSha256", "workerId", "worker_id", "worker_profile", "sandbox_policy_sha256"] as const;
@@ -99,7 +99,7 @@ export async function authorizeCompletedEnterpriseDispatch(token: string): Promi
   if (!trust || !process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) {
     throw new EnterpriseSolutionJobUnavailable("Control-plane dispatch trust is unavailable; artifact persistence is blocked.");
   }
-  const replayStore = await createNeonEnterpriseConsumedDispatchStore();
+  const replayStore = await createEnterpriseCompletedJobDispatchConfirmationStore();
   return verifyEnterpriseWorkerDispatch(token, { ...trust, replayStore });
 }
 
