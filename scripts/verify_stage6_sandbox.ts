@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { computeSha256 } from "../src/database/DatabaseSchema";
+import { createHash } from "node:crypto";
 import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandbox";
 
 const image = process.env.SOLVEX_SANDBOX_IMAGE ?? "";
@@ -62,7 +62,7 @@ const argv = ["/opt/solvex-sandbox/verify-source.mjs"];
 async function execute(candidate: unknown, label: string, expectPass: boolean) {
   const source = verifierSource(candidate);
   if (Buffer.byteLength(source, "utf8") > 95_000) throw new Error(label + " source exceeds the sandbox's 100 KB input cap.");
-  const sourceSha256 = computeSha256(source);
+  const sourceSha256 = createHash('sha256').update(source, 'utf8').digest('hex');
   const result = await IsolatedExecutionSandbox.execute(image, argv, source, limits);
   let receipt: Record<string, unknown>;
   try { receipt = JSON.parse(result.output.trim()) as Record<string, unknown>; }
@@ -77,7 +77,13 @@ async function execute(candidate: unknown, label: string, expectPass: boolean) {
       Number(receipt.cgroup_memory_peak_bytes) <= memoryLimitBytes &&
       Number(receipt.cgroup_memory_limit_bytes) <= memoryLimitBytes &&
       receipt.cgroup_oom_events === 0;
-    if (!passed) throw new Error(label + " did not pass isolated execution and resource checks: " + JSON.stringify({ passed: result.passed, exitCode: result.exitCode, timedOut: result.timedOut, oomKilled: result.oomKilled, error: result.error, receipt }));
+    if (!passed) throw new Error(label + " did not pass isolated execution and resource checks: " + JSON.stringify({
+      passed: result.passed, exitCode: result.exitCode, timedOut: result.timedOut, oomKilled: result.oomKilled, error: result.error,
+      sourceSha256, receiptSha256: receipt.input_sha256, receiptBound, telemetryPresent,
+      peakWithinLimit: Number(receipt.cgroup_memory_peak_bytes) <= memoryLimitBytes,
+      limitWithinLimit: Number(receipt.cgroup_memory_limit_bytes) <= memoryLimitBytes,
+      oomClear: receipt.cgroup_oom_events === 0, receipt
+    }));
   } else {
     const rejectedAsExpected = !result.passed && receipt.accepted === false &&
       typeof receipt.exit_code === "number" && receipt.exit_code !== 0 &&
