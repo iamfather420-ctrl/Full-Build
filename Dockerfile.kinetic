@@ -1,0 +1,8 @@
+FROM oven/bun:1.4.5-slim
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=8080
+COPY . .
+RUN rm -f bun.lock && bun install
+EXPOSE 8080
+CMD ["sh", "-c", "KINETIC_TEST_MODE=true bun test artifacts/api-server/src/kinetic-server.test.ts && bun run start:kinetic"]

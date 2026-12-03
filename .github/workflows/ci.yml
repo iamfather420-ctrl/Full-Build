@@ -17,9 +17,9 @@ jobs:
     timeout-minutes: 120
     env:
       SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL: ${{ secrets.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL }}
-      SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL: ${{ secrets.SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL }}
-      SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID: ep-orange-violet-bcak5wja
-      SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID: ep-divine-water-bchi6581
+      SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL: ${{ secrets.SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL }}
+      SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID: ep-lingering-math-bcj4gops
+      SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID: ep-silent-mode-b4j1qb27
       SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL: ${{ secrets.SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL }}
       SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID: ${{ secrets.SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID }}
       NEON_DATABASE_URL: ${{ secrets.SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL }}
@@ -34,6 +34,8 @@ jobs:
           bun-version: 1.4.5
       - name: Install exact dependencies from the committed Bun lockfile
         run: bun install --frozen-lockfile
+      - name: Standalone Kinetic intake and synthesis workflow tests
+        run: bun run test:kinetic
       - name: Build and publish digest-pinned Stage 6 sandbox
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -51,6 +53,8 @@ jobs:
           fi
           echo "SOLVEX_SANDBOX_IMAGE=ghcr.io/iamfather420-ctrl/solvex-sandbox@$DIGEST" >> "$GITHUB_ENV"
           echo "Published current-source sandbox image at immutable digest $DIGEST"
+      - name: Run captured Kinetic B2B candidate through isolated Stage 6 sandbox
+        run: bun run verify:stage6-sandbox
       - name: Stage 14 signer authentication and Ed25519 regression tests
         run: bun run test:oracle-signer
       - name: Stage 14 Fly gateway OIDC trust regression tests
@@ -93,8 +97,8 @@ jobs:
       - name: Disposable Neon tenant isolation integration test
         if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
-          SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL: ${{ secrets.SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL }}
-          SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID: ep-orange-violet-bcak5wja
+          SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL: ${{ secrets.SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL }}
+          SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID: ep-lingering-math-bcj4gops
         run: bash scripts/verify_neon_tenant_isolation_ci.sh
       - name: Signed OIDC tenant-claim lifecycle and RLS integration test
         if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL != '' && env.SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID != '' }}
@@ -103,7 +107,7 @@ jobs:
         run: bun run test:oidc-tenant-claims
       - name: Report blocked OIDC lifecycle integration target
         if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (env.SOLVEX_NEON_OIDC_LIFECYCLE_DATABASE_URL == '' || env.SOLVEX_NEON_OIDC_LIFECYCLE_ENDPOINT_ID == '') }}
-        run: echo "BLOCKED: OIDC lifecycle test not run; no separately attested disposable OIDC base-schema target is configured."
+        run: 'echo "BLOCKED: OIDC lifecycle test not run; no separately attested disposable OIDC base-schema target is configured."'
       - name: Apply enterprise migrations on disposable Neon branch and verify RLS/grants
         if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL != '' }}
         env:

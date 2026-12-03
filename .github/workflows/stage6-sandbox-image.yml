@@ -32,6 +32,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install locked repository dependencies
+        run: bun install --frozen-lockfile
+
       - name: Resolve immutable official Node base digest
         id: base
         shell: bash
@@ -78,11 +86,16 @@ jobs:
           image_tag="$IMAGE:stage6-$GITHUB_SHA"
           docker tag solvex-sandbox:stage6 "$image_tag"
           docker push "$image_tag"
-          digest="$(docker buildx imagetools inspect "$image_tag" | awk '/^Digest:/ { print $2; exit }')"
+          digest="$(docker image inspect "$image_tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | awk -v prefix="$IMAGE@" 'index($0,prefix)==1 { sub(prefix,""); print; exit }')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Published image digest could not be verified" >&2; exit 1; }
           echo "image=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
           echo "PUBLISHED_IMAGE=$IMAGE@$digest"
           echo "PUBLISHED_TAG=$image_tag"
+
+      - name: Independently verify captured Kinetic B2B candidate in the digest-pinned sandbox
+        env:
+          SOLVEX_SANDBOX_IMAGE: ${{ steps.publish.outputs.image }}
+        run: bun run verify:stage6-sandbox
 
       - name: Record Stage 6 build evidence
         shell: bash
@@ -96,6 +109,8 @@ jobs:
             echo "PUBLISHED_IMAGE=$PUBLISHED_IMAGE"
             echo "COMMIT=$GITHUB_SHA"
             echo "RUNTIME_SMOKE_TEST=PASS"
+            echo "B2B_CANDIDATE_SANDBOX_VERIFICATION=PASS"
+            echo "VERDICT=INTEGRITY_AND_RELEASE_POLICY_ONLY; CUSTOMER_FACTUAL_PROOF_BLOCKED"
           } | tee stage6-build-evidence.txt
 
       - name: Upload Stage 6 build evidence

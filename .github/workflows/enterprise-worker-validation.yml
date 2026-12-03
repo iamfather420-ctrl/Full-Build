@@ -42,6 +42,15 @@ jobs:
         run: bun run test:enterprise-worker-service
       - name: Test authenticated remote dispatch transport
         run: bun run test:enterprise-worker-remote
+
+      - name: Test signed worker dispatch trust boundary
+        run: bun run test:enterprise-worker-boundary
+
+      - name: Test independent verifier attestation trust boundary
+        run: bun run test:enterprise-verifier-boundary
+
+      - name: Test tenant-scoped artifact integrity and tamper rejection
+        run: bun run test:enterprise-artifact-store
       - name: Test existing enterprise solution-job contract
         run: bun run test:enterprise-solution-jobs
       - name: TypeScript validation
