@@ -268,29 +268,45 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     throw new EnterpriseSolutionJobUnavailable("Remote worker response failed the fail-closed result contract.");
   }
   if (result.state === "SOLUTION_JOB_SCORED") {
-    const completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
-    if (completedDispatch.claims.job_id !== jobId) {
-      throw new EnterpriseSolutionJobUnavailable("Completed worker token does not match the requested job; artifact persistence is blocked.");
+    try {
+      const completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
+      if (completedDispatch.claims.job_id !== jobId) {
+        throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_JOB_MISMATCH");
+      }
+      const source = await loadEnterpriseWorkItem(
+        { tenantId: completedDispatch.claims.tenant_id },
+        completedDispatch.claims.job_id,
+        "runtime",
+      );
+      if (!source) throw new EnterpriseSolutionJobUnavailable("SOURCE_PROBLEM_UNAVAILABLE");
+      const sourceArtifact = serializeEnterpriseSourceArtifact({
+        title: String(source.title),
+        description: String(source.description),
+        industry: String(source.industry),
+        constraints: asConstraints(source.constraints),
+      });
+      const storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
+      return {
+        ...result,
+        source_artifact_persisted: true,
+        source_artifact_status: "PERSISTED",
+        source_artifact_sha256: storedArtifact.artifactSha256,
+        independent_verification: "NOT_PERFORMED",
+      };
+    } catch (error) {
+      const reason = error instanceof EnterpriseSolutionJobConflict
+        ? "COMPLETED_JOB_OR_SOURCE_DIGEST_MISMATCH"
+        : error instanceof EnterpriseSolutionJobUnavailable
+          ? error.message
+          : "SOURCE_ARTIFACT_STORAGE_UNAVAILABLE";
+      return {
+        ...result,
+        source_artifact_persisted: false,
+        source_artifact_status: "BLOCKED",
+        source_artifact_block_reason: reason,
+        independent_verification: "NOT_PERFORMED",
+      };
     }
-    const source = await loadEnterpriseWorkItem(
-      { tenantId: completedDispatch.claims.tenant_id },
-      completedDispatch.claims.job_id,
-      "runtime",
-    );
-    if (!source) throw new EnterpriseSolutionJobUnavailable("Tenant-scoped source problem is unavailable; artifact persistence is blocked.");
-    const sourceArtifact = serializeEnterpriseSourceArtifact({
-      title: String(source.title),
-      description: String(source.description),
-      industry: String(source.industry),
-      constraints: asConstraints(source.constraints),
-    });
-    const storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
-    return {
-      ...result,
-      source_artifact_persisted: true,
-      source_artifact_sha256: storedArtifact.artifactSha256,
-      independent_verification: "NOT_PERFORMED",
-    };
   }
-  return { ...result, source_artifact_persisted: false };
+  return { ...result, source_artifact_persisted: false, source_artifact_status: "NOT_REQUIRED" };
 }
