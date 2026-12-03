@@ -90,9 +90,20 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   }
 
   const problem = { title, description, category };
+  const rawHypotheses = req.body?.hypotheses;
+  if (rawHypotheses !== undefined && (!Array.isArray(rawHypotheses) || rawHypotheses.length < 2 || rawHypotheses.length > 8 || rawHypotheses.some((h: any) =>
+    !h || typeof h.id !== "string" || typeof h.label !== "string" || typeof h.statement !== "string" ||
+    !Array.isArray(h.evidenceTokens) || h.evidenceTokens.length < 1 || h.evidenceTokens.length > 32 ||
+    h.evidenceTokens.some((token: any) => typeof token !== "string" || token.length > 80) ||
+    typeof h.provenance !== "string" || typeof h.evidenceUnit !== "string" || typeof h.disputedFeature !== "string"
+  ))) {
+    res.status(400).json({ error: "hypotheses must contain 2-8 claims with id, label, statement, evidenceTokens, provenance, evidenceUnit and disputedFeature" });
+    return;
+  }
+  const hypotheses = (rawHypotheses ?? []) as Array<{ id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string }>;
   const input: ParadoxState = { title: `${title}\n\n${description}`, category, entropy: 0, ageMs: 0 };
   const heuristic = resolveHeuristic(input);
-  const tetherNetwork = runTetherNetwork(problem);
+  const tetherNetwork = runTetherNetwork(problem, hypotheses);
   const domainSolution = buildLateInvoiceSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
