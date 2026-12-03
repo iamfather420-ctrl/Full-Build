@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { timingSafeEqual } from "node:crypto";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { runTetherNetwork } from "../lib/tether-network";
@@ -65,7 +66,17 @@ function buildLateInvoiceSolution(problem: { title: string; description: string;
  * business domain is recognised. Historical paradox keys are not presented
  * as a business solution. Unrecognised domains remain explicitly exploratory.
  */
-router.post("/kinetic/solve", async (req, res) => {
+router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
+  if (req.path === "/kinetic/execute") {
+    const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
+    const supplied = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+    const expectedBytes = Buffer.from(expected);
+    const suppliedBytes = Buffer.from(supplied);
+    if (!expected || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
+      res.status(expected ? 401 : 503).json({ error: expected ? "unauthorized" : "authenticated execution is not configured" });
+      return;
+    }
+  }
   const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
   const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
   const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
