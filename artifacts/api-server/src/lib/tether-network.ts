@@ -103,10 +103,22 @@ export function runTetherNetwork(problem: { title: string; description: string; 
   }
 
   const problemTerms = tokens([problem.title, problem.description, problem.category].join(" "));
-  const paradoxStates: Activation[] = paradoxes.map((p) => {
-    const terms = tokens([p.id, p.name, p.domain, p.text].join(" "));
-    const matched = overlap(problemTerms, terms);
-    return { id: p.id, score: matched.length, matched_terms: matched, status: matched.length ? "ACTIVATED" : "DORMANT" };
+  // Corpus-derived inverse-document-frequency guard: words shared by many
+  // paradox records are not discriminating evidence and cannot trigger firing.
+  const paradoxTermSets = paradoxes.map((p) => tokens([p.id, p.name, p.domain, p.text].join(" ")));
+  const documentFrequency = new Map<string, number>();
+  for (const terms of paradoxTermSets) {
+    for (const term of terms) documentFrequency.set(term, (documentFrequency.get(term) ?? 0) + 1);
+  }
+  const maxDocumentFrequency = Math.max(2, Math.floor(paradoxes.length * 0.04));
+  const discriminatingProblemTerms = new Set([...problemTerms].filter((term) =>
+    (documentFrequency.get(term) ?? 0) <= maxDocumentFrequency
+  ));
+  const minimumDistinctSignals = 2;
+  const paradoxStates: Activation[] = paradoxes.map((p, index) => {
+    const matched = overlap(discriminatingProblemTerms, paradoxTermSets[index]);
+    const activated = matched.length >= minimumDistinctSignals;
+    return { id: p.id, score: matched.length, matched_terms: matched, status: activated ? "ACTIVATED" : "DORMANT" };
   });
   const active = paradoxStates.filter((p) => p.status === "ACTIVATED");
   const executionTrace: Array<Record<string, unknown>> = [];
@@ -204,7 +216,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     model: "TETHER_BUBBLE_EVENT_DRIVEN_GRAPH_V1",
     status: active.length && activatedNodes.length ? "ACTIVATION_PROPAGATED" : "NO_RELEVANT_ACTIVATION",
     execution_semantics: "CONCURRENT_PROBLEM_CONDITIONED_ACTIVATION_WITH_NODE_PROPAGATION",
-    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 } },
+    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY", maxDocumentFrequency, minimumDistinctSignals, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
     brain: { canonical_nodes: nodes.length, activated_nodes: activatedNodes.length, activated_node_ids: activatedNodes.map((n) => n.id) },
     tether_bubble: {
       event_links: tetherEvents.length,
