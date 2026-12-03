@@ -91,7 +91,23 @@ const GENERIC_KEY_TERMS = new Set([
   "claim", "claims", "model", "models", "sign", "signs", "position", "positions",
   "reading", "readings", "translation", "language", "historical", "baseline", "test",
   "task", "output", "inscription", "reference", "references", "time", "future",
-  "green", "blue", "color", "colour", "one", "two", "box", "predictor", "choose"
+  "green", "blue", "color", "colour", "one", "two", "box", "predictor", "choose",
+  // Broad enterprise vocabulary is not paradox-specific evidence.
+  "enterprise", "organization", "organizations", "business", "company", "companies",
+  "supplier", "suppliers", "vendor", "vendors", "third", "fourth", "party", "parties",
+  "supply", "chain", "software", "cyber", "security", "risk", "risks", "resilience",
+  "dependency", "dependencies", "provider", "providers", "cloud", "service", "services",
+  "system", "systems", "data", "access", "privilege", "process", "processes",
+  "contract", "contracts", "procurement", "legal", "operations", "operational",
+  "incident", "incidents", "evidence", "verified", "verification", "proof", "source",
+  "sources", "public", "report", "global", "large", "critical", "impact", "owner",
+  "owners", "workflow", "workflows", "integration", "integrations", "audit", "auditable",
+  "privacy", "confidentiality", "continuity", "recovery", "concentration", "exposure",
+  "baseline", "measurement", "measurements", "human", "authorization", "approval",
+  "approved", "candidate", "customer", "customers", "business", "challenge", "challenges",
+  "vulnerability", "vulnerabilities", "subcontractor", "subcontractors", "hosting",
+  "region", "regions", "assessment", "assessments", "questionnaire", "questionnaires",
+  "current", "records", "record", "known", "unknown", "missing", "stale", "fragmented"
 ]);
 
 /** Select only exact, non-generic token matches; never inject fallback keys. */
@@ -100,8 +116,10 @@ function selectKeys(problemText: string, count: number = 2): HistoricalKey[] {
     .filter(word => word.length > 2 && !GENERIC_KEY_TERMS.has(word)));
   const scored = HISTORICAL_KEYS.map(key => ({
     key,
-    matchedTerms: toTags(key.name).filter(tag => words.has(tag)),
-  })).filter(item => item.matchedTerms.length > 0)
+    // Match against the complete formal record, not only its display name.
+    // Require multiple discriminating terms to avoid generic lexical collisions.
+    matchedTerms: [...new Set(key.tags)].filter(tag => words.has(tag)),
+  })).filter(item => item.matchedTerms.length >= 2)
     .sort((a, b) => b.matchedTerms.length - a.matchedTerms.length || a.key.name.localeCompare(b.key.name));
   return scored.slice(0, count).map(item => item.key);
 }
