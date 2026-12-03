@@ -167,6 +167,11 @@ test("Linear A competing readings remain isolated and unresolved without branch-
   assert.deepEqual(analysis.hypotheses.map((h: any) => h.discriminatingEvidenceTokens), [["ab056"], ["ab057"]]);
   assert.equal(analysis.hypotheses[0].branchSpecificParadoxMatchCount, 0);
   assert.equal(analysis.hypotheses[1].branchSpecificParadoxMatchCount, 0);
+  assert.equal(analysis.hypotheses[0].branchSpecificActivation.status, "NO_BRANCH_SPECIFIC_PARADOX_MATCH");
+  assert.equal(analysis.hypotheses[1].branchSpecificActivation.status, "NO_BRANCH_SPECIFIC_PARADOX_MATCH");
+  assert.equal(network.execution_trace.events.filter((event: any) => event.kind === "HYPOTHESIS_BRANCH_COMPARISON").length, 2);
+  assert.ok(network.execution_trace.events.some((event: any) => event.kind === "HYPOTHESIS_BRANCH_COMPARISON" && event.destination === "claim-a" && event.trigger_evidence.includes("ab056")));
+  assert.ok(network.execution_trace.events.some((event: any) => event.kind === "HYPOTHESIS_BRANCH_COMPARISON" && event.destination === "claim-b" && event.trigger_evidence.includes("ab057")));
   assert.match(analysis.proofBoundary, /not evidence that a sign reading is correct/i);
 });
 
