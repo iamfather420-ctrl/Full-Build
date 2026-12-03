@@ -84,8 +84,9 @@ function canonical(value: unknown): CanonicalSalesOrder {
 
 export function mapSapToSaas(payload: unknown): CanonicalSalesOrder {
   const envelope = record(payload, "SAP payload");
-  if (Object.keys(envelope).some(key => key !== "d")) throw new ConnectorPayloadError("SAP OData envelope contains an unmapped field.");
-  const sap = Object.prototype.hasOwnProperty.call(envelope, "d") ? record(envelope.d, "SAP OData d") : envelope;
+  const hasODataEnvelope = Object.prototype.hasOwnProperty.call(envelope, "d");
+  if (hasODataEnvelope && Object.keys(envelope).some(key => key !== "d")) throw new ConnectorPayloadError("SAP OData envelope contains an unmapped field.");
+  const sap = hasODataEnvelope ? record(envelope.d, "SAP OData d") : envelope;
   const allowed = ["SalesOrder", "SoldToParty", "PurchaseOrderByCustomer", "TransactionCurrency", "RequestedDeliveryDate", "to_Item", "__metadata"];
   if (Object.keys(sap).some(key => !allowed.includes(key))) throw new ConnectorPayloadError("SAP payload contains an unmapped top-level field.");
   const itemNav = record(sap.to_Item, "SAP to_Item");
