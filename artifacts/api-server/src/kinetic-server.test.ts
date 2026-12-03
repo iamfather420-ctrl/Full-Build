@@ -36,6 +36,8 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   assert.notEqual(result.primaryKey, result.secondaryKey);
   assert.ok(result.directive.includes(result.primaryKey));
   assert.ok(result.directive.includes(result.secondaryKey));
+  assert.equal(result.confidenceSemantics, "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF");
+  assert.match(result.rationale, /not independent verification or proof/i);
 });
 
 test("health endpoint reports the standalone Kinetic service", async () => {
@@ -173,6 +175,28 @@ test("Linear A competing readings remain isolated and unresolved without branch-
   assert.ok(network.execution_trace.events.some((event: any) => event.kind === "HYPOTHESIS_BRANCH_COMPARISON" && event.destination === "claim-a" && event.trigger_evidence.includes("ab056")));
   assert.ok(network.execution_trace.events.some((event: any) => event.kind === "HYPOTHESIS_BRANCH_COMPARISON" && event.destination === "claim-b" && event.trigger_evidence.includes("ab057")));
   assert.match(analysis.proofBoundary, /not evidence that a sign reading is correct/i);
+});
+
+
+test("Transparency-Privacy competing requirements remain unresolved and use domain-neutral adjudication", () => {
+  const network = runTetherNetwork(
+    {
+      title: "Transparency and privacy requirements conflict",
+      description: "Organizations need auditable decisions while minimizing unnecessary disclosure of personal and confidential information.",
+      category: "governance",
+    },
+    [
+      { id: "accountability", label: "Accountability requirement", statement: "Decisions must be independently auditable.", evidenceTokens: ["auditability", "visibility", "accountability"], provenance: "user-supplied problem framing", evidenceUnit: "transparency-privacy-requirement", disputedFeature: "visibility-boundary" },
+      { id: "confidentiality", label: "Confidentiality requirement", statement: "Personal and confidential information must not be unnecessarily disclosed.", evidenceTokens: ["confidentiality", "visibility", "data-minimization"], provenance: "user-supplied problem framing", evidenceUnit: "transparency-privacy-requirement", disputedFeature: "visibility-boundary" },
+    ]
+  );
+  const analysis = network.hypothesis_analysis as any;
+  assert.equal(network.corpus.considered, 120);
+  assert.equal(analysis.conflictDetected, true);
+  assert.equal(analysis.adjudication, "UNRESOLVED");
+  assert.match(analysis.adjudicationReason, /domain-specific evidence model/i);
+  assert.doesNotMatch(analysis.adjudicationReason, /palaeographic|Linear A|decipherment/i);
+  assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
 });
 
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
