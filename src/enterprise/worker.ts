@@ -93,7 +93,7 @@ export async function authorizeEnterpriseDispatch(token: string): Promise<Verifi
   return verifyEnterpriseWorkerDispatch(token, { ...trust, replayStore });
 }
 
-/** Re-verify a completed worker token only after the isolated worker has consumed its nonce. */
+/** Re-verify the signed dispatch against the completed tenant/job/worker receipt state before artifact persistence. */
 export async function authorizeCompletedEnterpriseDispatch(token: string): Promise<VerifiedEnterpriseWorkerDispatch> {
   const trust = trustConfig();
   if (!trust) {
