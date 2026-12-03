@@ -39,6 +39,14 @@ test("sandbox produces deterministic payload digests and never writes externally
   assert.equal(a.persisted, false);
   assert.equal(a.productionWriteAuthorized, false);
 });
+test("canonical payload digest is stable across object key ordering", () => {
+  const reordered = {
+    to_Item: { results: [{ NetAmount: 1499.95, RequestedQuantityUnit: "EA", RequestedQuantity: 12, Material: "MAT-100", SalesOrderItem: "000010" }] },
+    RequestedDeliveryDate: "2026-12-18", TransactionCurrency: "USD", PurchaseOrderByCustomer: "PO-7788",
+    SoldToParty: "100045", SalesOrder: "50001234",
+  };
+  assert.equal(runConnectorSandbox("SAP_TO_SAAS", sap).inputSha256, runConnectorSandbox("SAP_TO_SAAS", reordered).inputSha256);
+});
 test("rejects unmapped SAP fields rather than silently dropping them", () => {
   assert.throws(() => mapSapToSaas({ ...sap, SecretField: "do-not-drop" }), ConnectorPayloadError);
 });
