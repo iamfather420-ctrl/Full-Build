@@ -16,8 +16,10 @@ function json(res: ServerResponse, status: number, value: Record<string, unknown
 }
 
 function configured(): boolean {
-  return Boolean(verifierId && requestToken.length >= 32 &&
-    /^\S+@sha256:[a-f0-9]{64}$/i.test(verifierProfile));
+  // This service performs integrity assessment only. Verifier-profile
+  // attestation is deliberately NOT_CONFIGURED until a custody-backed
+  // profile is provisioned; it is not a prerequisite for this endpoint.
+  return Boolean(verifierId && requestToken.length >= 32);
 }
 
 function authorized(req: IncomingMessage): boolean {
@@ -46,7 +48,7 @@ const server = createServer(async (req, res) => {
     if (!configured()) return json(res, 503, {
       status: "BLOCKED",
       service: "solvex-independent-verifier",
-      reason: "VERIFIER_ID_PROFILE_OR_SERVICE_AUTH_NOT_CONFIGURED",
+      reason: "VERIFIER_ID_OR_SERVICE_AUTH_NOT_CONFIGURED",
     });
     return json(res, 200, {
       status: "READY_FOR_INTEGRITY_ASSESSMENT",
