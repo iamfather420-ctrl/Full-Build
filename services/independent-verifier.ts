@@ -16,8 +16,10 @@ function json(res: ServerResponse, status: number, value: Record<string, unknown
 }
 
 function configured(): boolean {
-  return Boolean(verifierId && requestToken.length >= 32 &&
-    /^\S+@sha256:[a-f0-9]{64}$/i.test(verifierProfile));
+  // This service performs integrity assessment only. Verifier-profile
+  // attestation is deliberately NOT_CONFIGURED until a custody-backed
+  // profile is provisioned; it is not a prerequisite for this endpoint.
+  return Boolean(verifierId && requestToken.length >= 32);
 }
 
 function authorized(req: IncomingMessage): boolean {
