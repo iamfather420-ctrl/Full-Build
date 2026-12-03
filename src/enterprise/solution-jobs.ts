@@ -264,8 +264,12 @@ export async function getEnterpriseSolutionJob(
 }
 
 /** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
-export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string) {
-  const sql = await database("worker");
+export function serializeEnterpriseSourceArtifact(input: { title: string; description: string; industry: string; constraints: string[] }): Buffer {
+  return Buffer.from(JSON.stringify({ title: input.title, description: input.description, industry: input.industry, constraints: input.constraints }), "utf8");
+}
+
+export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string, scope: "runtime" | "worker" = "worker") {
+  const sql = await database(scope);
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
@@ -689,9 +693,10 @@ export async function storeEnterpriseJobArtifact(
       CROSS JOIN tenant_context
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${claims.job_id}::uuid
-       AND j.status = 'RUNNING'
+       AND j.status = 'REVIEW_REQUIRED'
        AND j.worker_id = ${claims.worker_id}
        AND j.source_sha256 = ${claims.source_sha256}
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id AND s.status = 'PASSED') = 21
        AND NOT EXISTS (
          SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
           WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
@@ -723,7 +728,7 @@ export async function storeEnterpriseJobArtifact(
           CROSS JOIN tenant_context
          WHERE j.tenant_id = tenant_context.tenant_id
            AND j.id = ${metadata.jobId}::uuid
-           AND j.status = 'RUNNING'
+           AND j.status = 'REVIEW_REQUIRED'
            AND j.worker_id = ${metadata.workerId}
            AND j.source_sha256 = ${metadata.sourceSha256}
         ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
