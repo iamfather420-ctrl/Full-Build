@@ -69,6 +69,15 @@ function buildLateInvoiceSolution(problem: { title: string; description: string;
  * business domain is recognised. Historical paradox keys are not presented
  * as a business solution. Unrecognised domains remain explicitly exploratory.
  */
+router.get("/kinetic/sap-saas-connector/status", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.status(200).json({
+    status: "ready",
+    connector: "SOLVEX_JIT_SAP_SAAS_CONNECTOR_SANDBOX_V1",
+    solutionKind: "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR",
+  });
+});
+
 router.post("/kinetic/sap-saas-connector/preview", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
