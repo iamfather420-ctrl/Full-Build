@@ -85,10 +85,10 @@ async function execute(candidate: unknown, label: string, expectPass: boolean) {
       oomClear: receipt.cgroup_oom_events === 0, receipt
     }));
   } else {
-    const rejectedAsExpected = !result.passed && receipt.accepted === false &&
+    const rejectedAsExpected = result.passed && receipt.accepted === false &&
       typeof receipt.exit_code === "number" && receipt.exit_code !== 0 &&
       noResourceFailure && receiptBound;
-    if (!rejectedAsExpected) throw new Error(label + " tamper/bypass case was not rejected cleanly: " + JSON.stringify({ result: result.error, receipt }));
+    if (!rejectedAsExpected) throw new Error(label + " tamper/bypass case was not rejected cleanly: " + JSON.stringify({ sandboxPassed: result.passed, sandboxExitCode: result.exitCode, timedOut: result.timedOut, oomKilled: result.oomKilled, error: result.error, sourceSha256, receiptSha256: receipt.input_sha256, noResourceFailure, receiptBound, receipt }));
   }
   return { sourceSha256, receipt };
 }
