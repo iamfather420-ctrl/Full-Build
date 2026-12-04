@@ -5,7 +5,7 @@ import { NodeRegistry } from "../../../../src/nodes/NodeRegistry";
 
 type ParadoxRecord = { id: string; name: string; domain: string; text: string; source: string; scope: string };
 type NodeRecord = { id: string; name: string; category: string; purpose: string; mode: string };
-type Activation = { id: string; score: number; matched_terms: string[]; named_matched_terms: string[]; status: "ACTIVATED" | "DORMANT" };
+type Activation = { id: string; score: number; matched_terms: string[]; named_matched_terms: string[]; status: "ACTIVATED" | "DORMANT"; activation_basis: "CORPUS_DERIVED_MATCH" | "EXPLICIT_DOMAIN_ADAPTER" | "NONE"; domain_adapter_id?: string; adapter_rationale?: string };
 type EvidenceHypothesis = { id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string };
 
 const STOP = new Set([
@@ -28,6 +28,53 @@ function tokens(value: string): Set<string> {
 }
 function overlap(a: Set<string>, b: Set<string>): string[] {
   return [...a].filter((term) => b.has(term)).sort();
+}
+
+type DomainAdapter = {
+  id: string;
+  matchedSignature: string[];
+  paradoxMappings: Array<{ paradoxId: string; rationale: string; signals: string[] }>;
+  nodeMappings: Record<string, string[]>;
+  semantics: string;
+};
+
+/**
+ * Curated, auditable domain bridge for the SAP↔SaaS integration pattern.
+ * It only fires when the problem explicitly names SAP, SaaS, bidirectional
+ * integration/connector, and schema/mapping/order/payload concerns.
+ * These are routing analogies, not proof that a paradox is a business fact.
+ */
+function resolveDomainAdapter(problem: { title: string; description: string; category: string }): DomainAdapter | null {
+  const source = [problem.title, problem.description, problem.category].join(" ").toLowerCase();
+  const signature = [
+    /\bsap\b/.test(source),
+    /\bsaas\b/.test(source),
+    /bi[- ]directional|bidirectional/.test(source),
+    /integration|connector/.test(source),
+    /schema|mapping|sales.?order|payload/.test(source),
+  ];
+  if (!signature.every(Boolean)) return null;
+  return {
+    id: "SAP_SAAS_BIDIRECTIONAL_INTEGRATION_V1",
+    matchedSignature: ["SAP", "SaaS", "bidirectional", "integration-or-connector", "schema-or-mapping-or-order-or-payload"],
+    paradoxMappings: [
+      {
+        paradoxId: "DFRL-P-018",
+        rationale: "Two Generals models the acknowledgement/coordination limit over an unreliable communication link; relevant to delivery acknowledgement, retries and duplicate-safe processing.",
+        signals: ["delivery acknowledgement", "retry", "idempotency", "unreliable communication"],
+      },
+      {
+        paradoxId: "DFRL-P-019",
+        rationale: "FLP models asynchronous progress under possible process failure; relevant to timeout, retry, ordering and recovery semantics in distributed integration.",
+        signals: ["asynchronous delivery", "timeout", "process failure", "recovery"],
+      },
+    ],
+    nodeMappings: {
+      "DFRL-P-018": ["DN-45", "DN-48", "DN-54"],
+      "DFRL-P-019": ["DN-46", "DN-47", "DN-48", "DN-54"],
+    },
+    semantics: "CURATED_DOMAIN_ROUTING_ANALOGY_ONLY_NOT_SEMANTIC_PROOF_OR_FACTUAL_EVIDENCE",
+  };
 }
 
 function analyzeCompetingHypotheses(hypotheses: EvidenceHypothesis[], paradoxes: ParadoxRecord[]) {
@@ -97,6 +144,7 @@ function corpus(): ParadoxRecord[] {
 export function runTetherNetwork(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = []) {
   const paradoxes = corpus();
   const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
+  const domainAdapter = resolveDomainAdapter(problem);
   const nodes = NodeRegistry.getInstance().getAllNodes() as NodeRecord[];
   if (nodes.length !== 54 || new Set(nodes.map((n) => n.id)).size !== 54) {
     throw new Error(`TETHER_RUNTIME_BLOCKED: expected 54 canonical nodes, found ${nodes.length}`);
@@ -121,13 +169,17 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     // not merely a generic phrase buried in its formal description.
     const namedTerms = tokens([p.id, p.name, p.domain].join(" "));
     const namedMatched = overlap(discriminatingProblemTerms, namedTerms);
-    const activated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
+    const adapterMapping = domainAdapter?.paradoxMappings.find((mapping) => mapping.paradoxId === p.id);
+    const corpusActivated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
+    const activated = corpusActivated || Boolean(adapterMapping);
     return {
       id: p.id,
-      score: matched.length,
+      score: matched.length + (adapterMapping ? adapterMapping.signals.length : 0),
       matched_terms: matched,
       named_matched_terms: namedMatched,
-      status: activated ? "ACTIVATED" : "DORMANT"
+      status: activated ? "ACTIVATED" : "DORMANT",
+      activation_basis: adapterMapping ? "EXPLICIT_DOMAIN_ADAPTER" : corpusActivated ? "CORPUS_DERIVED_MATCH" : "NONE",
+      ...(adapterMapping ? { domain_adapter_id: domainAdapter!.id, adapter_rationale: adapterMapping.rationale } : {}),
     };
   });
   const active = paradoxStates.filter((p) => p.status === "ACTIVATED");
@@ -172,20 +224,32 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     });
   }
   const nodeStates = new Map<string, { score: number; matched_terms: Set<string>; fired_by: Set<string> }>();
-  const tetherEvents: Array<{ event_id: string; from: string; to: string; relation: string; matched_terms: string[] }> = [];
+  const tetherEvents: Array<{ event_id: string; from: string; to: string; relation: string; matched_terms: string[]; activation_basis: string }> = [];
 
   // Wave 1: problem signal activates relevant paradox records concurrently.
   // Wave 2: each active paradox fires into the most relevant logical/operational nodes.
   for (const p of active) {
     const record = paradoxes.find((x) => x.id === p.id)!;
     const pTerms = tokens([record.id, record.name, record.domain, record.text].join(" "));
-    const ranked = nodes.map((node) => {
+    const lexicalRanked = nodes.map((node) => {
       const nTerms = tokens([node.id, node.name, node.category, node.purpose].join(" "));
       const matched = overlap(pTerms, nTerms);
-      return { node, matched };
+      return { node, matched, activationBasis: "CORPUS_LEXICAL_PROPAGATION" };
     }).filter((x) => x.matched.length > 0)
       .sort((a, b) => b.matched.length - a.matched.length || a.node.id.localeCompare(b.node.id))
       .slice(0, 3);
+    const adapterNodeIds = domainAdapter?.nodeMappings[p.id] ?? [];
+    const adapterRanked = nodes.filter((node) => adapterNodeIds.includes(node.id))
+      .map((node) => ({ node, matched: ["sap-integration-domain-adapter"], activationBasis: "EXPLICIT_DOMAIN_ADAPTER" }));
+    const rankedById = new Map<string, { node: NodeRecord; matched: string[]; activationBasis: string }>();
+    for (const hit of lexicalRanked) rankedById.set(hit.node.id, hit);
+    for (const hit of adapterRanked) {
+      const prior = rankedById.get(hit.node.id);
+      rankedById.set(hit.node.id, prior
+        ? { ...prior, matched: [...new Set([...prior.matched, ...hit.matched])], activationBasis: "LEXICAL_AND_EXPLICIT_DOMAIN_ADAPTER" }
+        : hit);
+    }
+    const ranked = [...rankedById.values()];
     for (const hit of ranked) {
       const current = nodeStates.get(hit.node.id) ?? { score: 0, matched_terms: new Set<string>(), fired_by: new Set<string>() };
       const before = {
@@ -197,7 +261,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
       hit.matched.forEach((term) => current.matched_terms.add(term));
       current.fired_by.add(p.id);
       nodeStates.set(hit.node.id, current);
-      const payload = { from: p.id, to: hit.node.id, relation: "problem-conditioned semantic activation", matched_terms: hit.matched };
+      const payload = { from: p.id, to: hit.node.id, relation: "problem-conditioned deterministic routing", matched_terms: hit.matched, activation_basis: hit.activationBasis };
       const eventId = createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 24);
       tetherEvents.push({ event_id: eventId, ...payload });
       recordTrace({
@@ -205,7 +269,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
         source: p.id,
         destination: hit.node.id,
         trigger_evidence: hit.matched,
-        message: { relation: payload.relation, matched_terms: hit.matched },
+        message: { relation: payload.relation, matched_terms: hit.matched, activation_basis: hit.activationBasis },
         state_before: before,
         state_after: {
           activation_score: current.score,
@@ -224,9 +288,10 @@ export function runTetherNetwork(problem: { title: string; description: string; 
 
   return {
     model: "TETHER_BUBBLE_EVENT_DRIVEN_GRAPH_V1",
+    domain_adapter: domainAdapter ? { id: domainAdapter.id, matched_signature: domainAdapter.matchedSignature, mappings: domainAdapter.paradoxMappings, node_mappings: domainAdapter.nodeMappings, semantics: domainAdapter.semantics } : null,
     status: active.length && activatedNodes.length ? "ACTIVATION_PROPAGATED" : "NO_RELEVANT_ACTIVATION",
     execution_semantics: "CONCURRENT_PROBLEM_CONDITIONED_ACTIVATION_WITH_NODE_PROPAGATION",
-    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH", maxDocumentFrequency, minimumDistinctSignals, requiresNamedOrDomainMatch: true, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
+    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, domainAdapterId: domainAdapter?.id ?? null, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH", maxDocumentFrequency, minimumDistinctSignals, requiresNamedOrDomainMatch: true, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
     brain: { canonical_nodes: nodes.length, activated_nodes: activatedNodes.length, activated_node_ids: activatedNodes.map((n) => n.id) },
     tether_bubble: {
       event_links: tetherEvents.length,

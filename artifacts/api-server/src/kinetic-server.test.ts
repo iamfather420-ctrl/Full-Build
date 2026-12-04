@@ -373,3 +373,37 @@ test("authenticated SAP connector preview validates payload without external wri
     else process.env.SOLVEX_EXECUTION_TOKEN = previous;
   }
 });
+
+
+test("SAP bidirectional integration uses an explicit, auditable domain adapter and propagates only mapped pathways", () => {
+  const problem = {
+    title: "SAP On-Prem to vendor SaaS bidirectional integration",
+    description: "Legacy SAP On-Prem ERP requires a bidirectional connector with versioned schema mapping, sales-order payload validation, delivery acknowledgement, idempotency, retries, timeout handling and recovery.",
+    category: "B2B Enterprise SaaS",
+  };
+  const network = runTetherNetwork(problem);
+  assert.equal(network.domain_adapter?.id, "SAP_SAAS_BIDIRECTIONAL_INTEGRATION_V1");
+  assert.equal(network.corpus.considered, 120);
+  assert.deepEqual(network.corpus.composition, { dfrl: 88, dh: 32 });
+  assert.deepEqual(
+    network.paradox_activations.filter((item: any) => item.activation_basis === "EXPLICIT_DOMAIN_ADAPTER").map((item: any) => item.id).sort(),
+    ["DFRL-P-018", "DFRL-P-019"],
+  );
+  assert.equal(network.corpus.activated, 2);
+  assert.ok(network.brain.activated_node_ids.includes("DN-45"));
+  assert.ok(network.brain.activated_node_ids.includes("DN-46"));
+  assert.ok(network.brain.activated_node_ids.includes("DN-47"));
+  assert.ok(network.brain.activated_node_ids.includes("DN-48"));
+  assert.ok(network.brain.activated_node_ids.includes("DN-54"));
+  assert.ok(network.tether_bubble.events.some((event: any) => event.from === "DFRL-P-018" && event.to === "DN-45" && event.activation_basis === "EXPLICIT_DOMAIN_ADAPTER"));
+  assert.ok(network.tether_bubble.events.some((event: any) => event.from === "DFRL-P-019" && event.to === "DN-47" && event.activation_basis === "EXPLICIT_DOMAIN_ADAPTER"));
+  assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
+
+  const unrelated = runTetherNetwork({
+    title: "Generic enterprise software project",
+    description: "A company wants to modernize its internal reporting workflow.",
+    category: "B2B Enterprise SaaS",
+  });
+  assert.equal(unrelated.domain_adapter, null);
+  assert.equal(unrelated.paradox_activations.some((item: any) => item.activation_basis === "EXPLICIT_DOMAIN_ADAPTER"), false);
+});
