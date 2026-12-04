@@ -2,7 +2,14 @@ export type SapSaasProblem = { title: string; description: string; category: str
 
 export function buildSapSaasIntegrationSolution(problem: SapSaasProblem) {
   const source = (problem.title + " " + problem.description + " " + problem.category).toLowerCase();
-  if (!/((?:\bsap\b|\berp\b|\bon.?prem(?:ises?)?\b).*(?:saas|integration|connector|api)|(?:saas|integration|connector|api).*(?:\bsap\b|\berp\b|\bon.?prem(?:ises?)?\b))/.test(source)) return null;
+  const sapConnector = [
+    /\bsap\b/.test(source),
+    /\bsaas\b/.test(source),
+    /bi[- ]directional|bidirectional/.test(source),
+    /integration|connector/.test(source),
+    /schema|mapping|sales.?order|payload/.test(source),
+  ].every(Boolean);
+  if (!sapConnector) return null;
 
   return {
     solutionKind: "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR",

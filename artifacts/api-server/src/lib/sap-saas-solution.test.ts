@@ -5,7 +5,7 @@ import { buildSapSaasIntegrationSolution } from "./sap-saas-solution.js";
 test("builds a SAP On-Prem to SaaS JIT integration solution with explicit boundaries", () => {
   const result = buildSapSaasIntegrationSolution({
     title: "SAP On-Prem to vendor SaaS bidirectional integration",
-    description: "Enterprise client blocking a $150,000/year contract due to a six-week integration bottleneck.",
+    description: "Enterprise client blocking a $150,000/year contract due to a six-week integration bottleneck. Required: bidirectional schema mapping and payload validation.",
     category: "B2B Enterprise SaaS",
   });
   assert.ok(result);
@@ -18,4 +18,11 @@ test("builds a SAP On-Prem to SaaS JIT integration solution with explicit bounda
 });
 test("does not apply the SAP playbook to unrelated problem domains", () => {
   assert.equal(buildSapSaasIntegrationSolution({ title: "Enterprise late-invoice cash-flow pressure", description: "B2B suppliers report customers paying after invoice due dates.", category: "b2b-cash-flow" }), null);
+});
+test("does not treat an SAP Business Objects mention as the on-prem SaaS connector", () => {
+  assert.equal(buildSapSaasIntegrationSolution({
+    title: "New Mexico GSD risk-management system integration",
+    description: "Implementation and configuration of an RMIS, plus integration with SHARE, CMS, IBM FileNet P8, SAP Business Objects, and Microsoft Active Directory.",
+    category: "public-sector-system-integration",
+  }), null);
 });
