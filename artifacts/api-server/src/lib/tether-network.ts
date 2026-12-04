@@ -44,6 +44,7 @@ type DomainAdapter = {
  * integration/connector, and schema/mapping/order/payload concerns.
  * These are routing analogies, not proof that a paradox is a business fact.
  */
+// Curated domain routing is an analogy for candidate selection, never semantic proof or factual evidence.
 function resolveDomainAdapter(problem: { title: string; description: string; category: string }): DomainAdapter | null {
   const source = [problem.title, problem.description, problem.category].join(" ").toLowerCase();
   const signature = [
