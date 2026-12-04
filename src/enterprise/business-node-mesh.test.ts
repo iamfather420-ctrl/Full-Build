@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import test from "node:test";
+import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
+
+test("a five-node pack is issued only for one verified purchase entitlement", () => {
+  assert.deepEqual(decideNodeIssuance(null), { issue: false, reason: "SOFTWARE_PURCHASE_ENTITLEMENT_NOT_FOUND", nodes: 0 });
+  assert.equal(decideNodeIssuance({ status: "PENDING", nodesAllowed: 5, alreadyIssued: false }).issue, false);
+  assert.deepEqual(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 5, alreadyIssued: false }), { issue: true, reason: "VERIFIED_PURCHASE_ENTITLEMENT", nodes: 5 });
+  assert.equal(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 5, alreadyIssued: true }).reason, "NODE_PACK_ALREADY_ISSUED");
+});
+
+test("node heartbeats verify with the device key and fail when changed", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const payload = heartbeatPayload("11111111-1111-4111-8111-111111111111", "2026-12-04T20:00:00.000Z");
+  const signature = signNodePayload(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), payload);
+  const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  assert.equal(verifyNodeSignature(publicPem, payload, signature), true);
+  assert.equal(verifyNodeSignature(publicPem, payload + "x", signature), false);
+});
+
+test("control stays incomplete until two fresh nodes have exchanged a signed message", () => {
+  const now = Date.parse("2026-12-04T20:00:30.000Z");
+  const fresh = "2026-12-04T20:00:20.000Z";
+  assert.equal(assessMesh([{ node_number: 1, state: "AVAILABLE", last_seen_at: null }], now, 0).state, "CONTROL_NODE_NOT_ACTIVE");
+  assert.equal(assessMesh([{ node_number: 1, state: "ACTIVE", last_seen_at: fresh }], now, 0).state, "MESH_INCOMPLETE");
+  const ready = assessMesh([
+    { node_number: 1, state: "ACTIVE", last_seen_at: fresh },
+    { node_number: 2, state: "ACTIVE", last_seen_at: fresh },
+  ], now, 1);
+  assert.equal(ready.state, "CONTROL_READY");
+  assert.equal(ready.meshExecuted, false);
+  const first = auditRecord(null, "NODE_MESSAGE_ACCEPTED", { from: 1, to: 2 });
+  const second = auditRecord(first.recordSha256, "NODE_MESSAGE_ACCEPTED", { from: 2, to: 1 });
+  assert.equal(second.previousSha256, first.recordSha256);
+  assert.notEqual(second.recordSha256, first.recordSha256);
+});
