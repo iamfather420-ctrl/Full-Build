@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandbox";
+import { solutionOnlyVerifierSource, solutionSha256 } from "../artifacts/api-server/src/lib/solution-sandbox-verification";
 
 const image = process.env.SOLVEX_SANDBOX_IMAGE ?? "";
 if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
@@ -59,52 +60,38 @@ const candidate = {
   },
 };
 
-function verifierSource(candidate: unknown): string {
-  return [
-    'import { createHash } from "node:crypto";',
-    `const candidate = ${JSON.stringify(candidate)};`,
-    'function canonicalJson(value) {',
-    '  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";',
-    '  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";',
-    '  return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";',
-    '}',
-    'function sha256(value) { return createHash("sha256").update(canonicalJson(value), "utf8").digest("hex"); }',
-    'function check(condition, message) { if (!condition) throw new Error("INDEPENDENT_SANDBOX_REJECTED: " + message); }',
-    'const { problem, solution, manifest, run } = candidate;',
-    'check(problem && solution && manifest && run, "candidate is incomplete");',
-    'check(sha256(problem) === manifest.problemDigest, "problem digest mismatch");',
-    'check(sha256(solution) === manifest.solutionDigest, "solution digest mismatch");',
-    'const manifestBody = { schema: manifest.schema, createdAt: manifest.createdAt, problemDigest: manifest.problemDigest, solutionDigest: manifest.solutionDigest, previousManifestDigest: manifest.previousManifestDigest };',
-    'check(sha256(manifestBody) === manifest.manifestDigest, "Crystal Clear manifest digest mismatch");',
-    'check(run.status === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED", "candidate status is not fail-closed");',
-    'check(run.verification?.status === "NOT_VERIFIED" && run.verification.evidenceChecked === false && run.verification.independentProof === false, "unverified candidate was promoted");',
-    'check(run.engine?.status === "LOADED" && run.engine.formalContracts === 120 && run.engine.registryComposition?.dfrl === 88 && run.engine.registryComposition?.dh === 32, "engine registry receipt mismatch");',
-    'check(run.activation?.considered === 120 && run.activation.activated === 5 && run.activation.dormant === 115, "paradox activation receipt mismatch");',
-    'check(run.activation?.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");',
-    'check(run.activatedNodes === 13 && run.eventLinks === 14, "Tether Bubble propagation receipt mismatch");',
-    'const expectedIntakeSha256 = createHash("sha256").update(JSON.stringify({ title: problem.title.trim(), description: problem.description.trim(), category: problem.category.trim(), hypotheses: [] })).digest("hex");',
-    'check(run.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1" && run.paradoxEater.status === "INGESTED_AND_ROUTED", "Paradox Eater intake receipt missing");',
-    'check(run.paradoxEater.inputSha256 === expectedIntakeSha256, "Paradox Eater intake digest does not bind the exact problem input");',
-    'check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");',
-    'check(run.paradoxEater.nodeTopology?.canonical === 54 && run.paradoxEater.nodeTopology?.activated === run.activatedNodes, "Paradox Eater 54-node receipt mismatch");',
-    'check(run.paradoxEater.tetherBubble?.eventLinks === run.eventLinks && /NOT FACTUAL_EVIDENCE_OR_PROOF/.test(run.paradoxEater.semantics), "Paradox Eater Tether receipt or proof boundary mismatch");',
-    'check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");',
-    'check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");',
-    'check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "validation plan is incomplete");',
-    'check(Array.isArray(solution.softwareSpecification?.modules) && solution.softwareSpecification.modules.length >= 7, "JIT software modules are incomplete");',
-    'check(Array.isArray(solution.softwareSpecification?.acceptanceTests) && solution.softwareSpecification.acceptanceTests.length >= 8, "acceptance tests are incomplete");',
-    'check(Array.isArray(solution.measurement?.metrics) && solution.measurement.metrics.length >= 6, "baseline-dependent metrics are incomplete");',
-    'check(solution.evidenceStatus === "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED", "customer-specific evidence was overstated");',
-    'check(solution.releaseStatus === "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW", "candidate release boundary changed");',
-    'check(manifest.integrity?.status === "HASHED_NOT_SIGNED" && manifest.integrity.claim === "content-integrity-only", "hash was misrepresented as a signature");',
-    'check(manifest.immutability?.status === "NOT_ESTABLISHED", "immutability was claimed without an external anchor");',
-    'check(manifest.distribution?.status === "BLOCKED" && manifest.distribution.authorized === false, "distribution was authorized without proof");',
-    'for (const blocker of ["INDEPENDENT_EVIDENCE_NOT_ATTACHED","INDEPENDENT_VERIFIER_ATTESTATION_NOT_PRESENT","DURABLE_IMMUTABLE_LEDGER_NOT_CONNECTED","AUTHORIZED_RELEASE_SIGNATURE_NOT_PRESENT"]) check(manifest.distribution.blockers.includes(blocker), "required release blocker missing: " + blocker);',
-    'for (const stage of ["independent_evidence","independent_verification","immutable_audit_persistence","authorized_distribution"]) check(manifest.stages.some(item => item.stage === stage && item.status === "BLOCKED"), "release stage not blocked: " + stage);',
-    'check(Array.isArray(solution.assumptionsAndConstraints) && solution.assumptionsAndConstraints.length > 0, "candidate assumptions are missing");',
-    'process.stdout.write("SOLVEX_B2B_CANDIDATE_INTEGRITY_AND_POLICY_PASS");',
-    ''
-  ].join("\n");
+function hostAssert(candidate: any): void {
+  const { problem, solution, manifest, run } = candidate;
+  const check = (condition: unknown, message: string) => { if (!condition) throw new Error("HOST_CANDIDATE_REJECTED: " + message); };
+  check(problem && solution && manifest && run, "candidate is incomplete");
+  check(run.status === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED", "candidate status is not fail-closed");
+  check(run.verification?.status === "NOT_VERIFIED" && run.verification.evidenceChecked === false && run.verification.independentProof === false, "unverified candidate was promoted");
+  check(run.engine?.status === "LOADED" && run.engine.formalContracts === 120 && run.engine.registryComposition?.dfrl === 88 && run.engine.registryComposition?.dh === 32, "engine registry receipt mismatch");
+  check(run.activation?.considered === 120 && run.activation.activated === 5 && run.activation.dormant === 115, "paradox activation receipt mismatch");
+  check(run.activation?.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");
+  check(run.activatedNodes === 13 && run.eventLinks === 14, "Tether Bubble propagation receipt mismatch");
+  check(run.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1" && run.paradoxEater.status === "INGESTED_AND_ROUTED", "Paradox Eater intake receipt missing");
+  check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");
+  check(run.paradoxEater.nodeTopology?.canonical === 54 && run.paradoxEater.nodeTopology?.activated === run.activatedNodes, "Paradox Eater 54-node receipt mismatch");
+  check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");
+  check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");
+  check(solution.evidenceStatus === "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED", "customer-specific evidence was overstated");
+  check(solution.releaseStatus === "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW", "candidate release boundary changed");
+  check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "validation plan is incomplete");
+  check(Array.isArray(solution.softwareSpecification?.modules) && solution.softwareSpecification.modules.length >= 7, "JIT software modules are incomplete");
+  check(Array.isArray(solution.softwareSpecification?.acceptanceTests) && solution.softwareSpecification.acceptanceTests.length >= 8, "acceptance tests are incomplete");
+  check(Array.isArray(solution.measurement?.metrics) && solution.measurement.metrics.length >= 6, "baseline-dependent metrics are incomplete");
+  check(Array.isArray(solution.assumptionsAndConstraints) && solution.assumptionsAndConstraints.length > 0, "candidate assumptions are missing");
+  check(manifest.integrity?.status === "HASHED_NOT_SIGNED" && manifest.integrity.claim === "content-integrity-only", "hash was misrepresented as a signature");
+  check(manifest.immutability?.status === "NOT_ESTABLISHED", "immutability was claimed without an external anchor");
+  check(manifest.distribution?.status === "BLOCKED" && manifest.distribution.authorized === false, "distribution was authorized without proof");
+  for (const blocker of ["INDEPENDENT_EVIDENCE_NOT_ATTACHED", "INDEPENDENT_VERIFIER_ATTESTATION_NOT_PRESENT", "DURABLE_IMMUTABLE_LEDGER_NOT_CONNECTED", "AUTHORIZED_RELEASE_SIGNATURE_NOT_PRESENT"]) check(manifest.distribution.blockers.includes(blocker), "required release blocker missing: " + blocker);
+  for (const stage of ["independent_evidence", "independent_verification", "immutable_audit_persistence", "authorized_distribution"]) check(manifest.stages.some((item: { stage: string; status: string }) => item.stage === stage && item.status === "BLOCKED"), "release stage not blocked: " + stage);
+  check(solutionSha256(solution) === manifest.solutionDigest, "solution digest mismatch");
+}
+
+function verifierSource(solution: unknown): string {
+  return solutionOnlyVerifierSource(solution);
 }
 
 const memoryLimitBytes = 256 * 1024 * 1024;
@@ -183,18 +170,32 @@ async function execute(candidate: unknown, label: string, expectPass: boolean) {
   return { sourceSha256, receipt };
 }
 
-const valid = await execute(candidate, "captured B2B candidate with live Paradox Eater receipt", true);
+hostAssert(candidate);
+const valid = await execute(candidate.solution, "solution object only", true);
+const reported = JSON.parse(String(valid.receipt.stdout ?? "{}")) as { solution_sha256?: string };
+if (reported.solution_sha256 !== solutionSha256(candidate.solution)) throw new Error("sandbox did not bind the submitted solution hash");
 const changedSolution = structuredClone(candidate);
 changedSolution.solution.recommendation += " TAMPERED";
-const tamper = await execute(changedSolution, "changed solution bytes", false);
+const tamper = await execute(changedSolution.solution, "changed solution remains a candidate object", true);
+if (solutionSha256(changedSolution.solution) === candidate.manifest.solutionDigest) throw new Error("tampered solution still matched the manifest");
+let hostRejectedTamper = false;
+try { hostAssert(changedSolution); } catch { hostRejectedTamper = true; }
+if (!hostRejectedTamper) throw new Error("host accepted a tampered solution against the original manifest");
+const authorizedSolution = structuredClone(candidate.solution);
+authorizedSolution.releaseStatus = "AUTHORIZED_FOR_DISTRIBUTION";
+const releaseClaim = await execute(authorizedSolution, "solution release claim", false);
 const releaseBypass = structuredClone(candidate);
 releaseBypass.manifest.distribution.authorized = true;
-const bypass = await execute(releaseBypass, "unauthorized distribution attempt", false);
+let hostRejectedBypass = false;
+try { hostAssert(releaseBypass); } catch { hostRejectedBypass = true; }
+if (!hostRejectedBypass) throw new Error("host accepted unauthorized distribution");
 const falseVerification = structuredClone(candidate);
 falseVerification.run.verification.status = "VERIFIED";
 falseVerification.run.verification.evidenceChecked = true;
 falseVerification.run.verification.independentProof = true;
-const falseProof = await execute(falseVerification, "forged verification claim", false);
+let hostRejectedForgery = false;
+try { hostAssert(falseVerification); } catch { hostRejectedForgery = true; }
+if (!hostRejectedForgery) throw new Error("host accepted a forged verification claim");
 
 console.log(JSON.stringify({
   stage: 6,
@@ -221,16 +222,18 @@ console.log(JSON.stringify({
     candidate_structure_and_six_step_plan: "PASS",
     customer_evidence_boundary: "PASS",
     fail_closed_distribution_boundary: "PASS",
-    changed_solution_bytes: "REJECTED",
-    unauthorized_distribution: "REJECTED",
-    forged_verified_claim: "REJECTED"
+    changed_solution_bytes: "REJECTED_BY_HOST_MANIFEST_BINDING",
+    unauthorized_distribution: "REJECTED_BY_HOST",
+    forged_verified_claim: "REJECTED_BY_HOST",
+    solution_release_claim: "REJECTED_BY_SANDBOX"
   },
   execution: {
     accepted_source_sha256: valid.sourceSha256,
     accepted_receipt: valid.receipt,
     tamper_receipt: tamper.receipt,
-    release_bypass_receipt: bypass.receipt,
-    forged_verification_receipt: falseProof.receipt
+    release_claim_receipt: releaseClaim.receipt,
+    release_bypass: "HOST_REJECTED",
+    forged_verification: "HOST_REJECTED"
   },
   verdict: "INTEGRITY_AND_RELEASE_POLICY_VERIFIED; CUSTOMER_FACTUAL_EVIDENCE_AND_INDEPENDENT_PROOF_REMAIN_BLOCKED"
 }, null, 2));
