@@ -1,4 +1,6 @@
 import { Router, type Request } from "express";
+import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery";
+import { activateBusinessNode, ensureFiveBusinessNodes, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable } from "./business-node-mesh";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
@@ -91,6 +93,74 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
   return assessment;
 }
 
+
+
+/** Five business-owned node entitlements. Only verified OWNER/ADMIN principals may allocate them. */
+enterpriseRouter.get("/nodes", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const nodes = await listBusinessNodes(principal);
+    res.status(200).json({ state: "TENANT_SCOPED_NODE_INVENTORY", included_node_allowance: 5, nodes });
+  } catch (error) {
+    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INVENTORY_UNAVAILABLE", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+enterpriseRouter.post("/nodes/initialize", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const nodes = await ensureFiveBusinessNodes(principal);
+    res.status(200).json({ state: "FIVE_NODE_ENTITLEMENT_READY", included_node_allowance: 5, nodes });
+  } catch (error) {
+    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INITIALIZATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+enterpriseRouter.post("/nodes/:nodeNumber/invite", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  const nodeNumber = Number(req.params.nodeNumber);
+  try {
+    const invitation = await inviteBusinessNode(principal, nodeNumber, req.body?.email);
+    const mail = DaisyAuthEmailDelivery.fromEnvironment();
+    try {
+      await mail.sendNodeEnrollmentInvite(invitation.email, nodeNumber, invitation.enrollment_url);
+    } catch {
+      res.status(503).json({ state: "INVITATION_EMAIL_NOT_SENT", node_number: nodeNumber, entitlement_state: "INVITED", retry_required: true, token_disclosed: false });
+      return;
+    }
+    res.status(202).json({ state: "NODE_INVITATION_SENT", node_number: nodeNumber, recipient: invitation.email, expires_in_seconds: invitation.expires_in_seconds, enrollment_token_disclosed: false });
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_INVITATION", reason: error.message }); return; }
+    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INVITATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+enterpriseRouter.post("/nodes/:nodeNumber/revoke", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const result = await revokeBusinessNode(principal, Number(req.params.nodeNumber));
+    res.status(200).json({ state: "NODE_REVOKED", ...result });
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_NUMBER" }); return; }
+    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_REVOCATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+/** Public one-time-token exchange; the invite token is consumed atomically and is not a tenant selector. */
+enterpriseRouter.post("/node-enrollment/activate", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const result = await activateBusinessNode({ token: req.body?.token, deviceId: req.body?.device_id, deviceLabel: req.body?.device_label, publicKey: req.body?.public_key_pem });
+    res.status(200).json(result);
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_ENROLLMENT", reason: error.message }); return; }
+    res.status(409).json({ state: "NODE_ENROLLMENT_REJECTED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
 
 enterpriseRouter.get("/readyz", async (_req, res) => {
   const probe = await probeEnterpriseDatabase();
