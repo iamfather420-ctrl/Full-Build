@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # PR-open trigger executes the live SAP case against the currently deployed Kinetic SHA.
       - name: Wait for this exact commit to reach Render
         shell: bash
         env:
