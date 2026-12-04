@@ -38,6 +38,19 @@ test("ten synthetic universal problems stay fail-closed and domain-routed", () =
   assert.equal(receipt.cases.find((item) => item.id === "uncategorized-problem")?.domain, "GENERAL_PURPOSE");
 });
 
+test("a SAP product name without the SaaS connector signature does not invoke the adapter", () => {
+  const receipt = solveUniversally({
+    title: "Risk system reporting integration",
+    description: "Integrate the risk system with SAP Business Objects and FileNet. This is not a SaaS sales-order connector.",
+    category: "public-sector-system-integration",
+    tenantId: "tenant:sap-name-only",
+    fixtureClass: "CLIENT_ASSERTED_NOT_VERIFIED",
+  });
+  assert.equal(receipt.domainAdapter.invoked, false);
+  assert.equal(receipt.verification.factualVerification, "UNVERIFIED");
+  assert.equal(receipt.authorization.releaseStatus, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+});
+
 test("malformed intake is rejected and secrets are redacted", () => {
   assert.throws(() => coerceUniversalSubmission({ title: "", description: "x" }), (error: unknown) => {
     return error instanceof UniversalSubmissionError && error.code === "INVALID_SUBMISSION";
