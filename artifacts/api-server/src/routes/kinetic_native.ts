@@ -5,9 +5,20 @@ import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
 import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution";
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
+import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 
 const router = Router();
+
+function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
+  const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
+  if (!expected) return "unconfigured";
+  const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  if (expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) return "unauthorized";
+  return "authorized";
+}
 
 function buildLateInvoiceSolution(problem: { title: string; description: string; category: string }) {
   const source = `${problem.title} ${problem.description} ${problem.category}`.toLowerCase();
@@ -82,12 +93,9 @@ router.get("/kinetic/sap-saas-connector/status", (_req, res) => {
 
 router.post("/kinetic/sap-saas-connector/preview", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
-  const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const expectedBytes = Buffer.from(expected);
-  const suppliedBytes = Buffer.from(supplied);
-  if (!expected || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
-    res.status(expected ? 401 : 503).json({ state: expected ? "AUTHENTICATION_REQUIRED" : "EXECUTION_AUTH_NOT_CONFIGURED" });
+  const auth = executionAuth(req);
+  if (auth !== "authorized") {
+    res.status(auth === "unconfigured" ? 503 : 401).json({ state: auth === "unconfigured" ? "EXECUTION_AUTH_NOT_CONFIGURED" : "AUTHENTICATION_REQUIRED" });
     return;
   }
   try {
@@ -108,6 +116,21 @@ router.post("/kinetic/sap-saas-connector/preview", (req, res) => {
     }
     res.status(400).json({ state: "PAYLOAD_REJECTED", externalSystemsContacted: false, persisted: false });
   }
+});
+
+router.post("/kinetic/sap-saas-connector/acceptance", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const auth = executionAuth(_req);
+  if (auth !== "authorized") {
+    res.status(auth === "unconfigured" ? 503 : 401).json({ state: auth === "unconfigured" ? "EXECUTION_AUTH_NOT_CONFIGURED" : "AUTHENTICATION_REQUIRED" });
+    return;
+  }
+  const receipt = runAcceptanceReceipt();
+  res.status(receipt.cases.every(item => item.passed) ? 200 : 409).json({
+    ...receipt,
+    executedAt: new Date().toISOString(),
+    executionEnvironment: "KINETIC_SERVICE",
+  });
 });
 
 router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {

@@ -374,6 +374,33 @@ test("authenticated SAP connector preview validates payload without external wri
   }
 });
 
+test("authenticated acceptance route executes all ten sandbox cases and does not authorize release", async () => {
+  const previous = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "test-only-kinetic-execution-token";
+  try {
+    const denied = await fetch(`${baseUrl}/kinetic/sap-saas-connector/acceptance`, { method: "POST" });
+    assert.equal(denied.status, 401);
+    const response = await fetch(`${baseUrl}/kinetic/sap-saas-connector/acceptance`, {
+      method: "POST",
+      headers: { authorization: "Bearer test-only-kinetic-execution-token" },
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.contract, "SOLVEX_JIT_SAP_SAAS_ACCEPTANCE_V1");
+    assert.equal(body.executionEnvironment, "KINETIC_SERVICE");
+    assert.equal(body.externalSystemsContacted, false);
+    assert.equal(body.persisted, false);
+    assert.equal(body.productionWriteAuthorized, false);
+    assert.equal(body.releaseAuthorized, false);
+    assert.deepEqual(body.cases.map((item: { id: string }) => item.id), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    assert.equal(body.cases.every((item: { passed: boolean }) => item.passed), true);
+    assert.equal(JSON.stringify(body).includes("tenant-a-secret-value"), false);
+  } finally {
+    if (previous === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previous;
+  }
+});
+
 
 test("SAP bidirectional integration uses an explicit, auditable domain adapter and propagates only mapped pathways", () => {
   const problem = {

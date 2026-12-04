@@ -1,4 +1,4 @@
-import { mapSaasToSap, mapSapToSaas, type CanonicalSalesOrder, ConnectorPayloadError } from "./sap-saas-connector.js";
+import { mapSaasToSap, mapSapToSaas, stablePayloadDigest, type CanonicalSalesOrder, ConnectorPayloadError } from "./sap-saas-connector.js";
 
 export type DeliveryOutcome = "APPLIED" | "DUPLICATE" | "STALE" | "QUARANTINED" | "RECONCILED";
 
@@ -24,7 +24,7 @@ type TenantState = {
 };
 
 function digestOf(order: CanonicalSalesOrder): string {
-  return JSON.stringify(order);
+  return stablePayloadDigest(order);
 }
 
 export class SapSandboxRuntime {
@@ -173,4 +173,151 @@ export class SapSandboxRuntime {
       historyVersions: tenant.mappings.map(item => item.version),
     };
   }
+}
+
+const acceptanceSap = {
+  SalesOrder: "50001234",
+  SoldToParty: "100045",
+  PurchaseOrderByCustomer: "PO-7788",
+  TransactionCurrency: "USD",
+  RequestedDeliveryDate: "2026-12-18",
+  to_Item: { results: [{ SalesOrderItem: "000010", Material: "MAT-100", RequestedQuantity: 12, RequestedQuantityUnit: "EA", NetAmount: 1499.95 }] },
+};
+const acceptanceSaas: CanonicalSalesOrder = {
+  salesOrderId: "50001234",
+  customerId: "100045",
+  customerPurchaseOrder: "PO-7788",
+  currency: "USD",
+  requestedDeliveryDate: "2026-12-18",
+  items: [{ lineId: "000010", materialId: "MAT-100", quantity: 12, unit: "EA", netAmount: 1499.95 }],
+};
+
+export type AcceptanceCaseReceipt = { id: string; name: string; passed: boolean; observed: string };
+
+export function runAcceptanceReceipt(): {
+  contract: "SOLVEX_JIT_SAP_SAAS_ACCEPTANCE_V1";
+  externalSystemsContacted: false;
+  persisted: false;
+  productionWriteAuthorized: false;
+  releaseAuthorized: false;
+  cases: AcceptanceCaseReceipt[];
+} {
+  const cases: AcceptanceCaseReceipt[] = [];
+  const record = (id: string, name: string, check: () => string) => {
+    try {
+      cases.push({ id, name, passed: true, observed: check() });
+    } catch (error) {
+      const observed = error instanceof Error ? error.message : "failed";
+      cases.push({ id, name, passed: false, observed });
+    }
+  };
+  record("1", "round-trip preserves order, line, and material identifiers", () => {
+    const trip = new SapSandboxRuntime().roundTrip(acceptanceSap);
+    if (trip.restoredSalesOrder !== "50001234" || trip.restoredLine !== "000010" || trip.restoredMaterial !== "MAT-100") {
+      throw new Error("identity was not preserved");
+    }
+    return "salesOrder=50001234 line=000010 material=MAT-100";
+  });
+  record("2", "invalid dates, negative amounts, and unknown fields are rejected", () => {
+    const runtime = new SapSandboxRuntime();
+    let rejected = 0;
+    for (const attempt of [
+      () => mapSaasToSap({ ...acceptanceSaas, requestedDeliveryDate: "2026-02-31" }),
+      () => mapSaasToSap({ ...acceptanceSaas, items: [{ ...acceptanceSaas.items[0], netAmount: -1 }] }),
+    ]) {
+      try { attempt(); } catch (error) {
+        if (!(error instanceof ConnectorPayloadError)) throw error;
+        rejected += 1;
+      }
+    }
+    const quarantined = runtime.quarantineUnknownField("tenant-a", { ...acceptanceSap, SecretField: "do-not-drop" });
+    if (rejected !== 2 || quarantined.state !== "QUARANTINED") throw new Error("invalid payload was accepted");
+    return "invalid-date=rejected negative-amount=rejected unknown-field=quarantined";
+  });
+  record("3", "canonical digest is independent of JSON key order", () => {
+    const reordered = {
+      to_Item: { results: [{ NetAmount: 1499.95, RequestedQuantityUnit: "EA", RequestedQuantity: 12, Material: "MAT-100", SalesOrderItem: "000010" }] },
+      RequestedDeliveryDate: "2026-12-18", TransactionCurrency: "USD", PurchaseOrderByCustomer: "PO-7788",
+      SoldToParty: "100045", SalesOrder: "50001234",
+    };
+    const left = stablePayloadDigest(acceptanceSap);
+    const right = stablePayloadDigest(reordered);
+    if (left !== right) throw new Error("digest changed with key order");
+    return left;
+  });
+  record("4", "duplicate idempotency key does not create a second transaction", () => {
+    const runtime = new SapSandboxRuntime();
+    const first = runtime.deliver("tenant-a", "idem-1", acceptanceSaas, 1);
+    const second = runtime.deliver("tenant-a", "idem-1", acceptanceSaas, 1);
+    let conflict = false;
+    try { runtime.deliver("tenant-a", "idem-1", { ...acceptanceSaas, customerPurchaseOrder: "PO-OTHER" }, 1); }
+    catch (error) { conflict = error instanceof ConnectorPayloadError && error.message === "IDEMPOTENCY_CONFLICT"; }
+    if (first.outcome !== "APPLIED" || second.outcome !== "DUPLICATE" || second.businessTransactions !== 1 || !conflict) {
+      throw new Error("idempotency contract failed");
+    }
+    return "applied=1 duplicate=suppressed conflict=rejected";
+  });
+  record("5", "stale source version cannot overwrite newer state", () => {
+    const runtime = new SapSandboxRuntime();
+    runtime.deliver("tenant-a", "idem-v2", acceptanceSaas, 2);
+    const stale = runtime.deliver("tenant-a", "idem-v1", acceptanceSaas, 1);
+    if (stale.outcome !== "STALE" || stale.businessTransactions !== 1) throw new Error("stale write was applied");
+    return "version2=applied version1=stale transactions=1";
+  });
+  record("6", "lost acknowledgement retry does not create a second transaction", () => {
+    const runtime = new SapSandboxRuntime();
+    const lost = runtime.loseAckAfterTargetAcceptance("tenant-a", "idem-timeout", acceptanceSaas, 1);
+    const retry = runtime.retryAfterLostAck("tenant-a", "idem-timeout", acceptanceSaas, 1);
+    if (!lost.ackLost || retry.outcome !== "RECONCILED" || retry.businessTransactions !== 1) throw new Error("retry duplicated the transaction");
+    return "ackLost=true retry=reconciled transactions=1";
+  });
+  record("7", "tenant isolation prevents cross-tenant reads", () => {
+    const runtime = new SapSandboxRuntime();
+    runtime.putSecret("tenant-a", "sapCredential", "tenant-a-secret-value");
+    runtime.deliver("tenant-a", "idem-a", acceptanceSaas, 1);
+    let isolated = false;
+    try { runtime.readTenant("tenant-b", "tenant-a"); }
+    catch (error) { isolated = error instanceof ConnectorPayloadError && error.message === "TENANT_ISOLATION"; }
+    const own = runtime.readTenant("tenant-a", "tenant-a");
+    if (!isolated || own.payloadCount !== 1) throw new Error("cross-tenant read was allowed");
+    return "crossTenant=rejected ownerPayloads=1";
+  });
+  record("8", "secrets are redacted and absent from output", () => {
+    const secret = "tenant-a-secret-value";
+    const rendered = new SapSandboxRuntime().redact({ salesOrderId: "50001234", sapCredential: secret, nested: { apiKey: "another-secret", unit: "EA" } });
+    if (rendered.includes(secret) || rendered.includes("another-secret") || !rendered.includes("[REDACTED]")) {
+      throw new Error("secret material remained in output");
+    }
+    return "secretValues=absent redactionMarker=present";
+  });
+  record("9", "quarantine cannot be promoted inside the sandbox", () => {
+    const runtime = new SapSandboxRuntime();
+    const quarantined = runtime.quarantineUnknownField("tenant-a", { ...acceptanceSap, SecretField: "do-not-drop" });
+    const refused = runtime.promoteQuarantine("tenant-a", "unknown-field", false);
+    let humanBlocked = false;
+    try { runtime.promoteQuarantine("tenant-a", "unknown-field", true); }
+    catch (error) { humanBlocked = error instanceof ConnectorPayloadError && error.message === "HUMAN_PROMOTION_NOT_AUTHORIZED_IN_SANDBOX"; }
+    if (quarantined.state !== "QUARANTINED" || quarantined.autoPromoted !== false || refused.promoted !== false || !humanBlocked) {
+      throw new Error("quarantine could be promoted");
+    }
+    return "state=QUARANTINED autoPromoted=false humanApproval=blocked";
+  });
+  record("10", "rollback restores the prior mapping and keeps audit history", () => {
+    const runtime = new SapSandboxRuntime();
+    runtime.publishMapping("tenant-a", 1, { SalesOrder: "salesOrderId" });
+    runtime.publishMapping("tenant-a", 2, { SalesOrder: "salesOrderId", Extra: "customerPurchaseOrder" });
+    const rolled = runtime.rollbackMapping("tenant-a");
+    if (rolled.currentVersion !== 1 || rolled.historyVersions.join(",") !== "1,2" || rolled.auditLength !== 3) {
+      throw new Error("rollback deleted history or did not restore version 1");
+    }
+    return "currentVersion=1 history=1,2 auditLength=3";
+  });
+  return {
+    contract: "SOLVEX_JIT_SAP_SAAS_ACCEPTANCE_V1",
+    externalSystemsContacted: false,
+    persisted: false,
+    productionWriteAuthorized: false,
+    releaseAuthorized: false,
+    cases,
+  };
 }

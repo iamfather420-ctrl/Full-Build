@@ -140,6 +140,10 @@ export function mapSaasToSap(payload: unknown): Record<string, unknown> {
   };
 }
 
+export function stablePayloadDigest(value: unknown): string {
+  return hash(value);
+}
+
 export function runConnectorSandbox(direction: ConnectorDirection, payload: unknown) {
   if (direction !== "SAP_TO_SAAS" && direction !== "SAAS_TO_SAP") throw new ConnectorPayloadError("direction must be SAP_TO_SAAS or SAAS_TO_SAP.");
   const inputSha256 = hash(payload);

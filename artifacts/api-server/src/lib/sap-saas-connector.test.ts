@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ConnectorPayloadError, mapSapToSaas, mapSaasToSap, runConnectorSandbox } from "./sap-saas-connector.js";
-import { SapSandboxRuntime } from "./sap-saas-sandbox-runtime.js";
+import { SapSandboxRuntime, runAcceptanceReceipt } from "./sap-saas-sandbox-runtime.js";
 
 const sap = {
   SalesOrder: "50001234",
@@ -126,6 +126,16 @@ test("acceptance 9: unknown fields are quarantined and cannot auto-promote", () 
   assert.deepEqual(quarantined, { state: "QUARANTINED", autoPromoted: false });
   assert.deepEqual(runtime.promoteQuarantine("tenant-a", "unknown-field", false), { promoted: false });
   assert.throws(() => runtime.promoteQuarantine("tenant-a", "unknown-field", true), /HUMAN_PROMOTION_NOT_AUTHORIZED_IN_SANDBOX/);
+});
+
+test("acceptance receipt executes all ten cases without releasing or contacting external systems", () => {
+  const receipt = runAcceptanceReceipt();
+  assert.equal(receipt.externalSystemsContacted, false);
+  assert.equal(receipt.persisted, false);
+  assert.equal(receipt.releaseAuthorized, false);
+  assert.deepEqual(receipt.cases.map(item => item.id), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+  assert.equal(receipt.cases.every(item => item.passed), true);
+  assert.equal(JSON.stringify(receipt).includes("tenant-a-secret-value"), false);
 });
 
 test("acceptance 10: rollback restores the prior mapping and keeps audit history", () => {

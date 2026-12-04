@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
+import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, enterpriseWorkerTrustGaps, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
 
 const port = Number(process.env.PORT ?? 10001);
 const workerId = process.env.SOLVEX_ENTERPRISE_WORKER_ID?.trim() ?? "";
@@ -16,6 +16,14 @@ function json(res: ServerResponse, status: number, value: Record<string, unknown
 
 function configured(): boolean {
   return enterpriseWorkerConfigured() && Boolean(process.env.SOLVEX_KINETIC_URL?.trim()) && workerId.length > 0 && /^\S+@sha256:[a-f0-9]{64}$/i.test(workerProfile);
+}
+
+function trustGaps(): string[] {
+  const gaps = enterpriseWorkerTrustGaps();
+  if (!process.env.SOLVEX_KINETIC_URL?.trim()) gaps.push("SOLVEX_KINETIC_URL");
+  if (workerId.length === 0) gaps.push("SOLVEX_ENTERPRISE_WORKER_ID");
+  if (!/^\S+@sha256:[a-f0-9]{64}$/i.test(workerProfile)) gaps.push("SOLVEX_ENTERPRISE_WORKER_PROFILE");
+  return gaps;
 }
 
 async function body(req: IncomingMessage): Promise<unknown> {
@@ -40,7 +48,7 @@ function bearer(req: IncomingMessage): string {
 const server = createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/healthz") {
-      if (!configured()) return json(res, 503, { status: "blocked", reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE" });
+      if (!configured()) return json(res, 503, { status: "blocked", reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE", missing: trustGaps() });
       return json(res, 200, { status: "configured", readiness: "NOT_LIVE_VERIFIED", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile });
     }
     if (req.method !== "POST" || req.url !== "/execute") return json(res, 404, { state: "NOT_FOUND" });
