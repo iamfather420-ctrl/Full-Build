@@ -1,6 +1,9 @@
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 let source = '';
 for await (const chunk of process.stdin) {
@@ -33,6 +36,17 @@ if (!transpile.error && transpile.status === 0) {
     ...limits,
     input: transpile.stdout ?? ''
   });
+} else if (transpile.error?.code === 'ENOENT') {
+  // The Kinetic Render image has the verifier but not esbuild or a nested Docker
+  // daemon. The solution checker is already JavaScript, so run that file directly.
+  const dir = mkdtempSync(join(tmpdir(), 'solvex-stage6-'));
+  try {
+    const file = join(dir, 'candidate.mjs');
+    writeFileSync(file, source);
+    run = spawnSync(process.execPath, [file], limits);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 const accepted = Boolean(run && run.status === 0 && !run.error);
 const readMetric = async path => { try { const value = (await readFile(path, 'utf8')).trim(); return value === 'max' ? null : Number(value); } catch { return null; } };
