@@ -47,8 +47,8 @@ type DomainAdapter = {
 function resolveDomainAdapter(problem: { title: string; description: string; category: string }): DomainAdapter | null {
   const source = [problem.title, problem.description, problem.category].join(" ").toLowerCase();
   const signature = [
-    /\\bsap\\b/.test(source),
-    /\\bsaas\\b/.test(source),
+    /\bsap\b/.test(source),
+    /\bsaas\b/.test(source),
     /bi[- ]directional|bidirectional/.test(source),
     /integration|connector/.test(source),
     /schema|mapping|sales.?order|payload/.test(source),
@@ -143,7 +143,8 @@ function corpus(): ParadoxRecord[] {
  */
 export function runTetherNetwork(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = []) {
   const paradoxes = corpus();
-  const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);\n  const domainAdapter = resolveDomainAdapter(problem);
+  const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
+  const domainAdapter = resolveDomainAdapter(problem);
   const nodes = NodeRegistry.getInstance().getAllNodes() as NodeRecord[];
   if (nodes.length !== 54 || new Set(nodes.map((n) => n.id)).size !== 54) {
     throw new Error(`TETHER_RUNTIME_BLOCKED: expected 54 canonical nodes, found ${nodes.length}`);
@@ -286,7 +287,8 @@ export function runTetherNetwork(problem: { title: string; description: string; 
   })).sort((a, b) => b.activation_score - a.activation_score || a.id.localeCompare(b.id));
 
   return {
-    model: "TETHER_BUBBLE_EVENT_DRIVEN_GRAPH_V1",\n    domain_adapter: domainAdapter ? { id: domainAdapter.id, matched_signature: domainAdapter.matchedSignature, mappings: domainAdapter.paradoxMappings, node_mappings: domainAdapter.nodeMappings, semantics: domainAdapter.semantics } : null,
+    model: "TETHER_BUBBLE_EVENT_DRIVEN_GRAPH_V1",
+    domain_adapter: domainAdapter ? { id: domainAdapter.id, matched_signature: domainAdapter.matchedSignature, mappings: domainAdapter.paradoxMappings, node_mappings: domainAdapter.nodeMappings, semantics: domainAdapter.semantics } : null,
     status: active.length && activatedNodes.length ? "ACTIVATION_PROPAGATED" : "NO_RELEVANT_ACTIVATION",
     execution_semantics: "CONCURRENT_PROBLEM_CONDITIONED_ACTIVATION_WITH_NODE_PROPAGATION",
     corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, domainAdapterId: domainAdapter?.id ?? null, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH", maxDocumentFrequency, minimumDistinctSignals, requiresNamedOrDomainMatch: true, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
