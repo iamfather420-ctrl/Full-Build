@@ -9,3 +9,6 @@ services:
     dockerfilePath: ./Dockerfile.kinetic
     dockerContext: .
     autoDeploy: true
+    envVars:
+      - key: SOLVEX_SANDBOX_VERIFIER
+        value: /app/sandbox/verify-source.mjs

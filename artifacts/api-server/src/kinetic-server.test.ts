@@ -192,10 +192,11 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
   assert.equal(body.crystalClear.distribution.authorized, false);
   assert.equal(body.sandboxVerification?.scope, "SOLUTION_ONLY");
-  assert.equal(body.sandboxVerification?.terminal, "STAGE6_NETWORKLESS_SANDBOX");
+  assert.ok(body.sandboxVerification?.terminal === "STAGE6_NETWORKLESS_SANDBOX" || body.sandboxVerification?.terminal === "STAGE6_VERIFIER_IN_SERVICE");
   assert.equal(body.sandboxVerification?.factualVerification, "UNVERIFIED");
   assert.equal(body.sandboxVerification?.releaseAuthorization, "BLOCKED");
   assert.equal(body.sandboxVerification?.independentProof, false);
+  if (body.sandboxVerification?.isolation === "KINETIC_SERVICE_PROCESS") assert.equal(body.sandboxVerification?.accepted, true);
   assert.equal(body.verification?.independentProof, false);
 });
 

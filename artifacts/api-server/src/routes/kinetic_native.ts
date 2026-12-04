@@ -380,8 +380,8 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       evidenceChecked: false,
       independentProof: false,
       explanation: sandboxVerification.status === "ACCEPTED"
-        ? "The Stage 6 sandbox accepted the solution object alone. That acceptance is not independent customer-evidence proof, and distribution stays blocked."
-        : "Kinetic generated a domain-specific candidate plan. The Stage 6 sandbox did not accept it, and external evidence, independent verification, durable audit storage, and release authorization are not connected."
+        ? "The Stage 6 verifier accepted the solution object alone. That acceptance is not independent customer-evidence proof, and distribution stays blocked."
+        : "Kinetic generated a domain-specific candidate plan. The Stage 6 verifier did not accept it, and external evidence, independent verification, durable audit storage, and release authorization are not connected."
     },
     sandboxVerification,
     engine: { ...kernelStatus(), businessSolutionMode: domainSolution ? "DOMAIN_PLAYBOOK" : "EXPLORATORY_ONLY" },
