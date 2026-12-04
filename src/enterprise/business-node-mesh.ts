@@ -81,7 +81,7 @@ export async function activateBusinessNode(input:{token:unknown;deviceId:unknown
     WHERE invite_token_hash=${digest(token)} AND state='INVITED' AND invite_expires_at>now()
     RETURNING id,node_number,tenant_id`;
   if(rows.length!==1) throw new BusinessNodeMeshUnavailable("Enrollment token is invalid, expired, or already consumed.");
-  return {state:"NODE_ACTIVATED",node_id:String(rows[0].id),node_number:Number(rows[0].node_number),tenant_id:String(rows[0].tenant_id),key_fingerprint_sha256:digest(publicKey)};
+  return {state:"NODE_ACTIVATED",node_id:String(rows[0].id),node_number:Number(rows[0].node_number),key_fingerprint_sha256:digest(publicKey)};
 }
 export async function revokeBusinessNode(principal:{tenantId:string;userId:string;role:string},nodeNumber:number) {
   admin(principal.role); if(!Number.isInteger(nodeNumber)||nodeNumber<1||nodeNumber>5) throw new TypeError("Node number must be between 1 and 5.");
