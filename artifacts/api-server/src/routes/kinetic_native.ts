@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response, type NextFunction } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
@@ -11,8 +11,121 @@ import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAccept
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { verifySolutionOnly } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
+import { authMiddleware } from "../middlewares/authMiddleware";
+import { disableAdminDemoMode, enableAdminDemoMode, getAdminDemoState, isAdminDemoModeEnabled } from "../lib/admin-demo-mode";
 
 const router = Router();
+
+// Admin endpoints reuse the validated OIDC session. The OIDC callback only
+// creates a session after email_verified === true; the allowlist is server-side.
+router.use("/kinetic/admin", authMiddleware);
+
+function requireAdminEmail(req: Request, res: Response, next: NextFunction): void {
+  const configured = (process.env.SOLVEX_ADMIN_EMAIL ?? "").trim().toLowerCase();
+  if (!configured) {
+    res.status(503).json({ state: "ADMIN_IDENTITY_NOT_CONFIGURED" });
+    return;
+  }
+  const authenticatedEmail = typeof req.user?.email === "string" ? req.user.email.trim().toLowerCase() : "";
+  if (!req.user?.id || !authenticatedEmail) {
+    res.status(401).json({ state: "AUTHENTICATION_REQUIRED" });
+    return;
+  }
+  if (authenticatedEmail !== configured) {
+    res.status(403).json({ state: "ADMIN_IDENTITY_REQUIRED" });
+    return;
+  }
+  next();
+}
+
+router.get("/kinetic/admin/demo/status", requireAdminEmail, (_req, res) => {
+  const masterEnabled = process.env.SOLVEX_ADMIN_DEMO_MASTER_ENABLED === "true";
+  if (!masterEnabled) disableAdminDemoMode();
+  res.setHeader("Cache-Control", "no-store");
+  res.status(200).json({
+    masterEnabled,
+    ...getAdminDemoState(),
+    restartBehavior: "BLOCKED",
+    emailDelivery: "NOT_CONNECTED",
+  });
+});
+
+router.post("/kinetic/admin/demo/enable", requireAdminEmail, (req, res) => {
+  if (process.env.SOLVEX_ADMIN_DEMO_MASTER_ENABLED !== "true") {
+    res.status(423).json({ state: "ADMIN_DEMO_MASTER_SWITCH_BLOCKED" });
+    return;
+  }
+  const durationSeconds = req.body?.durationSeconds === undefined ? 900 : req.body.durationSeconds;
+  try {
+    const state = enableAdminDemoMode({
+      actorEmail: req.user!.email!,
+      durationSeconds,
+    });
+    console.info("[SOLVEX-ADMIN-DEMO]", JSON.stringify({ action: "ENABLED", expiresAt: state.expiresAt }));
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({ ...state, masterEnabled: true, emailDelivery: "NOT_CONNECTED" });
+  } catch (error) {
+    res.status(400).json({
+      state: "INVALID_DEMO_WINDOW",
+      error: error instanceof Error ? error.message : "INVALID_DEMO_WINDOW",
+    });
+  }
+});
+
+router.post("/kinetic/admin/demo/disable", requireAdminEmail, (_req, res) => {
+  const state = disableAdminDemoMode();
+  console.info("[SOLVEX-ADMIN-DEMO]", JSON.stringify({ action: "BLOCKED" }));
+  res.setHeader("Cache-Control", "no-store");
+  res.status(200).json({ ...state, masterEnabled: process.env.SOLVEX_ADMIN_DEMO_MASTER_ENABLED === "true" });
+});
+
+router.post("/kinetic/admin/demo/problems", requireAdminEmail, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (process.env.SOLVEX_ADMIN_DEMO_MASTER_ENABLED !== "true" || !isAdminDemoModeEnabled()) {
+    disableAdminDemoMode();
+    res.status(423).json({ state: "ADMIN_DEMO_MODE_BLOCKED", price: 0 });
+    return;
+  }
+  const tenantId = typeof req.tenantClaims?.tenant_id === "string" ? req.tenantClaims.tenant_id : "";
+  if (!tenantId || !/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId)) {
+    res.status(403).json({ state: "ACTIVE_TENANT_REQUIRED" });
+    return;
+  }
+  try {
+    // Never accept a caller-supplied tenant identifier for this admin run.
+    const submission = coerceUniversalSubmission({ ...req.body, tenantId });
+    const receipt = solveUniversally(submission);
+    const remoteVerifier = await submitConfiguredVerifier(receipt);
+    const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
+    const sandboxVerification = await verifySolutionOnly(receipt.solution);
+    res.status(200).json({
+      ...receipt,
+      remoteVerifier,
+      catalogExecution,
+      sandboxVerification,
+      learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
+      adminDemo: {
+        state: "ENABLED",
+        price: { amount: 0, currency: "USD", reason: "VERIFIED_ADMIN_EMAIL_ALLOWLIST" },
+        adminEmail: req.user!.email,
+        emailDelivery: "NOT_CONNECTED",
+        releaseAuthorization: "BLOCKED",
+      },
+    });
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({
+        state: error.code,
+        error: error.message,
+        externalSystemsContacted: false,
+        persistedToNeon: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
+    res.status(500).json({ state: "ADMIN_DEMO_EXECUTION_FAILED" });
+  }
+});
 
 function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
   const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
