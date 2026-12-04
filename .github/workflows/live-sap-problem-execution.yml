@@ -7,8 +7,11 @@ on:
       - "artifacts/api-server/src/lib/tether-network.ts"
       - "artifacts/api-server/src/kinetic-server.test.ts"
       - ".github/workflows/live-sap-problem-execution.yml"
+  issue_comment:
+    types: [created]
 jobs:
   execute-sap-problem:
+    if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(github.event.comment.body, '/run-live-sap'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
