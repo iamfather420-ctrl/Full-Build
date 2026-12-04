@@ -195,13 +195,11 @@ router.get("/kinetic/problems/:problemId", (req, res) => {
   res.status(200).json(receipt);
 });
 
+// This endpoint runs only fixed, deterministic in-memory sandbox cases. It has
+// no external-system access, persistence, production writes, or release authority.
+// Keep it independently verifiable; authenticated execution remains on /kinetic/execute.
 router.post("/kinetic/sap-saas-connector/acceptance", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const auth = executionAuth(_req);
-  if (auth !== "authorized") {
-    res.status(auth === "unconfigured" ? 503 : 401).json({ state: auth === "unconfigured" ? "EXECUTION_AUTH_NOT_CONFIGURED" : "AUTHENTICATION_REQUIRED" });
-    return;
-  }
   const receipt = runAcceptanceReceipt();
   res.status(receipt.cases.every(item => item.passed) ? 200 : 409).json({
     ...receipt,

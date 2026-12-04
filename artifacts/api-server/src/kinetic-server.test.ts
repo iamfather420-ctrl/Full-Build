@@ -61,6 +61,22 @@ test("health endpoint reports the standalone Kinetic service", async () => {
   });
 });
 
+test("SAP sandbox acceptance is verifiable without production execution authority", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/sap-saas-connector/acceptance`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.externalSystemsContacted, false);
+  assert.equal(body.persisted, false);
+  assert.equal(body.productionWriteAuthorized, false);
+  assert.equal(body.releaseAuthorized, false);
+  assert.deepEqual(body.cases.map((item: any) => item.id), Array.from({ length: 10 }, (_, index) => String(index + 1)));
+  assert.ok(body.cases.every((item: any) => item.passed === true));
+});
+
 test("readiness does not claim disconnected proof or evidence engines", async () => {
   const response = await fetch(`${baseUrl}/readyz`);
   const body = await response.json() as Record<string, unknown>;
