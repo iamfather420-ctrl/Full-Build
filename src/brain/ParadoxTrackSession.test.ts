@@ -4,24 +4,25 @@ import { DaisySubsystemExecutors } from "../nodes/DaisySubsystemExecutors";
 import { EXECUTABLE_PARADOXES } from "./ParadoxPathway";
 import { catalogTopologyManifest, catalogTrackSelection, refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "./ParadoxTrackSession";
 
-test("topology manifest keeps 54 nodes, five declared edges, and does not admit a sixth pathway", () => {
+test("topology manifest keeps 54 nodes, six declared edges, and admits the existing Burali-Forti pathway", () => {
   const manifest = catalogTopologyManifest();
   assert.equal(manifest.nodeCount, 54);
   assert.equal(manifest.nodes.length, 54);
   assert.equal(manifest.contractCount, 120);
-  assert.equal(manifest.declaredExecutableEdgeCount, 5);
+  assert.equal(manifest.declaredExecutableEdgeCount, 6);
   assert.equal(manifest.synapseCountAssumed, false);
-  assert.equal(manifest.sixthPathway.status, "NOT_ADMITTED");
+  assert.equal(manifest.sixthPathway.status, "ADMITTED");
   assert.deepEqual(manifest.edges.map((edge) => `${edge.from}->${edge.to}`).sort(), [
     "DN-20->DN-21",
     "DN-20->DN-22",
     "DN-20->DN-23",
     "DN-20->DN-24",
+    "DN-20->DN-25",
     "DN-20->DN-26",
   ]);
   const resolution = manifest.nodes.find((node) => node.nodeId === "DN-20");
-  assert.equal(resolution?.outgoing.length, 5);
-  assert.equal(manifest.nodes.filter((node) => node.incoming.length === 0 && node.outgoing.length === 0).length, 48);
+  assert.equal(resolution?.outgoing.length, 6);
+  assert.equal(manifest.nodes.filter((node) => node.incoming.length === 0 && node.outgoing.length === 0).length, 47);
   assert.equal(manifest.nodes.every((node) => node.verification === "NOT_VERIFIED_BY_MANIFEST"), true);
 });
 
@@ -86,20 +87,22 @@ test("unverified contradiction text is not admitted to learning", () => {
   assert.equal(admission.trainingEligibility, "INELIGIBLE");
 });
 
-test("the five real catalog executors run through TetherSession when selected", async () => {
+test("all six real catalog executors, including Burali-Forti, run through TetherSession when selected", async () => {
   const executors = new DaisySubsystemExecutors();
   const receipt = await runSelectedParadoxTracks({
     tenantId: "tenant:real-executors",
-    activatedParadoxIds: ["DH-P-001", "DH-P-002", "DH-P-003", "DH-P-004", "DH-P-005"],
+    activatedParadoxIds: ["DH-P-001", "DH-P-002", "DH-P-003", "DH-P-004", "DH-P-005", "DH-P-009"],
     execute: (nodeId) => executors.executeNode(nodeId),
   });
-  assert.equal(receipt.executorCallCount, 6);
+  assert.equal(receipt.executorCallCount, 7);
   assert.equal(receipt.failedNodeIds.length, 0);
-  assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-22", "DN-23", "DN-24", "DN-26"]);
+  assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-22", "DN-23", "DN-24", "DN-25", "DN-26"]);
   for (const track of receipt.tracks) {
     assert.equal(track.disposition, "EXECUTED", track.paradoxCode);
     assert.equal(track.reachedGoal, true, track.paradoxCode);
     assert.equal(track.nodes.find((node) => node.nodeId === track.edge.to)?.executed, true);
   }
-  assert.equal(catalogTrackSelection(["DH-P-009"]).every((item) => item.disposition === "NOT_SELECTED"), true);
+  const sixth = catalogTrackSelection(["DH-P-009"]);
+  assert.equal(sixth.find((item) => item.paradoxCode === "DH-P-009")?.disposition, "SELECTED");
+  assert.equal(sixth.filter((item) => item.disposition === "SELECTED").length, 1);
 });
