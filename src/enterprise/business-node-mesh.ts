@@ -79,20 +79,20 @@ export async function activateBusinessNode(input:{token:unknown;deviceId:unknown
     if (parsed.asymmetricKeyType !== "ec" || parsed.asymmetricKeyDetails?.namedCurve !== "prime256v1") throw new Error("unsupported key");
   } catch { throw new TypeError("A valid P-256 public key in PEM format is required."); }
   const sql=await database();
-  const rows=await sql\`WITH candidate AS MATERIALIZED (
+  const rows=await sql`WITH candidate AS MATERIALIZED (
       SELECT tenant_id FROM solvex_enterprise.business_nodes
-      WHERE invite_token_hash=\${digest(token)} AND state='INVITED' AND invite_expires_at>now()
+      WHERE invite_token_hash=${digest(token)} AND state='INVITED' AND invite_expires_at>now()
       LIMIT 1
     ), ctx AS MATERIALIZED (
       SELECT set_config('app.tenant_id', tenant_id::text, true) AS tenant_id FROM candidate
     )
     UPDATE solvex_enterprise.business_nodes n SET state='ACTIVE',
-      device_id=\${deviceId},device_label=\${deviceLabel},public_key_sha256=\${digest(publicKey)},
-      public_key_pem=\${publicKey},activated_at=now(),last_seen_at=now(),
+      device_id=${deviceId},device_label=${deviceLabel},public_key_sha256=${digest(publicKey)},
+      public_key_pem=${publicKey},activated_at=now(),last_seen_at=now(),
       invite_token_hash=NULL,invite_expires_at=NULL,updated_at=now()
-    FROM candidate c,ctx WHERE n.tenant_id=c.tenant_id AND n.invite_token_hash=\${digest(token)}
+    FROM candidate c,ctx WHERE n.tenant_id=c.tenant_id AND n.invite_token_hash=${digest(token)}
       AND n.state='INVITED' AND n.invite_expires_at>now()
-    RETURNING n.id,n.node_number\`;
+    RETURNING n.id,n.node_number`;
   if(rows.length!==1) throw new BusinessNodeMeshUnavailable("Enrollment token is invalid, expired, or already consumed.");
   return {state:"NODE_ACTIVATED",node_id:String(rows[0].id),node_number:Number(rows[0].node_number),key_fingerprint_sha256:digest(publicKey)};
 }
