@@ -80,7 +80,7 @@ export function catalogTopologyManifest(): {
   contract: "SOLVEX_CATALOG_TOPOLOGY_V1";
   nodeCount: 54;
   contractCount: 120;
-  declaredExecutableEdgeCount: 5;
+  declaredExecutableEdgeCount: number;
   synapseCountAssumed: false;
   nodes: Array<{
     nodeId: string;
