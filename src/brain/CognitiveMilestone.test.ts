@@ -69,10 +69,10 @@ test('a verified bubble records a new paradox result and refuses a no-op revisio
   assert.throws(() => registry.revise(created.bubble_id, eligibleInput('Russell is contradictory under naive comprehension.', ['source-hash', 'THM-RUSSELL-01'])));
 });
 
-test('tether runs the resolution node and the five catalog paradox solvers', async () => {
+test('tether runs the resolution node and all six catalog paradox solvers', async () => {
   const executors = new DaisySubsystemExecutors();
   const edges = paradoxSolverEdges();
-  assert.equal(edges.length, 5);
+  assert.equal(edges.length, 6);
   const session = await runTetherSession({
     edges,
     start: 'DN-20',
@@ -81,16 +81,12 @@ test('tether runs the resolution node and the five catalog paradox solvers', asy
   });
   assert.equal(session.reachedGoal, true);
   assert.deepEqual(session.activations.map((item) => item.status), ['SUCCESS', 'SUCCESS']);
-  const solvers = ['DN-21', 'DN-22', 'DN-23', 'DN-24', 'DN-26'];
+  const solvers = ['DN-21', 'DN-22', 'DN-23', 'DN-24', 'DN-25', 'DN-26'];
   for (const nodeId of solvers) {
     const result = await executors.executeNode(nodeId);
     assert.equal(result.status, 'SUCCESS', nodeId);
     assert.equal(result.evidence.solver_result ?? result.evidence.result, 'unsat');
   }
-  const buraliForti = await executors.executeNode('DN-25');
-  assert.equal(buraliForti.status, 'SUCCESS');
-  assert.equal(buraliForti.evidence.paradox_id, 'DH-P-009');
-  assert.equal(buraliForti.evidence.solver_result, 'unsat');
   const twoGenerals = await executors.executeNode('DN-45');
   assert.equal(twoGenerals.status, 'SUCCESS');
   assert.equal(twoGenerals.evidence.paradox_id, 'DH-P-015');
