@@ -116,16 +116,16 @@ enterpriseRouter.get("/nodes", async (req, res) => {
     res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INVENTORY_UNAVAILABLE", reason: error instanceof Error ? error.message : "unknown" });
   }
 });
-enterpriseRouter.post("/nodes/initialize", async (req, res) => {
-  const principal = resolveEnterprisePrincipal(req);
+enterpriseRouter.post("/nodes/initialize", async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
-  try {
-    const nodes = await ensureFiveBusinessNodes(principal);
-    res.status(200).json({ state: "FIVE_NODE_ENTITLEMENT_READY", included_node_allowance: 5, nodes });
-  } catch (error) {
-    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INITIALIZATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
-  }
+  // Payments are disabled and the current checkout does not issue durable
+  // software entitlements. Never mint complimentary node packs without one.
+  res.status(503).json({
+    state: "NODE_PACK_ISSUANCE_BLOCKED",
+    reason: "SOFTWARE_PURCHASE_ENTITLEMENT_SOURCE_NOT_CONNECTED",
+    payments_enabled: false,
+    nodes_issued: 0,
+  });
 });
 enterpriseRouter.post("/nodes/:nodeNumber/invite", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
