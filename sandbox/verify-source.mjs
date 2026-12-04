@@ -48,12 +48,16 @@ const oom = eventCounts.get('oom');
 const oomKill = eventCounts.get('oom_kill');
 const oomEvents = oom === undefined || oomKill === undefined ? null : oom + oomKill;
 const stderr = (transpile.stderr ?? '') + (run?.stderr ?? '') + (transpile.error?.message ?? '') + (run?.error?.message ?? '');
+const stdoutRaw = Buffer.from(run?.stdout ?? '');
+const stdout = stdoutRaw.toString('utf8');
 const receipt = {
   accepted,
   input_sha256: inputSha,
   exit_code: run ? run.status : (transpile.status ?? null),
   timed_out: transpile.error?.code === 'ETIMEDOUT' || run?.error?.code === 'ETIMEDOUT',
   stderr_sha256: createHash('sha256').update(stderr).digest('hex'),
+  stdout_sha256: createHash('sha256').update(stdoutRaw).digest('hex'),
+  stdout: stdout.length > 8192 ? stdout.slice(0, 8192) : stdout,
   cgroup_memory_current_bytes: memoryCurrent,
   cgroup_memory_peak_bytes: memoryPeak,
   cgroup_memory_limit_bytes: memoryLimit,

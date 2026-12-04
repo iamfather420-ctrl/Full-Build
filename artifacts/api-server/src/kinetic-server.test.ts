@@ -191,6 +191,12 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.ok(body.executionGuidelines.currentStandaloneLimitations.some((item: string) => /does not execute the full 46-gate/i.test(item)));
   assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
   assert.equal(body.crystalClear.distribution.authorized, false);
+  assert.equal(body.sandboxVerification?.scope, "SOLUTION_ONLY");
+  assert.equal(body.sandboxVerification?.terminal, "STAGE6_NETWORKLESS_SANDBOX");
+  assert.equal(body.sandboxVerification?.factualVerification, "UNVERIFIED");
+  assert.equal(body.sandboxVerification?.releaseAuthorization, "BLOCKED");
+  assert.equal(body.sandboxVerification?.independentProof, false);
+  assert.equal(body.verification?.independentProof, false);
 });
 
 

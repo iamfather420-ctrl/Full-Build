@@ -9,6 +9,7 @@ import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
+import { verifySolutionOnly } from "../lib/solution-sandbox-verification";
 
 const router = Router();
 
@@ -138,10 +139,12 @@ router.post("/kinetic/problems", async (req, res) => {
     const receipt = solveUniversally(submission);
     const remoteVerifier = await submitConfiguredVerifier(receipt);
     const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
+    const sandboxVerification = await verifySolutionOnly(receipt.solution);
     res.status(200).json({
       ...receipt,
       remoteVerifier,
       catalogExecution,
+      sandboxVerification,
       learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
     });
   } catch (error) {
@@ -363,6 +366,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     ]
   };
   const manifest = createCrystalClearManifest({ problem, solution });
+  const sandboxVerification = await verifySolutionOnly(solution);
 
   res.setHeader("Cache-Control", "no-store");
   res.json({
@@ -375,8 +379,11 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       status: "NOT_VERIFIED",
       evidenceChecked: false,
       independentProof: false,
-      explanation: "Kinetic generated a domain-specific candidate plan. External evidence, business baseline validation, independent verification, durable immutable audit storage, and release authorization are not connected."
+      explanation: sandboxVerification.status === "ACCEPTED"
+        ? "The Stage 6 sandbox accepted the solution object alone. That acceptance is not independent customer-evidence proof, and distribution stays blocked."
+        : "Kinetic generated a domain-specific candidate plan. The Stage 6 sandbox did not accept it, and external evidence, independent verification, durable audit storage, and release authorization are not connected."
     },
+    sandboxVerification,
     engine: { ...kernelStatus(), businessSolutionMode: domainSolution ? "DOMAIN_PLAYBOOK" : "EXPLORATORY_ONLY" },
     paradoxEater: paradoxEater.receipt,
     universalEngine: {
