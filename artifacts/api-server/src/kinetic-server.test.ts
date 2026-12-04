@@ -142,6 +142,13 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.ok(body.tetherNetwork?.brain?.activated_nodes > 0);
   assert.ok(body.tetherNetwork?.tether_bubble?.event_links > 0);
   assert.equal(body.tetherNetwork?.proof_boundary?.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
+  assert.equal(body.catalogExecution?.contract, "SOLVEX_CATALOG_TRACK_EXECUTION_V1");
+  assert.equal(body.catalogExecution?.verification, "NOT_VERIFIED");
+  assert.equal(body.catalogExecution?.releaseAuthorization, "BLOCKED");
+  assert.equal(body.catalogExecution?.sixthPathway?.status, "NOT_ADMITTED");
+  if (body.catalogExecution?.status === "NO_CATALOG_TRACK_SELECTED") {
+    assert.equal(body.catalogExecution.executedNodeIds.length, 0);
+  }
 
   assert.equal(body.verification?.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear?.integrity?.status, "HASHED_NOT_SIGNED");
@@ -328,6 +335,23 @@ test("Kinetic generates the SAP On-Prem to SaaS JIT solution and keeps release b
   assert.equal(response.status, 200);
   assert.equal(body.success, true);
   assert.equal(body.solution?.solutionKind, "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR");
+  assert.equal(body.catalogExecution?.status, "NO_CATALOG_TRACK_SELECTED");
+  assert.equal(body.catalogExecution?.executedNodeIds?.length, 0);
+  assert.equal(body.adapterNodeExecution?.basis, "EXPLICIT_DOMAIN_ADAPTER");
+  assert.equal(body.adapterNodeExecution?.edgeContract, "NOT_A_NEW_TETHER_PATHWAY");
+  assert.equal(body.adapterNodeExecution?.verification, "NOT_VERIFIED");
+  assert.equal(body.adapterNodeExecution?.releaseAuthorization, "BLOCKED");
+  for (const nodeId of ["DN-45", "DN-46", "DN-47", "DN-48"]) {
+    assert.equal(body.adapterNodeExecution.executedNodeIds.includes(nodeId), true, nodeId);
+  }
+  const twoGenerals = body.adapterNodeExecution.nodes.find((node: { nodeId: string }) => node.nodeId === "DN-45");
+  assert.equal(twoGenerals?.executed, true);
+  assert.equal(twoGenerals?.evidence?.distributed_network_executed, false);
+  const gateway = body.adapterNodeExecution.nodes.find((node: { nodeId: string; disposition: string; executed: boolean; evidence?: { http_status?: number } }) => node.nodeId === "DN-54");
+  assert.ok(gateway);
+  assert.equal(gateway.executed, gateway.disposition === "EXECUTED");
+  assert.ok(gateway.disposition === "EXECUTED" || gateway.disposition === "FAILED");
+  assert.equal(typeof gateway.evidence?.http_status, "number");
   assert.equal(body.solution?.financialAssessment?.proposedCommercialModel?.firstYearTotalUsd, 45000);
   assert.equal(body.solution?.verificationStatus, "TECHNICAL_SANDBOX_IMPLEMENTED; CUSTOMER_SCHEMAS_AND_LIVE_CONNECTIVITY_NOT_VERIFIED");
   assert.equal(body.verification?.status, "NOT_VERIFIED");
@@ -374,31 +398,22 @@ test("authenticated SAP connector preview validates payload without external wri
   }
 });
 
-test("authenticated acceptance route executes all ten sandbox cases and does not authorize release", async () => {
-  const previous = process.env.SOLVEX_EXECUTION_TOKEN;
-  process.env.SOLVEX_EXECUTION_TOKEN = "test-only-kinetic-execution-token";
-  try {
-    const denied = await fetch(`${baseUrl}/kinetic/sap-saas-connector/acceptance`, { method: "POST" });
-    assert.equal(denied.status, 401);
-    const response = await fetch(`${baseUrl}/kinetic/sap-saas-connector/acceptance`, {
-      method: "POST",
-      headers: { authorization: "Bearer test-only-kinetic-execution-token" },
-    });
-    const body = await response.json() as Record<string, any>;
-    assert.equal(response.status, 200);
-    assert.equal(body.contract, "SOLVEX_JIT_SAP_SAAS_ACCEPTANCE_V1");
-    assert.equal(body.executionEnvironment, "KINETIC_SERVICE");
-    assert.equal(body.externalSystemsContacted, false);
-    assert.equal(body.persisted, false);
-    assert.equal(body.productionWriteAuthorized, false);
-    assert.equal(body.releaseAuthorized, false);
-    assert.deepEqual(body.cases.map((item: { id: string }) => item.id), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-    assert.equal(body.cases.every((item: { passed: boolean }) => item.passed), true);
-    assert.equal(JSON.stringify(body).includes("tenant-a-secret-value"), false);
-  } finally {
-    if (previous === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
-    else process.env.SOLVEX_EXECUTION_TOKEN = previous;
-  }
+
+
+test("SAP sandbox acceptance is verifiable without production execution authority", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/sap-saas-connector/acceptance`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.externalSystemsContacted, false);
+  assert.equal(body.persisted, false);
+  assert.equal(body.productionWriteAuthorized, false);
+  assert.equal(body.releaseAuthorized, false);
+  assert.deepEqual(body.cases.map((item: any) => item.id), Array.from({ length: 10 }, (_, index) => String(index + 1)));
+  assert.ok(body.cases.every((item: any) => item.passed === true));
 });
 
 

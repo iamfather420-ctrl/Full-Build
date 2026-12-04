@@ -8,6 +8,7 @@ import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-conn
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 
 const router = Router();
 
@@ -19,6 +20,17 @@ function executionAuth(req: { header(name: string): string | undefined }): "auth
   const suppliedBytes = Buffer.from(supplied);
   if (expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) return "unauthorized";
   return "authorized";
+}
+
+async function executeSelectedCatalog(tenantId: string, activatedParadoxIds: readonly string[]) {
+  return runSelectedParadoxTracks({
+    tenantId,
+    activatedParadoxIds,
+    execute: async (nodeId) => {
+      const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
+      return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
+    },
+  });
 }
 
 function buildLateInvoiceSolution(problem: { title: string; description: string; category: string }) {
@@ -125,7 +137,13 @@ router.post("/kinetic/problems", async (req, res) => {
     const submission = coerceUniversalSubmission(req.body);
     const receipt = solveUniversally(submission);
     const remoteVerifier = await submitConfiguredVerifier(receipt);
-    res.status(200).json({ ...receipt, remoteVerifier });
+    const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
+    res.status(200).json({
+      ...receipt,
+      remoteVerifier,
+      catalogExecution,
+      learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
+    });
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
       res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({
@@ -174,13 +192,11 @@ router.get("/kinetic/problems/:problemId", (req, res) => {
   res.status(200).json(receipt);
 });
 
+// This endpoint runs only fixed, deterministic in-memory sandbox cases. It has
+// no external-system access, persistence, production writes, or release authority.
+// Keep it independently verifiable; authenticated execution remains on /kinetic/execute.
 router.post("/kinetic/sap-saas-connector/acceptance", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const auth = executionAuth(_req);
-  if (auth !== "authorized") {
-    res.status(auth === "unconfigured" ? 503 : 401).json({ state: auth === "unconfigured" ? "EXECUTION_AUTH_NOT_CONFIGURED" : "AUTHENTICATION_REQUIRED" });
-    return;
-  }
   const receipt = runAcceptanceReceipt();
   res.status(receipt.cases.every(item => item.passed) ? 200 : 409).json({
     ...receipt,
@@ -254,6 +270,22 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     }
     throw error;
   }
+  const catalogExecution = await executeSelectedCatalog(
+    universalEngine.tenantId,
+    universalEngine.paradoxEater.activatedParadoxIds,
+  );
+  const mappedNodeIds = tetherNetwork.domain_adapter
+    ? [...new Set(Object.values(tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
+    : [];
+  const adapterNodeExecution = await runDeclaredNodeExecutions({
+    tenantId: universalEngine.tenantId,
+    nodeIds: mappedNodeIds,
+    basis: "EXPLICIT_DOMAIN_ADAPTER",
+    execute: async (nodeId) => {
+      const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
+      return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
+    },
+  });
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
@@ -324,8 +356,8 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       "Preserve an attributable audit record and a defined rollback/recovery path for consequential changes."
     ],
     currentStandaloneLimitations: [
-      "The Kinetic resolver, Paradox Eater intake, 120-record paradox corpus, Tether Bubble event routing and canonical 54-node registry are connected in this route; activation is deterministic routing, not semantic proof.",
-      "This standalone Kinetic route does not execute the full 46-gate framework or 21-stage evidence lifecycle; MMTAI v2/v3, NOPOT, Iris First and Z3 formal verification also remain outside this route.",
+      "The Kinetic resolver, Paradox Eater intake, 120-record paradox corpus, Tether Bubble routing, and TetherSession execution of a selected DN-20 catalog edge are connected in this route. Activation is not execution, and catalog SMT execution is not factual proof.",
+      "This standalone Kinetic route does not execute the full 46-gate framework or 21-stage evidence lifecycle; MMTAI v2/v3, NOPOT, and Iris First remain outside this route.",
       "Independent customer-evidence retrieval, durable immutable audit storage, and signed release authorization remain disconnected. This route invokes the existing structural verifier and records UNVERIFIED/BLOCKED; it does not invent 21 passed stages, a human review, or a signature. Neon problem-submission writes stay unwired unless a separately tested executor is given SOLVEX_ENTERPRISE_DATABASE_URL.",
       "The Daisy cognitive runtime / Daisy OS is not included; only the canonical 54-node registry is used as Tether routing targets."
     ]
@@ -360,6 +392,8 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       integrity: universalEngine.integrity,
       persistence: universalEngine.persistence,
     },
+    catalogExecution,
+    adapterNodeExecution,
     tetherNetwork,
     routingAssessment: heuristic,
     input: problem,
