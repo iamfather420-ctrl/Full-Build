@@ -5,6 +5,7 @@ on:
     paths:
       - "artifacts/api-server/src/routes/kinetic_native.ts"
       - "artifacts/api-server/src/lib/tether-network.ts"
+      - "artifacts/api-server/src/kinetic-server.test.ts"
       - ".github/workflows/live-sap-problem-execution.yml"
 jobs:
   execute-sap-problem:
