@@ -7,6 +7,7 @@ import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution"
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
+import { coerceUniversalSubmission, readBackUniversalReceipt, solveUniversally, UniversalSubmissionError } from "../lib/universal-solution-engine";
 
 const router = Router();
 
@@ -118,6 +119,47 @@ router.post("/kinetic/sap-saas-connector/preview", (req, res) => {
   }
 });
 
+router.post("/kinetic/problems", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const submission = coerceUniversalSubmission(req.body);
+    const receipt = solveUniversally(submission);
+    res.status(200).json(receipt);
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({
+        state: error.code,
+        error: error.message,
+        externalSystemsContacted: false,
+        persistedToNeon: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.get("/kinetic/problems/:problemId", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const problemId = String(req.params.problemId ?? "");
+  if (!/^PRB-[a-f0-9]{24}$/.test(problemId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_ID" });
+    return;
+  }
+  const receipt = readBackUniversalReceipt(problemId);
+  if (!receipt) {
+    res.status(404).json({
+      state: "NOT_PERSISTED",
+      persistence: "PROCESS_MEMORY_NOT_NEON",
+      neon: "NOT_CONFIGURED",
+      problemId,
+    });
+    return;
+  }
+  res.status(200).json(receipt);
+});
+
 router.post("/kinetic/sap-saas-connector/acceptance", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const auth = executionAuth(_req);
@@ -172,6 +214,32 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const heuristic = resolveHeuristic(input);
   const paradoxEater = ingestWithParadoxEater(problem, hypotheses);
   const tetherNetwork = paradoxEater.tetherNetwork;
+  let universalEngine;
+  try {
+    universalEngine = solveUniversally({
+      title,
+      description,
+      category,
+      tenantId: typeof req.body?.tenantId === "string" ? req.body.tenantId : undefined,
+      objectives: Array.isArray(req.body?.objectives) ? req.body.objectives : undefined,
+      constraints: Array.isArray(req.body?.constraints) ? req.body.constraints : undefined,
+      stakeholders: Array.isArray(req.body?.stakeholders) ? req.body.stakeholders : undefined,
+      affectedSystems: Array.isArray(req.body?.affectedSystems) ? req.body.affectedSystems : undefined,
+      knownCauses: Array.isArray(req.body?.knownCauses) ? req.body.knownCauses : undefined,
+      unknowns: Array.isArray(req.body?.unknowns) ? req.body.unknowns : undefined,
+      evidenceReferences: Array.isArray(req.body?.evidenceReferences) ? req.body.evidenceReferences : undefined,
+      financialImpact: typeof req.body?.financialImpact === "string" ? req.body.financialImpact : undefined,
+      complianceConstraints: Array.isArray(req.body?.complianceConstraints) ? req.body.complianceConstraints : undefined,
+      desiredOutcomes: Array.isArray(req.body?.desiredOutcomes) ? req.body.desiredOutcomes : undefined,
+      hypotheses,
+    }, paradoxEater);
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({ error: error.message, state: error.code });
+      return;
+    }
+    throw error;
+  }
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
@@ -265,6 +333,19 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     },
     engine: { ...kernelStatus(), businessSolutionMode: domainSolution ? "DOMAIN_PLAYBOOK" : "EXPLORATORY_ONLY" },
     paradoxEater: paradoxEater.receipt,
+    universalEngine: {
+      contract: universalEngine.contract,
+      problemId: universalEngine.problemId,
+      jobId: universalEngine.jobId,
+      classification: universalEngine.classification,
+      domainAdapter: universalEngine.domainAdapter,
+      paradoxesActivated: universalEngine.paradoxEater.activatedParadoxIds,
+      jitArtifactSha256: universalEngine.jitArtifact.sha256,
+      verification: universalEngine.verification,
+      authorization: universalEngine.authorization,
+      integrity: universalEngine.integrity,
+      persistence: universalEngine.persistence,
+    },
     tetherNetwork,
     routingAssessment: heuristic,
     input: problem,

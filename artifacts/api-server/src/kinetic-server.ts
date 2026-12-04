@@ -19,7 +19,7 @@ app.get("/readyz", (_req, res) => {
   res.status(200).json({
     status: "ready",
     service: "solvex-kinetic",
-    workflow: ["problem_intake", "kinetic_synthesis", "honest_verification_boundary", "solution_response"],
+    workflow: ["universal_problem_intake", "problem_decomposition", "paradox_eater", "tether_routing", "kinetic_synthesis", "jit_artifact", "honest_verification_boundary", "solution_response"],
     synthesis: "available",
     independentEvidence: "not_connected",
     formalProof: "not_connected",
