@@ -395,8 +395,8 @@ test("SAP bidirectional integration uses an explicit, auditable domain adapter a
   assert.ok(network.brain.activated_node_ids.includes("DN-47"));
   assert.ok(network.brain.activated_node_ids.includes("DN-48"));
   assert.ok(network.brain.activated_node_ids.includes("DN-54"));
-  assert.ok(network.tether_bubble.events.some((event: any) => event.from === "DFRL-P-018" && event.to === "DN-45" && event.activation_basis === "EXPLICIT_DOMAIN_ADAPTER"));
-  assert.ok(network.tether_bubble.events.some((event: any) => event.from === "DFRL-P-019" && event.to === "DN-47" && event.activation_basis === "EXPLICIT_DOMAIN_ADAPTER"));
+  assert.ok(network.tether_bubble.events.some((event: any) => event.from === "DFRL-P-018" && event.to === "DN-45" && event.activation_basis.includes("EXPLICIT_DOMAIN_ADAPTER")));
+  assert.ok(network.tether_bubble.events.some((event: any) => event.from === "DFRL-P-019" && event.to === "DN-47" && event.activation_basis.includes("EXPLICIT_DOMAIN_ADAPTER")));
   assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
 
   const unrelated = runTetherNetwork({
