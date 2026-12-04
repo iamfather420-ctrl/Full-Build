@@ -1,0 +1,53 @@
+name: Deployed SAP acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - "artifacts/api-server/src/lib/sap-saas-sandbox-runtime.ts"
+      - "artifacts/api-server/src/lib/sap-saas-connector.ts"
+      - ".github/workflows/deployed-sap-acceptance.yml"
+jobs:
+  deployed-acceptance:
+    if: "${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Execute acceptance cases on the existing Kinetic service
+        env:
+          SOLVEX_EXECUTION_TOKEN: ${{ secrets.SOLVEX_EXECUTION_TOKEN }}
+        run: |
+          set -euo pipefail
+          base="https://solvex-kinetic-120-clone.onrender.com"
+          if [ -z "${SOLVEX_EXECUTION_TOKEN}" ]; then
+            echo "BLOCKED: SOLVEX_EXECUTION_TOKEN is not available to this workflow."
+            exit 2
+          fi
+          status="$(curl -sS --max-time 30 "$base/kinetic/sap-saas-connector/status")"
+          printf '%s\n' "$status"
+          code="$(curl -sS --max-time 60 -o acceptance.json -w '%{http_code}' -X POST "$base/kinetic/sap-saas-connector/acceptance" -H "authorization: Bearer ${SOLVEX_EXECUTION_TOKEN}" -H 'content-type: application/json' --data '{}')"
+          echo "acceptance_http=${code}"
+          if [ "$code" != "200" ]; then
+            echo "BLOCKED: deployed acceptance route did not return 200. The running build may not include this route yet."
+            python3 -c 'import pathlib; print(pathlib.Path("acceptance.json").read_text()[:500])'
+            exit 2
+          fi
+          python3 - <<'PY'
+          import json
+          body=json.load(open("acceptance.json"))
+          cases=body.get("cases") or []
+          print(json.dumps({
+            "contract": body.get("contract"),
+            "executedAt": body.get("executedAt"),
+            "executionEnvironment": body.get("executionEnvironment"),
+            "externalSystemsContacted": body.get("externalSystemsContacted"),
+            "persisted": body.get("persisted"),
+            "releaseAuthorized": body.get("releaseAuthorized"),
+            "passed": [item.get("id") for item in cases if item.get("passed") is True],
+            "failed": [item.get("id") for item in cases if item.get("passed") is not True],
+          }, indent=2))
+          if body.get("externalSystemsContacted") is not False or body.get("releaseAuthorized") is not False:
+            raise SystemExit("release boundary changed")
+          if [item.get("id") for item in cases if item.get("passed") is True] != [str(i) for i in range(1,11)]:
+            raise SystemExit("not all ten deployed cases passed")
+          PY

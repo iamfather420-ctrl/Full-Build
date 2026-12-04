@@ -66,6 +66,29 @@ function trustConfig(): Omit<EnterpriseWorkerDispatchTrust, "replayStore"> | nul
   };
 }
 
+export function enterpriseWorkerTrustGaps(): string[] {
+  const gaps: string[] = [];
+  if (!process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER) gaps.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER");
+  if (!process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE) gaps.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE");
+  if (!/^[a-f0-9]{64}$/.test((process.env.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256 ?? "").toLowerCase())) gaps.push("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256");
+  if (!(process.env.SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES ?? "").trim()) gaps.push("SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES");
+  const encodedKeys = process.env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS ?? "";
+  if (!encodedKeys) gaps.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS");
+  else {
+    let publicKeys: unknown = null;
+    try { publicKeys = JSON.parse(encodedKeys); } catch { publicKeys = null; }
+    const entries = publicKeys && typeof publicKeys === "object" && !Array.isArray(publicKeys)
+      ? Object.entries(publicKeys as Record<string, unknown>)
+      : [];
+    if (entries.length === 0 || entries.some(([, value]) => typeof value !== "string" || !value.includes("BEGIN PUBLIC KEY"))) {
+      gaps.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS_INVALID");
+    }
+  }
+  if (!process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) gaps.push("SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL");
+  if (!process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL) gaps.push("SOLVEX_ENTERPRISE_WORKER_DATABASE_URL");
+  return gaps;
+}
+
 export function enterpriseWorkerConfigured(): boolean {
   return trustConfig() !== null &&
     Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) &&

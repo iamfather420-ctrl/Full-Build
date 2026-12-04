@@ -4,8 +4,21 @@ import test from "node:test";
 
 test("standalone worker remains blocked without dedicated identity and dispatch trust", async () => {
   const port = 19000 + Math.floor(Math.random() * 500);
+  const env = { ...process.env, PORT: String(port) };
+  for (const key of [
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE",
+    "SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256",
+    "SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS",
+    "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+    "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
+    "SOLVEX_KINETIC_URL",
+    "SOLVEX_ENTERPRISE_WORKER_ID",
+    "SOLVEX_ENTERPRISE_WORKER_PROFILE",
+  ]) delete env[key];
   const child = spawn("./node_modules/.bin/tsx", ["services/enterprise-worker.ts"], {
-    env: { ...process.env, PORT: String(port) },
+    env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   try {
@@ -18,7 +31,17 @@ test("standalone worker remains blocked without dedicated identity and dispatch 
     });
     const health = await fetch(`http://127.0.0.1:${port}/healthz`);
     assert.equal(health.status, 503);
-    assert.deepEqual(await health.json(), { status: "blocked", reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE" });
+    const blocked = await health.json() as { status: string; reason: string; missing: string[] };
+    assert.equal(blocked.status, "blocked");
+    assert.equal(blocked.reason, "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE");
+    for (const name of [
+      "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
+      "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+      "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
+      "SOLVEX_KINETIC_URL",
+      "SOLVEX_ENTERPRISE_WORKER_ID",
+      "SOLVEX_ENTERPRISE_WORKER_PROFILE",
+    ]) assert.ok(blocked.missing.includes(name), name);
     const execute = await fetch(`http://127.0.0.1:${port}/execute`, { method: "POST", headers: { authorization: "Bearer invalid" } });
     assert.equal(execute.status, 503);
     assert.deepEqual(await execute.json(), { state: "WORKER_NOT_CONFIGURED" });
