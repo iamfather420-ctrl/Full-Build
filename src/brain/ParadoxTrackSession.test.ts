@@ -44,7 +44,7 @@ test("unselected tracks do not call an executor", async () => {
   assert.equal(receipt.releaseAuthorization, "BLOCKED");
 });
 
-test("five selected tracks execute independently and a failed track does not rewrite the others", async () => {
+test("six selected tracks execute independently and a failed track does not rewrite the others", async () => {
   const calls: string[] = [];
   const receipt = await runSelectedParadoxTracks({
     tenantId: "tenant:tracks",
@@ -57,7 +57,7 @@ test("five selected tracks execute independently and a failed track does not rew
   });
   assert.equal(receipt.status, "TRACKS_EXECUTED_WITH_ISOLATED_FAILURES");
   assert.equal(calls.filter((nodeId) => nodeId === "DN-20").length, 1);
-  assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-23", "DN-24", "DN-26"]);
+  assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-23", "DN-24", "DN-25", "DN-26"]);
   assert.deepEqual(receipt.failedNodeIds, ["DN-22"]);
   const barber = receipt.tracks.find((track) => track.paradoxCode === "DH-P-003");
   const russell = receipt.tracks.find((track) => track.paradoxCode === "DH-P-002");
