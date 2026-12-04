@@ -7,20 +7,15 @@ on:
       - "artifacts/api-server/src/lib/tether-network.ts"
       - "artifacts/api-server/src/kinetic-server.test.ts"
       - ".github/workflows/live-sap-problem-execution.yml"
-  issue_comment:
-    types: [created]
-  pull_request:
-    types: [opened]
 jobs:
   execute-sap-problem:
-    if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(github.event.comment.body, '/run-live-sap'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Wait for this exact commit to reach Render
         shell: bash
         env:
-          EXPECTED_COMMIT: ${{ github.event_name == 'pull_request' && 'bbd8e5159ed5f89e30decfe66bf688f28dff7e6d' || github.sha }}
+          EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           ready=0
