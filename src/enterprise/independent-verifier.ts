@@ -25,6 +25,53 @@ function record(value: unknown): value is JsonRecord {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+type CheckState = "PASSED" | "FAILED" | "NOT_RUN";
+type FinancialClaimCheck = { id: string; state: CheckState; expected: number; observed: number };
+
+function findFinancialAssessment(value: unknown, budget = { visited: 0 }): JsonRecord | null {
+  if (!record(value) && !Array.isArray(value)) return null;
+  if (++budget.visited > 5000) return null;
+  if (record(value) && record(value.financialAssessment)) return value.financialAssessment;
+  for (const child of (Array.isArray(value) ? value : Object.values(value as JsonRecord))) {
+    const found = findFinancialAssessment(child, budget);
+    if (found) return found;
+  }
+  return null;
+}
+
+function verifyDeterministicFinancialClaims(bytes: Uint8Array): {
+  state: CheckState;
+  checks: FinancialClaimCheck[];
+  customerInputs: "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED" | "NOT_PRESENT";
+} {
+  let parsed: unknown;
+  try { parsed = JSON.parse(Buffer.from(bytes).toString("utf8")); }
+  catch { return { state: "NOT_RUN", checks: [], customerInputs: "NOT_PRESENT" }; }
+  const financial = findFinancialAssessment(parsed);
+  if (!financial) return { state: "NOT_RUN", checks: [], customerInputs: "NOT_PRESENT" };
+  const customer = financial.customerProvided;
+  const commercial = financial.proposedCommercialModel;
+  const arithmetic = financial.arithmetic;
+  if (!record(customer) || !record(commercial) || !record(arithmetic)) {
+    return { state: "FAILED", checks: [], customerInputs: "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED" };
+  }
+  const values = [customer.stuckAnnualContractUsd, customer.estimatedInternalDevelopmentCostUsd,
+    commercial.upfrontUsd, commercial.monthlyUsd, arithmetic.firstYearTotalUsd,
+    arithmetic.firstYearPriceVsInternalBuildEstimateDifferenceUsd, arithmetic.firstYearPriceAsPercentOfAtRiskArr];
+  if (values.some(v => typeof v !== "number" || !Number.isFinite(v) || v < 0) ||
+      Number(customer.stuckAnnualContractUsd) <= 0) {
+    return { state: "FAILED", checks: [], customerInputs: "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED" };
+  }
+  const candidates = [
+    { id: "FIRST_YEAR_TOTAL_USD", expected: Number(commercial.upfrontUsd) + Number(commercial.monthlyUsd) * 12, observed: Number(arithmetic.firstYearTotalUsd) },
+    { id: "PRICE_DIFFERENCE_VS_INTERNAL_ESTIMATE_USD", expected: Number(customer.estimatedInternalDevelopmentCostUsd) - Number(arithmetic.firstYearTotalUsd), observed: Number(arithmetic.firstYearPriceVsInternalBuildEstimateDifferenceUsd) },
+    { id: "FIRST_YEAR_PRICE_PERCENT_OF_AT_RISK_ARR", expected: Number(arithmetic.firstYearTotalUsd) / Number(customer.stuckAnnualContractUsd) * 100, observed: Number(arithmetic.firstYearPriceAsPercentOfAtRiskArr) },
+  ];
+  const checks = candidates.map(c => ({ ...c, state: Math.abs(c.expected - c.observed) < 1e-8 ? "PASSED" as const : "FAILED" as const }));
+  return { state: checks.every(c => c.state === "PASSED") ? "PASSED" : "FAILED", checks,
+    customerInputs: "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED" };
+}
+
 export interface IndependentVerifierAssessment {
   state: "ASSESSMENT_COMPLETE" | "ASSESSMENT_BLOCKED";
   integrity: "VERIFIED" | "FAILED";
@@ -37,6 +84,7 @@ export interface IndependentVerifierAssessment {
   evidence_bundle_sha256?: string;
   blockers: string[];
   checks: Record<string, "PASSED" | "FAILED" | "NOT_RUN">;
+  deterministic_financial_claims?: ReturnType<typeof verifyDeterministicFinancialClaims>;
 }
 
 /**
@@ -56,6 +104,7 @@ export function assessEnterpriseVerificationInput(
     evidence_bundle_digest: "NOT_RUN",
     ordered_stage_receipts: "NOT_RUN",
     independent_customer_evidence: "NOT_RUN",
+    deterministic_financial_claims: "NOT_RUN",
   };
   const blocked = (blockers: string[], fields: Partial<IndependentVerifierAssessment> = {}): IndependentVerifierAssessment => ({
     state: "ASSESSMENT_BLOCKED",
@@ -125,8 +174,11 @@ export function assessEnterpriseVerificationInput(
     return blocked(["21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"]);
   }
   checks.ordered_stage_receipts = "PASSED";
-  // No independently sourced, provenance-qualified customer evidence schema is
-  // currently attached to this bundle. Do not promote worker receipts into proof.
+  // Recompute deterministic pricing arithmetic from immutable solution bytes.
+  // Customer-provided ARR/cost/timing inputs remain assertions, not external proof.
+  const deterministicFinancialClaims = verifyDeterministicFinancialClaims(artifactBytes);
+  checks.deterministic_financial_claims = deterministicFinancialClaims.state;
+  // No independently sourced, provenance-qualified customer evidence is attached.
   checks.independent_customer_evidence = "NOT_RUN";
   return {
     state: "ASSESSMENT_COMPLETE",
@@ -143,7 +195,10 @@ export function assessEnterpriseVerificationInput(
       "FACTUAL_CLAIMS_NOT_INDEPENDENTLY_CORROBORATED",
       "PRODUCTION_VERIFIER_SIGNING_CUSTODY_NOT_CONFIGURED",
       "HUMAN_RELEASE_AUTHORIZATION_NOT_GRANTED",
+      ...(deterministicFinancialClaims.state === "FAILED" ? ["DETERMINISTIC_FINANCIAL_ARITHMETIC_CHECK_FAILED"] : []),
+      ...(deterministicFinancialClaims.state === "NOT_RUN" ? ["NO_SUPPORTED_DETERMINISTIC_FINANCIAL_CLAIMS_FOUND_IN_ARTIFACT"] : []),
     ],
     checks,
+    deterministic_financial_claims: deterministicFinancialClaims,
   };
 }
