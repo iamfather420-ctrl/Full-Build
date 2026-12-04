@@ -89,14 +89,25 @@ test("unverified contradiction text is not admitted to learning", () => {
 
 test("all six real catalog executors, including Burali-Forti, run through TetherSession when selected", async () => {
   const executors = new DaisySubsystemExecutors();
+  const outputs = new Map<string, Awaited<ReturnType<typeof executors.executeNode>>>();
   const receipt = await runSelectedParadoxTracks({
     tenantId: "tenant:real-executors",
     activatedParadoxIds: ["DH-P-001", "DH-P-002", "DH-P-003", "DH-P-004", "DH-P-005", "DH-P-009"],
-    execute: (nodeId) => executors.executeNode(nodeId),
+    execute: async (nodeId) => {
+      const result = await executors.executeNode(nodeId);
+      outputs.set(nodeId, result);
+      return result;
+    },
   });
   assert.equal(receipt.executorCallCount, 7);
   assert.equal(receipt.failedNodeIds.length, 0);
   assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-22", "DN-23", "DN-24", "DN-25", "DN-26"]);
+  const buraliForti = outputs.get("DN-25");
+  assert.equal(buraliForti?.status, "SUCCESS");
+  assert.equal(buraliForti?.evidence.paradox_id, "DH-P-009");
+  assert.equal(buraliForti?.evidence.expected_solver_result, "unsat");
+  assert.equal(buraliForti?.evidence.solver_result, "unsat");
+  assert.match(String(buraliForti?.evidence.certificate_sha256 ?? ""), /^[a-f0-9]{64}$/);
   for (const track of receipt.tracks) {
     assert.equal(track.disposition, "EXECUTED", track.paradoxCode);
     assert.equal(track.reachedGoal, true, track.paradoxCode);
