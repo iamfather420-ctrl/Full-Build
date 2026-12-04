@@ -8,6 +8,7 @@ import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-conn
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { catalogTrackSelection, refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 
 const router = Router();
 
@@ -125,7 +126,27 @@ router.post("/kinetic/problems", async (req, res) => {
     const submission = coerceUniversalSubmission(req.body);
     const receipt = solveUniversally(submission);
     const remoteVerifier = await submitConfiguredVerifier(receipt);
-    res.status(200).json({ ...receipt, remoteVerifier });
+    const selected = catalogTrackSelection(receipt.paradoxEater.activatedParadoxIds).filter((item) => item.disposition === "SELECTED");
+    const catalogExecution = selected.length === 0
+      ? await runSelectedParadoxTracks({
+        tenantId: receipt.tenantId,
+        activatedParadoxIds: receipt.paradoxEater.activatedParadoxIds,
+        execute: async () => { throw new Error("CATALOG_EXECUTOR_INVOKED_WITHOUT_SELECTION"); },
+      })
+      : await runSelectedParadoxTracks({
+        tenantId: receipt.tenantId,
+        activatedParadoxIds: receipt.paradoxEater.activatedParadoxIds,
+        execute: async (nodeId) => {
+          const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
+          return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
+        },
+      });
+    res.status(200).json({
+      ...receipt,
+      remoteVerifier,
+      catalogExecution,
+      learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
+    });
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
       res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({

@@ -69,10 +69,21 @@ test("universal intake route does not require an industry selection", async () =
     }),
   });
   assert.equal(created.status, 200);
-  const body = await created.json() as { problemId: string; classification: { primaryDomain: string }; authorization: { distribution: string }; domainAdapter: { invoked: boolean } };
+  const body = await created.json() as {
+    problemId: string;
+    classification: { primaryDomain: string };
+    authorization: { distribution: string };
+    domainAdapter: { invoked: boolean };
+    catalogExecution: { status: string; executedNodeIds: string[]; verification: string };
+    learningAdmission: { admitted: boolean };
+  };
   assert.equal(body.classification.primaryDomain, "GENERAL_PURPOSE");
   assert.equal(body.domainAdapter.invoked, false);
   assert.equal(body.authorization.distribution, "BLOCKED");
+  assert.equal(body.catalogExecution.status, "NO_CATALOG_TRACK_SELECTED");
+  assert.equal(body.catalogExecution.executedNodeIds.length, 0);
+  assert.equal(body.catalogExecution.verification, "NOT_VERIFIED");
+  assert.equal(body.learningAdmission.admitted, false);
   const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`);
   assert.equal(read.status, 200);
   const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`);

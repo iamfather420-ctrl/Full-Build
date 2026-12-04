@@ -12,6 +12,8 @@ on:
       - "artifacts/api-server/src/lib/universal-solution-engine.ts"
       - "artifacts/api-server/src/lib/universal-solution-engine.test.ts"
       - "artifacts/api-server/src/kinetic-server.test.ts"
+      - "src/brain/ParadoxTrackSession.ts"
+      - "src/brain/ParadoxTrackSession.test.ts"
       - ".github/workflows/kinetic-crystal-clear.yml"
       - "package.json"
       - "bun.lock"
@@ -23,6 +25,8 @@ on:
       - "artifacts/api-server/src/lib/universal-solution-engine.ts"
       - "artifacts/api-server/src/lib/universal-solution-engine.test.ts"
       - "artifacts/api-server/src/kinetic-server.test.ts"
+      - "src/brain/ParadoxTrackSession.ts"
+      - "src/brain/ParadoxTrackSession.test.ts"
       - ".github/workflows/kinetic-crystal-clear.yml"
       - "package.json"
       - "bun.lock"
@@ -46,4 +50,4 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
       - name: Execute Kinetic-to-Crystal-Clear integration tests
-        run: bun run test:kinetic && bun run test:universal-engine
+        run: bun run test:kinetic && bun run test:universal-engine && bun run test:catalog-tracks

@@ -68,6 +68,7 @@
     "start:kinetic": "tsx artifacts/api-server/src/kinetic-server.ts",
     "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts",
     "test:universal-engine": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-solution-engine.test.ts",
+    "test:catalog-tracks": "tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts",
     "test:sap-saas-connector": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/sap-saas-connector.test.ts artifacts/api-server/src/lib/sap-saas-solution.test.ts"
   },
   "dependencies": {
