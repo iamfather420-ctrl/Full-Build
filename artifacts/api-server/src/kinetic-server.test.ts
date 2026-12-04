@@ -483,3 +483,46 @@ test("Crystal Clear proof terminal executes the SAP adapter node path before sea
   assert.equal(body.productionRelease, "BLOCKED");
   assert.equal(body.purchase, "NOT_A_SALE");
 });
+
+test("the customer workspace is the screen, and purchase does not email JIT software without a mailer", async () => {
+  const page = await fetch(`${baseUrl}/customer`);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("content-type")?.includes("html"), true);
+  assert.match(html, /Customer workspace/);
+  assert.match(html, /Run the proof terminal/);
+  assert.equal(html.includes("88-paradox"), false);
+  assert.equal(html.includes("how the brain"), false);
+
+  const previousKey = process.env.AUTH_EMAIL_API_KEY;
+  const previousFrom = process.env.AUTH_EMAIL_FROM;
+  const previousOrigin = process.env.AUTH_PUBLIC_ORIGIN;
+  delete process.env.AUTH_EMAIL_API_KEY;
+  delete process.env.AUTH_EMAIL_FROM;
+  delete process.env.AUTH_PUBLIC_ORIGIN;
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/jit-email`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "buyer@example.com",
+        title: "Late invoice handling",
+        description: "Customers pay after the invoice due date. Propose an operating procedure. Do not contact any live system.",
+        category: "customer",
+      }),
+    });
+    const body = await response.json() as Record<string, unknown>;
+    assert.equal(response.status, 503);
+    assert.equal(body.delivery, "EMAIL_NOT_CONFIGURED");
+    assert.equal(body.purchase, "NOT_A_PAID_SALE");
+    assert.equal(body.paymentsEnabled, false);
+    assert.equal(JSON.stringify(body).includes("export const"), false);
+  } finally {
+    if (previousKey === undefined) delete process.env.AUTH_EMAIL_API_KEY;
+    else process.env.AUTH_EMAIL_API_KEY = previousKey;
+    if (previousFrom === undefined) delete process.env.AUTH_EMAIL_FROM;
+    else process.env.AUTH_EMAIL_FROM = previousFrom;
+    if (previousOrigin === undefined) delete process.env.AUTH_PUBLIC_ORIGIN;
+    else process.env.AUTH_PUBLIC_ORIGIN = previousOrigin;
+  }
+});

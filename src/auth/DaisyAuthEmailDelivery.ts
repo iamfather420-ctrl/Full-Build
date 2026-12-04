@@ -65,6 +65,21 @@ export class DaisyAuthEmailDelivery {
     });
   }
 
+  async sendJitSoftware(email: string, sha256: string, source: string): Promise<void> {
+    await this.send({
+      to: email,
+      subject: "Your SOLVEX JIT software",
+      text: [
+        "The proof terminal passed for your trial.",
+        `SHA-256: ${sha256}`,
+        "Production authorization: false.",
+        "This message is the JIT software. It is not a paid receipt and not a production release.",
+        "",
+        source,
+      ].join("\n"),
+    });
+  }
+
   private validateLink(value: string): string {
     const url = new URL(value);
     if (url.origin !== this.publicOrigin.origin || url.username || url.password || url.hash) {

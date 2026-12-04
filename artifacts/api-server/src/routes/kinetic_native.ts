@@ -11,6 +11,7 @@ import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAccept
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { verifySolutionOnly } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
+import { customerWorkspacePage, deliverProvedJit } from "../lib/customer-workspace";
 
 const router = Router();
 
@@ -209,32 +210,14 @@ router.post("/kinetic/sap-saas-connector/acceptance", (_req, res) => {
   });
 });
 
-router.post("/kinetic/proof-terminal", async (req, res) => {
+router.get(["/", "/customer"], (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
-  const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
-  const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
-  if (!title || !description) {
-    res.status(400).json({ error: "title and description are required" });
-    return;
-  }
-  if (title.length > 300 || description.length > 12000 || category.length > 80) {
-    res.status(413).json({ error: "problem input exceeds supported length" });
-    return;
-  }
-  const problem = { title, description, category };
+  res.type("html").send(customerWorkspacePage());
+});
+
+async function runCustomerProof(problem: { title: string; description: string; category: string }) {
   const paradoxEater = ingestWithParadoxEater(problem);
-  let universal;
-  try {
-    // Reuse the exact Paradox Eater/Tether receipt for synthesis and node execution.
-    universal = solveUniversally({ title, description, category }, paradoxEater);
-  } catch (error) {
-    if (error instanceof UniversalSubmissionError) {
-      res.status(400).json({ error: error.message });
-      return;
-    }
-    throw error;
-  }
+  const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
   const mappedNodeIds = paradoxEater.tetherNetwork.domain_adapter
@@ -249,7 +232,7 @@ router.post("/kinetic/proof-terminal", async (req, res) => {
       return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
     },
   });
-  const sealed = await sealCustomerProof({
+  return sealCustomerProof({
     problem,
     solution,
     solutionKind: typeof solution.solutionKind === "string" ? solution.solutionKind : "CANDIDATE",
@@ -257,7 +240,62 @@ router.post("/kinetic/proof-terminal", async (req, res) => {
     jitSha256: universal.jitArtifact.sha256,
     adapterNodeExecution,
   });
-  res.status(200).json(sealed);
+}
+
+router.post("/kinetic/proof-terminal", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+  const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
+  const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
+  if (!title || !description) {
+    res.status(400).json({ error: "title and description are required" });
+    return;
+  }
+  if (title.length > 300 || description.length > 12000 || category.length > 80) {
+    res.status(413).json({ error: "problem input exceeds supported length" });
+    return;
+  }
+  try {
+    res.status(200).json(await runCustomerProof({ title, description, category }));
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.post("/kinetic/jit-email", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+  const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+  const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
+  const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+    res.status(400).json({ error: "a valid email is required", purchase: "NOT_A_PAID_SALE", paymentsEnabled: false });
+    return;
+  }
+  if (!title || !description) {
+    res.status(400).json({ error: "title and description are required", purchase: "NOT_A_PAID_SALE", paymentsEnabled: false });
+    return;
+  }
+  try {
+    const sealed = await runCustomerProof({ title, description, category });
+    const delivery = await deliverProvedJit({
+      email,
+      proofPassed: sealed.terminalStatus === "PROOF_PASSED",
+      jit: sealed.jit ? { sha256: sealed.jit.sha256, source: sealed.jit.source } : null,
+    });
+    const status = delivery.delivery === "SENT" ? 200 : delivery.delivery === "EMAIL_NOT_CONFIGURED" ? 503 : 409;
+    res.status(status).json(delivery);
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(400).json({ error: error.message, purchase: "NOT_A_PAID_SALE", paymentsEnabled: false });
+      return;
+    }
+    throw error;
+  }
 });
 
 router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
