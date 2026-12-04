@@ -10,6 +10,7 @@ import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { verifySolutionOnly } from "../lib/solution-sandbox-verification";
+import { sealCustomerProof } from "../lib/customer-proof-terminal";
 
 const router = Router();
 
@@ -206,6 +207,42 @@ router.post("/kinetic/sap-saas-connector/acceptance", (_req, res) => {
     executedAt: new Date().toISOString(),
     executionEnvironment: "KINETIC_SERVICE",
   });
+});
+
+router.post("/kinetic/proof-terminal", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+  const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
+  const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
+  if (!title || !description) {
+    res.status(400).json({ error: "title and description are required" });
+    return;
+  }
+  if (title.length > 300 || description.length > 12000 || category.length > 80) {
+    res.status(413).json({ error: "problem input exceeds supported length" });
+    return;
+  }
+  const problem = { title, description, category };
+  let universal;
+  try {
+    universal = solveUniversally({ title, description, category });
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
+  const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
+  const solution = domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
+  const sealed = await sealCustomerProof({
+    problem,
+    solution,
+    solutionKind: typeof solution.solutionKind === "string" ? solution.solutionKind : "CANDIDATE",
+    jitSource: universal.jitArtifact.source,
+    jitSha256: universal.jitArtifact.sha256,
+  });
+  res.status(200).json(sealed);
 });
 
 router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
