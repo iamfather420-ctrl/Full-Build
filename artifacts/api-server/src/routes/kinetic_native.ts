@@ -223,9 +223,11 @@ router.post("/kinetic/proof-terminal", async (req, res) => {
     return;
   }
   const problem = { title, description, category };
+  const paradoxEater = ingestWithParadoxEater(problem);
   let universal;
   try {
-    universal = solveUniversally({ title, description, category });
+    // Reuse the exact Paradox Eater/Tether receipt for synthesis and node execution.
+    universal = solveUniversally({ title, description, category }, paradoxEater);
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
       res.status(400).json({ error: error.message });
@@ -235,12 +237,25 @@ router.post("/kinetic/proof-terminal", async (req, res) => {
   }
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
+  const mappedNodeIds = paradoxEater.tetherNetwork.domain_adapter
+    ? [...new Set(Object.values(paradoxEater.tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
+    : [];
+  const adapterNodeExecution = await runDeclaredNodeExecutions({
+    tenantId: universal.tenantId,
+    nodeIds: mappedNodeIds,
+    basis: "EXPLICIT_DOMAIN_ADAPTER",
+    execute: async (nodeId) => {
+      const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
+      return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
+    },
+  });
   const sealed = await sealCustomerProof({
     problem,
     solution,
     solutionKind: typeof solution.solutionKind === "string" ? solution.solutionKind : "CANDIDATE",
     jitSource: universal.jitArtifact.source,
     jitSha256: universal.jitArtifact.sha256,
+    adapterNodeExecution,
   });
   res.status(200).json(sealed);
 });

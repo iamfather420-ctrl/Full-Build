@@ -456,3 +456,28 @@ test("SAP bidirectional integration uses an explicit, auditable domain adapter a
   assert.equal(unrelated.domain_adapter, null);
   assert.equal(unrelated.paradox_activations.some((item: any) => item.activation_basis === "EXPLICIT_DOMAIN_ADAPTER"), false);
 });
+
+
+test("Crystal Clear proof terminal executes the SAP adapter node path before sealing", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/proof-terminal`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "SAP On-Prem to vendor SaaS bidirectional integration",
+      description: "Enterprise client is blocking a $150,000/year contract. The supplied baseline estimates $50,000 internal development cost and a six-week integration bottleneck. Deliver a serverless JIT middleware REST API connector with bidirectional schema mapping and a payload verification sandbox.",
+      category: "B2B Enterprise SaaS",
+    }),
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.contract, "SOLVEX_CUSTOMER_PROOF_TERMINAL_V1");
+  assert.equal(body.adapterNodeExecution?.contract, "SOLVEX_DECLARED_NODE_EXECUTION_V1");
+  for (const nodeId of ["DN-45", "DN-46", "DN-47", "DN-48", "DN-54"]) {
+    assert.equal(body.adapterNodeExecution.executedNodeIds.includes(nodeId), true, nodeId);
+  }
+  assert.equal(body.adapterNodeExecution.verification, "NOT_VERIFIED");
+  assert.equal(body.adapterNodeExecution.releaseAuthorization, "BLOCKED");
+  assert.equal(body.independentCustomerProof, false);
+  assert.equal(body.productionRelease, "BLOCKED");
+  assert.equal(body.purchase, "NOT_A_SALE");
+});

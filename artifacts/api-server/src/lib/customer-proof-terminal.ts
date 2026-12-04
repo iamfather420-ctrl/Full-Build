@@ -24,6 +24,15 @@ export interface CustomerProofTerminal {
   terminalStatus: "PROOF_PASSED" | "PROOF_FAILED";
   transcript: string[];
   checks: Array<{ command: string; passed: boolean; observed: string }>;
+  adapterNodeExecution: {
+    contract: "SOLVEX_DECLARED_NODE_EXECUTION_V1";
+    basis: "EXPLICIT_DOMAIN_ADAPTER";
+    edgeContract: "NOT_A_NEW_TETHER_PATHWAY";
+    verification: "NOT_VERIFIED";
+    releaseAuthorization: "BLOCKED";
+    executedNodeIds: string[];
+    nodes: Array<{ nodeId: string; disposition: string; executorStatus: string; executed: boolean; inputSha256: string; outputSha256: string }>;
+  } | null;
   jit: { sha256: string; source: string; productionAuthorized: false } | null;
 }
 
@@ -41,6 +50,15 @@ export async function sealCustomerProof(input: {
   solutionKind: string;
   jitSource: string;
   jitSha256: string;
+  adapterNodeExecution?: {
+    contract: "SOLVEX_DECLARED_NODE_EXECUTION_V1";
+    basis: "EXPLICIT_DOMAIN_ADAPTER";
+    edgeContract: "NOT_A_NEW_TETHER_PATHWAY";
+    verification: "NOT_VERIFIED";
+    releaseAuthorization: "BLOCKED";
+    executedNodeIds: string[];
+    nodes: Array<{ nodeId: string; disposition: string; executorStatus: string; executed: boolean; inputSha256: string; outputSha256: string; evidence?: unknown }>;
+  };
 }): Promise<CustomerProofTerminal> {
   const manifest = createCrystalClearManifest({ problem: input.problem, solution: input.solution });
   const checks: CustomerProofTerminal["checks"] = [];
@@ -67,6 +85,20 @@ export async function sealCustomerProof(input: {
       observed: `${acceptance.cases.length - failed.length}/${acceptance.cases.length} passed; externalSystemsContacted=false`,
     });
     lines.push("$ run connector-sandbox", `  ${acceptance.cases.length - failed.length}/${acceptance.cases.length} passed`);
+  }
+
+  if (input.solutionKind === "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR") {
+    const expectedNodeIds = ["DN-45", "DN-46", "DN-47", "DN-48", "DN-54"];
+    const execution = input.adapterNodeExecution;
+    const executed = execution?.executedNodeIds ?? [];
+    const missing = expectedNodeIds.filter((nodeId) => !executed.includes(nodeId));
+    const passed = missing.length === 0;
+    checks.push({
+      command: "execute SAP domain-adapter nodes",
+      passed,
+      observed: passed ? expectedNodeIds.join(",") : `missing=${missing.join(",")}`,
+    });
+    lines.push("$ execute SAP domain-adapter nodes", passed ? `  executed=${expectedNodeIds.join(",")}` : `  blocked missing=${missing.join(",")}`);
   }
 
   let emptyFailed = false;
@@ -115,6 +147,17 @@ export async function sealCustomerProof(input: {
     terminalStatus: passed ? "PROOF_PASSED" : "PROOF_FAILED",
     transcript: lines,
     checks,
+    adapterNodeExecution: input.adapterNodeExecution ? {
+      contract: input.adapterNodeExecution.contract,
+      basis: input.adapterNodeExecution.basis,
+      edgeContract: input.adapterNodeExecution.edgeContract,
+      verification: input.adapterNodeExecution.verification,
+      releaseAuthorization: input.adapterNodeExecution.releaseAuthorization,
+      executedNodeIds: input.adapterNodeExecution.executedNodeIds,
+      nodes: input.adapterNodeExecution.nodes.map(({ nodeId, disposition, executorStatus, executed, inputSha256, outputSha256 }) => ({
+        nodeId, disposition, executorStatus, executed, inputSha256, outputSha256,
+      })),
+    } : null,
     jit: passed ? { sha256: input.jitSha256, source: input.jitSource, productionAuthorized: false } : null,
   };
 }
