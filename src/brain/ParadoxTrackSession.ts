@@ -5,11 +5,12 @@ import { runTetherSession } from "./TetherSession";
 import { EXECUTABLE_PARADOXES, paradoxSolverEdges } from "./ParadoxPathway";
 
 /**
- * Problem-conditioned execution of the five declared DN-20 catalog pathways.
+ * Problem-conditioned execution of the six declared DN-20 catalog pathways.
  *
  * Activation is not execution. This module calls the existing TetherSession
- * and a caller-supplied executor. It does not invent a sixth pathway, a
- * 120-synapse manifest, a signature, or a verification verdict.
+ * and a caller-supplied executor. The sixth edge reuses the existing DN-25
+ * Burali-Forti handler; it does not invent a new node, a 120-synapse manifest,
+ * a signature, or a verification verdict.
  */
 
 export type TrackDisposition = "NOT_SELECTED" | "SELECTED" | "EXECUTED" | "FAILED" | "EXTERNAL_PROVIDER_REQUIRED";
@@ -46,7 +47,7 @@ export interface CatalogExecutionReceipt {
   executorCallCount: number;
   tracks: CatalogTrackResult[];
   sixthPathway: {
-    status: "NOT_ADMITTED";
+    status: "ADMITTED";
     observedNode: "DN-25";
     observedContract: "DH-P-009";
     reason: string;
@@ -129,10 +130,10 @@ export function catalogTopologyManifest(): {
 
 function sixthPathway(): CatalogExecutionReceipt["sixthPathway"] {
   return {
-    status: "NOT_ADMITTED",
+    status: "ADMITTED",
     observedNode: "DN-25",
     observedContract: "DH-P-009",
-    reason: "DN-25 has an executable Burali-Forti handler, but paradoxSolverEdges does not declare a DN-20 edge for it. It is not admitted as a sixth pathway.",
+    reason: "The existing DN-25 executor invokes the authoritative DH-P-009 Z3 contract, and the DN-20 to DN-25 edge is declared. Admission does not imply selection, execution, factual verification, or release authorization.",
   };
 }
 
