@@ -1,4 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import vm from "node:vm";
+import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "../../../../src/enterprise/independent-verifier.js";
 import { ingestWithParadoxEater, type ParadoxEaterHypothesis } from "./paradox-eater";
 import { buildSapSaasIntegrationSolution } from "./sap-saas-solution";
 
@@ -152,6 +154,184 @@ const memoryReceipts = new Map<string, UniversalSolutionReceipt>();
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+const JIT_HEADER = "// SOLVEX just-in-time artifact. Generated for this problem only.\n// Deployment and production execution are not authorized.\n";
+
+export function executeGeneratedValidator(source: string, record: Record<string, unknown>): { ok: boolean; missing: string[] } {
+  if (!source.startsWith(JIT_HEADER) || !source.includes("productionAuthorized: false")) {
+    throw new Error("JIT_EXECUTION_REFUSED");
+  }
+  if (/\beval\s*\(|\bFunction\s*\(|\brequire\s*\(|\bimport\s+|process\.|child_process|\bfs\b|globalThis|\bwhile\s*\(|\bfor\s*\(/.test(source)) {
+    throw new Error("JIT_EXECUTION_REFUSED");
+  }
+  const transformed = source.replace(/^export const /gm, "const ").replace(/^export function /gm, "function ");
+  const sandbox: { record: Record<string, unknown>; result?: { ok: boolean; missing: string[] } } = { record };
+  vm.runInNewContext(`${transformed}\nresult = validateRecord(record);`, sandbox, { timeout: 50 });
+  if (!sandbox.result || typeof sandbox.result.ok !== "boolean" || !Array.isArray(sandbox.result.missing)) {
+    throw new Error("JIT_EXECUTION_REFUSED");
+  }
+  return { ok: sandbox.result.ok, missing: sandbox.result.missing.map((item) => String(item)) };
+}
+
+export interface StructuralAssessment {
+  state: "ASSESSMENT_BLOCKED" | "ASSESSMENT_COMPLETE";
+  integrity: "FAILED" | "VERIFIED";
+  factual_verdict: "UNVERIFIED";
+  release_authorization: "BLOCKED";
+  attestation: "NOT_ISSUED";
+  blockers: string[];
+  verifier_id: string;
+}
+
+export function assessUniversalCandidate(input: {
+  tenantId: string;
+  jobId: string;
+  artifactSource: string;
+  artifactSha256: string;
+}): StructuralAssessment {
+  const bytes = Buffer.from(input.artifactSource);
+  const bundle = {
+    tenant_id: input.tenantId,
+    job_id: input.jobId,
+    worker_id: "solvex-universal-engine",
+    source_sha256: input.artifactSha256,
+    artifact: { artifact_sha256: input.artifactSha256, size_bytes: bytes.length },
+    stages: [] as unknown[],
+  };
+  const evidence_bundle_sha256 = sha256(canonicalEnterpriseVerifierJson(bundle));
+  const assessment = assessEnterpriseVerificationInput({
+    bundle,
+    source_artifact_base64: bytes.toString("base64"),
+    evidence_bundle_sha256,
+  }, "solvex-kinetic-local-structural");
+  return {
+    state: assessment.state,
+    integrity: assessment.integrity,
+    factual_verdict: "UNVERIFIED",
+    release_authorization: "BLOCKED",
+    attestation: "NOT_ISSUED",
+    blockers: assessment.blockers,
+    verifier_id: assessment.verifier_id,
+  };
+}
+
+export interface DurableWritePlan {
+  problem_submissions: "ELIGIBLE_NOT_WRITTEN" | "BLOCKED_SCHEMA_CONSTRAINT";
+  solution_jobs: "BLOCKED_REQUIRES_HUMAN_REVIEW_ROW";
+  solution_job_stage_evidence: "BLOCKED_REQUIRES_SOLUTION_JOB";
+  solution_job_artifacts: "BLOCKED_REQUIRES_SOLUTION_JOB";
+  solution_job_integrity_assessments: "BLOCKED_REQUIRES_SOLUTION_JOB";
+  solution_job_verifications: "REFUSED_NO_AUTHORIZED_SIGNATURE";
+  humanReviewInvented: false;
+  signatureInvented: false;
+}
+
+export function durableWritePlan(input: { title: string; description: string; industry: string }): DurableWritePlan {
+  const eligible = input.title.length >= 1 && input.title.length <= 160
+    && input.description.length >= 20 && input.description.length <= 20000
+    && input.industry.length >= 1 && input.industry.length <= 120;
+  return {
+    problem_submissions: eligible ? "ELIGIBLE_NOT_WRITTEN" : "BLOCKED_SCHEMA_CONSTRAINT",
+    solution_jobs: "BLOCKED_REQUIRES_HUMAN_REVIEW_ROW",
+    solution_job_stage_evidence: "BLOCKED_REQUIRES_SOLUTION_JOB",
+    solution_job_artifacts: "BLOCKED_REQUIRES_SOLUTION_JOB",
+    solution_job_integrity_assessments: "BLOCKED_REQUIRES_SOLUTION_JOB",
+    solution_job_verifications: "REFUSED_NO_AUTHORIZED_SIGNATURE",
+    humanReviewInvented: false,
+    signatureInvented: false,
+  };
+}
+
+export interface SqlExecutor {
+  query(text: string, params: readonly unknown[]): Promise<Record<string, unknown>[]>;
+}
+
+export async function writeEligibleProblemSubmission(
+  input: { tenantId: string; title: string; description: string; industry: string; constraints: string[]; problemId: string },
+  sql: SqlExecutor,
+): Promise<{ status: "WRITTEN_AND_READ_BACK" | "BLOCKED_SCHEMA_CONSTRAINT" | "READ_BACK_MISMATCH"; durableRecordId: string | null; tablesWritten: string[] }> {
+  if (durableWritePlan(input).problem_submissions !== "ELIGIBLE_NOT_WRITTEN") {
+    return { status: "BLOCKED_SCHEMA_CONSTRAINT", durableRecordId: null, tablesWritten: [] };
+  }
+  const id = randomUUID();
+  const constraints = [...input.constraints, `solvex:problem_id=${input.problemId}`];
+  await sql.query(
+    `WITH tenant_context AS MATERIALIZED (
+       SELECT set_config('app.tenant_id', $1, true) AS tenant_id
+     )
+     INSERT INTO solvex_enterprise.problem_submissions
+       (id, tenant_id, submitted_by, title, description, industry, constraints, status)
+     SELECT $2::uuid, tenant_context.tenant_id, $3, $4, $5, $6, $7::jsonb, 'RECEIVED'
+     FROM tenant_context
+     RETURNING id`,
+    [input.tenantId, id, "solvex-universal-engine", input.title, input.description, input.industry, JSON.stringify(constraints)],
+  );
+  const read = await sql.query(
+    `WITH tenant_context AS MATERIALIZED (
+       SELECT set_config('app.tenant_id', $1, true) AS tenant_id
+     )
+     SELECT p.id, p.tenant_id, p.title, p.description
+       FROM solvex_enterprise.problem_submissions p
+       CROSS JOIN tenant_context
+      WHERE p.tenant_id = tenant_context.tenant_id AND p.id = $2::uuid`,
+    [input.tenantId, id],
+  );
+  const row = read[0];
+  if (!row || String(row.id) !== id || String(row.title) !== input.title || String(row.tenant_id) !== input.tenantId || String(row.description) !== input.description) {
+    return { status: "READ_BACK_MISMATCH", durableRecordId: null, tablesWritten: ["solvex_enterprise.problem_submissions"] };
+  }
+  return { status: "WRITTEN_AND_READ_BACK", durableRecordId: id, tablesWritten: ["solvex_enterprise.problem_submissions"] };
+}
+
+export async function submitConfiguredVerifier(receipt: Pick<UniversalSolutionReceipt, "tenantId" | "jobId" | "jitArtifact">): Promise<
+  | { submitted: false; reason: "VERIFIER_NOT_CONFIGURED" | "VERIFIER_URL_REFUSED" | "VERIFIER_UNREACHABLE" }
+  | { submitted: true; httpStatus: number; factualVerdict: string | null; attestation: string | null }
+> {
+  const base = process.env.SOLVEX_VERIFIER_BASE_URL?.trim() ?? "";
+  const token = process.env.SOLVEX_VERIFIER_REQUEST_TOKEN ?? "";
+  if (!base || token.length < 32) return { submitted: false, reason: "VERIFIER_NOT_CONFIGURED" };
+  let url: URL;
+  try {
+    url = new URL("/verify", base.endsWith("/") ? base : `${base}/`);
+  } catch {
+    return { submitted: false, reason: "VERIFIER_URL_REFUSED" };
+  }
+  if (url.protocol !== "https:") return { submitted: false, reason: "VERIFIER_URL_REFUSED" };
+  const bytes = Buffer.from(receipt.jitArtifact.source);
+  const bundle = {
+    tenant_id: receipt.tenantId,
+    job_id: receipt.jobId,
+    worker_id: "solvex-universal-engine",
+    source_sha256: receipt.jitArtifact.sha256,
+    artifact: { artifact_sha256: receipt.jitArtifact.sha256, size_bytes: bytes.length },
+    stages: [] as unknown[],
+  };
+  const body = {
+    bundle,
+    source_artifact_base64: bytes.toString("base64"),
+    evidence_bundle_sha256: sha256(canonicalEnterpriseVerifierJson(bundle)),
+  };
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    let factualVerdict: string | null = null;
+    let attestation: string | null = null;
+    try {
+      const parsed = await response.json() as { factual_verdict?: unknown; attestation?: unknown };
+      factualVerdict = typeof parsed.factual_verdict === "string" ? parsed.factual_verdict : null;
+      attestation = typeof parsed.attestation === "string" ? parsed.attestation : null;
+    } catch {
+      factualVerdict = null;
+    }
+    return { submitted: true, httpStatus: response.status, factualVerdict, attestation };
+  } catch {
+    return { submitted: false, reason: "VERIFIER_UNREACHABLE" };
+  }
 }
 
 function redact(value: string): string {
@@ -326,7 +506,7 @@ export interface UniversalSolutionReceipt {
   jitArtifact: {
     artifactId: string;
     version: "1.0.0";
-    language: "typescript";
+    language: "javascript";
     source: string;
     sha256: string;
     tenantId: string;
@@ -335,8 +515,14 @@ export interface UniversalSolutionReceipt {
   };
   verification: {
     status: "NOT_VERIFIED";
-    independentVerifier: "NOT_SUBMITTED";
-    factualVerification: "NOT_PERFORMED";
+    independentVerifier: "LOCAL_STRUCTURAL_ASSESSMENT_ONLY";
+    factualVerification: "UNVERIFIED";
+    structuralState: "ASSESSMENT_BLOCKED" | "ASSESSMENT_COMPLETE";
+    structuralIntegrity: "FAILED" | "VERIFIED";
+    attestation: "NOT_ISSUED";
+    releaseAuthorization: "BLOCKED";
+    blockers: string[];
+    remoteSubmission: "NOT_CONFIGURED";
     reason: string;
   };
   authorization: {
@@ -354,9 +540,10 @@ export interface UniversalSolutionReceipt {
   };
   persistence: {
     backend: "PROCESS_MEMORY_NOT_NEON";
-    neon: "NOT_CONFIGURED";
+    neon: "NOT_CONFIGURED" | "CONFIGURED_NOT_WRITTEN_BY_GENERATION";
     readBack: "SAME_PROCESS_ONLY";
     durableRecordId: null;
+    durableWritePlan: DurableWritePlan;
   };
 }
 
@@ -369,24 +556,23 @@ function activatedIds(tetherNetwork: { paradox_activations?: Array<{ id: string;
 
 function buildJit(input: { artifactId: string; problemId: string; tenantId: string; entities: string[] }): UniversalSolutionReceipt["jitArtifact"] {
   const source = [
-    "// SOLVEX just-in-time artifact. Generated for this problem only.",
-    "// Deployment and production execution are not authorized.",
+    JIT_HEADER.trimEnd(),
     `export const artifactId = ${JSON.stringify(input.artifactId)};`,
     `export const problemId = ${JSON.stringify(input.problemId)};`,
     `export const tenantId = ${JSON.stringify(input.tenantId)};`,
     `export const version = "1.0.0";`,
-    `export const entities = ${JSON.stringify(input.entities)} as const;`,
-    "export function validateRecord(record: Record<string, unknown>): { ok: boolean; missing: string[] } {",
+    `export const entities = ${JSON.stringify(input.entities)};`,
+    "export function validateRecord(record) {",
     "  const missing = entities.filter((key) => record[key] === undefined || record[key] === null || record[key] === \"\");",
-    "  return { ok: missing.length === 0, missing: [...missing] };",
+    "  return { ok: missing.length === 0, missing: missing.slice() };",
     "}",
-    "export const deployment = { deployed: false, productionAuthorized: false } as const;",
+    "export const deployment = { deployed: false, productionAuthorized: false };",
     "",
   ].join("\n");
   return {
     artifactId: input.artifactId,
     version: "1.0.0",
-    language: "typescript",
+    language: "javascript",
     source,
     sha256: sha256(source),
     tenantId: input.tenantId,
@@ -480,6 +666,12 @@ export function solveUniversally(
     tenantId: submission.tenantId ?? "tenant:unspecified",
     entities,
   });
+  const assessment = assessUniversalCandidate({
+    tenantId: submission.tenantId ?? "tenant:unspecified",
+    jobId,
+    artifactSource: jitArtifact.source,
+    artifactSha256: jitArtifact.sha256,
+  });
   const solutionSha = sha256(JSON.stringify(solutionBody));
   const integrity = {
     problemSha256: problemDigest,
@@ -534,9 +726,15 @@ export function solveUniversally(
     jitArtifact,
     verification: {
       status: "NOT_VERIFIED",
-      independentVerifier: "NOT_SUBMITTED",
-      factualVerification: "NOT_PERFORMED",
-      reason: "Sandbox generation is not independent factual verification.",
+      independentVerifier: "LOCAL_STRUCTURAL_ASSESSMENT_ONLY",
+      factualVerification: "UNVERIFIED",
+      structuralState: assessment.state,
+      structuralIntegrity: assessment.integrity,
+      attestation: "NOT_ISSUED",
+      releaseAuthorization: "BLOCKED",
+      blockers: assessment.blockers,
+      remoteSubmission: "NOT_CONFIGURED",
+      reason: "Local structural assessment does not establish facts. No 21 passed stage receipts were fabricated. Remote verifier submission requires SOLVEX_VERIFIER_BASE_URL and SOLVEX_VERIFIER_REQUEST_TOKEN.",
     },
     authorization: {
       distribution: "BLOCKED",
@@ -547,9 +745,14 @@ export function solveUniversally(
     integrity,
     persistence: {
       backend: "PROCESS_MEMORY_NOT_NEON",
-      neon: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_WRITTEN_BY_THIS_ROUTE" : "NOT_CONFIGURED",
+      neon: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_WRITTEN_BY_GENERATION" : "NOT_CONFIGURED",
       readBack: "SAME_PROCESS_ONLY",
       durableRecordId: null,
+      durableWritePlan: durableWritePlan({
+        title: submission.title,
+        description: submission.description,
+        industry: classification.primary,
+      }),
     },
   };
   memoryReceipts.set(problemId, receipt);
@@ -683,6 +886,9 @@ export function runUniversalAcceptance(): { contract: "SOLVEX_UNIVERSAL_ACCEPTAN
   const cases = UNIVERSAL_ACCEPTANCE_FIXTURES.map((fixture) => {
     const receipt = solveUniversally(fixture.submission);
     const readBack = readBackUniversalReceipt(receipt.problemId);
+    const complete = Object.fromEntries(receipt.decomposition.capabilitiesRequired.map((key) => [key, "observed"]));
+    const executed = executeGeneratedValidator(receipt.jitArtifact.source, complete);
+    const incomplete = executeGeneratedValidator(receipt.jitArtifact.source, {});
     const passed = Boolean(readBack)
       && readBack?.problemId === receipt.problemId
       && readBack.jobId === receipt.jobId
@@ -696,15 +902,28 @@ export function runUniversalAcceptance(): { contract: "SOLVEX_UNIVERSAL_ACCEPTAN
       && receipt.novelContradictionDisposition.registryMutation === false
       && receipt.novelContradictionDisposition.trustedRegistrySize === 120
       && receipt.verification.status === "NOT_VERIFIED"
+      && receipt.verification.factualVerification === "UNVERIFIED"
+      && receipt.verification.attestation === "NOT_ISSUED"
+      && receipt.verification.releaseAuthorization === "BLOCKED"
+      && receipt.verification.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED")
       && receipt.authorization.distribution === "BLOCKED"
       && receipt.authorization.releaseStatus === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED"
       && receipt.integrity.signatureStatus === "HASHED_NOT_SIGNED"
       && receipt.integrity.immutability === "NOT_ESTABLISHED"
       && receipt.jitArtifact.deployed === false
       && receipt.jitArtifact.productionAuthorized === false
+      && receipt.jitArtifact.language === "javascript"
+      && executed.ok === true
+      && incomplete.ok === false
+      && incomplete.missing.length === receipt.decomposition.capabilitiesRequired.length
       && /^[a-f0-9]{64}$/.test(receipt.jitArtifact.sha256)
       && receipt.persistence.durableRecordId === null
       && receipt.persistence.backend === "PROCESS_MEMORY_NOT_NEON"
+      && receipt.persistence.durableWritePlan.problem_submissions === "ELIGIBLE_NOT_WRITTEN"
+      && receipt.persistence.durableWritePlan.solution_jobs === "BLOCKED_REQUIRES_HUMAN_REVIEW_ROW"
+      && receipt.persistence.durableWritePlan.solution_job_verifications === "REFUSED_NO_AUTHORIZED_SIGNATURE"
+      && receipt.persistence.durableWritePlan.humanReviewInvented === false
+      && receipt.persistence.durableWritePlan.signatureInvented === false
       && receipt.fixtureClass === "SYNTHETIC"
       && (fixture.expectSapAdapter ? receipt.solution.financialImpact.status === "UNVERIFIED_CUSTOMER_STATEMENT" : true);
     return {

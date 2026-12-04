@@ -66,7 +66,7 @@ test("readiness does not claim disconnected proof or evidence engines", async ()
   const body = await response.json() as Record<string, unknown>;
   assert.equal(response.status, 200);
   assert.equal(body.synthesis, "available");
-  assert.equal(body.independentEvidence, "not_connected");
+  assert.equal(body.independentEvidence, "local_structural_assessment_only_not_factual_verification");
   assert.equal(body.formalProof, "not_connected");
   assert.equal(body.externalModelProviders, "disabled");
 });

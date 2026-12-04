@@ -3,10 +3,13 @@ import { after, before, test } from "node:test";
 import { app } from "../kinetic-server";
 import {
   coerceUniversalSubmission,
+  executeGeneratedValidator,
   readBackUniversalReceipt,
   runUniversalAcceptance,
   solveUniversally,
+  submitConfiguredVerifier,
   UniversalSubmissionError,
+  writeEligibleProblemSubmission,
 } from "./universal-solution-engine";
 
 let server: ReturnType<typeof app.listen>;
@@ -80,4 +83,82 @@ test("universal intake route does not require an industry selection", async () =
     body: JSON.stringify({ title: "only title" }),
   });
   assert.equal(rejected.status, 400);
+  const acceptance = await fetch(`${baseUrl}/kinetic/universal/acceptance`, { method: "POST" });
+  assert.equal(acceptance.status, 200);
+  const acceptanceBody = await acceptance.json() as { cases: Array<{ passed: boolean }>; externalSystemsContacted: boolean; releaseAuthorized: boolean };
+  assert.equal(acceptanceBody.externalSystemsContacted, false);
+  assert.equal(acceptanceBody.releaseAuthorized, false);
+  assert.equal(acceptanceBody.cases.length, 10);
+  assert.equal(acceptanceBody.cases.every((item) => item.passed), true);
+});
+
+test("problem submission can be written and read back without inventing a review or signature", async () => {
+  const statements: string[] = [];
+  const rows = new Map<string, { id: string; tenant_id: string; title: string; description: string }>();
+  const sql = {
+    async query(text: string, params: readonly unknown[]) {
+      statements.push(text);
+      if (text.includes("INSERT INTO solvex_enterprise.problem_submissions")) {
+        const row = { id: String(params[1]), tenant_id: String(params[0]), title: String(params[3]), description: String(params[4]) };
+        rows.set(row.id, row);
+        return [row];
+      }
+      if (text.includes("FROM solvex_enterprise.problem_submissions")) {
+        const row = rows.get(String(params[1]));
+        return row && row.tenant_id === params[0] ? [row] : [];
+      }
+      throw new Error("unexpected SQL");
+    },
+  };
+  const written = await writeEligibleProblemSubmission({
+    tenantId: "tenant:synthetic-db",
+    title: "Pack line throughput bottleneck",
+    description: "The packaging work center limits good output and the cause is not measured yet.",
+    industry: "MANUFACTURING_BOTTLENECK",
+    constraints: ["Hold other changes constant"],
+    problemId: `PRB-${"b".repeat(24)}`,
+  }, sql);
+  assert.equal(written.status, "WRITTEN_AND_READ_BACK");
+  assert.match(written.durableRecordId ?? "", /^[0-9a-f-]{36}$/);
+  assert.deepEqual(written.tablesWritten, ["solvex_enterprise.problem_submissions"]);
+  assert.equal(statements.some((text) => /solution_jobs|solution_job_verifications|signature/i.test(text)), false);
+  let called = false;
+  const blocked = await writeEligibleProblemSubmission({
+    tenantId: "tenant:synthetic-db",
+    title: "x",
+    description: "too short",
+    industry: "GENERAL_PURPOSE",
+    constraints: [],
+    problemId: `PRB-${"c".repeat(24)}`,
+  }, { async query() { called = true; return []; } });
+  assert.equal(blocked.status, "BLOCKED_SCHEMA_CONSTRAINT");
+  assert.equal(called, false);
+});
+
+test("remote verifier stays unsubmitted when no authorized token is configured", async () => {
+  const previousUrl = process.env.SOLVEX_VERIFIER_BASE_URL;
+  const previousToken = process.env.SOLVEX_VERIFIER_REQUEST_TOKEN;
+  delete process.env.SOLVEX_VERIFIER_BASE_URL;
+  delete process.env.SOLVEX_VERIFIER_REQUEST_TOKEN;
+  try {
+    const solved = solveUniversally({
+      title: "Verifier boundary",
+      description: "This synthetic problem must not contact a verifier or invent a signature.",
+      tenantId: "tenant:verifier",
+      fixtureClass: "SYNTHETIC",
+    });
+    const remote = await submitConfiguredVerifier(solved);
+    assert.deepEqual(remote, { submitted: false, reason: "VERIFIER_NOT_CONFIGURED" });
+    assert.equal(solved.verification.factualVerification, "UNVERIFIED");
+    assert.equal(solved.verification.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"), true);
+  } finally {
+    if (previousUrl === undefined) delete process.env.SOLVEX_VERIFIER_BASE_URL;
+    else process.env.SOLVEX_VERIFIER_BASE_URL = previousUrl;
+    if (previousToken === undefined) delete process.env.SOLVEX_VERIFIER_REQUEST_TOKEN;
+    else process.env.SOLVEX_VERIFIER_REQUEST_TOKEN = previousToken;
+  }
+});
+
+test("generated validator refuses source that is not the engine template", () => {
+  assert.throws(() => executeGeneratedValidator("export function validateRecord(){ return { ok: true, missing: [] }; }", {}), /JIT_EXECUTION_REFUSED/);
 });

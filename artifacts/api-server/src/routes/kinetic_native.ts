@@ -7,7 +7,7 @@ import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution"
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
-import { coerceUniversalSubmission, readBackUniversalReceipt, solveUniversally, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 
 const router = Router();
 
@@ -119,12 +119,13 @@ router.post("/kinetic/sap-saas-connector/preview", (req, res) => {
   }
 });
 
-router.post("/kinetic/problems", (req, res) => {
+router.post("/kinetic/problems", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const submission = coerceUniversalSubmission(req.body);
     const receipt = solveUniversally(submission);
-    res.status(200).json(receipt);
+    const remoteVerifier = await submitConfiguredVerifier(receipt);
+    res.status(200).json({ ...receipt, remoteVerifier });
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
       res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({
@@ -138,6 +139,19 @@ router.post("/kinetic/problems", (req, res) => {
     }
     throw error;
   }
+});
+
+router.post("/kinetic/universal/acceptance", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const receipt = runUniversalAcceptance();
+  const passed = receipt.cases.every((item) => item.passed);
+  res.status(passed ? 200 : 409).json({
+    ...receipt,
+    executedAt: new Date().toISOString(),
+    executionEnvironment: "KINETIC_SERVICE",
+    releaseAuthorized: false,
+    persistedToNeon: false,
+  });
 });
 
 router.get("/kinetic/problems/:problemId", (req, res) => {
@@ -312,7 +326,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     currentStandaloneLimitations: [
       "The Kinetic resolver, Paradox Eater intake, 120-record paradox corpus, Tether Bubble event routing and canonical 54-node registry are connected in this route; activation is deterministic routing, not semantic proof.",
       "This standalone Kinetic route does not execute the full 46-gate framework or 21-stage evidence lifecycle; MMTAI v2/v3, NOPOT, Iris First and Z3 formal verification also remain outside this route.",
-      "Independent evidence retrieval, independent verifier attestation, durable immutable audit persistence and signed release authorization remain disconnected.",
+      "Independent customer-evidence retrieval, durable immutable audit storage, and signed release authorization remain disconnected. This route invokes the existing structural verifier and records UNVERIFIED/BLOCKED; it does not invent 21 passed stages, a human review, or a signature. Neon problem-submission writes stay unwired unless a separately tested executor is given SOLVEX_ENTERPRISE_DATABASE_URL.",
       "The Daisy cognitive runtime / Daisy OS is not included; only the canonical 54-node registry is used as Tether routing targets."
     ]
   };
