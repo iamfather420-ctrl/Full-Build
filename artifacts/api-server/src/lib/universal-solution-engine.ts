@@ -605,9 +605,15 @@ export function solveUniversally(
     throw new Error("UNIVERSAL_ENGINE_BLOCKED: canonical 120-contract / 54-node topology is incomplete");
   }
   const ids = activatedIds(tether);
+  const sapSource = text.toLowerCase();
   const sapRelevant = classification.matched.includes("ENTERPRISE_SOFTWARE_INTEGRATION")
-    && /\b(sap|on-?prem|odata)\b/i.test(text)
-    && /\b(saas|connector|integration|mapping)\b/i.test(text);
+    && [
+      /\bsap\b/.test(sapSource),
+      /\bsaas\b/.test(sapSource),
+      /bi[- ]directional|bidirectional/.test(sapSource),
+      /integration|connector/.test(sapSource),
+      /schema|mapping|sales.?order|payload/.test(sapSource),
+    ].every(Boolean);
   const sapSolution = sapRelevant
     ? buildSapSaasIntegrationSolution({ title: submission.title, description: submission.description, category: submission.category ?? "" })
     : null;
