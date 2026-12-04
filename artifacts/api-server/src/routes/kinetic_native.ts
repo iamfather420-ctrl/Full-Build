@@ -8,7 +8,7 @@ import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-conn
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
-import { refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
+import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 
 const router = Router();
 
@@ -274,6 +274,18 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     universalEngine.tenantId,
     universalEngine.paradoxEater.activatedParadoxIds,
   );
+  const mappedNodeIds = tetherNetwork.domain_adapter
+    ? [...new Set(Object.values(tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
+    : [];
+  const adapterNodeExecution = await runDeclaredNodeExecutions({
+    tenantId: universalEngine.tenantId,
+    nodeIds: mappedNodeIds,
+    basis: "EXPLICIT_DOMAIN_ADAPTER",
+    execute: async (nodeId) => {
+      const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
+      return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
+    },
+  });
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
@@ -381,6 +393,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       persistence: universalEngine.persistence,
     },
     catalogExecution,
+    adapterNodeExecution,
     tetherNetwork,
     routingAssessment: heuristic,
     input: problem,

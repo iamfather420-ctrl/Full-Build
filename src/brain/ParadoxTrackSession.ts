@@ -249,3 +249,65 @@ export function refuseUnverifiedLearningAdmission(content: string): { admitted: 
     contentSha256: sha256(content),
   };
 }
+
+export async function runDeclaredNodeExecutions(input: {
+  tenantId: string;
+  nodeIds: readonly string[];
+  basis: "EXPLICIT_DOMAIN_ADAPTER";
+  execute: (nodeId: string) => Promise<NodeActivationResult & { executed?: boolean; evidence?: unknown }>;
+}): Promise<{
+  contract: "SOLVEX_DECLARED_NODE_EXECUTION_V1";
+  basis: "EXPLICIT_DOMAIN_ADAPTER";
+  edgeContract: "NOT_A_NEW_TETHER_PATHWAY";
+  verification: "NOT_VERIFIED";
+  releaseAuthorization: "BLOCKED";
+  executedNodeIds: string[];
+  nodes: Array<{
+    nodeId: string;
+    disposition: TrackDisposition;
+    executorStatus: string;
+    executed: boolean;
+    inputSha256: string;
+    outputSha256: string;
+    evidence: unknown;
+  }>;
+}> {
+  const nodeIds = [...new Set(input.nodeIds)].filter((nodeId) => /^DN-\d{2}$/.test(nodeId)).sort();
+  const nodes = [];
+  for (const nodeId of nodeIds) {
+    const inputSha256 = sha256(JSON.stringify({ tenantId: input.tenantId, nodeId, basis: input.basis }));
+    try {
+      const result = await input.execute(nodeId);
+      const executed = result.status === "SUCCESS" && result.executed !== false;
+      const disposition: TrackDisposition = executed ? "EXECUTED" : result.status === "PROVIDER_REQUIRED" ? "EXTERNAL_PROVIDER_REQUIRED" : "FAILED";
+      nodes.push({
+        nodeId,
+        disposition,
+        executorStatus: result.status,
+        executed,
+        inputSha256,
+        outputSha256: sha256(JSON.stringify(result.evidence ?? null)),
+        evidence: result.evidence ?? null,
+      });
+    } catch (error) {
+      nodes.push({
+        nodeId,
+        disposition: "FAILED" as const,
+        executorStatus: "FAIL",
+        executed: false,
+        inputSha256,
+        outputSha256: sha256(JSON.stringify({ error: error instanceof Error ? error.message : "executor failed" })),
+        evidence: { error: error instanceof Error ? error.message : "executor failed" },
+      });
+    }
+  }
+  return {
+    contract: "SOLVEX_DECLARED_NODE_EXECUTION_V1",
+    basis: input.basis,
+    edgeContract: "NOT_A_NEW_TETHER_PATHWAY",
+    verification: "NOT_VERIFIED",
+    releaseAuthorization: "BLOCKED",
+    executedNodeIds: nodes.filter((node) => node.executed).map((node) => node.nodeId),
+    nodes,
+  };
+}
