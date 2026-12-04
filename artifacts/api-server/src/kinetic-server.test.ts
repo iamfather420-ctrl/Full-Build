@@ -142,6 +142,13 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.ok(body.tetherNetwork?.brain?.activated_nodes > 0);
   assert.ok(body.tetherNetwork?.tether_bubble?.event_links > 0);
   assert.equal(body.tetherNetwork?.proof_boundary?.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
+  assert.equal(body.catalogExecution?.contract, "SOLVEX_CATALOG_TRACK_EXECUTION_V1");
+  assert.equal(body.catalogExecution?.verification, "NOT_VERIFIED");
+  assert.equal(body.catalogExecution?.releaseAuthorization, "BLOCKED");
+  assert.equal(body.catalogExecution?.sixthPathway?.status, "NOT_ADMITTED");
+  if (body.catalogExecution?.status === "NO_CATALOG_TRACK_SELECTED") {
+    assert.equal(body.catalogExecution.executedNodeIds.length, 0);
+  }
 
   assert.equal(body.verification?.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear?.integrity?.status, "HASHED_NOT_SIGNED");
