@@ -25,7 +25,7 @@ export interface AeeProbeDefinition {
   targetModes: readonly AeeTargetMode[];
   maxRuntimeMs: number;
   /** A probe is an approved test adapter. It receives no production credentials or raw network client. */
-  run(input: { target: Readonly<AeeTarget>; runId: string; budget: Readonly<AeeBudget> }):
+  run(input: { target: Readonly<AeeTarget>; runId: string; budget: Readonly<AeeBudget>; signal: AbortSignal }):
     Promise<{ state: AeeProbeState; evidence: unknown; summary: string }>;
 }
 
@@ -173,8 +173,22 @@ export class AdversarialEvolutionEngine {
       let state: AeeProbeState = "ERROR";
       let evidence: unknown = { error: "probe did not return a result" };
       let summary = "Probe did not complete.";
+      const controller = new AbortController();
+      const remainingMs = budget.maxRuntimeMs - totalRuntime;
+      const timeoutMs = Math.min(probe.maxRuntimeMs, remainingMs);
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
       try {
-        const result = await probe.run({ target: registered, runId, budget });
+        if (timeoutMs <= 0) throw new Error("Run runtime budget exhausted.");
+        const timeout = new Promise<never>((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            controller.abort();
+            reject(new Error("Probe timed out; the control is not considered verified."));
+          }, timeoutMs);
+        });
+        const result = await Promise.race([
+          probe.run({ target: registered, runId, budget, signal: controller.signal }),
+          timeout,
+        ]);
         state = result.state;
         evidence = result.evidence;
         summary = result.summary.slice(0, 1000);
@@ -182,7 +196,9 @@ export class AdversarialEvolutionEngine {
       } catch (error) {
         state = "ERROR";
         evidence = { error: error instanceof Error ? error.message : "unknown probe error" };
-        summary = "Probe errored; the control is not considered verified.";
+        summary = "Probe errored or timed out; the control is not considered verified.";
+      } finally {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
       }
       const elapsed = Date.now() - started;
       totalRuntime += elapsed;
