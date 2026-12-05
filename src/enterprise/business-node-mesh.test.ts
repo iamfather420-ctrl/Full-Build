@@ -31,7 +31,6 @@ test("node inbox requests and node messages are signed to one tenant and device 
   assert.equal(verifyNodeSignature(publicPem, inbox, inboxSignature), true);
   assert.equal(verifyNodeSignature(publicPem, inboxPayload("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "11111111-1111-4111-8111-111111111111", issuedAt), inboxSignature), false);
   const messageId = "22222222-2222-4222-8222-222222222222";
-  const issuedAt = "2026-12-04T20:00:00.000Z";
   const message = messagePayload(tenant, messageId, issuedAt, 1, 2, "signed mesh test");
   const messageSignature = signNodePayload(privatePem, message);
   assert.equal(verifyNodeSignature(publicPem, message, messageSignature), true);
