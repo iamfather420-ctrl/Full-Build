@@ -13,7 +13,13 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier') THEN
     CREATE ROLE solvex_enterprise_verifier LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
   END IF;
-END $$;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_dispatch_control') THEN
+    CREATE ROLE solvex_enterprise_dispatch_control LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier_control') THEN
+    CREATE ROLE solvex_enterprise_verifier_control LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
+  END IF;
+END $;
 
 \i packages/db/migrations/0005_enterprise_problem_intake.sql
 \i packages/db/migrations/0006_enterprise_solution_jobs.sql
@@ -21,6 +27,17 @@ END $$;
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
 \i packages/db/migrations/0009_enterprise_runtime_least_privilege.sql
 \i packages/db/migrations/0010_enterprise_worker_least_privilege.sql
+
+-- Reproduce the legacy production default ACL before creating the mesh tables.
+-- Migration 010 must revoke this from every service role.
+ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
+  GRANT ALL ON TABLES TO
+    solvex_enterprise_runtime,
+    solvex_enterprise_worker,
+    solvex_enterprise_verifier,
+    solvex_enterprise_dispatch_control,
+    solvex_enterprise_verifier_control;
+
 \i migrations/006_solvex_business_node_mesh.sql
 \i migrations/007_solvex_node_audit_chain.sql
 \i migrations/008_solvex_purchase_verification_provenance.sql
@@ -118,6 +135,38 @@ BEGIN
        )
   ) THEN
     RAISE EXCEPTION 'Worker role has UPDATE privileges outside the explicit worker column allowlist.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM information_schema.table_privileges
+     WHERE table_schema = 'solvex_enterprise'
+       AND table_name IN ('business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit')
+       AND grantee IN (
+         'solvex_enterprise_worker',
+         'solvex_enterprise_verifier',
+         'solvex_enterprise_dispatch_control',
+         'solvex_enterprise_verifier_control'
+       )
+  ) THEN
+    RAISE EXCEPTION 'Non-runtime service roles retain direct privileges on business-node mesh tables.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_default_acl d
+      CROSS JOIN LATERAL aclexplode(d.defaclacl) acl
+     WHERE d.defaclnamespace = 'solvex_enterprise'::regnamespace
+       AND d.defaclobjtype = 'r'
+       AND acl.grantee IN (
+         'solvex_enterprise_runtime'::regrole,
+         'solvex_enterprise_worker'::regrole,
+         'solvex_enterprise_verifier'::regrole,
+         'solvex_enterprise_dispatch_control'::regrole,
+         'solvex_enterprise_verifier_control'::regrole
+       )
+  ) THEN
+    RAISE EXCEPTION 'Enterprise schema still grants broad default table privileges to service roles.';
   END IF;
 
   IF EXISTS (
@@ -262,6 +311,31 @@ BEGIN
   END IF;
 END $verify$;
 ROLLBACK;
+
+-- Verify newly created tables no longer inherit service-role CRUD grants.
+BEGIN;
+CREATE TABLE solvex_enterprise.__default_acl_probe (id UUID PRIMARY KEY);
+DO $verify$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+      FROM information_schema.table_privileges
+     WHERE table_schema = 'solvex_enterprise'
+       AND table_name = '__default_acl_probe'
+       AND grantee IN (
+         'solvex_enterprise_runtime',
+         'solvex_enterprise_worker',
+         'solvex_enterprise_verifier',
+         'solvex_enterprise_dispatch_control',
+         'solvex_enterprise_verifier_control'
+       )
+  ) THEN
+    RAISE EXCEPTION 'New enterprise tables still inherit service-role privileges.';
+  END IF;
+END
+$verify$;
+DROP TABLE solvex_enterprise.__default_acl_probe;
+COMMIT;
 
 SELECT
   'ENTERPRISE_MIGRATIONS_VERIFIED' AS state,
