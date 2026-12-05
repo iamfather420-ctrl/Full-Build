@@ -101,7 +101,7 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
 enterpriseRouter.get("/node-enroll", (req, res) => {
   res.setHeader("Cache-Control", "no-store, max-age=0");
   const nonce = randomBytes(18).toString("base64");
-  res.setHeader("Content-Security-Policy", \`default-src 'none'; script-src 'nonce-\${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'\`);
+  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   const candidate = typeof req.query.token === "string" && req.query.token.length <= 256 ? req.query.token : "";
   // Enrollment tokens have a fixed tenant-UUID + 32-byte base64url format.
   // Reject anything else and escape "<" before embedding JSON in an inline script.
