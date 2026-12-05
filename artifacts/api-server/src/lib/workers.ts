@@ -1,7 +1,8 @@
 /**
  * SOLVEX-CORE-FINALIZED — Pillar 1: RECURSIVE AUTONOMY
- * 54 concurrent Worker Threads forming a consensus-capable state-grid.
- * Each node is a recursive verifier. Results are committed only after quorum.
+ * 54 concurrent Worker Threads providing shared-state telemetry and deterministic
+ * responsiveness probes. The workers echo the same hash challenge; they are not
+ * independent semantic verifiers and their quorum is not business-solution proof.
  *
  * Pillar 6: LAMPORT CAUSALITY — each worker maintains its own Lamport counter.
  *
@@ -78,7 +79,7 @@ setInterval(() => {
   ops = 0;
 }, 1000);
 
-// Consensus probe handler — deterministic hash of challenge
+// Deterministic hash echo for worker responsiveness only; not an independent semantic vote.
 parentPort.on('message', (msg) => {
   if (msg.type === 'CONSENSUS_PROBE') {
     lamportTick = Math.max(lamportTick, msg.lamport) + 1;
@@ -172,8 +173,15 @@ async function runConsensusRound(): Promise<void> {
   pendingVotes.set(round, []);
 
   const active = pool.filter(n => n.status === "ACTIVE");
+  const dispatched: WorkerNode[] = [];
   for (const node of active) {
-    node.worker.postMessage({ type: "CONSENSUS_PROBE", challenge, round, lamport });
+    try {
+      node.worker.postMessage({ type: "CONSENSUS_PROBE", challenge, round, lamport });
+      dispatched.push(node);
+    } catch (error) {
+      node.status = "FAULTED";
+      logger.warn({ nodeId: node.id, round, error }, "Tether worker probe dispatch failed; node faulted");
+    }
   }
 
   await new Promise(resolve => setTimeout(resolve, CONSENSUS_TIMEOUT_MS));
@@ -309,7 +317,7 @@ export const triggerConsensusProbe = async (seed: string): Promise<TetherProbeRe
   // Publish only coordination telemetry to the shared Tether. This is not a
   // semantic vote on the business solution and cannot satisfy proof/release gates.
   tetherWrite(TETHER_SLOTS.CONSENSUS_ROUND, round);
-  tetherWrite(TETHER_SLOTS.ACTIVE_NODES, active.length);
+  tetherWrite(TETHER_SLOTS.ACTIVE_NODES, pool.filter(n => n.status === "ACTIVE").length);
   tetherWrite(TETHER_SLOTS.LAMPORT, highestLamport);
 
   logger.info(
@@ -321,7 +329,7 @@ export const triggerConsensusProbe = async (seed: string): Promise<TetherProbeRe
     state: quorumMet ? "SYNCHRONIZED" : "QUORUM_NOT_MET",
     mode: "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY",
     workerPoolSize: pool.length,
-    activeNodes: active.length,
+    activeNodes: dispatched.length,
     respondents: uniqueVotes.length,
     quorumRequired: CONSENSUS_QUORUM,
     round,
