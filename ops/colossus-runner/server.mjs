@@ -20,11 +20,11 @@ const problem = {
 const state = { status: "STARTING", startedAt: new Date().toISOString(), completedAt: null, stages: [] };
 let finalResult = null;
 
-async function post(path) {
+async function post(path, body = problem) {
   const response = await fetch(new URL(path, kinetic), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(problem),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(240000)
   });
   const raw = await response.text();
@@ -39,13 +39,18 @@ async function post(path) {
 
 async function execute() {
   if (!kinetic) throw new Error("SOLVEX_KINETIC_URL is not configured");
-  state.status = "RUNNING_REGULAR_ENGINE_SOLUTION_SANDBOX_RETURN";
-  const engine = await post("/kinetic/solve");
+  state.status = "RUNNING_ENGINE_SOLUTION_SANDBOX_RETURN";
+  const engine = await post("/kinetic/solve", problem);
+  state.status = "RUNNING_CUSTOMER_PROOF_TERMINAL";
+  const proofTerminal = await post("/kinetic/proof-terminal", problem);
   finalResult = {
-    pipeline: "SOLVEX_COLOSSUS_ENGINE_SANDBOX_ENGINE_RETURN",
+    pipeline: "SOLVEX_COLOSSUS_ENGINE_SANDBOX_PROOF_TERMINAL_RETURN",
     engineProblemId: engine.universalEngine && engine.universalEngine.problemId || null,
     engineJobId: engine.universalEngine && engine.universalEngine.jobId || null,
     solution: engine.solution || null,
+    proofTerminal,
+    proofTerminalStatus: proofTerminal.terminalStatus || null,
+    proofTerminalChecks: proofTerminal.checks || [],
     remoteVerifier: engine.remoteVerifier || null,
     sandboxVerification: engine.sandboxVerification || null,
     catalogExecution: engine.catalogExecution || null,
@@ -58,7 +63,7 @@ async function execute() {
     releaseStatus: engine.status || null,
     fullEngineResponse: engine
   };
-  state.status = "COMPLETED_WITH_ENGINE_RETURN";
+  state.status = "COMPLETED_WITH_ENGINE_AND_PROOF_TERMINAL_RETURN";
   state.completedAt = new Date().toISOString();
   console.log("SOLVEX_COLOSSUS_FINAL " + JSON.stringify(finalResult));
 }
@@ -72,7 +77,7 @@ const server = http.createServer(function (req, res) {
     return;
   }
   if (req.url === "/" || req.url === "/result") {
-    const code = state.status === "COMPLETED_WITH_ENGINE_RETURN" ? 200 : state.status === "FAILED" ? 500 : 202;
+    const code = state.status === "COMPLETED_WITH_ENGINE_AND_PROOF_TERMINAL_RETURN" ? 200 : state.status === "FAILED" ? 500 : 202;
     res.writeHead(code);
     res.end(JSON.stringify({ state: state, finalResult: finalResult }, null, 2));
     return;
