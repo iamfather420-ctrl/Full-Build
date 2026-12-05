@@ -235,8 +235,10 @@ export async function acceptNodeHeartbeat(input: { tenantId: string; nodeId: str
   return { state: "HEARTBEAT_ACCEPTED", node_id: input.nodeId, mesh_executed: false };
 }
 
-export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: string; toNodeNumber: number; body: string; signature: string }) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.tenantId) || !/^[0-9a-f-]{36}$/i.test(input.fromNodeId) || !Number.isInteger(input.toNodeNumber) || input.toNodeNumber < 1 || input.toNodeNumber > 5) throw new TypeError("A sender node and destination node are required.");
+export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: string; messageId: string; issuedAt: string; toNodeNumber: number; body: string; signature: string }) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.tenantId) || !/^[0-9a-f-]{36}$/i.test(input.fromNodeId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.messageId) || !Number.isInteger(input.toNodeNumber) || input.toNodeNumber < 1 || input.toNodeNumber > 5) throw new TypeError("A tenant, sender, message id, and destination node are required.");
+  const issuedMs = Date.parse(input.issuedAt);
+  if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 60_000) throw new BusinessNodeMeshUnavailable("MESSAGE_REQUEST_STALE");
   if (input.body.length < 1 || input.body.length > 4000) throw new TypeError("Message body must be 1 to 4000 characters.");
   const sql = await database();
   const found = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
@@ -245,24 +247,22 @@ export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: s
   const sender = found[0] as { tenant_id: string; node_number: number; public_key_pem: string } | undefined;
   if (!sender) throw new BusinessNodeMeshUnavailable("SENDER_NODE_NOT_ACTIVE");
   const fromNode = Number(sender.node_number);
-  const payload = messagePayload(input.tenantId, fromNode, input.toNodeNumber, input.body);
+  const payload = messagePayload(input.tenantId, input.messageId, input.issuedAt, fromNode, input.toNodeNumber, input.body);
   if (fromNode === input.toNodeNumber || !verifyNodeSignature(String(sender.public_key_pem), payload, input.signature)) throw new BusinessNodeMeshUnavailable("MESSAGE_SIGNATURE_REJECTED");
   const destination = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
     SELECT n.node_number FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
     WHERE n.tenant_id::text = ctx.tenant_id AND n.node_number = ${input.toNodeNumber} AND n.state = 'ACTIVE'`;
   if (destination.length !== 1) throw new BusinessNodeMeshUnavailable("DESTINATION_NODE_NOT_ACTIVE");
   const bodySha = digest(input.body);
-  const event = { from: fromNode, to: input.toNodeNumber, bodySha256: bodySha };
+  const event = { messageId: input.messageId, issuedAt: input.issuedAt, from: fromNode, to: input.toNodeNumber, bodySha256: bodySha };
   const eventSha256 = digest(`NODE_MESSAGE_ACCEPTED\n${JSON.stringify(event)}`);
   const stored = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
     SELECT solvex_enterprise.record_business_node_message(
-      ctx.tenant_id::uuid, ${fromNode}, ${input.toNodeNumber}, ${input.body}, ${bodySha}, ${input.signature}, ${eventSha256}
+      ctx.tenant_id::uuid, ${input.messageId}::uuid, ${input.issuedAt}::timestamptz, ${fromNode}, ${input.toNodeNumber}, ${input.body}, ${bodySha}, ${input.signature}, ${eventSha256}
     ) AS recorded FROM ctx`;
-  if (stored[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("NODE_MESSAGE_AND_AUDIT_NOT_RECORDED");
-  return { state: "NODE_MESSAGE_ACCEPTED", from_node: fromNode, to_node: input.toNodeNumber, body_sha256: bodySha, mesh_executed: false };
+  if (stored[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("NODE_MESSAGE_REPLAY_OR_NOT_RECORDED");
+  return { state: "NODE_MESSAGE_ACCEPTED", message_id: input.messageId, from_node: fromNode, to_node: input.toNodeNumber, body_sha256: bodySha, mesh_executed: false };
 }
-
-
 export async function readNodeInbox(input: { tenantId: string; nodeId: string; issuedAt: string; signature: string }) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.tenantId) ||
       !/^[0-9a-f-]{36}$/i.test(input.nodeId)) throw new TypeError("A tenant and enrolled node identity are required.");
