@@ -215,15 +215,15 @@ router.get(["/", "/customer"], (_req, res) => {
   res.type("html").send(customerWorkspacePage());
 });
 
-async function runCustomerProof(problem: { title: string; description: string; category: string }) {
+async function runCustomerProof(problem: { title: string; description: string; category: string }, supplied?: { solution?: unknown; solutionKind?: string; adapterNodeExecution?: Parameters<typeof sealCustomerProof>[0]["adapterNodeExecution"] }) {
   const paradoxEater = ingestWithParadoxEater(problem);
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
-  const solution = domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
+  const solution = supplied?.solution ?? domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
   const mappedNodeIds = paradoxEater.tetherNetwork.domain_adapter
     ? [...new Set(Object.values(paradoxEater.tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
     : [];
-  const adapterNodeExecution = await runDeclaredNodeExecutions({
+  const adapterNodeExecution = supplied?.adapterNodeExecution ?? await runDeclaredNodeExecutions({
     tenantId: universal.tenantId,
     nodeIds: mappedNodeIds,
     basis: "EXPLICIT_DOMAIN_ADAPTER",
@@ -256,7 +256,12 @@ router.post("/kinetic/proof-terminal", async (req, res) => {
     return;
   }
   try {
-    res.status(200).json(await runCustomerProof({ title, description, category }));
+    const suppliedSolution = req.body?.solution && typeof req.body.solution === "object" ? {
+      solution: req.body.solution,
+      solutionKind: typeof req.body.solutionKind === "string" ? req.body.solutionKind : undefined,
+      adapterNodeExecution: req.body.adapterNodeExecution,
+    } : undefined;
+    res.status(200).json(await runCustomerProof({ title, description, category }, suppliedSolution));
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
       res.status(400).json({ error: error.message });
