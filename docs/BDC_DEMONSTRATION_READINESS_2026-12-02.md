@@ -1,10 +1,10 @@
 # SOLVEX BDC Demonstration Readiness
 
-**Assessment date:** 2026-12-02  
-**Authoritative implementation:** `iamfather420-ctrl/Full-Build`  
-**Audited branch:** `feat/solvex-enterprise-execution-engine-20261202`  
-**Audited HEAD:** `268ccbfb5a327faf04043911a2ad54537584e5aa`  
-**Related PR:** [#237](https://github.com/iamfather420-ctrl/Full-Build/pull/237)  
+**Assessment date:** 2026-12-05
+**Authoritative implementation:** `iamfather420-ctrl/Full-Build`
+**Audited branch:** `feat/solvex-enterprise-execution-engine-20261202`
+**Audited HEAD:** `c9aaa030` (merge commit; full SHA recorded in the evidence register below)
+**Related PR:** [#237](https://github.com/iamfather420-ctrl/Full-Build/pull/237)
 **Overall conclusion:** suitable for a controlled technical demonstration of implemented, fail-closed components; **not production-ready and not independently verified as a complete platform**.
 
 ## Executive assessment
@@ -19,7 +19,7 @@ The inventory was collected from the authenticated `iamfather420-ctrl` account a
 
 | Repository | Branch / latest commit | Purpose and observed capability | Relationship to Full-Build | Deployment / evidence state |
 |---|---|---|---|---|
-| [`iamfather420-ctrl/Full-Build`](https://github.com/iamfather420-ctrl/Full-Build) | `main` at `5facc462`; audited feature branch at `268ccbfb` | Integrated SOLVEX + Daisy application, enterprise API, 21-stage pipeline, auth/session boundary, formal proofs, local inference, payments-disabled gates, worker service boundary | Authoritative implementation | Vercel READY preview exists, but it is for `a44f36c2`, not audited HEAD; PR #237 is open and currently marked conflicting |
+| [`iamfather420-ctrl/Full-Build`](https://github.com/iamfather420-ctrl/Full-Build) | `main` at `667fd604`; audited feature branch at `c9aaa030` | Integrated SOLVEX + Daisy application, enterprise API, 21-stage pipeline, auth/session boundary, formal proofs, local inference, payments-disabled gates, worker service boundary | Authoritative implementation | Vercel produced a READY branch preview after the push, but unauthenticated health checks are protected by Vercel Authentication; PR #237 remains open and is dirty because main continues to advance |
 | [`Solvexb2b/Full-build`](https://github.com/Solvexb2b/Full-build) | `main`; repository is empty | No source tree or commit content available | Duplicate name, not usable as implementation | No deployment evidence |
 | [`Solvexb2b/Proofs`](https://github.com/Solvexb2b/Proofs) | `main` at `20d5b16b` | React/TypeScript proof-oriented application with DFRL, DH, Z3, marketplace, auth, and durable-store concepts | Complementary historical proof/UI implementation; substantial overlap with older Full-Build concepts | Source and CI exist; no evidence that it is the deployed enterprise authority or current integrated runtime |
 | [`Solvexb2b/Paradox-verification-1`](https://github.com/Solvexb2b/Paradox-verification-1) | `main` at `7fba95fe` | README-only repository | No reusable implementation found | No deployment evidence |
@@ -50,7 +50,7 @@ These behaviors are implemented and covered by local tests. A live customer jour
 
 The branch contains a real standalone worker HTTP process at `services/enterprise-worker.ts` and a pinned-base-image declaration in `Dockerfile.enterprise-worker`. The child-process test proves that a separate process exposes `/healthz` and `/execute` and remains blocked without dedicated identity and dispatch trust. Signed dispatch validation includes issuer/audience checks, tenant/job binding, worker identity/profile binding, bounded lifetime, image/policy claims, and replay protection.
 
-The current web application route is not yet connected to this remote worker. `src/enterprise/worker.ts` still invokes the analysis function in the worker process, while the application route has not been changed to perform authenticated remote dispatch. There is also no independently deployed verifier service, no live signed receipt round-trip, no durable checkpoint/restart proof, and no live artifact-storage round-trip. These are explicit integration blockers, not presentation omissions.
+The current branch now contains an authenticated application-to-worker remote-dispatch path and separate worker HTTP boundary, with transport, job-binding, and rejection tests. There is still no independently deployed worker/verifier runtime with live credentials, signed receipt round-trip, durable checkpoint/restart proof, or live artifact-storage round-trip. These remain explicit deployment blockers, not presentation omissions.
 
 ### Formal verification
 
@@ -59,8 +59,9 @@ The repository contains separate formal components for the 120-item corpus, 46-g
 The current evidence has important limits:
 
 - `npm run test:45-gate-inventory` passed and reported the 45 sequential gates, separate GATE-46, and 21 enterprise stages.
-- `npm run verify:46-closure` failed because the separate GATE-46 closure evidence artifact is missing.
-- The current `src/nodes/all54Execution.test.ts` failed because a node expected `PROVIDER_REQUIRED` but returned `FAIL_CLOSED` (`FAPROVILDER_CLOSREQUIRED`). This is a current-HEAD test failure, not proof that the node is operational.
+- Fresh `npx tsx scripts/verify_45_gates.ts` evidence is bound to the pre-document commit `7fdcf12a`: 43/45 sequence gates passed, one external-provider requirement, one failure; GATE-46 was `FAIL` with `preceding_non_passed: 2`.
+- The corrected 54-node suite passes. DN-05, DN-11, and DN-29 remain `FAIL_CLOSED` when source-bound proof or a digest-pinned sandbox is absent; DN-07 remains `PROVIDER_REQUIRED` for cross-restart persistence. The statuses are intentionally distinct.
+- The complete current-HEAD artifact must be regenerated after the final documentation commit because the evidence binds to `git rev-parse HEAD`.
 - Historical reports explicitly distinguish node execution coverage from functional success and state that the 120-item corpus is not evidence of a 120-edge Daisy topology.
 
 Accordingly, the formal area is `IMPLEMENTED_NOT_INDEPENDENTLY_VERIFIED`, not `VERIFIED`.
@@ -79,8 +80,8 @@ The controls are not yet independently verified in a live environment. The isola
 
 ## Operational infrastructure
 
-- **Vercel:** The authenticated team has a `full-build` project (`prj_xDcwUu9Ls9OWsJ7EHuYGlKaqE5go`). The inspected READY preview is `full-build-enqko4tl1-solvex-b2b-solutions.vercel.app`, deployment `dpl_6vfrbFsUgwfqxvngwgfMTfRwBjbq`, source commit `a44f36c2`, and branch `feat/solvex-enterprise-execution-engine-20261202`. It is a preview deployment and does not represent audited HEAD `268ccbfb`.
-- **PR state:** PR #237 is open, targets `main`, points to `268ccbfb`, and GitHub currently reports `CONFLICTING`. It must not be merged without resolving and re-running the relevant checks.
+- **Vercel:** The `full-build` project produced a READY preview for the pushed feature branch at `https://full-build-git-feat-solvex-enterpri-630dfd-solvex-b2b-solutions.vercel.app` (deployment inspector `4MW2qKAf3p2KmuAQPXApfdMAtsHA`). The GitHub/Vercel check was successful, but `/healthz` and `/api/healthz` returned a Vercel Authentication protection response in this sandbox, so no runtime health, tenant-separation, authorization, or blocked-operation rehearsal is claimed. Exact source SHA for the inspector could not be independently confirmed without authenticated Vercel access.
+- **PR state:** PR #237 is open and draft, points to `c9aaa030`, and GitHub reports `DIRTY` because `main` advanced to `667fd604` after the reconciliation. It must remain open until the next main reconciliation and acceptance checks are complete.
 - **Neon:** The previously inspected disposable project contains the enterprise control-plane tables on its child branch. Only `neondb_owner` was found; service-role separation and a full live application round-trip remain unproven.
 - **Render/worker/verifier:** No existing Render deployment or independently deployed worker/verifier endpoint was established. Source Dockerfiles and workflow declarations are not runtime evidence.
 - **Object storage:** The S3-compatible adapter and tests enforce tenant-prefixed keys, metadata binding, content limits, and SHA-256 checks. No live non-production upload/download was performed in this audit.
@@ -93,12 +94,12 @@ The controls are not yet independently verified in a live environment. The isola
 | Enterprise source and API structure | `IMPLEMENTED_NOT_INDEPENDENTLY_VERIFIED` | `api/enterprise`, `src/enterprise`, `npm run lint`, enterprise unit suites | Configure an isolated OIDC/database target and run authenticated end-to-end tests | Yes, as source/test-backed capability |
 | Tenant session and authorization boundary | `IMPLEMENTED_NOT_INDEPENDENTLY_VERIFIED` | `resolveEnterprisePrincipal`, tenant claims checks, 9/29 enterprise tests | Live identity-provider and adversarial tenant integration proof | Yes, show blocked/accepted test cases |
 | Problem submission and human review | `IMPLEMENTED_NOT_INDEPENDENTLY_VERIFIED` | Enterprise route and persistence tests | Live isolated persistence round-trip | Yes, with persistence status labeled |
-| Remote worker dispatch | `INTEGRATION_REQUIRED` | Standalone worker source, signed-boundary tests, child-process test | Remote app-to-worker client, deployment, credentials, recovery and idempotency evidence | Only as a blocked boundary demo |
+| Remote worker dispatch | `IMPLEMENTED_NOT_INDEPENDENTLY_VERIFIED` | Authenticated remote transport, job binding, worker HTTP boundary, signed-boundary and child-process tests | Deploy worker, configure identities/credentials, and prove recovery/idempotency in isolation | Yes, as a blocked boundary demo |
 | Independent verifier and signed receipt | `INTEGRATION_REQUIRED` | Verifier boundary/execution modules and 6+6 local tests | Separate verifier process, receipt persistence/validation, live artifact retrieval, replay/outage tests | Only as a source-level design demo |
 | Durable artifact storage | `IMPLEMENTED_NOT_INDEPENDENTLY_VERIFIED` | S3-compatible adapter and 4 local tests | Actual isolated upload/download/tamper/missing/outage round trip | Only with explicit mock/local-test label |
 | Formal 120/46/54 architecture | `IMPLEMENTED_NOT_INDEPENDENTLY_VERIFIED` | Registries, verifiers, gate inventory; historical audit distinctions | Current-HEAD closure artifact and corrected 54-node expectations; independent evidence freshness | Yes, with scope and failure states shown |
 | First-party Daisy runtime | `IMPLEMENTED_NOT_INDEPENDENTLY_VERIFIED` | Local runtime requires exact model/engine and fails closed | Provision and verify model/engine in isolated runtime; current inference evidence | Yes, as a roadmap and fail-closed demo |
-| Production Vercel deployment | `BLOCKED` | READY preview exists for `a44f36c2` | Deploy/verify audited commit only with authorization; no production promotion in this task | Preview may be shown, but not as current audited release |
+| Production Vercel deployment | `BLOCKED` | READY branch preview exists, but health is Vercel-auth protected and exact source SHA was not independently confirmed | Authenticated current-HEAD health and route rehearsal; no production promotion in this task | Preview may be shown only with the caveat |
 | Database/RLS production readiness | `BLOCKED` | Migration source and disposable-branch table evidence | Separate restricted roles, live RLS adversarial tests, backup/restore | No |
 | Payments and marketplace release | `BLOCKED` | Code returns fail-closed/unavailable states; payments disabled | Separate future authorization and provider testing | Show only as intentionally disabled |
 | Commercial readiness | `INTEGRATION_REQUIRED` | Product concepts, pricing calculation code, UI prototypes | Customer validation, cost model, onboarding, support/operations, no invented traction claims | Yes, as a development-stage product |
@@ -116,9 +117,17 @@ The current safe operating model is a low-cost demonstration environment: a mana
 
 ## Recommended roadmap
 
-1. Resolve PR #237 conflicts and complete the application-to-worker authenticated remote dispatch path, with an isolated end-to-end job and crash/recovery proof.
+1. Reconcile PR #237 again if main advances, then deploy the authenticated app-to-worker path with isolated identities and prove one end-to-end job plus crash/recovery behavior.
 2. Implement and deploy the independent verifier service and receipt lifecycle against restricted test identities, then prove artifact round-trip, tamper/missing/outage handling, replay rejection, and API refusal to mark unverified jobs as `VERIFIED`.
 3. Regenerate current-HEAD formal evidence, correct the 54-node test expectation, and establish a current isolated deployment/operational rehearsal before considering any production authorization.
+
+## Current release-candidate evidence (2026-12-05)
+
+The reconciled branch is `feat/solvex-enterprise-execution-engine-20261202` at merge commit `c9aaa030` (full SHA available from Git). The targeted current branch evidence before this documentation commit recorded `7fdcf12ae51e5ea4dab0c3552cbfe7b28ccdf91f`; it produced 43 passed, 1 external-provider-required, and 1 failed gate in the 45-gate sequence, with GATE-46 `FAIL`. The failure was not hidden: GATE-11 preserved missing PayPal/Neon provider evidence, and GATE-14 reported local pre-production and production-boundary blockers.
+
+The engineering baseline passed the enterprise intake suite (9), enterprise solution-job suite (30 before latest-main expansion), worker executor (5), independent verifier (7 plus 4 newer assessment tests), verifier execution (6), worker service (1), worker boundary (5), verifier boundary (6), artifact store (4), targeted 54-node/verdict suite (6), security controls, provider-gate policy, GATE-46 guard, TypeScript lint, and Vite build. The latest-main affected integration run passed 35 tests, including authenticated worker transport and verifier assessment. The broader ecosystem suite was 54/55: the sole failure was the missing external `DISCOVER_ENGINE_DIR` checkout, not a product assertion.
+
+Fresh gate artifacts are retained locally as `artifacts/system-45-gates.json` and `artifacts/system-46-closure-gate.json`; they are deliberately not called production proof. They include source commit binding, execution ID, timestamps, gate evidence hashes, and closure status. Because the artifacts bind to the exact commit, they must be regenerated after any final commit that changes the audited HEAD.
 
 ## References and evidence locations
 

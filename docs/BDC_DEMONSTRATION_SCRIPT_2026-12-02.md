@@ -1,9 +1,9 @@
 # SOLVEX BDC Demonstration Script
 
-**Audience:** Business Development Bank of Canada technical and business stakeholders  
-**Demonstration posture:** controlled technical demonstration, not a production certification  
-**Authoritative source:** Full-Build PR #237 branch at `268ccbfb`  
-**Preview caveat:** the available READY Vercel preview is bound to `a44f36c2`, not this audited HEAD.
+**Audience:** Business Development Bank of Canada technical and business stakeholders
+**Demonstration posture:** controlled technical demonstration, not a production certification
+**Authoritative source:** Full-Build PR #237 branch at merge commit `c9aaa030` (PR #237 remains open/draft)
+**Preview caveat:** Vercel produced a READY branch preview at `https://full-build-git-feat-solvex-enterpri-630dfd-solvex-b2b-solutions.vercel.app`, but Vercel Authentication protected health routes and exact source SHA was not independently confirmed.
 
 ## Opening statement
 
@@ -19,7 +19,7 @@
 
 **Evidence:** `api/enterprise/_app.ts`, `src/enterprise/http.ts`, `src/enterprise/http.test.ts`, and the enterprise readiness test. The source returns `503`/blocked states when required configuration is absent.
 
-**Disclosure:** The preview is a Vercel deployment for commit `a44f36c2`; it is not proof of current PR HEAD `268ccbfb` and is not a worker/verifier deployment.
+**Disclosure:** The preview is branch-associated and READY, but its health routes are Vercel-auth protected; do not call it a verified current-HEAD runtime or worker/verifier deployment.
 
 ### 2. Demonstrate tenant-bound authorization
 
@@ -103,13 +103,13 @@
 
 ### 10. Explain formal verification honestly
 
-**On screen:** Show the distinct source registries for the 120-item corpus, 46 system gates, and 54 Daisy nodes. Run `npm run test:45-gate-inventory` and show its result. Then show that `npm run verify:46-closure` is blocked by missing current closure evidence and that the current 54-node test has a provider-status expectation failure.
+**On screen:** Show the distinct source registries for the 120-item corpus, 46 system gates, and 54 Daisy nodes. Run `npm run test:45-gate-inventory` and show its result. Then show the fresh current-commit gate artifacts and their actual non-passing statuses: 43/45 sequence gates passed, one external-provider requirement, one failure, and GATE-46 `FAIL`. Show that the corrected 54-node test passes while DN-05/DN-11/DN-29 remain `FAIL_CLOSED` and DN-07 remains `PROVIDER_REQUIRED`.
 
 **What this proves:** SOLVEX distinguishes formal components and preserves failure evidence rather than turning an aggregate count into a blanket readiness claim.
 
 **Evidence:** `scripts/test_45_gate_inventory.ts`, `scripts/verify_46_closure_artifact.ts`, `src/nodes/all54Execution.test.ts`, `docs/audits/VERIFICATION_INVENTORY_AND_PRODUCTION_CLOSURE_2026-11-17.md`, and `docs/audits/DAISY_COMPLETE_MODEL_BRAIN_WIRING_AUDIT.md`.
 
-**Disclosure:** 120 is the formal/paradox corpus count, not a proof of a 120-edge synapse graph. Node execution coverage is not the same as functional success.
+**Disclosure:** 120 is the formal/paradox corpus count, not a proof of a 120-edge synapse graph. Node execution coverage is not the same as functional success; the current closure remains failed and production is blocked.
 
 ### 11. Show first-party Daisy fail-closed behavior
 
@@ -133,15 +133,15 @@
 
 ## Questions BDC may ask
 
-**“Is the worker live?”**  No. The standalone worker process is implemented and process-boundary tested, but the app-to-worker remote dispatch path and isolated deployment are not complete.
+**“Is the worker live?”**  No. The branch now contains and tests authenticated app-to-worker remote dispatch, but no independently deployed worker with live identity, credentials, or end-to-end customer job has been proven.
 
 **“Can a customer submit a real problem?”**  The API and tenant-bound persistence path are implemented. A real isolated customer journey requires configured OIDC and disposable database credentials; the current sandbox intentionally has neither.
 
-**“Are the 120 proofs complete?”**  The repository contains the 88 DFRL + 32 DH formal architecture and related verifiers. Current-HEAD closure is not proven: the separate GATE-46 artifact is missing, and a current 54-node test fails on a provider-status expectation.
+**“Are the 120 proofs complete?”**  The repository contains the 88 DFRL + 32 DH formal architecture and related verifiers. Current-HEAD closure is not green: fresh evidence records GATE-46 `FAIL`, with external-provider and local pre-production blockers. The corrected 54-node suite passes while preserving distinct provider-required and fail-closed outcomes.
 
 **“Is Daisy an operating AI service?”**  The first-party runtime contract is implemented and fails closed without verified local model assets and an executable engine. This audit does not establish an active deployed Daisy model service.
 
-**“Is the preview the current build?”**  No. The inspected READY preview is bound to `a44f36c2`; the audited PR HEAD is `268ccbfb`.
+**“Is the preview the current build?”**  It is a READY branch preview associated with the pushed branch, but exact source SHA and runtime health were not independently confirmed because Vercel Authentication protected the health routes. Treat it as a preview, not verified release evidence.
 
 **“Can BDC fund or use it in production now?”**  Not on this evidence. Production execution remains blocked until the worker/verifier lifecycle, durable storage, current formal evidence, isolated deployment, restricted roles, recovery, and operational controls are independently verified.
 
