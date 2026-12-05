@@ -163,8 +163,9 @@ export function auditRecord(previous: string | null, eventType: string, event: u
 
 async function appendAuditEvent(sql: any, tenantId: string, eventType: string, event: unknown) {
   const eventSha256 = digest(`${eventType}\n${JSON.stringify(event)}`);
-  const rows = await sql`SELECT sequence, previous_sha256, record_sha256
-    FROM solvex_enterprise.append_business_node_audit(${tenantId}::uuid, ${eventType}, ${eventSha256})`;
+  const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id)
+    SELECT a.sequence, a.previous_sha256, a.record_sha256
+    FROM ctx CROSS JOIN LATERAL solvex_enterprise.append_business_node_audit(ctx.tenant_id::uuid, ${eventType}, ${eventSha256}) a`;
   if (rows.length !== 1) throw new BusinessNodeMeshUnavailable("AUDIT_APPEND_NOT_CONFIRMED");
   return rows[0];
 }
@@ -192,20 +193,13 @@ export async function recordVerifiedSoftwarePurchase(input: {
     throw new TypeError("A tenant, purchase reference, trusted verification source, evidence SHA-256, and verifier identity are required.");
   }
   const sql = await database();
+  const event = { purchaseId, verificationSource, evidenceSha256, verifiedBy, nodesAllowed: 5 };
+  const eventSha256 = digest(`PURCHASE_ENTITLEMENT_VERIFIED\\n${JSON.stringify(event)}`);
   const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id)
-    INSERT INTO solvex_enterprise.software_purchase_entitlements(
-      id, tenant_id, purchase_id, status, nodes_allowed, nodes_issued, verified_at,
-      verification_source, verification_evidence_sha256, verified_by
-    )
-    SELECT ${randomUUID()}, ctx.tenant_id::uuid, ${purchaseId}, 'VERIFIED', 5, false, now(),
-      ${verificationSource}, ${evidenceSha256}, ${verifiedBy}
-    FROM ctx
-    ON CONFLICT (tenant_id, purchase_id) DO NOTHING
-    RETURNING purchase_id, status, nodes_allowed, verified_at`;
-  if (rows.length !== 1) throw new BusinessNodeMeshUnavailable("PURCHASE_ENTITLEMENT_ALREADY_EXISTS_OR_NOT_RECORDED");
-  await appendAuditEvent(sql, tenantId, "PURCHASE_ENTITLEMENT_VERIFIED", {
-    purchaseId, verificationSource, evidenceSha256, verifiedBy, nodesAllowed: 5
-  });
+    SELECT solvex_enterprise.record_verified_software_purchase(
+      ctx.tenant_id::uuid, ${purchaseId}, ${verificationSource}, ${evidenceSha256}, ${verifiedBy}, ${eventSha256}
+    ) AS recorded FROM ctx`;
+  if (rows[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("PURCHASE_ENTITLEMENT_ALREADY_EXISTS_OR_NOT_RECORDED");
   return { state: "VERIFIED_PURCHASE_ENTITLEMENT_RECORDED", purchase_id: purchaseId, nodes_allowed: 5, nodes_issued: false };
 }
 
@@ -221,12 +215,11 @@ export async function issueNodePack(principal: { tenantId: string; userId: strin
   const decision = decideNodeIssuance(row ? { status: String(row.status), nodesAllowed: Number(row.nodes_allowed), alreadyIssued: row.nodes_issued === true } : null);
   if (!decision.issue || !row?.purchase_id) throw new BusinessNodeMeshUnavailable(decision.reason);
   const nodes = await ensureFiveBusinessNodes(principal);
+  const event = { purchaseId: String(row.purchase_id), nodes: 5 };
+  const eventSha256 = digest(`NODE_PACK_ISSUED\\n${JSON.stringify(event)}`);
   const claimed = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
-    UPDATE solvex_enterprise.software_purchase_entitlements e SET nodes_issued = true
-    FROM ctx WHERE e.tenant_id::text = ctx.tenant_id AND e.purchase_id = ${String(row.purchase_id)} AND e.nodes_issued = false
-    RETURNING e.purchase_id`;
-  if (claimed.length !== 1) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
-  await appendAuditEvent(sql, principal.tenantId, "NODE_PACK_ISSUED", { purchaseId: String(row.purchase_id), nodes: 5 });
+    SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS claimed FROM ctx`;
+  if (claimed[0]?.claimed !== true) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
   return { state: "NODE_PACK_ISSUED", purchase_id: String(row.purchase_id), nodes_issued: nodes.length, payments_enabled: false };
 }
 
@@ -265,10 +258,13 @@ export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: s
     WHERE n.tenant_id::text = ctx.tenant_id AND n.node_number = ${input.toNodeNumber} AND n.state = 'ACTIVE'`;
   if (destination.length !== 1) throw new BusinessNodeMeshUnavailable("DESTINATION_NODE_NOT_ACTIVE");
   const bodySha = digest(input.body);
-  await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
-    INSERT INTO solvex_enterprise.business_node_messages(id, tenant_id, from_node, to_node, body, body_sha256, signature)
-    SELECT ${randomUUID()}, ctx.tenant_id::uuid, ${fromNode}, ${input.toNodeNumber}, ${input.body}, ${bodySha}, ${input.signature} FROM ctx`;
-  await appendAuditEvent(sql, sender.tenant_id, "NODE_MESSAGE_ACCEPTED", { from: fromNode, to: input.toNodeNumber, bodySha256: bodySha });
+  const event = { from: fromNode, to: input.toNodeNumber, bodySha256: bodySha };
+  const eventSha256 = digest(`NODE_MESSAGE_ACCEPTED\\n${JSON.stringify(event)}`);
+  const stored = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
+    SELECT solvex_enterprise.record_business_node_message(
+      ctx.tenant_id::uuid, ${fromNode}, ${input.toNodeNumber}, ${input.body}, ${bodySha}, ${input.signature}, ${eventSha256}
+    ) AS recorded FROM ctx`;
+  if (stored[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("NODE_MESSAGE_AND_AUDIT_NOT_RECORDED");
   return { state: "NODE_MESSAGE_ACCEPTED", from_node: fromNode, to_node: input.toNodeNumber, body_sha256: bodySha, mesh_executed: false };
 }
 
