@@ -116,10 +116,9 @@ export function heartbeatPayload(tenantId: string, nodeId: string, issuedAt: str
   return `SOLVEX_NODE_HEARTBEAT_V1\n${tenantId}\n${nodeId}\n${issuedAt}`;
 }
 
-export function messagePayload(tenantId: string, fromNode: number, toNode: number, body: string): string {
-  return `SOLVEX_NODE_MESSAGE_V1\n${tenantId}\n${fromNode}\n${toNode}\n${digest(body)}`;
+export function messagePayload(tenantId: string, messageId: string, issuedAt: string, fromNode: number, toNode: number, body: string): string {
+  return `SOLVEX_NODE_MESSAGE_V1\n${tenantId}\n${messageId}\n${issuedAt}\n${fromNode}\n${toNode}\n${digest(body)}`;
 }
-
 export function inboxPayload(tenantId: string, nodeId: string, issuedAt: string): string {
   return `SOLVEX_NODE_INBOX_V1\n${tenantId}\n${nodeId}\n${issuedAt}`;
 }
