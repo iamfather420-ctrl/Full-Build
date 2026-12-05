@@ -86,4 +86,15 @@ BEGIN
 END;
 $function$;
 
+
+-- Least-privilege runtime grants. This role is verified non-owner and NOBYPASSRLS.
+GRANT SELECT, INSERT, UPDATE ON solvex_enterprise.business_nodes TO solvex_enterprise_runtime;
+GRANT SELECT, INSERT, UPDATE ON solvex_enterprise.software_purchase_entitlements TO solvex_enterprise_runtime;
+GRANT SELECT, INSERT ON solvex_enterprise.business_node_messages TO solvex_enterprise_runtime;
+GRANT SELECT, INSERT ON solvex_enterprise.business_node_audit TO solvex_enterprise_runtime;
+GRANT EXECUTE ON FUNCTION solvex_enterprise.append_business_node_audit(uuid, text, char) TO solvex_enterprise_runtime;
+GRANT EXECUTE ON FUNCTION solvex_enterprise.record_verified_software_purchase(uuid, text, text, char, text, char) TO solvex_enterprise_runtime;
+GRANT EXECUTE ON FUNCTION solvex_enterprise.claim_business_node_purchase(uuid, text, char) TO solvex_enterprise_runtime;
+GRANT EXECUTE ON FUNCTION solvex_enterprise.record_business_node_message(uuid, integer, integer, text, char, text, char) TO solvex_enterprise_runtime;
+
 COMMIT;
