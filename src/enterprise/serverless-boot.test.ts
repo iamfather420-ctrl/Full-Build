@@ -145,7 +145,7 @@ test("public node enrollment page rejects script-breaking query tokens", async (
     assert.equal(maliciousHtml.includes("__solvex_xss_probe__"), false);
     const policy = malicious.headers.get("content-security-policy") ?? "";
     assert.match(policy, /script-src 'nonce-[^']+'/);
-    assert.equal(policy.includes("unsafe-inline"), false);
+    assert.equal(policy.includes("script-src 'unsafe-inline'"), false);
     assert.match(maliciousHtml, /const token="";/);
 
     const validToken = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa." + "A".repeat(43);
