@@ -302,7 +302,7 @@ export async function readMeshControl(principal: { tenantId: string; role: strin
   const counts = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT COUNT(DISTINCT CASE WHEN m.from_node=1 THEN m.to_node WHEN m.to_node=1 THEN m.from_node END)::int AS messages
     FROM solvex_enterprise.business_node_messages m CROSS JOIN ctx
-    WHERE m.tenant_id::text = ctx.tenant_id AND m.accepted_at >= now()-interval '60 seconds'`;
+    WHERE m.tenant_id::text = ctx.tenant_id AND m.accepted_at >= now()-interval '60 seconds' AND m.delivered_at IS NOT NULL`;
   const messages = Number((counts[0] as { messages?: number } | undefined)?.messages ?? 0);
   return { nodes, control: assessMesh(nodes, Date.now(), messages), migration: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_PROVEN_BY_THIS_CALL" : "NOT_CONFIGURED" };
 }
