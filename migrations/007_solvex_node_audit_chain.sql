@@ -38,7 +38,7 @@ BEGIN
 
   v_sequence := COALESCE(v_sequence, 0) + 1;
   v_record := encode(
-    public.digest(convert_to(COALESCE(v_previous, '') || E'\n' || p_event_sha256, 'UTF8'), 'sha256'),
+    public.digest(convert_to(COALESCE(v_previous::text, '') || E'\n' || p_event_sha256, 'UTF8'), 'sha256'),
     'hex'
   )::char(64);
 
