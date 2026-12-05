@@ -39,23 +39,26 @@ async function post(path) {
 
 async function execute() {
   if (!kinetic) throw new Error("SOLVEX_KINETIC_URL is not configured");
-  state.status = "RUNNING_REGULAR_ENGINE_AND_SANDBOX_VERIFIER";
-  const engine = await post("/kinetic/problems");
-  state.status = "RETURNING_TO_REGULAR_ENGINE_PROOF_TERMINAL";
-  const proof = await post("/kinetic/proof-terminal");
+  state.status = "RUNNING_REGULAR_ENGINE_SOLUTION_SANDBOX_RETURN";
+  const engine = await post("/kinetic/solve");
   finalResult = {
-    pipeline: "SOLVEX_COLOSSUS_FULL_ENGINE_EXECUTION",
-    engineProblemId: engine.problemId || null,
-    engineJobId: engine.jobId || null,
+    pipeline: "SOLVEX_COLOSSUS_ENGINE_SANDBOX_ENGINE_RETURN",
+    engineProblemId: engine.universalEngine && engine.universalEngine.problemId || null,
+    engineJobId: engine.universalEngine && engine.universalEngine.jobId || null,
+    solution: engine.solution || null,
     remoteVerifier: engine.remoteVerifier || null,
     sandboxVerification: engine.sandboxVerification || null,
     catalogExecution: engine.catalogExecution || null,
-    jitArtifact: engine.jitArtifact || engine.jit || null,
-    proofTerminalStatus: proof.terminalStatus || null,
-    proofTerminal: proof,
-    releaseStatus: proof.releaseStatus || engine.releaseStatus || null
+    adapterNodeExecution: engine.adapterNodeExecution || null,
+    tetherNetwork: engine.tetherNetwork || null,
+    jitArtifactSha256: engine.universalEngine && engine.universalEngine.jitArtifactSha256 || null,
+    universalEngine: engine.universalEngine || null,
+    status: engine.status || null,
+    verification: engine.verification || null,
+    releaseStatus: engine.status || null,
+    fullEngineResponse: engine
   };
-  state.status = "COMPLETED_WITH_RESULT";
+  state.status = "COMPLETED_WITH_ENGINE_RETURN";
   state.completedAt = new Date().toISOString();
   console.log("SOLVEX_COLOSSUS_FINAL " + JSON.stringify(finalResult));
 }
@@ -69,7 +72,7 @@ const server = http.createServer(function (req, res) {
     return;
   }
   if (req.url === "/" || req.url === "/result") {
-    const code = state.status === "COMPLETED_WITH_RESULT" ? 200 : state.status === "FAILED" ? 500 : 202;
+    const code = state.status === "COMPLETED_WITH_ENGINE_RETURN" ? 200 : state.status === "FAILED" ? 500 : 202;
     res.writeHead(code);
     res.end(JSON.stringify({ state: state, finalResult: finalResult }, null, 2));
     return;
