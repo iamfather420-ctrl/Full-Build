@@ -19,7 +19,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier_control') THEN
     CREATE ROLE solvex_enterprise_verifier_control LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
   END IF;
-END $;
+END $$;
 
 \i packages/db/migrations/0005_enterprise_problem_intake.sql
 \i packages/db/migrations/0006_enterprise_solution_jobs.sql
