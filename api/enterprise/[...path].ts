@@ -4,8 +4,8 @@ import handler from "./_app.js";
 /**
  * Single catch-all entry point for enterprise endpoints. Keeping nested
  * paths here avoids one serverless function per endpoint on Vercel Hobby.
- * The shared enterprise router retains all authentication, tenant scoping,
- * purchase verification, signature, and fail-closed enforcement.
+ * The shared enterprise router retains authentication, tenant scoping,
+ * purchase verification, signatures, and fail-closed enforcement.
  */
 export default function enterprisePath(req: Request, res: Response) {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -20,26 +20,16 @@ export default function enterprisePath(req: Request, res: Response) {
       : typeof route === "string"
         ? [route]
         : [];
-    if (segments.length) {
-      path = `/api/enterprise/${segments.map((part) => encodeURIComponent(part)).join("/")}`;
-    } else {
-      path = `/api/enterprise/${path.replace(/^\/+/, "")}`;
-    }
+    path = segments.length
+      ? `/api/enterprise/${segments.map((part) => encodeURIComponent(part)).join("/")}`
+      : `/api/enterprise/${path.replace(/^\/+/, "")}`;
   }
 
-  const allowed =
-    path === "/api/enterprise/nodes/mesh" ||
-    path === "/api/enterprise/nodes/initialize" ||
-    path === "/api/enterprise/node-enrollment/activate" ||
-    /^\/api\/enterprise\/nodes\/[1-5]\/(invite|revoke)$/.test(path);
-
-  // Existing enterprise APIs are also served by this catch-all. The narrow
-  // node-route guard applies only to the newly exposed node endpoints.
-  const nodeRoute =
-    path.startsWith("/api/enterprise/nodes/") ||
-    path === "/api/enterprise/node-enrollment/activate";
-  if (nodeRoute && !allowed) {
-    res.status(404).json({ state: "ENTERPRISE_ROUTE_NOT_FOUND" });
+  // Retain the original five-node boundary previously enforced by the
+  // dedicated invite/revoke wrappers without creating extra functions.
+  const nodeAction = path.match(/^\/api\/enterprise\/nodes\/([^/]+)\/(invite|revoke)$/);
+  if (nodeAction && !/^[1-5]$/.test(nodeAction[1])) {
+    res.status(400).json({ state: "INVALID_NODE_NUMBER" });
     return;
   }
 
