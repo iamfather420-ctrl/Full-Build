@@ -1,6 +1,6 @@
 import { Router, type Request } from "express";
 import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery";
-import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl } from "./business-node-mesh";
+import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase } from "./business-node-mesh";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
@@ -101,7 +101,7 @@ enterpriseRouter.get("/node-enroll", (req, res) => {
   res.setHeader("Cache-Control", "no-store, max-age=0");
   res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   const token = typeof req.query.token === "string" && req.query.token.length <= 256 ? req.query.token : "";
-  const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOLVEX Node Enrollment</title></head><body><h1>SOLVEX business node enrollment</h1><p>Activate this business-assigned node on this device.</p><label>Device label <input id="label" maxlength="120" value="Business device"></label><button id="activate">Generate device identity and activate</button><pre id="status">Waiting for activation.</pre><script>const token=' + JSON.stringify(token) + ';const status=document.querySelector("#status");document.querySelector("#activate").addEventListener("click",async()=>{const button=document.querySelector("#activate");button.disabled=true;try{if(!token)throw new Error("Enrollment token missing");const pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const spki=await crypto.subtle.exportKey("spki",pair.publicKey);const bytes=new Uint8Array(spki);let binary="";for(const b of bytes)binary+=String.fromCharCode(b);const pem="-----BEGIN PUBLIC KEY-----\\n"+btoa(binary).match(/.{1,64}/g).join("\\n")+"\\n-----END PUBLIC KEY-----";const db=await new Promise((resolve,reject)=>{const request=indexedDB.open("solvex-node-identity",1);request.onupgradeneeded=()=>request.result.createObjectStore("keys");request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});await new Promise((resolve,reject)=>{const tx=db.transaction("keys","readwrite");tx.objectStore("keys").put(pair.privateKey,"node-private-key");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});const response=await fetch("/api/enterprise/node-enrollment/activate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:token,device_id:crypto.randomUUID(),device_label:document.querySelector("#label").value,public_key_pem:pem})});const body=await response.json();if(!response.ok)throw new Error(body.reason||body.state||"Activation rejected");status.textContent="NODE ACTIVATED\\nNode: "+body.node_number+"\\nKey fingerprint: "+body.key_fingerprint_sha256+"\\nNon-exportable private key stored on this device."; await new Promise((resolve,reject)=>{const tx=db.transaction("keys","readwrite");tx.objectStore("keys").put(body.node_id,"node-id");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);}); }catch(error){status.textContent="ACTIVATION FAILED: "+error.message;button.disabled=false;}});</script></body></html>';
+  const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOLVEX Node Enrollment</title></head><body><h1>SOLVEX business node enrollment</h1><p>Activate this business-assigned node on this device.</p><label>Device label <input id="label" maxlength="120" value="Business device"></label><button id="activate">Generate device identity and activate</button><pre id="status">Waiting for activation.</pre><script>const token=' + JSON.stringify(token) + ';const status=document.querySelector("#status");document.querySelector("#activate").addEventListener("click",async()=>{const button=document.querySelector("#activate");button.disabled=true;try{if(!token)throw new Error("Enrollment token missing");const pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const spki=await crypto.subtle.exportKey("spki",pair.publicKey);const bytes=new Uint8Array(spki);let binary="";for(const b of bytes)binary+=String.fromCharCode(b);const pem="-----BEGIN PUBLIC KEY-----\\n"+btoa(binary).match(/.{1,64}/g).join("\\n")+"\\n-----END PUBLIC KEY-----";const db=await new Promise((resolve,reject)=>{const request=indexedDB.open("solvex-node-identity",1);request.onupgradeneeded=()=>request.result.createObjectStore("keys");request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});await new Promise((resolve,reject)=>{const tx=db.transaction("keys","readwrite");tx.objectStore("keys").put(pair.privateKey,"node-private-key");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});const response=await fetch("/api/enterprise/node-enrollment/activate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:token,device_id:crypto.randomUUID(),device_label:document.querySelector("#label").value,public_key_pem:pem})});const body=await response.json();if(!response.ok)throw new Error(body.reason||body.state||"Activation rejected");status.textContent="NODE ACTIVATED\\nNode: "+body.node_number+"\\nKey fingerprint: "+body.key_fingerprint_sha256+"\\nNon-exportable private key stored on this device."; await new Promise((resolve,reject)=>{const tx=db.transaction("keys","readwrite");tx.objectStore("keys").put(body.node_id,"node-id");tx.objectStore("keys").put(body.tenant_id,"tenant-id");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);}); }catch(error){status.textContent="ACTIVATION FAILED: "+error.message;button.disabled=false;}});</script></body></html>';
   res.status(200).type("html").send(html);
 });
 
@@ -134,10 +134,39 @@ enterpriseRouter.post("/nodes/initialize", async (req, res) => {
   }
 });
 
+/** Service-to-service verifier intake. It records only externally attested purchases; it does not process payments. */
+enterpriseRouter.post("/purchase-entitlements/verified", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const authorization = req.get("authorization") ?? "";
+  const verifierToken = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  try {
+    const result = await recordVerifiedSoftwarePurchase({
+      verifierToken,
+      tenantId: req.body?.tenant_id,
+      purchaseId: req.body?.purchase_id,
+      verificationSource: req.body?.verification_source,
+      evidenceSha256: req.body?.evidence_sha256,
+      verifiedBy: req.body?.verified_by,
+    });
+    res.status(201).json(result);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      res.status(400).json({ state: "INVALID_PURCHASE_VERIFICATION", reason: error.message });
+      return;
+    }
+    const reason = error instanceof Error ? error.message : "unknown";
+    res.status(reason.includes("ALREADY_EXISTS") ? 409 : 503).json({
+      state: "PURCHASE_VERIFICATION_NOT_RECORDED",
+      reason,
+      payments_enabled: false,
+    });
+  }
+});
+
 enterpriseRouter.post("/node-heartbeat", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    res.status(200).json(await acceptNodeHeartbeat({ nodeId: String(req.body?.node_id ?? ""), issuedAt: String(req.body?.issued_at ?? ""), signature: String(req.body?.signature ?? "") }));
+    res.status(200).json(await acceptNodeHeartbeat({ tenantId: String(req.body?.tenant_id ?? ""), nodeId: String(req.body?.node_id ?? ""), issuedAt: String(req.body?.issued_at ?? ""), signature: String(req.body?.signature ?? "") }));
   } catch (error) {
     if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_HEARTBEAT" }); return; }
     res.status(401).json({ state: "HEARTBEAT_REJECTED", reason: error instanceof Error ? error.message : "unknown", mesh_executed: false });
@@ -147,7 +176,7 @@ enterpriseRouter.post("/node-heartbeat", async (req, res) => {
 enterpriseRouter.post("/node-message", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    res.status(200).json(await acceptNodeMessage({ fromNodeId: String(req.body?.from_node_id ?? ""), toNodeNumber: Number(req.body?.to_node), body: String(req.body?.body ?? ""), signature: String(req.body?.signature ?? "") }));
+    res.status(200).json(await acceptNodeMessage({ tenantId: String(req.body?.tenant_id ?? ""), fromNodeId: String(req.body?.from_node_id ?? ""), toNodeNumber: Number(req.body?.to_node), body: String(req.body?.body ?? ""), signature: String(req.body?.signature ?? "") }));
   } catch (error) {
     if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_MESSAGE" }); return; }
     res.status(401).json({ state: "NODE_MESSAGE_REJECTED", reason: error instanceof Error ? error.message : "unknown", mesh_executed: false });
@@ -173,14 +202,14 @@ document.querySelector("#beat").addEventListener("click", async () => {
   const out = document.querySelector("#out");
   try {
     const db = await new Promise((resolve, reject) => { const request = indexedDB.open("solvex-node-identity", 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
-    const stored = await new Promise((resolve, reject) => { const tx = db.transaction("keys"); const store = tx.objectStore("keys"); const keyReq = store.get("node-private-key"); const idReq = store.get("node-id"); keyReq.onsuccess = () => { idReq.onsuccess = () => resolve({ key: keyReq.result, id: idReq.result }); }; keyReq.onerror = () => reject(keyReq.error); });
-    if (!stored.key || !stored.id) throw new Error("This device is not enrolled.");
+    const stored = await new Promise((resolve, reject) => { const tx = db.transaction("keys"); const store = tx.objectStore("keys"); const keyReq = store.get("node-private-key"); const idReq = store.get("node-id"); const tenantReq = store.get("tenant-id"); keyReq.onsuccess = () => { idReq.onsuccess = () => { tenantReq.onsuccess = () => resolve({ key: keyReq.result, id: idReq.result, tenant: tenantReq.result }); }; }; keyReq.onerror = () => reject(keyReq.error); });
+    if (!stored.key || !stored.id || !stored.tenant) throw new Error("This device is not enrolled.");
     const issuedAt = new Date().toISOString();
-    const payload = "SOLVEX_NODE_HEARTBEAT_V1\\n" + stored.id + "\\n" + issuedAt;
+    const payload = "SOLVEX_NODE_HEARTBEAT_V1\\n" + stored.tenant + "\\n" + stored.id + "\\n" + issuedAt;
     const raw = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, stored.key, new TextEncoder().encode(payload));
     const bytes = new Uint8Array(raw); let binary = ""; for (const b of bytes) binary += String.fromCharCode(b);
     const signature = btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
-    const response = await fetch("/api/enterprise/node-heartbeat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ node_id: stored.id, issued_at: issuedAt, signature }) });
+    const response = await fetch("/api/enterprise/node-heartbeat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tenant_id: stored.tenant, node_id: stored.id, issued_at: issuedAt, signature }) });
     const body = await response.json();
     out.textContent = response.ok ? body.state + "\\nmesh_executed=" + body.mesh_executed : (body.reason || body.state);
   } catch (error) { out.textContent = error.message; }

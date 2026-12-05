@@ -12,7 +12,7 @@ test("a five-node pack is issued only for one verified purchase entitlement", ()
 
 test("node heartbeats verify with the device key and fail when changed", () => {
   const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-  const payload = heartbeatPayload("11111111-1111-4111-8111-111111111111", "2026-12-04T20:00:00.000Z");
+  const payload = heartbeatPayload("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "11111111-1111-4111-8111-111111111111", "2026-12-04T20:00:00.000Z");
   const signature = signNodePayload(privateKey.export({ type: "pkcs8", format: "pem" }).toString(), payload);
   const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
   assert.equal(verifyNodeSignature(publicPem, payload, signature), true);
@@ -24,10 +24,9 @@ test("control stays incomplete until two fresh nodes have exchanged a signed mes
   const fresh = "2026-12-04T20:00:20.000Z";
   assert.equal(assessMesh([{ node_number: 1, state: "AVAILABLE", last_seen_at: null }], now, 0).state, "CONTROL_NODE_NOT_ACTIVE");
   assert.equal(assessMesh([{ node_number: 1, state: "ACTIVE", last_seen_at: fresh }], now, 0).state, "MESH_INCOMPLETE");
-  const ready = assessMesh([
-    { node_number: 1, state: "ACTIVE", last_seen_at: fresh },
-    { node_number: 2, state: "ACTIVE", last_seen_at: fresh },
-  ], now, 1);
+  const fourNodes = [1,2,3,4].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh }));
+  assert.equal(assessMesh(fourNodes, now, 3).state, "MESH_INCOMPLETE");
+  const ready = assessMesh([1,2,3,4,5].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh })), now, 4);
   assert.equal(ready.state, "CONTROL_READY");
   assert.equal(ready.meshExecuted, false);
   const first = auditRecord(null, "NODE_MESSAGE_ACCEPTED", { from: 1, to: 2 });
