@@ -1,5 +1,5 @@
 import { Router, type Request } from "express";
-import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery";
+import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery.js";
 import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase, readNodeInbox } from "./business-node-mesh";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
