@@ -65,6 +65,41 @@ export class DaisyAuthEmailDelivery {
     });
   }
 
+  async sendNodeEnrollmentInvite(email: string, nodeNumber: number, enrollmentUrl: string): Promise<void> {
+    const url = new URL(enrollmentUrl);
+    if (url.protocol !== "https:" || url.username || url.password || url.hash) {
+      throw new Error("BLOCKED: node enrollment links require a valid HTTPS URL.");
+    }
+    await this.send({
+      to: email,
+      subject: `Activate your SOLVEX business node ${nodeNumber}`,
+      text: [
+        `Your business administrator assigned you SOLVEX node ${nodeNumber}.`,
+        "Open this single-use enrollment link on the device that will host the node. It expires in 24 hours.",
+        "The device will generate and submit its own public identity key during enrollment.",
+        "",
+        url.toString(),
+        "",
+        "If you were not expecting this invitation, contact your business administrator.",
+      ].join("\\n"),
+    });
+  }
+
+  async sendJitSoftware(email: string, sha256: string, source: string): Promise<void> {
+    await this.send({
+      to: email,
+      subject: "Your SOLVEX JIT software",
+      text: [
+        "The proof terminal passed for your trial.",
+        `SHA-256: ${sha256}`,
+        "Production authorization: false.",
+        "This message is the JIT software. It is not a paid receipt and not a production release.",
+        "",
+        source,
+      ].join("\n"),
+    });
+  }
+
   private validateLink(value: string): string {
     const url = new URL(value);
     if (url.origin !== this.publicOrigin.origin || url.username || url.password || url.hash) {

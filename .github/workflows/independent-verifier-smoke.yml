@@ -1,0 +1,35 @@
+name: Independent Verifier Live Smoke Test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/independent-verifier-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  live-verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify deployed verifier readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' --max-time 30 https://solvex-independent-verifier.onrender.com/healthz)"
+          test "$status" = "200"
+          node -e 'const x=require(process.argv[1]); if(x.status!=="READY_FOR_INTEGRITY_ASSESSMENT" || x.signing!=="DISABLED" || x.factual_verification!=="NOT_CONFIGURED") process.exit(1)' "$body"
+          echo "Verifier healthz: HTTP $status; ready for integrity assessment; signing disabled; factual verification not configured."
+
+      - name: Verify unauthenticated requests are rejected
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' --max-time 30 -X POST -H 'content-type: application/json' --data '{}' https://solvex-independent-verifier.onrender.com/verify)"
+          test "$status" = "401"
+          node -e 'const x=require(process.argv[1]); if(x.state!=="VERIFIER_AUTHENTICATION_REQUIRED") process.exit(1)' "$body"
+          echo "Verifier auth boundary: unauthenticated POST rejected with HTTP $status."

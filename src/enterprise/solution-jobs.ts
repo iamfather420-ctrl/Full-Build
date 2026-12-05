@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVerifierAttestation } from "./verifier-boundary.js";
 import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store.js";
 import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
+import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -40,9 +41,16 @@ export class EnterpriseSolutionJobUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "EnterpriseSolutionJobUnavailable"; }
 }
 
-async function database() {
-  const url = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
-  if (!url) throw new EnterpriseSolutionJobUnavailable("Enterprise database credential is unavailable.");
+async function database(scope: "runtime" | "worker" = "runtime") {
+  const url = scope === "worker"
+    ? process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL
+    : process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  if (!url) {
+    const credential = scope === "worker"
+      ? "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL"
+      : "SOLVEX_ENTERPRISE_DATABASE_URL";
+    throw new EnterpriseSolutionJobUnavailable(`${credential} is unavailable; database access is fail-closed.`);
+  }
   const { neon } = await import("@neondatabase/serverless");
   return neon(url);
 }
@@ -227,8 +235,12 @@ export async function createEnterpriseSolutionJob(
   return rows[0];
 }
 
-export async function getEnterpriseSolutionJob(principal: { tenantId: string }, jobId: string) {
-  const sql = await database();
+export async function getEnterpriseSolutionJob(
+  principal: { tenantId: string },
+  jobId: string,
+  scope: "runtime" | "worker" = "runtime",
+) {
+  const sql = await database(scope);
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
@@ -253,8 +265,12 @@ export async function getEnterpriseSolutionJob(principal: { tenantId: string }, 
 }
 
 /** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
-export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string) {
-  const sql = await database();
+export function serializeEnterpriseSourceArtifact(input: { title: string; description: string; industry: string; constraints: string[] }): Buffer {
+  return Buffer.from(JSON.stringify({ title: input.title, description: input.description, industry: input.industry, constraints: input.constraints }), "utf8");
+}
+
+export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string, scope: "runtime" | "worker" = "worker") {
+  const sql = await database(scope);
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
@@ -276,6 +292,39 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
      GROUP BY j.id, p.id
   `;
   return rows[0] ?? null;
+}
+
+/** Confirms a completed, tenant-bound worker result before the control plane stores its source bytes. */
+export async function createEnterpriseCompletedJobDispatchConfirmationStore(): Promise<EnterpriseWorkerReplayStore> {
+  const sql = await database("runtime");
+  return {
+    async consume(input) {
+      if (input.expiresAt.getTime() <= Date.now()) return false;
+      const rows = await sql`
+        WITH tenant_context AS MATERIALIZED (
+          SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
+        )
+        SELECT j.id
+          FROM solvex_enterprise.solution_jobs j
+          CROSS JOIN tenant_context
+         WHERE j.tenant_id = tenant_context.tenant_id
+           AND j.id = ${input.jobId}::uuid
+           AND j.status = 'REVIEW_REQUIRED'
+           AND j.worker_id = ${input.workerId}
+           AND j.source_sha256 IS NOT NULL
+           AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+                 WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                   AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+           AND NOT EXISTS (
+             SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence s
+              WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                AND s.status <> 'PASSED'
+           )
+         LIMIT 1
+      `;
+      return rows.length === 1;
+    },
+  };
 }
 
 export function validateEnterpriseSolutionReview(input: unknown): { decision: EnterpriseSolutionReviewDecision; notes: string } {
@@ -378,6 +427,76 @@ export async function getEnterpriseEvidenceBundleForVerifier(
   };
   const evidenceBundleSha256 = createHash("sha256").update(canonicalEvidenceJson(bundle)).digest("hex");
   return { bundle, evidenceBundleSha256 };
+}
+
+
+/** Persist an integrity-only assessment separately from signed factual verification. */
+export async function recordEnterpriseIntegrityAssessment(input: {
+  tenantId: string;
+  jobId: string;
+  assessment: {
+    state: "ASSESSMENT_COMPLETE" | "ASSESSMENT_BLOCKED";
+    integrity: "VERIFIED" | "FAILED";
+    factual_verdict: "UNVERIFIED";
+    release_authorization: "BLOCKED";
+    attestation: "NOT_ISSUED";
+    verifier_id: string;
+    source_sha256?: string;
+    evidence_bundle_sha256?: string;
+    [key: string]: unknown;
+  };
+}) {
+  const { tenantId, jobId, assessment } = input;
+  if (!tenantId || !jobId ||
+      !/^[a-f0-9]{64}$/.test(assessment.source_sha256 ?? "") ||
+      !/^[a-f0-9]{64}$/.test(assessment.evidence_bundle_sha256 ?? "") ||
+      !assessment.verifier_id ||
+      !["ASSESSMENT_COMPLETE", "ASSESSMENT_BLOCKED"].includes(assessment.state) ||
+      !["VERIFIED", "FAILED"].includes(assessment.integrity) ||
+      assessment.factual_verdict !== "UNVERIFIED" ||
+      assessment.release_authorization !== "BLOCKED" ||
+      assessment.attestation !== "NOT_ISSUED") {
+    throw new EnterpriseSolutionJobConflict("Integrity assessment is malformed or attempts to cross the factual-verification/release boundary.");
+  }
+  const sql = await database();
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id
+    )
+    INSERT INTO solvex_enterprise.solution_job_integrity_assessments
+      (id, tenant_id, solution_job_id, verifier_id, source_sha256,
+       evidence_bundle_sha256, assessment_state, integrity_verdict,
+       factual_verdict, release_authorization, attestation, assessment)
+    SELECT ${randomUUID()}::uuid, j.tenant_id, j.id, ${assessment.verifier_id},
+           ${assessment.source_sha256}, ${assessment.evidence_bundle_sha256},
+           ${assessment.state}, ${assessment.integrity}, 'UNVERIFIED',
+           'BLOCKED', 'NOT_ISSUED', ${JSON.stringify(assessment)}::jsonb
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${jobId}::uuid
+       AND j.status = 'REVIEW_REQUIRED'
+       AND j.source_sha256 = ${assessment.source_sha256}
+       AND EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
+          WHERE a.tenant_id = j.tenant_id
+            AND a.solution_job_id = j.id
+            AND a.artifact_sha256 = j.source_sha256
+       )
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+             WHERE s.tenant_id = j.tenant_id
+               AND s.solution_job_id = j.id
+               AND s.status = 'PASSED'
+               AND s.source_sha256 = j.source_sha256) = 21
+    ON CONFLICT (tenant_id, solution_job_id, evidence_bundle_sha256, verifier_id) DO NOTHING
+    RETURNING id, tenant_id, solution_job_id, verifier_id, assessment_state,
+              integrity_verdict, factual_verdict, release_authorization,
+              attestation, source_sha256, evidence_bundle_sha256, created_at
+  `;
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("Integrity assessment was not durably recorded: tenant/job/source/evidence binding, 21-stage receipt, job state, or idempotency check failed.");
+  }
+  return rows[0];
 }
 
 /** Persist a separately signed verifier result only against the exact stored evidence digest. */
@@ -554,7 +673,7 @@ import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDi
  */
 export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
-  const sql = await database();
+  const sql = await database("worker");
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
@@ -582,7 +701,7 @@ export async function recordEnterpriseStageEvidence(
   if (receiptInput.sourceSha256 !== claims.source_sha256) {
     throw new EnterpriseSolutionJobUnavailable("Stage receipt source digest does not match the signed worker dispatch.");
   }
-  const sql = await database();
+  const sql = await database("worker");
   const stageName = `Stage ${receiptInput.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[receiptInput.stageNumber - 1]}`;
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
@@ -679,9 +798,10 @@ export async function storeEnterpriseJobArtifact(
       CROSS JOIN tenant_context
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${claims.job_id}::uuid
-       AND j.status = 'RUNNING'
+       AND j.status = 'REVIEW_REQUIRED'
        AND j.worker_id = ${claims.worker_id}
        AND j.source_sha256 = ${claims.source_sha256}
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id AND s.status = 'PASSED') = 21
        AND NOT EXISTS (
          SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
           WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
@@ -713,7 +833,7 @@ export async function storeEnterpriseJobArtifact(
           CROSS JOIN tenant_context
          WHERE j.tenant_id = tenant_context.tenant_id
            AND j.id = ${metadata.jobId}::uuid
-           AND j.status = 'RUNNING'
+           AND j.status = 'REVIEW_REQUIRED'
            AND j.worker_id = ${metadata.workerId}
            AND j.source_sha256 = ${metadata.sourceSha256}
         ON CONFLICT (tenant_id, solution_job_id) DO NOTHING

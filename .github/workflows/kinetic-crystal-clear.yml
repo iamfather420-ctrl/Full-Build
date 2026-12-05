@@ -1,0 +1,53 @@
+name: SOLVEX Kinetic + Crystal Clear Compliance
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/kinetic-standalone-problem-intake-20261202
+    paths:
+      - "artifacts/api-server/src/kinetic-server.ts"
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - "artifacts/api-server/src/lib/crystal-clear-gate.ts"
+      - "artifacts/api-server/src/lib/universal-solution-engine.ts"
+      - "artifacts/api-server/src/lib/universal-solution-engine.test.ts"
+      - "artifacts/api-server/src/kinetic-server.test.ts"
+      - "src/brain/ParadoxTrackSession.ts"
+      - "src/brain/ParadoxTrackSession.test.ts"
+      - ".github/workflows/kinetic-crystal-clear.yml"
+      - "package.json"
+      - "bun.lock"
+  pull_request:
+    paths:
+      - "artifacts/api-server/src/kinetic-server.ts"
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - "artifacts/api-server/src/lib/crystal-clear-gate.ts"
+      - "artifacts/api-server/src/lib/universal-solution-engine.ts"
+      - "artifacts/api-server/src/lib/universal-solution-engine.test.ts"
+      - "artifacts/api-server/src/kinetic-server.test.ts"
+      - "src/brain/ParadoxTrackSession.ts"
+      - "src/brain/ParadoxTrackSession.test.ts"
+      - ".github/workflows/kinetic-crystal-clear.yml"
+      - "package.json"
+      - "bun.lock"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kinetic-crystal-clear-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  kinetic-crystal-clear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Execute Kinetic-to-Crystal-Clear integration tests
+        run: bun run test:kinetic && bun run test:universal-engine && bun run test:catalog-tracks

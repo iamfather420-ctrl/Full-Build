@@ -101,17 +101,13 @@ async function synthesizeParadox(
     .digest("hex");
 
   const accretion = getAccretionStatus();
-  const floorUSD = getPerSolutionFloor();
-  const submittedImpact = parseFloat(problem.paymentOffer) || 0;
 
   // Heuristic kernel — deterministic decision tree
   const paradoxState: ParadoxState = {
     category: problem.category,
     entropy,
     ageMs: Date.now() - new Date(problem.createdAt).getTime(),
-    accretionGapUSD: Math.max(0, floorUSD - submittedImpact),
     title: problem.title,
-    paymentOffer: problem.paymentOffer,
   };
   const resolution = resolveHeuristic(paradoxState);
 

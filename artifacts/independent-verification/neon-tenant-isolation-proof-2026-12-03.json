@@ -1,0 +1,148 @@
+{
+  "schema": "solvex.neon-tenant-isolation-proof.v1",
+  "executedDate": "2026-12-03",
+  "scope": "DISPOSABLE_SANDBOX_BRANCH_ONLY",
+  "environment": {
+    "provider": "Neon",
+    "projectId": "soft-grass-12820689",
+    "parentBranch": {
+      "name": "solvex-verification-sandbox",
+      "id": "br-late-fire-ayq1hxa0"
+    },
+    "testBranch": {
+      "name": "solvex-tenant-isolation-proof-20261203",
+      "id": "br-sweet-cake-ay95d261"
+    },
+    "endpointId": "ep-fragrant-heart-ayhmnyti",
+    "region": "aws-us-east-2",
+    "postgresVersion": "18.7",
+    "database": "neondb"
+  },
+  "migrations": [
+    {
+      "file": "0005_enterprise_problem_intake.sql",
+      "statements": 8,
+      "status": "APPLIED"
+    },
+    {
+      "file": "0006_enterprise_solution_jobs.sql",
+      "statements": 11,
+      "status": "APPLIED"
+    },
+    {
+      "file": "0007_enterprise_worker_dispatch_nonces.sql",
+      "statements": 7,
+      "status": "APPLIED"
+    },
+    {
+      "file": "0008_enterprise_independent_verifier.sql",
+      "statements": 5,
+      "status": "APPLIED"
+    },
+    {
+      "file": "0009_enterprise_runtime_least_privilege.sql",
+      "statements": 15,
+      "status": "APPLIED"
+    },
+    {
+      "file": "0010_enterprise_worker_least_privilege.sql",
+      "statements": 10,
+      "status": "APPLIED"
+    }
+  ],
+  "roles": [
+    {
+      "name": "solvex_enterprise_runtime",
+      "login": true,
+      "superuser": false,
+      "bypassRls": false,
+      "createRole": false,
+      "createDb": false,
+      "inherit": true,
+      "roleMembership": false
+    },
+    {
+      "name": "solvex_enterprise_worker",
+      "login": true,
+      "superuser": false,
+      "bypassRls": false,
+      "createRole": false,
+      "createDb": false,
+      "inherit": true,
+      "roleMembership": false
+    },
+    {
+      "name": "solvex_enterprise_verifier",
+      "login": true,
+      "superuser": false,
+      "bypassRls": false,
+      "createRole": false,
+      "createDb": false,
+      "inherit": true,
+      "roleMembership": false
+    },
+    {
+      "name": "solvex_ci_isolation",
+      "login": true,
+      "superuser": false,
+      "bypassRls": false,
+      "createRole": false,
+      "createDb": false,
+      "inherit": true,
+      "roleMembership": false
+    }
+  ],
+  "migrationVerification": {
+    "result": "ENTERPRISE_MIGRATIONS_VERIFIED",
+    "forcedRlsTables": 9,
+    "status": "PASS"
+  },
+  "verifierRoleCorrection": {
+    "status": "APPLIED",
+    "reason": "Initial read_write test-role provisioning left grants broader than the verifier allowlist.",
+    "action": "Revoked schema/table/sequence privileges and re-applied the exact migration-0008 verifier grants before rerunning the migration verifier."
+  },
+  "signedTenantIsolation": {
+    "result": "SIGNED_TENANT_ISOLATION_PASS",
+    "executedAs": "solvex_ci_isolation",
+    "tenantFixtures": [
+      "tenant-enterprise-demo",
+      "tenant-isolation-test-b"
+    ],
+    "forcedRlsTables": 9,
+    "checks": [
+      "direct connection identity is solvex_ci_isolation",
+      "test role is not superuser, BYPASSRLS, CREATEROLE, or CREATEDB",
+      "token issuer rejects a tenant outside the two fixed test tenants",
+      "tenant A sees only its own rows across all nine enterprise tables",
+      "tenant B sees only its own rows across all nine enterprise tables",
+      "cross-tenant INSERT is rejected",
+      "cross-tenant UPDATE is rejected",
+      "tampered HMAC signature is rejected",
+      "tampered token exposes zero tenant rows",
+      "missing authentication token exposes zero rows across all nine tables"
+    ]
+  },
+  "cleanup": {
+    "tables": [
+      "problem_submissions",
+      "problem_reviews",
+      "solution_jobs",
+      "solution_job_reviews",
+      "solution_job_stage_evidence",
+      "worker_dispatch_nonces",
+      "solution_job_artifacts",
+      "solution_job_verifications",
+      "verifier_attestation_nonces"
+    ],
+    "leftoverRowsByTable": 0,
+    "status": "PASS"
+  },
+  "limitations": [
+    "This was executed directly against a new child branch of the existing solvex-verification-sandbox Neon branch; it is not the separate frosty-hat disposable-isolation project.",
+    "The original disposable-isolation project returned a quota-exceeded response, so its configured branch could not be used for a direct query.",
+    "GitHub Actions still lacks SOLVEX_NEON_ISOLATION_TEST_ROLE_DATABASE_URL; its automated Neon integration step remains blocked until that repository secret is configured.",
+    "This proves database migration, least-privilege role, and signed tenant-isolation behavior in a disposable Neon branch. It does not independently prove customer-specific facts in the B2B solution."
+  ],
+  "signing": "UNSIGNED_TEST_EXECUTION_RECORD; no production signing key used"
+}

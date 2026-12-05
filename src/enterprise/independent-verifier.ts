@@ -118,3 +118,205 @@ export function enterpriseEvidenceBundleSha256(receipts: unknown[]): string {
   const validated = receipts.map(validateEnterpriseStageReceipt);
   return digest(canonical(validated));
 }
+
+type JsonRecord = Record<string, unknown>;
+
+function normalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as JsonRecord)
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([key, child]) => [key, normalize(child)]));
+  }
+  return value;
+}
+
+export function canonicalEnterpriseVerifierJson(value: unknown): string {
+  return JSON.stringify(normalize(value));
+}
+
+function sha256(bytes: Uint8Array | string): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function record(value: unknown): value is JsonRecord {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+type CheckState = "PASSED" | "FAILED" | "NOT_RUN";
+type FinancialClaimCheck = { id: string; state: CheckState; expected: number; observed: number };
+
+function findFinancialAssessment(value: unknown, budget = { visited: 0 }): JsonRecord | null {
+  if (!record(value) && !Array.isArray(value)) return null;
+  if (++budget.visited > 5000) return null;
+  if (record(value) && record(value.financialAssessment)) return value.financialAssessment;
+  for (const child of (Array.isArray(value) ? value : Object.values(value as JsonRecord))) {
+    const found = findFinancialAssessment(child, budget);
+    if (found) return found;
+  }
+  return null;
+}
+
+function verifyDeterministicFinancialClaims(bytes: Uint8Array): {
+  state: CheckState;
+  checks: FinancialClaimCheck[];
+  customerInputs: "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED" | "NOT_PRESENT";
+} {
+  let parsed: unknown;
+  try { parsed = JSON.parse(Buffer.from(bytes).toString("utf8")); }
+  catch { return { state: "NOT_RUN", checks: [], customerInputs: "NOT_PRESENT" }; }
+  const financial = findFinancialAssessment(parsed);
+  if (!financial) return { state: "NOT_RUN", checks: [], customerInputs: "NOT_PRESENT" };
+  const customer = financial.customerProvided;
+  const commercial = financial.proposedCommercialModel;
+  const arithmetic = financial.arithmetic;
+  if (!record(customer) || !record(commercial) || !record(arithmetic)) {
+    return { state: "FAILED", checks: [], customerInputs: "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED" };
+  }
+  const values = [customer.stuckAnnualContractUsd, customer.estimatedInternalDevelopmentCostUsd,
+    commercial.upfrontUsd, commercial.monthlyUsd, arithmetic.firstYearTotalUsd,
+    arithmetic.firstYearPriceVsInternalBuildEstimateDifferenceUsd, arithmetic.firstYearPriceAsPercentOfAtRiskArr];
+  if (values.some(v => typeof v !== "number" || !Number.isFinite(v) || v < 0) ||
+      Number(customer.stuckAnnualContractUsd) <= 0) {
+    return { state: "FAILED", checks: [], customerInputs: "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED" };
+  }
+  const candidates = [
+    { id: "FIRST_YEAR_TOTAL_USD", expected: Number(commercial.upfrontUsd) + Number(commercial.monthlyUsd) * 12, observed: Number(arithmetic.firstYearTotalUsd) },
+    { id: "PRICE_DIFFERENCE_VS_INTERNAL_ESTIMATE_USD", expected: Number(customer.estimatedInternalDevelopmentCostUsd) - Number(arithmetic.firstYearTotalUsd), observed: Number(arithmetic.firstYearPriceVsInternalBuildEstimateDifferenceUsd) },
+    { id: "FIRST_YEAR_PRICE_PERCENT_OF_AT_RISK_ARR", expected: Number(arithmetic.firstYearTotalUsd) / Number(customer.stuckAnnualContractUsd) * 100, observed: Number(arithmetic.firstYearPriceAsPercentOfAtRiskArr) },
+  ];
+  const checks = candidates.map(c => ({ ...c, state: Math.abs(c.expected - c.observed) < 1e-8 ? "PASSED" as const : "FAILED" as const }));
+  return { state: checks.every(c => c.state === "PASSED") ? "PASSED" : "FAILED", checks,
+    customerInputs: "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED" };
+}
+
+export interface IndependentVerifierAssessment {
+  state: "ASSESSMENT_COMPLETE" | "ASSESSMENT_BLOCKED";
+  integrity: "VERIFIED" | "FAILED";
+  factual_verdict: "UNVERIFIED";
+  release_authorization: "BLOCKED";
+  attestation: "NOT_ISSUED";
+  verifier_id: string;
+  job_id?: string;
+  source_sha256?: string;
+  evidence_bundle_sha256?: string;
+  blockers: string[];
+  checks: Record<string, "PASSED" | "FAILED" | "NOT_RUN">;
+  deterministic_financial_claims?: ReturnType<typeof verifyDeterministicFinancialClaims>;
+}
+
+/**
+ * Independent structural verifier. It recomputes the evidence-bundle and source
+ * artifact digests and checks the tenant/job/source binding and all 21 ordered
+ * stage receipts. It deliberately does NOT claim factual truth: stage receipts
+ * and worker-authored artifacts are not independent customer evidence.
+ */
+export function assessEnterpriseVerificationInput(
+  input: unknown,
+  verifierId: string,
+): IndependentVerifierAssessment {
+  const checks: Record<string, "PASSED" | "FAILED" | "NOT_RUN"> = {
+    input_shape: "NOT_RUN",
+    tenant_job_binding: "NOT_RUN",
+    source_artifact_digest: "NOT_RUN",
+    evidence_bundle_digest: "NOT_RUN",
+    ordered_stage_receipts: "NOT_RUN",
+    independent_customer_evidence: "NOT_RUN",
+    deterministic_financial_claims: "NOT_RUN",
+  };
+  const blocked = (blockers: string[], fields: Partial<IndependentVerifierAssessment> = {}): IndependentVerifierAssessment => ({
+    state: "ASSESSMENT_BLOCKED",
+    integrity: "FAILED",
+    factual_verdict: "UNVERIFIED",
+    release_authorization: "BLOCKED",
+    attestation: "NOT_ISSUED",
+    verifier_id: verifierId,
+    blockers,
+    checks,
+    ...fields,
+  });
+  if (!record(input) || !record(input.bundle) ||
+      typeof input.source_artifact_base64 !== "string" ||
+      typeof input.evidence_bundle_sha256 !== "string" ||
+      !SHA256.test(input.evidence_bundle_sha256) ||
+      typeof verifierId !== "string" || !verifierId.trim()) {
+    return blocked(["VERIFIER_INPUT_SHAPE_INVALID"]);
+  }
+  const bundle = input.bundle;
+  const artifact = bundle.artifact;
+  const stages = bundle.stages;
+  checks.input_shape = "PASSED";
+  if (typeof bundle.tenant_id !== "string" || !bundle.tenant_id.trim() ||
+      typeof bundle.job_id !== "string" || !bundle.job_id.trim() ||
+      typeof bundle.worker_id !== "string" || !bundle.worker_id.trim() ||
+      verifierId === bundle.worker_id ||
+      !record(artifact) || !Array.isArray(stages) ||
+      typeof bundle.source_sha256 !== "string" || !SHA256.test(bundle.source_sha256) ||
+      artifact.artifact_sha256 !== bundle.source_sha256 ||
+      !Number.isSafeInteger(artifact.size_bytes) || Number(artifact.size_bytes) < 1 ||
+      Number(artifact.size_bytes) > 20 * 1024 * 1024) {
+    return blocked(["TENANT_JOB_OR_ARTIFACT_BINDING_INVALID"], {
+      job_id: typeof bundle.job_id === "string" ? bundle.job_id : undefined,
+    });
+  }
+  checks.tenant_job_binding = "PASSED";
+  let artifactBytes: Buffer;
+  try {
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(input.source_artifact_base64)) {
+      return blocked(["SOURCE_ARTIFACT_ENCODING_INVALID"]);
+    }
+    artifactBytes = Buffer.from(input.source_artifact_base64, "base64");
+  } catch {
+    return blocked(["SOURCE_ARTIFACT_ENCODING_INVALID"]);
+  }
+  if (artifactBytes.length !== Number(artifact.size_bytes) ||
+      sha256(artifactBytes) !== bundle.source_sha256) {
+    checks.source_artifact_digest = "FAILED";
+    return blocked(["SOURCE_ARTIFACT_DIGEST_OR_SIZE_MISMATCH"]);
+  }
+  checks.source_artifact_digest = "PASSED";
+  if (sha256(canonicalEnterpriseVerifierJson(bundle)) !== input.evidence_bundle_sha256) {
+    checks.evidence_bundle_digest = "FAILED";
+    return blocked(["EVIDENCE_BUNDLE_DIGEST_MISMATCH"]);
+  }
+  checks.evidence_bundle_digest = "PASSED";
+  if (stages.length !== 21 || stages.some((stage, index) =>
+    !record(stage) ||
+    stage.stage_number !== index + 1 ||
+    stage.status !== "PASSED" ||
+    stage.source_sha256 !== bundle.source_sha256 ||
+    typeof stage.stage_name !== "string" ||
+    !Number.isFinite(stage.duration_ms) ||
+    !record(stage.customer_evidence))) {
+    checks.ordered_stage_receipts = "FAILED";
+    return blocked(["21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"]);
+  }
+  checks.ordered_stage_receipts = "PASSED";
+  // Recompute deterministic pricing arithmetic from immutable solution bytes.
+  // Customer-provided ARR/cost/timing inputs remain assertions, not external proof.
+  const deterministicFinancialClaims = verifyDeterministicFinancialClaims(artifactBytes);
+  checks.deterministic_financial_claims = deterministicFinancialClaims.state;
+  // No independently sourced, provenance-qualified customer evidence is attached.
+  checks.independent_customer_evidence = "NOT_RUN";
+  return {
+    state: "ASSESSMENT_COMPLETE",
+    integrity: "VERIFIED",
+    factual_verdict: "UNVERIFIED",
+    release_authorization: "BLOCKED",
+    attestation: "NOT_ISSUED",
+    verifier_id: verifierId,
+    job_id: String(bundle.job_id),
+    source_sha256: String(bundle.source_sha256),
+    evidence_bundle_sha256: input.evidence_bundle_sha256,
+    blockers: [
+      "INDEPENDENT_CUSTOMER_SOURCE_EVIDENCE_NOT_ATTACHED",
+      "FACTUAL_CLAIMS_NOT_INDEPENDENTLY_CORROBORATED",
+      "PRODUCTION_VERIFIER_SIGNING_CUSTODY_NOT_CONFIGURED",
+      "HUMAN_RELEASE_AUTHORIZATION_NOT_GRANTED",
+      ...(deterministicFinancialClaims.state === "FAILED" ? ["DETERMINISTIC_FINANCIAL_ARITHMETIC_CHECK_FAILED"] : []),
+      ...(deterministicFinancialClaims.state === "NOT_RUN" ? ["NO_SUPPORTED_DETERMINISTIC_FINANCIAL_CLAIMS_FOUND_IN_ARTIFACT"] : []),
+    ],
+    checks,
+    deterministic_financial_claims: deterministicFinancialClaims,
+  };
+}

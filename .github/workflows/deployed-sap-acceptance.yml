@@ -1,0 +1,77 @@
+name: Deployed SAP acceptance
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - "artifacts/api-server/src/lib/sap-saas-sandbox-runtime.ts"
+      - "artifacts/api-server/src/lib/sap-saas-connector.ts"
+      - ".github/workflows/deployed-sap-acceptance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deployed-acceptance:
+    if: "${{ github.ref == 'refs/heads/main' }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Wait for the exact Kinetic commit to become live
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          base="https://solvex-kinetic-120-clone.onrender.com"
+          live_commit=""
+          for attempt in $(seq 1 90); do
+            if status="$(curl -fsS --max-time 20 "$base/kinetic/sap-saas-connector/status" 2>/dev/null)"; then
+              live_commit="$(printf '%s' "$status" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("buildCommit") or "")')"
+              if [ "$live_commit" = "$EXPECTED_COMMIT" ]; then
+                echo "Kinetic is serving expected commit $EXPECTED_COMMIT"
+                break
+              fi
+            fi
+            echo "Waiting for Kinetic deployment: expected=$EXPECTED_COMMIT live=${live_commit:-unavailable} attempt=$attempt/90"
+            sleep 10
+          done
+          if [ "$live_commit" != "$EXPECTED_COMMIT" ]; then
+            echo "BLOCKED: Kinetic did not report the expected commit within 15 minutes."
+            exit 2
+          fi
+      - name: Execute fixed in-memory SAP sandbox acceptance cases
+        run: |
+          set -euo pipefail
+          base="https://solvex-kinetic-120-clone.onrender.com"
+          code="$(curl -sS --max-time 60 -o acceptance.json -w '%{http_code}' -X POST "$base/kinetic/sap-saas-connector/acceptance" -H 'content-type: application/json' --data '{}')"
+          echo "acceptance_http=${code}"
+          if [ "$code" != "200" ]; then
+            echo "BLOCKED: deployed sandbox acceptance did not return 200."
+            python3 -c 'import pathlib; print(pathlib.Path("acceptance.json").read_text()[:500])'
+            exit 2
+          fi
+          python3 - <<'PY'
+          import json
+          body=json.load(open("acceptance.json"))
+          cases=body.get("cases") or []
+          print(json.dumps({
+            "contract": body.get("contract"),
+            "executedAt": body.get("executedAt"),
+            "executionEnvironment": body.get("executionEnvironment"),
+            "externalSystemsContacted": body.get("externalSystemsContacted"),
+            "persisted": body.get("persisted"),
+            "productionWriteAuthorized": body.get("productionWriteAuthorized"),
+            "releaseAuthorized": body.get("releaseAuthorized"),
+            "passed": [item.get("id") for item in cases if item.get("passed") is True],
+            "failed": [item.get("id") for item in cases if item.get("passed") is not True],
+          }, indent=2))
+          if body.get("externalSystemsContacted") is not False or body.get("persisted") is not False:
+            raise SystemExit("sandbox side-effect boundary changed")
+          if body.get("productionWriteAuthorized") is not False or body.get("releaseAuthorized") is not False:
+            raise SystemExit("release boundary changed")
+          if [item.get("id") for item in cases if item.get("passed") is True] != [str(i) for i in range(1,11)]:
+            raise SystemExit("not all ten deployed cases passed")
+          PY

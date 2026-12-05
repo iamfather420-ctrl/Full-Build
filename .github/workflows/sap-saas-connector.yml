@@ -1,0 +1,32 @@
+name: SAP SaaS Connector Sandbox
+on:
+  pull_request:
+    paths:
+      - "artifacts/api-server/src/lib/sap-saas-connector.ts"
+      - "artifacts/api-server/src/lib/sap-saas-connector.test.ts"
+      - "artifacts/api-server/src/lib/sap-saas-sandbox-runtime.ts"
+      - "artifacts/api-server/src/lib/sap-saas-solution.ts"
+      - "artifacts/api-server/src/lib/sap-saas-solution.test.ts"
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - "artifacts/api-server/src/kinetic-server.test.ts"
+      - "package.json"
+      - ".github/workflows/sap-saas-connector.yml"
+  push:
+    branches: [main]
+    paths:
+      - "artifacts/api-server/src/lib/sap-saas-connector.ts"
+      - "artifacts/api-server/src/lib/sap-saas-connector.test.ts"
+      - "artifacts/api-server/src/lib/sap-saas-sandbox-runtime.ts"
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - "package.json"
+jobs:
+  connector-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - run: bun install --frozen-lockfile
+      - run: bun run test:sap-saas-connector
+      - run: bun run test:kinetic

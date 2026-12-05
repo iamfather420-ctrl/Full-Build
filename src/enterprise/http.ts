@@ -1,4 +1,6 @@
 import { Router, type Request } from "express";
+import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery";
+import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl } from "./business-node-mesh";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
@@ -13,8 +15,10 @@ import {
   reviewEnterpriseSolutionJob,
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
+  getEnterpriseSourceArtifactForVerifier,
+  recordEnterpriseIntegrityAssessment,
 } from "./solution-jobs.js";
-import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, workerAuthorityBodyRejected, EnterpriseWorkerDispatchRejected } from "./worker.js";
+import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
 
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -47,6 +51,186 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
 
 export const enterpriseRouter = Router();
 
+async function requestIndependentIntegrityAssessment(principal: EnterprisePrincipal, jobId: string) {
+  const baseUrl = process.env.SOLVEX_INDEPENDENT_VERIFIER_URL?.trim();
+  const token = process.env.SOLVEX_INDEPENDENT_VERIFIER_TOKEN ?? "";
+  if (!baseUrl || token.length < 32) {
+    throw new EnterpriseSolutionJobUnavailable("Independent verifier service is not configured; assessment is fail-closed.");
+  }
+  const input = await getEnterpriseSourceArtifactForVerifier(
+    { tenantId: principal.tenantId }, jobId,
+  );
+  let endpoint: URL;
+  try { endpoint = new URL("/verify", baseUrl); }
+  catch { throw new EnterpriseSolutionJobUnavailable("Independent verifier URL is invalid."); }
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      bundle: input.bundle,
+      evidence_bundle_sha256: input.evidenceBundleSha256,
+      source_artifact_base64: Buffer.from(input.sourceArtifact).toString("base64"),
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) {
+    throw new EnterpriseSolutionJobUnavailable(`Independent verifier returned HTTP ${response.status}; assessment is not confirmed.`);
+  }
+  const assessment = await response.json() as Record<string, unknown>;
+  if (assessment.state !== "ASSESSMENT_COMPLETE" ||
+      assessment.integrity !== "VERIFIED" ||
+      assessment.factual_verdict !== "UNVERIFIED" ||
+      assessment.release_authorization !== "BLOCKED" ||
+      assessment.attestation !== "NOT_ISSUED" ||
+      assessment.job_id !== jobId ||
+      assessment.source_sha256 !== input.sourceSha256 ||
+      assessment.evidence_bundle_sha256 !== input.evidenceBundleSha256) {
+    throw new EnterpriseSolutionJobUnavailable("Independent verifier response failed tenant/job/digest/status binding checks.");
+  }
+  return assessment;
+}
+
+
+
+/** Five business-owned node entitlements. Only verified OWNER/ADMIN principals may allocate them. */
+
+enterpriseRouter.get("/node-enroll", (req, res) => {
+  res.setHeader("Cache-Control", "no-store, max-age=0");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  const token = typeof req.query.token === "string" && req.query.token.length <= 256 ? req.query.token : "";
+  const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOLVEX Node Enrollment</title></head><body><h1>SOLVEX business node enrollment</h1><p>Activate this business-assigned node on this device.</p><label>Device label <input id="label" maxlength="120" value="Business device"></label><button id="activate">Generate device identity and activate</button><pre id="status">Waiting for activation.</pre><script>const token=' + JSON.stringify(token) + ';const status=document.querySelector("#status");document.querySelector("#activate").addEventListener("click",async()=>{const button=document.querySelector("#activate");button.disabled=true;try{if(!token)throw new Error("Enrollment token missing");const pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);const spki=await crypto.subtle.exportKey("spki",pair.publicKey);const bytes=new Uint8Array(spki);let binary="";for(const b of bytes)binary+=String.fromCharCode(b);const pem="-----BEGIN PUBLIC KEY-----\\n"+btoa(binary).match(/.{1,64}/g).join("\\n")+"\\n-----END PUBLIC KEY-----";const db=await new Promise((resolve,reject)=>{const request=indexedDB.open("solvex-node-identity",1);request.onupgradeneeded=()=>request.result.createObjectStore("keys");request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});await new Promise((resolve,reject)=>{const tx=db.transaction("keys","readwrite");tx.objectStore("keys").put(pair.privateKey,"node-private-key");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});const response=await fetch("/api/enterprise/node-enrollment/activate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:token,device_id:crypto.randomUUID(),device_label:document.querySelector("#label").value,public_key_pem:pem})});const body=await response.json();if(!response.ok)throw new Error(body.reason||body.state||"Activation rejected");status.textContent="NODE ACTIVATED\\nNode: "+body.node_number+"\\nKey fingerprint: "+body.key_fingerprint_sha256+"\\nNon-exportable private key stored on this device."; await new Promise((resolve,reject)=>{const tx=db.transaction("keys","readwrite");tx.objectStore("keys").put(body.node_id,"node-id");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);}); }catch(error){status.textContent="ACTIVATION FAILED: "+error.message;button.disabled=false;}});</script></body></html>';
+  res.status(200).type("html").send(html);
+});
+
+enterpriseRouter.get("/nodes", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const nodes = await listBusinessNodes(principal);
+    res.status(200).json({ state: "TENANT_SCOPED_NODE_INVENTORY", included_node_allowance: 5, nodes });
+  } catch (error) {
+    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INVENTORY_UNAVAILABLE", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+enterpriseRouter.post("/nodes/initialize", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED", nodes_issued: 0, payments_enabled: false }); return; }
+  try {
+    res.status(200).json(await issueNodePack(principal));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "unknown";
+    const blocked = reason.startsWith("SOFTWARE_") || reason.startsWith("ENTITLEMENT_") || reason.startsWith("NODE_PACK_") || reason === "BUSINESS_ADMIN_AUTHORITY_REQUIRED";
+    res.status(blocked ? 409 : error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({
+      state: "NODE_PACK_ISSUANCE_BLOCKED",
+      reason,
+      payments_enabled: false,
+      nodes_issued: 0,
+    });
+  }
+});
+
+enterpriseRouter.post("/node-heartbeat", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    res.status(200).json(await acceptNodeHeartbeat({ nodeId: String(req.body?.node_id ?? ""), issuedAt: String(req.body?.issued_at ?? ""), signature: String(req.body?.signature ?? "") }));
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_HEARTBEAT" }); return; }
+    res.status(401).json({ state: "HEARTBEAT_REJECTED", reason: error instanceof Error ? error.message : "unknown", mesh_executed: false });
+  }
+});
+
+enterpriseRouter.post("/node-message", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    res.status(200).json(await acceptNodeMessage({ fromNodeId: String(req.body?.from_node_id ?? ""), toNodeNumber: Number(req.body?.to_node), body: String(req.body?.body ?? ""), signature: String(req.body?.signature ?? "") }));
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_MESSAGE" }); return; }
+    res.status(401).json({ state: "NODE_MESSAGE_REJECTED", reason: error instanceof Error ? error.message : "unknown", mesh_executed: false });
+  }
+});
+
+enterpriseRouter.get("/nodes/mesh", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const mesh = await readMeshControl(principal);
+    res.status(200).json({ state: "NODE_MESH_STATUS", ...mesh.control, migration: mesh.migration, nodes: mesh.nodes });
+  } catch (error) {
+    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_MESH_UNAVAILABLE", reason: error instanceof Error ? error.message : "unknown", mesh_executed: false });
+  }
+});
+
+enterpriseRouter.get("/node-console", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.type("html").send(`<!doctype html><html><head><meta charset="utf-8"><title>SOLVEX node console</title></head><body><h1>Node console</h1><p>Signs a heartbeat with the non-exportable key stored on this device.</p><button id="beat">Send signed heartbeat</button><pre id="out">Waiting.</pre><script>
+document.querySelector("#beat").addEventListener("click", async () => {
+  const out = document.querySelector("#out");
+  try {
+    const db = await new Promise((resolve, reject) => { const request = indexedDB.open("solvex-node-identity", 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+    const stored = await new Promise((resolve, reject) => { const tx = db.transaction("keys"); const store = tx.objectStore("keys"); const keyReq = store.get("node-private-key"); const idReq = store.get("node-id"); keyReq.onsuccess = () => { idReq.onsuccess = () => resolve({ key: keyReq.result, id: idReq.result }); }; keyReq.onerror = () => reject(keyReq.error); });
+    if (!stored.key || !stored.id) throw new Error("This device is not enrolled.");
+    const issuedAt = new Date().toISOString();
+    const payload = "SOLVEX_NODE_HEARTBEAT_V1\\n" + stored.id + "\\n" + issuedAt;
+    const raw = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, stored.key, new TextEncoder().encode(payload));
+    const bytes = new Uint8Array(raw); let binary = ""; for (const b of bytes) binary += String.fromCharCode(b);
+    const signature = btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    const response = await fetch("/api/enterprise/node-heartbeat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ node_id: stored.id, issued_at: issuedAt, signature }) });
+    const body = await response.json();
+    out.textContent = response.ok ? body.state + "\\nmesh_executed=" + body.mesh_executed : (body.reason || body.state);
+  } catch (error) { out.textContent = error.message; }
+});
+</script></body></html>`);
+});
+enterpriseRouter.post("/nodes/:nodeNumber/invite", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  const nodeNumber = Number(req.params.nodeNumber);
+  try {
+    const invitation = await inviteBusinessNode(principal, nodeNumber, req.body?.email);
+    const mail = DaisyAuthEmailDelivery.fromEnvironment();
+    try {
+      await mail.sendNodeEnrollmentInvite(invitation.email, nodeNumber, invitation.enrollment_url);
+    } catch {
+      res.status(503).json({ state: "INVITATION_EMAIL_NOT_SENT", node_number: nodeNumber, entitlement_state: "INVITED", retry_required: true, token_disclosed: false });
+      return;
+    }
+    res.status(202).json({ state: "NODE_INVITATION_SENT", node_number: nodeNumber, recipient: invitation.email, expires_in_seconds: invitation.expires_in_seconds, enrollment_token_disclosed: false });
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_INVITATION", reason: error.message }); return; }
+    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INVITATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+enterpriseRouter.post("/nodes/:nodeNumber/revoke", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const result = await revokeBusinessNode(principal, Number(req.params.nodeNumber));
+    res.status(200).json({ state: "NODE_REVOKED", ...result });
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_NUMBER" }); return; }
+    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_REVOCATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+/** Public one-time-token exchange; the invite token is consumed atomically and is not a tenant selector. */
+enterpriseRouter.post("/node-enrollment/activate", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const result = await activateBusinessNode({ token: req.body?.token, deviceId: req.body?.device_id, deviceLabel: req.body?.device_label, publicKey: req.body?.public_key_pem });
+    res.status(200).json(result);
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_ENROLLMENT", reason: error.message }); return; }
+    res.status(409).json({ state: "NODE_ENROLLMENT_REJECTED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+
 enterpriseRouter.get("/readyz", async (_req, res) => {
   const probe = await probeEnterpriseDatabase();
   res.setHeader("Cache-Control", "no-store");
@@ -54,7 +238,7 @@ enterpriseRouter.get("/readyz", async (_req, res) => {
     status: probe.ready ? "ready" : "not_ready",
     reason: probe.reason,
     database: { connected: probe.ready },
-    worker: { configured: enterpriseWorkerConfigured() },
+    worker: { configured: enterpriseWorkerRemoteConfigured() },
     publication: "NOT_AUTHORIZED",
     payments_enabled: false,
   });
@@ -84,7 +268,7 @@ enterpriseRouter.get("/session", (req, res) => {
     capabilities: {
       problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
       solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED",
-      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       solution_generation: "TENANT_SCOPED_ANALYSIS_EXTERNAL_GATES_BLOCK",
       marketplace_orders: "NOT_CONNECTED",
       publication: "NOT_AUTHORIZED",
@@ -218,7 +402,7 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
       state: "SOLUTION_JOB_QUEUED",
       job,
       pipeline_stages_initialized: job.initialized_stages,
-      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       next_step: "SEPARATELY_AUTHENTICATED_TENANT_ISOLATED_WORKER_REQUIRED",
     });
   } catch (error) {
@@ -278,6 +462,51 @@ enterpriseRouter.post("/solution-jobs/:jobId/review", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "SOLUTION_REVIEW_NOT_CONFIRMED" });
+  }
+});
+
+
+/** Runs a separately deployed integrity assessment. It cannot assert factual truth or authorize release. */
+enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "INDEPENDENT_ASSESSMENT_AUTHORITY_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const assessment = await requestIndependentIntegrityAssessment(principal, req.params.jobId);
+    const persistence = await recordEnterpriseIntegrityAssessment({
+      tenantId: principal.tenantId,
+      jobId: req.params.jobId,
+      assessment: assessment as Parameters<typeof recordEnterpriseIntegrityAssessment>[0]["assessment"],
+    });
+    res.status(200).json({
+      state: "INDEPENDENT_INTEGRITY_ASSESSMENT_COMPLETE",
+      assessment,
+      persistence: { status: "PERSISTED", id: persistence.id },
+      factual_verification: "UNVERIFIED",
+      release_authorization: "BLOCKED",
+      production_signature: "NOT_ISSUED",
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "INDEPENDENT_ASSESSMENT_BLOCKED", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "INDEPENDENT_ASSESSMENT_INPUT_INCOMPLETE", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "INDEPENDENT_ASSESSMENT_NOT_CONFIRMED" });
   }
 });
 
@@ -341,7 +570,7 @@ enterpriseRouter.get("/solution-jobs/:jobId", async (req, res) => {
     res.status(200).json({
       state: "TENANT_SCOPED_SOLUTION_JOB",
       job,
-      worker_dispatch: enterpriseWorkerConfigured() ? "CONNECTED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       publication_authorization: "NOT_GRANTED",
     });
   } catch (error) {
@@ -417,7 +646,7 @@ enterpriseRouter.post("/internal/solution-jobs/:jobId/run", async (req, res) => 
     res.status(401).json({ state: "WORKER_AUTHENTICATION_REQUIRED" });
     return;
   }
-  if (!enterpriseWorkerConfigured()) {
+  if (!enterpriseWorkerRemoteConfigured()) {
     res.status(503).json({ state: "WORKER_NOT_CONFIGURED" });
     return;
   }
@@ -426,24 +655,20 @@ enterpriseRouter.post("/internal/solution-jobs/:jobId/run", async (req, res) => 
     return;
   }
   try {
-    const dispatch = await authorizeEnterpriseDispatch(token);
-    if (dispatch.claims.job_id.toLowerCase() !== req.params.jobId.toLowerCase()) {
-      res.status(403).json({ state: "WORKER_JOB_MISMATCH" });
-      return;
-    }
-    const result = await dispatchEnterpriseSolutionJob(dispatch);
+    const result = await dispatchEnterpriseSolutionJobRemote(token, req.params.jobId);
     res.status(200).json(result);
   } catch (error) {
-    if (error instanceof EnterpriseWorkerDispatchRejected) {
-      res.status(401).json({ state: "WORKER_AUTHENTICATION_REQUIRED" });
+    if (error instanceof EnterpriseRemoteWorkerDispatchError) {
+      const status = [401, 403, 409, 503].includes(error.status) ? error.status : 503;
+      res.status(status).json({ state: error.state });
       return;
     }
     if (error instanceof EnterpriseSolutionJobConflict) {
-      res.status(409).json({ state: "SOLUTION_JOB_NOT_RUN", message: error.message });
+      res.status(409).json({ state: "SOLUTION_JOB_NOT_RUN" });
       return;
     }
     if (error instanceof EnterpriseSolutionJobUnavailable) {
-      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+      res.status(503).json({ state: "WORKER_DISPATCH_UNCONFIRMED" });
       return;
     }
     res.status(503).json({ state: "SOLUTION_JOB_NOT_SCORED" });

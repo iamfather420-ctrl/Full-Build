@@ -2,34 +2,47 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import test from "node:test";
 
-function request(port: number, path: string, method = "GET", headers: Record<string, string> = {}) {
-  return fetch(`http://127.0.0.1:${port}${path}`, { method, headers });
-}
-
 test("standalone worker remains blocked without dedicated identity and dispatch trust", async () => {
   const port = 19000 + Math.floor(Math.random() * 500);
+  const env = { ...process.env, PORT: String(port) };
+  for (const key of [
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE",
+    "SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256",
+    "SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES",
+    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS",
+    "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+    "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
+    "SOLVEX_KINETIC_URL",
+    "SOLVEX_ENTERPRISE_WORKER_ID",
+    "SOLVEX_ENTERPRISE_WORKER_PROFILE",
+  ]) delete env[key];
   const child = spawn("./node_modules/.bin/tsx", ["services/enterprise-worker.ts"], {
-    env: { ...process.env, PORT: String(port) },
+    env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("worker did not start")), 5_000);
       child.stdout.on("data", chunk => {
-        if (String(chunk).includes("enterprise worker listening")) {
-          clearTimeout(timer);
-          resolve();
-        }
+        if (String(chunk).includes("enterprise worker listening")) { clearTimeout(timer); resolve(); }
       });
       child.once("exit", code => reject(new Error(`worker exited before startup: ${code}`)));
     });
-    const health = await request(port, "/healthz");
+    const health = await fetch(`http://127.0.0.1:${port}/healthz`);
     assert.equal(health.status, 503);
-    assert.deepEqual(await health.json(), {
-      status: "blocked",
-      reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE",
-    });
-    const execute = await request(port, "/execute", "POST", { authorization: "Bearer invalid" });
+    const blocked = await health.json() as { status: string; reason: string; missing: string[] };
+    assert.equal(blocked.status, "blocked");
+    assert.equal(blocked.reason, "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE");
+    for (const name of [
+      "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
+      "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+      "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
+      "SOLVEX_KINETIC_URL",
+      "SOLVEX_ENTERPRISE_WORKER_ID",
+      "SOLVEX_ENTERPRISE_WORKER_PROFILE",
+    ]) assert.ok(blocked.missing.includes(name), name);
+    const execute = await fetch(`http://127.0.0.1:${port}/execute`, { method: "POST", headers: { authorization: "Bearer invalid" } });
     assert.equal(execute.status, 503);
     assert.deepEqual(await execute.json(), { state: "WORKER_NOT_CONFIGURED" });
   } finally {

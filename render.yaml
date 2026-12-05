@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: solvex-kinetic-120-clone
+    runtime: docker
+    repo: https://github.com/iamfather420-ctrl/Full-Build
+    branch: main
+    plan: free
+    region: ohio
+    dockerfilePath: ./Dockerfile.kinetic
+    dockerContext: .
+    autoDeploy: true
+    envVars:
+      - key: SOLVEX_SANDBOX_VERIFIER
+        value: /app/sandbox/verify-source.mjs

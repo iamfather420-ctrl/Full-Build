@@ -1,0 +1,59 @@
+name: Enterprise Worker Integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/enterprise/**"
+      - "services/enterprise-worker.ts"
+      - "services/enterprise-worker.test.ts"
+      - "Dockerfile.enterprise-worker"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/enterprise-worker-validation.yml"
+  push:
+    branches: [fix/enterprise-remote-worker-dispatch-20261202]
+    paths:
+      - "src/enterprise/**"
+      - "services/enterprise-worker.ts"
+      - "services/enterprise-worker.test.ts"
+      - "Dockerfile.enterprise-worker"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/enterprise-worker-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install exact dependencies
+        run: bun install --frozen-lockfile
+      - name: Test standalone worker HTTP boundary
+        run: bun run test:enterprise-worker-service
+      - name: Test authenticated remote dispatch transport
+        run: bun run test:enterprise-worker-remote
+
+      - name: Test signed worker dispatch trust boundary
+        run: bun run test:enterprise-worker-boundary
+
+      - name: Test independent verifier attestation trust boundary
+        run: bun run test:enterprise-verifier-boundary
+
+      - name: Test tenant-scoped artifact integrity and tamper rejection
+        run: bun run test:enterprise-artifact-store
+      - name: Test existing enterprise solution-job contract
+        run: bun run test:enterprise-solution-jobs
+      - name: TypeScript validation
+        run: bun run lint
+      - name: Build worker container without publishing
+        run: docker build --platform linux/amd64 -f Dockerfile.enterprise-worker --tag solvex-enterprise-worker:ci .

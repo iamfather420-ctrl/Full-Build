@@ -242,11 +242,14 @@ export class Z3FormalProofEngine {
     const solverEngine = 'Microsoft Research Z3 WASM (z3-solver)';
     const solverVersion = 'z3-solver package version resolved by lockfile';
 
+    let cleanupZ3: (() => Promise<void>) | undefined;
     try {
       // This path deliberately executes the submitted SMT-LIB with Z3. It does
       // not infer results from string patterns or trust expectedResult as output.
-      const { init } = await import('z3-solver');
+      // z3-solver's package main is the Node build. The "/node" suffix is not an export.
+      const { init, killThreads } = await import('z3-solver');
       const z3 = await init();
+      cleanupZ3 = async () => { await killThreads(z3.em); };
       const context = new z3.Context(`proof_${theoremId.replace(/[^a-zA-Z0-9_-]/g, '_')}_${timestamp}`);
       const solver = new context.Solver();
       await solver.fromString(smtScript);
@@ -272,6 +275,17 @@ export class Z3FormalProofEngine {
       // Missing WASM, malformed SMT, and runtime exceptions fail closed.
       solverResult = 'error';
       errorMessage = err?.message || String(err);
+    } finally {
+      // Z3's Node worker threads keep the process alive unless explicitly stopped.
+      // Shutdown is process hygiene. A cleanup failure must not erase a solver result
+      // that already completed.
+      if (cleanupZ3) {
+        try {
+          await cleanupZ3();
+        } catch {
+          // ignore
+        }
+      }
     }
 
     const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
