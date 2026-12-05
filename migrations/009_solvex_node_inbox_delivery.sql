@@ -13,8 +13,6 @@ CREATE INDEX IF NOT EXISTS business_node_messages_inbox_idx
   ON solvex_enterprise.business_node_messages(tenant_id, to_node, accepted_at)
   WHERE delivered_at IS NULL;
 
-DROP FUNCTION IF EXISTS solvex_enterprise.record_business_node_message(uuid, integer, integer, text, character, text, character);
-
 CREATE OR REPLACE FUNCTION solvex_enterprise.record_business_node_message(
   p_tenant_id uuid, p_client_message_id uuid, p_issued_at timestamptz,
   p_from_node integer, p_to_node integer, p_body text,
