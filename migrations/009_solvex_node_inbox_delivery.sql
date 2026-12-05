@@ -56,7 +56,7 @@ BEGIN
 
   IF jsonb_array_length(v_messages) > 0 THEN
     v_event_sha256 := encode(
-      public.digest(convert_to('NODE_INBOX_DELIVERED' || E'\\n' || v_messages::text, 'UTF8'), 'sha256'),
+      public.digest(convert_to('NODE_INBOX_DELIVERED' || E'\n' || v_messages::text, 'UTF8'), 'sha256'),
       'hex'
     )::char(64);
     PERFORM solvex_enterprise.append_business_node_audit(
