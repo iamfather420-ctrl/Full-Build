@@ -219,28 +219,6 @@ router.get(["/", "/customer"], (_req, res) => {
 async function runCustomerProof(problem: { title: string; description: string; category: string }) {
   const paradoxEater = ingestWithParadoxEater(problem);
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
-  // Bind the completed Kinetic/Tether execution trace to the existing 54-worker
-  // shared-memory grid. Only digests and execution identifiers are broadcast;
-  // worker responsiveness is coordination telemetry, never semantic proof.
-  const tetherTraceDigest = createHash("sha256").update(JSON.stringify({
-    contract: "SOLVEX_KINETIC_EXECUTION_TETHER_SYNC_V1",
-    tenantIdSha256: createHash("sha256").update(universalEngine.tenantId).digest("hex"),
-    problemId: universalEngine.problemId,
-    selectedParadoxIds: catalogExecution.selectedParadoxIds,
-    executedNodeIds: [...catalogExecution.executedNodeIds, ...adapterNodeExecution.executedNodeIds].sort(),
-    failedNodeIds: [...catalogExecution.failedNodeIds, ...adapterNodeExecution.failedNodeIds].sort(),
-    catalogTracks: catalogExecution.tracks.map((track) => ({
-      paradoxCode: track.paradoxCode,
-      disposition: track.disposition,
-      nodes: track.nodes.map((node) => ({
-        nodeId: node.nodeId,
-        inputSha256: node.inputSha256,
-        outputSha256: node.outputSha256,
-        evidenceSha256: node.evidenceSha256,
-      })),
-    })),
-  })).digest("hex");
-  const tetherSynchronization = await triggerConsensusProbe(tetherTraceDigest);
 
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
@@ -403,6 +381,28 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
     },
   });
+  // Bind the completed Kinetic/Tether execution trace to the existing 54-worker
+  // shared-memory grid. Only digests and execution identifiers are broadcast;
+  // worker responsiveness is coordination telemetry, never semantic proof.
+  const tetherTraceDigest = createHash("sha256").update(JSON.stringify({
+    contract: "SOLVEX_KINETIC_EXECUTION_TETHER_SYNC_V1",
+    tenantIdSha256: createHash("sha256").update(universalEngine.tenantId).digest("hex"),
+    problemId: universalEngine.problemId,
+    selectedParadoxIds: catalogExecution.selectedParadoxIds,
+    executedNodeIds: [...catalogExecution.executedNodeIds, ...adapterNodeExecution.executedNodeIds].sort(),
+    failedNodeIds: [...catalogExecution.failedNodeIds, ...adapterNodeExecution.failedNodeIds].sort(),
+    catalogTracks: catalogExecution.tracks.map((track) => ({
+      paradoxCode: track.paradoxCode,
+      disposition: track.disposition,
+      nodes: track.nodes.map((node) => ({
+        nodeId: node.nodeId,
+        inputSha256: node.inputSha256,
+        outputSha256: node.outputSha256,
+        evidenceSha256: node.evidenceSha256,
+      })),
+    })),
+  })).digest("hex");
+  const tetherSynchronization = await triggerConsensusProbe(tetherTraceDigest);
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
