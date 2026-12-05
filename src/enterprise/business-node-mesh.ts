@@ -116,8 +116,11 @@ export function heartbeatPayload(tenantId: string, nodeId: string, issuedAt: str
   return `SOLVEX_NODE_HEARTBEAT_V1\n${tenantId}\n${nodeId}\n${issuedAt}`;
 }
 
-export function messagePayload(tenantId: string, fromNode: number, toNode: number, body: string): string {
-  return `SOLVEX_NODE_MESSAGE_V1\n${tenantId}\n${fromNode}\n${toNode}\n${digest(body)}`;
+export function messagePayload(tenantId: string, messageId: string, issuedAt: string, fromNode: number, toNode: number, body: string): string {
+  return `SOLVEX_NODE_MESSAGE_V1\n${tenantId}\n${messageId}\n${issuedAt}\n${fromNode}\n${toNode}\n${digest(body)}`;
+}
+export function inboxPayload(tenantId: string, nodeId: string, issuedAt: string): string {
+  return `SOLVEX_NODE_INBOX_V1\n${tenantId}\n${nodeId}\n${issuedAt}`;
 }
 
 export function signNodePayload(privateKeyPem: string, payload: string): string {
@@ -232,8 +235,10 @@ export async function acceptNodeHeartbeat(input: { tenantId: string; nodeId: str
   return { state: "HEARTBEAT_ACCEPTED", node_id: input.nodeId, mesh_executed: false };
 }
 
-export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: string; toNodeNumber: number; body: string; signature: string }) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.tenantId) || !/^[0-9a-f-]{36}$/i.test(input.fromNodeId) || !Number.isInteger(input.toNodeNumber) || input.toNodeNumber < 1 || input.toNodeNumber > 5) throw new TypeError("A sender node and destination node are required.");
+export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: string; messageId: string; issuedAt: string; toNodeNumber: number; body: string; signature: string }) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.tenantId) || !/^[0-9a-f-]{36}$/i.test(input.fromNodeId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.messageId) || !Number.isInteger(input.toNodeNumber) || input.toNodeNumber < 1 || input.toNodeNumber > 5) throw new TypeError("A tenant, sender, message id, and destination node are required.");
+  const issuedMs = Date.parse(input.issuedAt);
+  if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 60_000) throw new BusinessNodeMeshUnavailable("MESSAGE_REQUEST_STALE");
   if (input.body.length < 1 || input.body.length > 4000) throw new TypeError("Message body must be 1 to 4000 characters.");
   const sql = await database();
   const found = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
@@ -242,21 +247,51 @@ export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: s
   const sender = found[0] as { tenant_id: string; node_number: number; public_key_pem: string } | undefined;
   if (!sender) throw new BusinessNodeMeshUnavailable("SENDER_NODE_NOT_ACTIVE");
   const fromNode = Number(sender.node_number);
-  const payload = messagePayload(input.tenantId, fromNode, input.toNodeNumber, input.body);
+  const payload = messagePayload(input.tenantId, input.messageId, input.issuedAt, fromNode, input.toNodeNumber, input.body);
   if (fromNode === input.toNodeNumber || !verifyNodeSignature(String(sender.public_key_pem), payload, input.signature)) throw new BusinessNodeMeshUnavailable("MESSAGE_SIGNATURE_REJECTED");
   const destination = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
     SELECT n.node_number FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
     WHERE n.tenant_id::text = ctx.tenant_id AND n.node_number = ${input.toNodeNumber} AND n.state = 'ACTIVE'`;
   if (destination.length !== 1) throw new BusinessNodeMeshUnavailable("DESTINATION_NODE_NOT_ACTIVE");
   const bodySha = digest(input.body);
-  const event = { from: fromNode, to: input.toNodeNumber, bodySha256: bodySha };
+  const event = { messageId: input.messageId, issuedAt: input.issuedAt, from: fromNode, to: input.toNodeNumber, bodySha256: bodySha };
   const eventSha256 = digest(`NODE_MESSAGE_ACCEPTED\n${JSON.stringify(event)}`);
   const stored = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
     SELECT solvex_enterprise.record_business_node_message(
-      ctx.tenant_id::uuid, ${fromNode}, ${input.toNodeNumber}, ${input.body}, ${bodySha}, ${input.signature}, ${eventSha256}
+      ctx.tenant_id::uuid, ${input.messageId}::uuid, ${input.issuedAt}::timestamptz, ${fromNode}, ${input.toNodeNumber}, ${input.body}, ${bodySha}, ${input.signature}, ${eventSha256}
     ) AS recorded FROM ctx`;
-  if (stored[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("NODE_MESSAGE_AND_AUDIT_NOT_RECORDED");
-  return { state: "NODE_MESSAGE_ACCEPTED", from_node: fromNode, to_node: input.toNodeNumber, body_sha256: bodySha, mesh_executed: false };
+  if (stored[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("NODE_MESSAGE_REPLAY_OR_NOT_RECORDED");
+  return { state: "NODE_MESSAGE_ACCEPTED", message_id: input.messageId, from_node: fromNode, to_node: input.toNodeNumber, body_sha256: bodySha, mesh_executed: false };
+}
+export async function readNodeInbox(input: { tenantId: string; nodeId: string; issuedAt: string; signature: string }) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.tenantId) ||
+      !/^[0-9a-f-]{36}$/i.test(input.nodeId)) throw new TypeError("A tenant and enrolled node identity are required.");
+  const issuedMs = Date.parse(input.issuedAt);
+  if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 60_000) throw new BusinessNodeMeshUnavailable("INBOX_REQUEST_STALE");
+  const sql = await database();
+  const found = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
+    SELECT n.node_number, n.public_key_pem FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
+    WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id=${input.nodeId}::uuid AND n.state='ACTIVE'`;
+  const node = found[0] as { node_number: number; public_key_pem: string } | undefined;
+  if (!node || !verifyNodeSignature(String(node.public_key_pem), inboxPayload(input.tenantId, input.nodeId, input.issuedAt), input.signature)) {
+    throw new BusinessNodeMeshUnavailable("INBOX_SIGNATURE_REJECTED");
+  }
+  const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
+    SELECT d.* FROM ctx CROSS JOIN LATERAL solvex_enterprise.deliver_business_node_inbox(ctx.tenant_id::uuid, ${Number(node.node_number)}) d`;
+  return {
+    state: "NODE_INBOX_DELIVERED",
+    node_id: input.nodeId,
+    node_number: Number(node.node_number),
+    delivered_messages: rows.length,
+    messages: rows.map((row: Record<string, unknown>) => ({
+      id: String(row.id),
+      from_node: Number(row.from_node),
+      body: String(row.body),
+      body_sha256: String(row.body_sha256),
+      accepted_at: new Date(String(row.accepted_at)).toISOString(),
+    })),
+    mesh_executed: false,
+  };
 }
 
 export async function readMeshControl(principal: { tenantId: string; role: string }) {
@@ -266,7 +301,7 @@ export async function readMeshControl(principal: { tenantId: string; role: strin
   const counts = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT COUNT(DISTINCT CASE WHEN m.from_node=1 THEN m.to_node WHEN m.to_node=1 THEN m.from_node END)::int AS messages
     FROM solvex_enterprise.business_node_messages m CROSS JOIN ctx
-    WHERE m.tenant_id::text = ctx.tenant_id AND m.accepted_at >= now()-interval '60 seconds'`;
+    WHERE m.tenant_id::text = ctx.tenant_id AND m.accepted_at >= now()-interval '60 seconds' AND m.delivered_at IS NOT NULL`;
   const messages = Number((counts[0] as { messages?: number } | undefined)?.messages ?? 0);
   return { nodes, control: assessMesh(nodes, Date.now(), messages), migration: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_PROVEN_BY_THIS_CALL" : "NOT_CONFIGURED" };
 }
