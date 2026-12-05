@@ -45,6 +45,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
     solvex_enterprise_dispatch_control,
     solvex_enterprise_verifier_control;
 
+\i packages/db/migrations/0011_enterprise_integrity_assessments.sql
 \i migrations/006_solvex_business_node_mesh.sql
 \i migrations/007_solvex_node_audit_chain.sql
 \i migrations/008_solvex_purchase_verification_provenance.sql
@@ -58,7 +59,8 @@ DECLARE
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
     'solution_job_verifications','verifier_attestation_nonces',
-    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit'
+    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
+    'solution_job_integrity_assessments'
   ];
   role_name TEXT;
 BEGIN
@@ -148,7 +150,7 @@ BEGIN
     SELECT 1
       FROM information_schema.table_privileges
      WHERE table_schema = 'solvex_enterprise'
-       AND table_name IN ('business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit')
+       AND table_name IN ('business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit','solution_job_integrity_assessments')
        AND grantee IN (
          'solvex_enterprise_worker',
          'solvex_enterprise_verifier',
@@ -279,7 +281,9 @@ BEGIN
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','body','UPDATE')
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','tenant_id','UPDATE')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','INSERT') THEN
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','INSERT') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
 END $$;
@@ -369,7 +373,8 @@ WHERE n.nspname = 'solvex_enterprise'
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
     'solution_job_verifications','verifier_attestation_nonces',
-    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit'
+    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
+    'solution_job_integrity_assessments'
   )
   AND c.relrowsecurity
   AND c.relforcerowsecurity;
