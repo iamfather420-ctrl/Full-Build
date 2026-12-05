@@ -3,9 +3,48 @@ BEGIN;
 ALTER TABLE solvex_enterprise.business_node_messages
   ADD COLUMN IF NOT EXISTS delivered_at timestamptz;
 
+ALTER TABLE solvex_enterprise.business_node_messages
+  ADD COLUMN IF NOT EXISTS client_message_id uuid;
+
+CREATE UNIQUE INDEX IF NOT EXISTS business_node_messages_client_id_uq
+  ON solvex_enterprise.business_node_messages(tenant_id, client_message_id);
+
 CREATE INDEX IF NOT EXISTS business_node_messages_inbox_idx
   ON solvex_enterprise.business_node_messages(tenant_id, to_node, accepted_at)
   WHERE delivered_at IS NULL;
+
+DROP FUNCTION IF EXISTS solvex_enterprise.record_business_node_message(uuid, integer, integer, text, character, text, character);
+
+CREATE OR REPLACE FUNCTION solvex_enterprise.record_business_node_message(
+  p_tenant_id uuid, p_client_message_id uuid, p_issued_at timestamptz,
+  p_from_node integer, p_to_node integer, p_body text,
+  p_body_sha256 char(64), p_signature text, p_event_sha256 char(64)
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, solvex_enterprise, public
+AS $function$
+BEGIN
+  IF current_setting('app.tenant_id', true) IS DISTINCT FROM p_tenant_id::text THEN
+    RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
+  END IF;
+  IF p_client_message_id IS NULL OR p_issued_at IS NULL OR
+     abs(extract(epoch FROM (clock_timestamp() - p_issued_at))) > 60 THEN
+    RAISE EXCEPTION 'MESSAGE_REQUEST_STALE_OR_INVALID';
+  END IF;
+  INSERT INTO solvex_enterprise.business_node_messages(
+    id, tenant_id, client_message_id, from_node, to_node, body, body_sha256, signature
+  ) VALUES (
+    gen_random_uuid(), p_tenant_id, p_client_message_id, p_from_node, p_to_node, p_body, p_body_sha256, p_signature
+  ) ON CONFLICT (tenant_id, client_message_id) DO NOTHING;
+  IF NOT FOUND THEN RETURN false; END IF;
+  PERFORM solvex_enterprise.append_business_node_audit(
+    p_tenant_id, 'NODE_MESSAGE_ACCEPTED', p_event_sha256
+  );
+  RETURN true;
+END;
+$function$;
 
 CREATE OR REPLACE FUNCTION solvex_enterprise.deliver_business_node_inbox(
   p_tenant_id uuid,
@@ -72,6 +111,8 @@ BEGIN
 END;
 $function$;
 
+GRANT EXECUTE ON FUNCTION solvex_enterprise.record_business_node_message(uuid, uuid, timestamp with time zone, integer, integer, text, character, text, character)
+  TO solvex_enterprise_runtime;
 GRANT EXECUTE ON FUNCTION solvex_enterprise.deliver_business_node_inbox(uuid, integer)
   TO solvex_enterprise_runtime;
 COMMIT;
