@@ -228,6 +228,40 @@ BEGIN
   END IF;
 END $$;
 
+
+-- Exercise inbox delivery as the restricted runtime role, not as the migration owner.
+-- This proves the column-level delivered_at grant and tenant RLS permit the intended operation.
+BEGIN;
+SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-000000000001', true);
+INSERT INTO solvex_enterprise.business_node_messages (
+  id, tenant_id, client_message_id, from_node, to_node, body, body_sha256, signature
+) VALUES (
+  '00000000-0000-4000-8000-000000000002',
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000003',
+  1, 2, 'disposable inbox grant probe', repeat('a', 64), 'test-signature'
+);
+SET LOCAL ROLE solvex_enterprise_runtime;
+SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-000000000001', true);
+SELECT count(*) AS delivered_messages
+  FROM solvex_enterprise.deliver_business_node_inbox(
+    '00000000-0000-4000-8000-000000000001', 2
+  );
+RESET ROLE;
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM solvex_enterprise.business_node_messages
+     WHERE id = '00000000-0000-4000-8000-000000000002'
+       AND tenant_id = '00000000-0000-4000-8000-000000000001'
+       AND delivered_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Runtime inbox delivery did not set delivered_at under tenant RLS.';
+  END IF;
+END $;
+ROLLBACK;
+
 SELECT
   'ENTERPRISE_MIGRATIONS_VERIFIED' AS state,
   count(*)::integer AS forced_rls_tables
