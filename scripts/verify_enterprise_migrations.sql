@@ -249,7 +249,7 @@ SELECT count(*) AS delivered_messages
     '00000000-0000-4000-8000-000000000001', 2
   );
 RESET ROLE;
-DO $
+DO $verify$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -260,7 +260,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Runtime inbox delivery did not set delivered_at under tenant RLS.';
   END IF;
-END $;
+END $verify$;
 ROLLBACK;
 
 SELECT
