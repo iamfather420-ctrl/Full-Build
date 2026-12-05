@@ -162,7 +162,7 @@ export function auditRecord(previous: string | null, eventType: string, event: u
 }
 
 async function appendAuditEvent(sql: any, tenantId: string, eventType: string, event: unknown) {
-  const eventSha256 = digest(`${eventType}\\n${JSON.stringify(event)}`);
+  const eventSha256 = digest(`${eventType}\n${JSON.stringify(event)}`);
   const rows = await sql`SELECT sequence, previous_sha256, record_sha256
     FROM solvex_enterprise.append_business_node_audit(${tenantId}::uuid, ${eventType}, ${eventSha256})`;
   if (rows.length !== 1) throw new BusinessNodeMeshUnavailable("AUDIT_APPEND_NOT_CONFIRMED");
