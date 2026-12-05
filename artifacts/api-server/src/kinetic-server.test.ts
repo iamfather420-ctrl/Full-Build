@@ -200,6 +200,8 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.equal(body.sandboxVerification?.independentProof, false);
   if (body.sandboxVerification?.isolation === "KINETIC_SERVICE_PROCESS") assert.equal(body.sandboxVerification?.accepted, true);
   assert.equal(body.verification?.independentProof, false);
+  assert.equal(body.remoteVerifier?.submitted, false);
+  assert.equal(body.remoteVerifier?.reason, "VERIFIER_NOT_CONFIGURED");
 });
 
 
