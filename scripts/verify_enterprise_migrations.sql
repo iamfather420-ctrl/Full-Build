@@ -241,6 +241,7 @@ INSERT INTO solvex_enterprise.business_node_messages (
   '00000000-0000-4000-8000-000000000003',
   1, 2, 'disposable inbox grant probe', repeat('a', 64), 'test-signature'
 );
+GRANT solvex_enterprise_runtime TO CURRENT_USER;
 SET LOCAL ROLE solvex_enterprise_runtime;
 SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-000000000001', true);
 SELECT count(*) AS delivered_messages
