@@ -21,6 +21,11 @@ END $$;
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
 \i packages/db/migrations/0009_enterprise_runtime_least_privilege.sql
 \i packages/db/migrations/0010_enterprise_worker_least_privilege.sql
+\i migrations/006_solvex_business_node_mesh.sql
+\i migrations/007_solvex_node_audit_chain.sql
+\i migrations/008_solvex_purchase_verification_provenance.sql
+\i migrations/009_solvex_node_inbox_delivery.sql
+\i migrations/010_solvex_node_runtime_least_privilege.sql
 
 DO $$
 DECLARE
@@ -28,7 +33,8 @@ DECLARE
   required_tables TEXT[] := ARRAY[
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
-    'solution_job_verifications','verifier_attestation_nonces'
+    'solution_job_verifications','verifier_attestation_nonces',
+    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit'
   ];
   role_name TEXT;
 BEGIN
@@ -109,6 +115,9 @@ BEGIN
        AND NOT (
          (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
          OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
+         OR (table_name = 'business_nodes' AND column_name IN ('state','assigned_email','invite_token_hash','invite_expires_at','invited_at','device_id','device_label','public_key_pem','public_key_sha256','activated_at','last_seen_at','last_heartbeat_sha256','revoked_at','updated_at'))
+         OR (table_name = 'software_purchase_entitlements' AND column_name IN ('nodes_issued'))
+         OR (table_name = 'business_node_messages' AND column_name IN ('delivered_at'))
        )
   ) THEN
     RAISE EXCEPTION 'Worker role has UPDATE privileges outside the explicit worker column allowlist.';
@@ -197,7 +206,24 @@ BEGIN
   END IF;
 
   IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','INSERT')
-     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','SELECT') THEN
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','state','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','invite_token_hash','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','public_key_pem','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','last_heartbeat_sha256','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','revoked_at','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.software_purchase_entitlements','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.software_purchase_entitlements','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.software_purchase_entitlements','nodes_issued','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','delivered_at','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','body','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','tenant_id','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','INSERT') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
 END $$;
