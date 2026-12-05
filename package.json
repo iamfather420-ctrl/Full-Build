@@ -72,7 +72,6 @@
     "test:sap-saas-connector": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/sap-saas-connector.test.ts artifacts/api-server/src/lib/sap-saas-solution.test.ts"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@neondatabase/serverless": "^1.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
