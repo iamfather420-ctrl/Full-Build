@@ -54,7 +54,8 @@ REVOKE ALL PRIVILEGES ON TABLE
   solvex_enterprise.business_nodes,
   solvex_enterprise.software_purchase_entitlements,
   solvex_enterprise.business_node_messages,
-  solvex_enterprise.business_node_audit
+  solvex_enterprise.business_node_audit,
+  solvex_enterprise.solution_job_integrity_assessments
 FROM
   solvex_enterprise_runtime,
   solvex_enterprise_worker,
@@ -76,7 +77,8 @@ GRANT SELECT, INSERT ON TABLE
   solvex_enterprise.business_nodes,
   solvex_enterprise.software_purchase_entitlements,
   solvex_enterprise.business_node_messages,
-  solvex_enterprise.business_node_audit
+  solvex_enterprise.business_node_audit,
+  solvex_enterprise.solution_job_integrity_assessments
 TO solvex_enterprise_runtime;
 
 -- Node lifecycle: tenant and node identity columns remain immutable.
