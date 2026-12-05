@@ -243,8 +243,8 @@ export const getPhysicalNodeCount = (): number => pool.length;
 export const getLastConsensus = (): ConsensusRecord | null => lastConsensus;
 export const isSystemIsolated = (): boolean => systemIsolated;
 
-// Tether.sync — trigger an out-of-band consensus probe with a custom seed
-// Used by the Kinetic Resolver to broadcast Force-Collapse resolution pulses
+// Tether sync: broadcast a Kinetic execution-trace digest to the 54-worker pool.
+// The receipt measures deterministic worker responsiveness, not semantic proof.
 export interface TetherProbeReceipt {
   state: "SYNCHRONIZED" | "QUORUM_NOT_MET" | "WORKER_POOL_NOT_READY";
   mode: "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY";
