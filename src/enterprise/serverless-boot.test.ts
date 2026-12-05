@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import type { NextFunction, Request, Response } from "express";
 import { createServer, type Server } from "node:http";
-import type { Request, Response } from "express";
 import enterprisePath from "../../api/enterprise/[...path].js";
 import { test } from "node:test";
 import { authMiddleware } from "../../artifacts/api-server/src/middlewares/authMiddleware.js";
