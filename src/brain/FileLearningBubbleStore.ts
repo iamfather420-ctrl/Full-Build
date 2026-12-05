@@ -2,6 +2,15 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 
 import path from 'node:path';
 import type { LearningBubble, LearningBubbleStore } from './LearningBubbleRegistry';
 
+type LegacyLearningBubble = LearningBubble & { synapse_ids?: string[] };
+
+function normalizeBubble(value: unknown): LearningBubble {
+  const legacy = value as LegacyLearningBubble;
+  const current = { ...legacy };
+  delete current.synapse_ids;
+  return { ...current, tether_ids: legacy.tether_ids ?? legacy.synapse_ids ?? [] };
+}
+
 /** Local file persistence. This is not the live Neon registry. */
 export class FileLearningBubbleStore implements LearningBubbleStore {
   constructor(private readonly directory: string) {
@@ -10,7 +19,7 @@ export class FileLearningBubbleStore implements LearningBubbleStore {
 
   get(id: string): LearningBubble | undefined {
     try {
-      return JSON.parse(readFileSync(this.file(id), 'utf8')) as LearningBubble;
+      return normalizeBubble(JSON.parse(readFileSync(this.file(id), 'utf8')));
     } catch {
       return undefined;
     }
@@ -26,7 +35,7 @@ export class FileLearningBubbleStore implements LearningBubbleStore {
   list(): LearningBubble[] {
     return readdirSync(this.directory)
       .filter((name) => name.endsWith('.json'))
-      .map((name) => JSON.parse(readFileSync(path.join(this.directory, name), 'utf8')) as LearningBubble);
+      .map((name) => normalizeBubble(JSON.parse(readFileSync(path.join(this.directory, name), 'utf8'))));
   }
 
   private file(id: string): string {
