@@ -1,6 +1,6 @@
 import { Router, type Request } from "express";
 import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery";
-import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl } from "./business-node-mesh";
+import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase } from "./business-node-mesh";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
@@ -130,6 +130,35 @@ enterpriseRouter.post("/nodes/initialize", async (req, res) => {
       reason,
       payments_enabled: false,
       nodes_issued: 0,
+    });
+  }
+});
+
+/** Service-to-service verifier intake. It records only externally attested purchases; it does not process payments. */
+enterpriseRouter.post("/purchase-entitlements/verified", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const authorization = req.get("authorization") ?? "";
+  const verifierToken = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  try {
+    const result = await recordVerifiedSoftwarePurchase({
+      verifierToken,
+      tenantId: req.body?.tenant_id,
+      purchaseId: req.body?.purchase_id,
+      verificationSource: req.body?.verification_source,
+      evidenceSha256: req.body?.evidence_sha256,
+      verifiedBy: req.body?.verified_by,
+    });
+    res.status(201).json(result);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      res.status(400).json({ state: "INVALID_PURCHASE_VERIFICATION", reason: error.message });
+      return;
+    }
+    const reason = error instanceof Error ? error.message : "unknown";
+    res.status(reason.includes("ALREADY_EXISTS") ? 409 : 503).json({
+      state: "PURCHASE_VERIFICATION_NOT_RECORDED",
+      reason,
+      payments_enabled: false,
     });
   }
 });
