@@ -39,6 +39,11 @@ BEGIN
     owner_role,
     service_roles
   );
+  EXECUTE format(
+    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA solvex_enterprise REVOKE ALL ON SEQUENCES FROM %s',
+    owner_role,
+    service_roles
+  );
 END
 $verify$;
 
@@ -50,6 +55,14 @@ REVOKE ALL PRIVILEGES ON TABLE
   solvex_enterprise.software_purchase_entitlements,
   solvex_enterprise.business_node_messages,
   solvex_enterprise.business_node_audit
+FROM
+  solvex_enterprise_runtime,
+  solvex_enterprise_worker,
+  solvex_enterprise_verifier,
+  solvex_enterprise_dispatch_control,
+  solvex_enterprise_verifier_control;
+
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA solvex_enterprise
 FROM
   solvex_enterprise_runtime,
   solvex_enterprise_worker,
