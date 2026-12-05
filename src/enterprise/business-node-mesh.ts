@@ -161,6 +161,14 @@ export function auditRecord(previous: string | null, eventType: string, event: u
   return { eventSha256, previousSha256, recordSha256: digest(`${previousSha256 ?? ""}\n${eventSha256}`) };
 }
 
+async function appendAuditEvent(sql: any, tenantId: string, eventType: string, event: unknown) {
+  const eventSha256 = digest(`${eventType}\\n${JSON.stringify(event)}`);
+  const rows = await sql`SELECT sequence, previous_sha256, record_sha256
+    FROM solvex_enterprise.append_business_node_audit(${tenantId}::uuid, ${eventType}, ${eventSha256})`;
+  if (rows.length !== 1) throw new BusinessNodeMeshUnavailable("AUDIT_APPEND_NOT_CONFIRMED");
+  return rows[0];
+}
+
 export async function issueNodePack(principal: { tenantId: string; userId: string; role: string }) {
   admin(principal.role);
   const sql = await database();
@@ -173,14 +181,12 @@ export async function issueNodePack(principal: { tenantId: string; userId: strin
   const decision = decideNodeIssuance(row ? { status: String(row.status), nodesAllowed: Number(row.nodes_allowed), alreadyIssued: row.nodes_issued === true } : null);
   if (!decision.issue || !row?.purchase_id) throw new BusinessNodeMeshUnavailable(decision.reason);
   const nodes = await ensureFiveBusinessNodes(principal);
-  await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
+  const claimed = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     UPDATE solvex_enterprise.software_purchase_entitlements e SET nodes_issued = true
-    FROM ctx WHERE e.tenant_id::text = ctx.tenant_id AND e.purchase_id = ${String(row.purchase_id)} AND e.nodes_issued = false`;
-  const audit = auditRecord(null, "NODE_PACK_ISSUED", { purchaseId: String(row.purchase_id), nodes: 5 });
-  await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
-    INSERT INTO solvex_enterprise.business_node_audit(id, tenant_id, sequence, event_type, event_sha256, previous_sha256, record_sha256)
-    SELECT ${randomUUID()}, ctx.tenant_id::uuid, COALESCE((SELECT MAX(sequence) FROM solvex_enterprise.business_node_audit a WHERE a.tenant_id::text = ctx.tenant_id), 0) + 1,
-      'NODE_PACK_ISSUED', ${audit.eventSha256}, ${audit.previousSha256}, ${audit.recordSha256} FROM ctx`;
+    FROM ctx WHERE e.tenant_id::text = ctx.tenant_id AND e.purchase_id = ${String(row.purchase_id)} AND e.nodes_issued = false
+    RETURNING e.purchase_id`;
+  if (claimed.length !== 1) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
+  await appendAuditEvent(sql, principal.tenantId, "NODE_PACK_ISSUED", { purchaseId: String(row.purchase_id), nodes: 5 });
   return { state: "NODE_PACK_ISSUED", purchase_id: String(row.purchase_id), nodes_issued: nodes.length, payments_enabled: false };
 }
 
@@ -222,11 +228,7 @@ export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: s
   await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
     INSERT INTO solvex_enterprise.business_node_messages(id, tenant_id, from_node, to_node, body, body_sha256, signature)
     SELECT ${randomUUID()}, ctx.tenant_id::uuid, ${fromNode}, ${input.toNodeNumber}, ${input.body}, ${bodySha}, ${input.signature} FROM ctx`;
-  const audit = auditRecord(null, "NODE_MESSAGE_ACCEPTED", { from: fromNode, to: input.toNodeNumber, bodySha256: bodySha });
-  await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
-    INSERT INTO solvex_enterprise.business_node_audit(id, tenant_id, sequence, event_type, event_sha256, previous_sha256, record_sha256)
-    SELECT ${randomUUID()}, ctx.tenant_id::uuid, COALESCE((SELECT MAX(sequence) FROM solvex_enterprise.business_node_audit a WHERE a.tenant_id::text = ctx.tenant_id), 0) + 1,
-      'NODE_MESSAGE_ACCEPTED', ${audit.eventSha256}, ${audit.previousSha256}, ${audit.recordSha256} FROM ctx`;
+  await appendAuditEvent(sql, sender.tenant_id, "NODE_MESSAGE_ACCEPTED", { from: fromNode, to: input.toNodeNumber, bodySha256: bodySha });
   return { state: "NODE_MESSAGE_ACCEPTED", from_node: fromNode, to_node: input.toNodeNumber, body_sha256: bodySha, mesh_executed: false };
 }
 
