@@ -42,7 +42,12 @@ async function execute() {
   state.status = "RUNNING_ENGINE_SOLUTION_SANDBOX_RETURN";
   const engine = await post("/kinetic/solve", problem);
   state.status = "RUNNING_CUSTOMER_PROOF_TERMINAL";
-  const proofTerminal = await post("/kinetic/proof-terminal", problem);
+  const proofTerminal = await post("/kinetic/proof-terminal", {
+    ...problem,
+    solution: engine.solution,
+    solutionKind: engine.solution && engine.solution.solutionKind || "CANDIDATE",
+    adapterNodeExecution: engine.adapterNodeExecution || null
+  });
   finalResult = {
     pipeline: "SOLVEX_COLOSSUS_ENGINE_SANDBOX_PROOF_TERMINAL_RETURN",
     engineProblemId: engine.universalEngine && engine.universalEngine.problemId || null,
