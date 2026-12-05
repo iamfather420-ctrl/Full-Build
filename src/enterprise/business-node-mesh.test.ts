@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
-import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
+import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, inboxPayload, messagePayload, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
 
 test("a five-node pack is issued only for one verified purchase entitlement", () => {
   assert.deepEqual(decideNodeIssuance(null), { issue: false, reason: "SOFTWARE_PURCHASE_ENTITLEMENT_NOT_FOUND", nodes: 0 });
@@ -19,7 +19,24 @@ test("node heartbeats verify with the device key and fail when changed", () => {
   assert.equal(verifyNodeSignature(publicPem, payload + "x", signature), false);
 });
 
-test("control stays incomplete until two fresh nodes have exchanged a signed message", () => {
+
+test("node inbox requests and node messages are signed to one tenant and device route", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const tenant = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const issuedAt = "2026-12-04T20:00:00.000Z";
+  const inbox = inboxPayload(tenant, "11111111-1111-4111-8111-111111111111", issuedAt);
+  const inboxSignature = signNodePayload(privatePem, inbox);
+  assert.equal(verifyNodeSignature(publicPem, inbox, inboxSignature), true);
+  assert.equal(verifyNodeSignature(publicPem, inboxPayload("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "11111111-1111-4111-8111-111111111111", issuedAt), inboxSignature), false);
+  const message = messagePayload(tenant, 1, 2, "signed mesh test");
+  const messageSignature = signNodePayload(privatePem, message);
+  assert.equal(verifyNodeSignature(publicPem, message, messageSignature), true);
+  assert.equal(verifyNodeSignature(publicPem, messagePayload(tenant, 1, 3, "signed mesh test"), messageSignature), false);
+});
+
+test("control stays incomplete until all five fresh nodes have control links", () => {
   const now = Date.parse("2026-12-04T20:00:30.000Z");
   const fresh = "2026-12-04T20:00:20.000Z";
   assert.equal(assessMesh([{ node_number: 1, state: "AVAILABLE", last_seen_at: null }], now, 0).state, "CONTROL_NODE_NOT_ACTIVE");
