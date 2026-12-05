@@ -37,6 +37,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
     solvex_enterprise_verifier,
     solvex_enterprise_dispatch_control,
     solvex_enterprise_verifier_control;
+ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
+  GRANT ALL ON SEQUENCES TO
+    solvex_enterprise_runtime,
+    solvex_enterprise_worker,
+    solvex_enterprise_verifier,
+    solvex_enterprise_dispatch_control,
+    solvex_enterprise_verifier_control;
 
 \i migrations/006_solvex_business_node_mesh.sql
 \i migrations/007_solvex_node_audit_chain.sql
@@ -157,7 +164,7 @@ BEGIN
       FROM pg_default_acl d
       CROSS JOIN LATERAL aclexplode(d.defaclacl) acl
      WHERE d.defaclnamespace = 'solvex_enterprise'::regnamespace
-       AND d.defaclobjtype = 'r'
+       AND d.defaclobjtype IN ('r','S')
        AND acl.grantee IN (
          'solvex_enterprise_runtime'::regrole,
          'solvex_enterprise_worker'::regrole,
@@ -335,6 +342,21 @@ BEGIN
 END
 $verify$;
 DROP TABLE solvex_enterprise.__default_acl_probe;
+CREATE SEQUENCE solvex_enterprise.__default_acl_probe_seq;
+DO $verify$
+BEGIN
+  IF has_sequence_privilege('solvex_enterprise_runtime','solvex_enterprise.__default_acl_probe_seq','USAGE')
+     OR has_sequence_privilege('solvex_enterprise_runtime','solvex_enterprise.__default_acl_probe_seq','SELECT')
+     OR has_sequence_privilege('solvex_enterprise_runtime','solvex_enterprise.__default_acl_probe_seq','UPDATE')
+     OR has_sequence_privilege('solvex_enterprise_worker','solvex_enterprise.__default_acl_probe_seq','USAGE')
+     OR has_sequence_privilege('solvex_enterprise_verifier','solvex_enterprise.__default_acl_probe_seq','USAGE')
+     OR has_sequence_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.__default_acl_probe_seq','USAGE')
+     OR has_sequence_privilege('solvex_enterprise_verifier_control','solvex_enterprise.__default_acl_probe_seq','USAGE') THEN
+    RAISE EXCEPTION 'New enterprise sequences still inherit service-role privileges.';
+  END IF;
+END
+$verify$;
+DROP SEQUENCE solvex_enterprise.__default_acl_probe_seq;
 COMMIT;
 
 SELECT
