@@ -287,8 +287,15 @@ export const triggerConsensusProbe = async (seed: string): Promise<TetherProbeRe
 
   pendingVotes.set(round, []);
   const active = pool.filter(n => n.status === "ACTIVE");
+  const dispatched: WorkerNode[] = [];
   for (const node of active) {
-    node.worker.postMessage({ type: "CONSENSUS_PROBE", challenge, round, lamport });
+    try {
+      node.worker.postMessage({ type: "CONSENSUS_PROBE", challenge, round, lamport });
+      dispatched.push(node);
+    } catch (error) {
+      node.status = "FAULTED";
+      logger.warn({ nodeId: node.id, round, error }, "Tether worker probe dispatch failed; node faulted");
+    }
   }
 
   await new Promise(resolve => setTimeout(resolve, CONSENSUS_TIMEOUT_MS));
@@ -321,7 +328,7 @@ export const triggerConsensusProbe = async (seed: string): Promise<TetherProbeRe
   tetherWrite(TETHER_SLOTS.LAMPORT, highestLamport);
 
   logger.info(
-    { round, activeNodes: active.length, respondents: uniqueVotes.length, quorumMet },
+    { round, activeNodes: dispatched.length, respondents: uniqueVotes.length, quorumMet },
     "TETHER_SYNC: Kinetic execution trace broadcast completed",
   );
 
