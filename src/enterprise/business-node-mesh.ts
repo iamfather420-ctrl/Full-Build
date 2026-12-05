@@ -278,7 +278,7 @@ export async function readNodeInbox(input: { tenantId: string; nodeId: string; i
     throw new BusinessNodeMeshUnavailable("INBOX_SIGNATURE_REJECTED");
   }
   const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
-    SELECT * FROM solvex_enterprise.deliver_business_node_inbox(ctx.tenant_id::uuid, ${Number(node.node_number)})`;
+    SELECT d.* FROM ctx CROSS JOIN LATERAL solvex_enterprise.deliver_business_node_inbox(ctx.tenant_id::uuid, ${Number(node.node_number)}) d`;
   return {
     state: "NODE_INBOX_DELIVERED",
     node_id: input.nodeId,
