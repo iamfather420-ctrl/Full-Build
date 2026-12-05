@@ -120,6 +120,10 @@ export function messagePayload(tenantId: string, fromNode: number, toNode: numbe
   return `SOLVEX_NODE_MESSAGE_V1\n${tenantId}\n${fromNode}\n${toNode}\n${digest(body)}`;
 }
 
+export function inboxPayload(tenantId: string, nodeId: string, issuedAt: string): string {
+  return `SOLVEX_NODE_INBOX_V1\n${tenantId}\n${nodeId}\n${issuedAt}`;
+}
+
 export function signNodePayload(privateKeyPem: string, payload: string): string {
   const signer = createSign("SHA256");
   signer.update(payload);
@@ -257,6 +261,38 @@ export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: s
     ) AS recorded FROM ctx`;
   if (stored[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("NODE_MESSAGE_AND_AUDIT_NOT_RECORDED");
   return { state: "NODE_MESSAGE_ACCEPTED", from_node: fromNode, to_node: input.toNodeNumber, body_sha256: bodySha, mesh_executed: false };
+}
+
+
+export async function readNodeInbox(input: { tenantId: string; nodeId: string; issuedAt: string; signature: string }) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.tenantId) ||
+      !/^[0-9a-f-]{36}$/i.test(input.nodeId)) throw new TypeError("A tenant and enrolled node identity are required.");
+  const issuedMs = Date.parse(input.issuedAt);
+  if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 60_000) throw new BusinessNodeMeshUnavailable("INBOX_REQUEST_STALE");
+  const sql = await database();
+  const found = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
+    SELECT n.node_number, n.public_key_pem FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
+    WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id=${input.nodeId}::uuid AND n.state='ACTIVE'`;
+  const node = found[0] as { node_number: number; public_key_pem: string } | undefined;
+  if (!node || !verifyNodeSignature(String(node.public_key_pem), inboxPayload(input.tenantId, input.nodeId, input.issuedAt), input.signature)) {
+    throw new BusinessNodeMeshUnavailable("INBOX_SIGNATURE_REJECTED");
+  }
+  const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
+    SELECT * FROM solvex_enterprise.deliver_business_node_inbox(ctx.tenant_id::uuid, ${Number(node.node_number)})`;
+  return {
+    state: "NODE_INBOX_DELIVERED",
+    node_id: input.nodeId,
+    node_number: Number(node.node_number),
+    delivered_messages: rows.length,
+    messages: rows.map((row: Record<string, unknown>) => ({
+      id: String(row.id),
+      from_node: Number(row.from_node),
+      body: String(row.body),
+      body_sha256: String(row.body_sha256),
+      accepted_at: new Date(String(row.accepted_at)).toISOString(),
+    })),
+    mesh_executed: false,
+  };
 }
 
 export async function readMeshControl(principal: { tenantId: string; role: string }) {
