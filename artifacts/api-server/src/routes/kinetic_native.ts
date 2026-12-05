@@ -390,7 +390,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     problemId: universalEngine.problemId,
     selectedParadoxIds: catalogExecution.selectedParadoxIds,
     executedNodeIds: [...catalogExecution.executedNodeIds, ...adapterNodeExecution.executedNodeIds].sort(),
-    failedNodeIds: [...catalogExecution.failedNodeIds, ...adapterNodeExecution.failedNodeIds].sort(),
+    failedNodeIds: [...catalogExecution.failedNodeIds, ...adapterNodeExecution.nodes.filter((node) => !node.executed).map((node) => node.nodeId)].sort(),
     catalogTracks: catalogExecution.tracks.map((track) => ({
       paradoxCode: track.paradoxCode,
       disposition: track.disposition,
