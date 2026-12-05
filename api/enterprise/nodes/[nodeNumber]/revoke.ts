@@ -3,10 +3,12 @@ import handler from "../../_app.js";
 
 export default function revoke(req: Request, res: Response) {
   const url = new URL(req.url ?? "/", "http://localhost");
-  const match = url.pathname.match(/\\/nodes\\/([^/]+)\\/revoke\\/?$/);
-  const nodeNumber = match?.[1] ??
+  const segments = url.pathname.split("/").filter(Boolean);
+  const pathNodeNumber =
+    segments.length >= 5 && segments[2] === "nodes" ? segments[3] : "";
+  const nodeNumber = pathNodeNumber ||
     (typeof req.query.nodeNumber === "string" ? req.query.nodeNumber : "");
-  if (!/^\\d+$/.test(nodeNumber)) {
+  if (!/^[1-5]$/.test(nodeNumber)) {
     res.status(400).json({ state: "INVALID_NODE_NUMBER" });
     return;
   }
