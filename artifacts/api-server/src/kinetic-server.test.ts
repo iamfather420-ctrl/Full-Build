@@ -352,6 +352,11 @@ test("Kinetic generates the SAP On-Prem to SaaS JIT solution and keeps release b
   assert.equal(body.adapterNodeExecution?.edgeContract, "NOT_A_NEW_TETHER_PATHWAY");
   assert.equal(body.adapterNodeExecution?.verification, "NOT_VERIFIED");
   assert.equal(body.adapterNodeExecution?.releaseAuthorization, "BLOCKED");
+  assert.equal(body.tetherSynchronization?.state, "WORKER_POOL_NOT_READY");
+  assert.equal(body.tetherSynchronization?.mode, "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY");
+  assert.equal(body.tetherSynchronization?.semanticProof, false);
+  assert.equal(body.tetherSynchronization?.factualVerification, "UNVERIFIED");
+  assert.equal(body.tetherSynchronization?.releaseAuthorization, "BLOCKED");
   for (const nodeId of ["DN-45", "DN-46", "DN-47", "DN-48"]) {
     assert.equal(body.adapterNodeExecution.executedNodeIds.includes(nodeId), true, nodeId);
   }

@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import { authMiddleware } from "./middlewares/authMiddleware";
 import { enterpriseRouter } from "../../../src/enterprise/http.js";
 import kineticRouter from "./routes/kinetic_native";
+import { initializeWorkerPool } from "./lib/workers";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -39,7 +40,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 if (process.env.KINETIC_TEST_MODE !== "true") {
   app.listen(port, "0.0.0.0", () => {
-    console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled`);
+    initializeWorkerPool();
+    console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; 54-worker Tether grid initialized`);
     if (process.env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true") {
       const problem = {
         title: "SAP On-Prem to vendor SaaS bidirectional integration",

@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
@@ -218,6 +219,7 @@ router.get(["/", "/customer"], (_req, res) => {
 async function runCustomerProof(problem: { title: string; description: string; category: string }) {
   const paradoxEater = ingestWithParadoxEater(problem);
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
+
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
   const mappedNodeIds = paradoxEater.tetherNetwork.domain_adapter
@@ -379,6 +381,28 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
     },
   });
+  // Bind the completed Kinetic/Tether execution trace to the existing 54-worker
+  // shared-memory grid. Only digests and execution identifiers are broadcast;
+  // worker responsiveness is coordination telemetry, never semantic proof.
+  const tetherTraceDigest = createHash("sha256").update(JSON.stringify({
+    contract: "SOLVEX_KINETIC_EXECUTION_TETHER_SYNC_V1",
+    tenantIdSha256: createHash("sha256").update(universalEngine.tenantId).digest("hex"),
+    problemId: universalEngine.problemId,
+    selectedParadoxIds: catalogExecution.selectedParadoxIds,
+    executedNodeIds: [...catalogExecution.executedNodeIds, ...adapterNodeExecution.executedNodeIds].sort(),
+    failedNodeIds: [...catalogExecution.failedNodeIds, ...adapterNodeExecution.nodes.filter((node) => !node.executed).map((node) => node.nodeId)].sort(),
+    catalogTracks: catalogExecution.tracks.map((track) => ({
+      paradoxCode: track.paradoxCode,
+      disposition: track.disposition,
+      nodes: track.nodes.map((node) => ({
+        nodeId: node.nodeId,
+        inputSha256: node.inputSha256,
+        outputSha256: node.outputSha256,
+        evidenceSha256: node.evidenceSha256,
+      })),
+    })),
+  })).digest("hex");
+  const tetherSynchronization = await triggerConsensusProbe(tetherTraceDigest);
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
@@ -449,7 +473,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       "Preserve an attributable audit record and a defined rollback/recovery path for consequential changes."
     ],
     currentStandaloneLimitations: [
-      "The Kinetic resolver, Paradox Eater intake, 120-record paradox corpus, Tether Bubble routing, and TetherSession execution of a selected DN-20 catalog edge are connected in this route. Activation is not execution, and catalog SMT execution is not factual proof.",
+      "The Kinetic resolver, Paradox Eater intake, 120-record paradox corpus, Tether Bubble routing, TetherSession selected-edge execution, and execution-trace synchronization with the 54-worker shared-memory grid are connected in this route. The worker grid reports deterministic responsiveness only; it is not independent semantic reasoning or factual proof. Activation is not execution, and catalog SMT execution is not factual proof.",
       "This standalone Kinetic route does not execute the full 46-gate framework or 21-stage evidence lifecycle; MMTAI v2/v3, NOPOT, and Iris First remain outside this route.",
       "Independent customer-evidence retrieval, durable immutable audit storage, and signed release authorization remain disconnected. This route invokes the existing structural verifier and records UNVERIFIED/BLOCKED; it does not invent 21 passed stages, a human review, or a signature. Neon problem-submission writes stay unwired unless a separately tested executor is given SOLVEX_ENTERPRISE_DATABASE_URL.",
       "The Daisy cognitive runtime / Daisy OS is not included; only the canonical 54-node registry is used as Tether routing targets."
@@ -493,6 +517,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     },
     catalogExecution,
     adapterNodeExecution,
+    tetherSynchronization,
     tetherNetwork,
     routingAssessment: heuristic,
     input: problem,
