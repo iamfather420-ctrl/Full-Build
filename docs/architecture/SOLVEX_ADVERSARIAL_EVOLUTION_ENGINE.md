@@ -49,4 +49,4 @@ The first adapters should cover:
 - Worker dispatch forgery, replay, and isolation escape.
 - Proof-closure gaps, missing stage receipts, and simulated-success paths.
 
-The current implementation provides the bounded orchestration, target registration, finding lifecycle, and evidence-hash contract. The attack adapters, persistent evidence ledger, independent verifier integration, scheduling, and automated repair-PR workflow remain subsequent build stages.
+The current implementation provides bounded orchestration, target registration, finding lifecycle, evidence hashing, and a five-probe contract pack for enrollment injection, database least privilege, heartbeat replay, bounded Kinetic rate limiting, and independent-verifier stage receipts. Concrete harness bindings to the real disposable fixtures, persistent evidence ledger, independent verifier integration, scheduling, and reviewed repair-PR workflow remain subsequent build stages.
