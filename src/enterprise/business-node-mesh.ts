@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, createSign, createVerify, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createPublicKey, createSign, createVerify, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 
 export class BusinessNodeMeshUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "BusinessNodeMeshUnavailable"; }
@@ -167,6 +167,46 @@ async function appendAuditEvent(sql: any, tenantId: string, eventType: string, e
     FROM solvex_enterprise.append_business_node_audit(${tenantId}::uuid, ${eventType}, ${eventSha256})`;
   if (rows.length !== 1) throw new BusinessNodeMeshUnavailable("AUDIT_APPEND_NOT_CONFIRMED");
   return rows[0];
+}
+
+export async function recordVerifiedSoftwarePurchase(input: {
+  verifierToken: unknown; tenantId: unknown; purchaseId: unknown;
+  verificationSource: unknown; evidenceSha256: unknown; verifiedBy: unknown;
+}) {
+  const expected = process.env.SOLVEX_PURCHASE_VERIFIER_TOKEN ?? "";
+  const supplied = typeof input.verifierToken === "string" ? input.verifierToken : "";
+  if (expected.length < 32 || supplied.length !== expected.length ||
+      !timingSafeEqual(Buffer.from(expected), Buffer.from(supplied))) {
+    throw new BusinessNodeMeshUnavailable("PURCHASE_VERIFIER_NOT_CONFIGURED_OR_AUTHENTICATED");
+  }
+  const tenantId = typeof input.tenantId === "string" ? input.tenantId.trim() : "";
+  const purchaseId = typeof input.purchaseId === "string" ? input.purchaseId.trim() : "";
+  const verificationSource = typeof input.verificationSource === "string" ? input.verificationSource.trim() : "";
+  const evidenceSha256 = typeof input.evidenceSha256 === "string" ? input.evidenceSha256.trim().toLowerCase() : "";
+  const verifiedBy = typeof input.verifiedBy === "string" ? input.verifiedBy.trim() : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId) ||
+      purchaseId.length < 1 || purchaseId.length > 200 ||
+      !/^[a-zA-Z0-9._:-]{1,80}$/.test(verificationSource) ||
+      !/^[0-9a-f]{64}$/.test(evidenceSha256) ||
+      verifiedBy.length < 1 || verifiedBy.length > 200) {
+    throw new TypeError("A tenant, purchase reference, trusted verification source, evidence SHA-256, and verifier identity are required.");
+  }
+  const sql = await database();
+  const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id)
+    INSERT INTO solvex_enterprise.software_purchase_entitlements(
+      id, tenant_id, purchase_id, status, nodes_allowed, nodes_issued, verified_at,
+      verification_source, verification_evidence_sha256, verified_by
+    )
+    SELECT ${randomUUID()}, ctx.tenant_id::uuid, ${purchaseId}, 'VERIFIED', 5, false, now(),
+      ${verificationSource}, ${evidenceSha256}, ${verifiedBy}
+    FROM ctx
+    ON CONFLICT (tenant_id, purchase_id) DO NOTHING
+    RETURNING purchase_id, status, nodes_allowed, verified_at`;
+  if (rows.length !== 1) throw new BusinessNodeMeshUnavailable("PURCHASE_ENTITLEMENT_ALREADY_EXISTS_OR_NOT_RECORDED");
+  await appendAuditEvent(sql, tenantId, "PURCHASE_ENTITLEMENT_VERIFIED", {
+    purchaseId, verificationSource, evidenceSha256, verifiedBy, nodesAllowed: 5
+  });
+  return { state: "VERIFIED_PURCHASE_ENTITLEMENT_RECORDED", purchase_id: purchaseId, nodes_allowed: 5, nodes_issued: false };
 }
 
 export async function issueNodePack(principal: { tenantId: string; userId: string; role: string }) {
