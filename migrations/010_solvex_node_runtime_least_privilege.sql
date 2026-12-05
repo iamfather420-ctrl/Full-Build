@@ -1,51 +1,70 @@
--- Narrow the five-node runtime's write surface to the exact columns used by
--- enrollment, activation, revocation, heartbeat, entitlement claim, and inbox delivery.
--- Preserve tenant RLS; do not grant table-wide UPDATE on any mesh table.
+-- Close the legacy schema default-privilege grant that gave every enterprise
+-- service role full CRUD on newly created tables. Then grant only the exact
+-- business-node operations required by the runtime role.
 BEGIN;
 
-DO $$
+DO $verify$
 DECLARE
-  grant_row RECORD;
+  owner_role TEXT;
+  service_roles TEXT;
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_roles
-     WHERE rolname = 'solvex_enterprise_runtime'
-       AND rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
-       AND NOT rolcreaterole
-  ) THEN
-    RAISE EXCEPTION 'solvex_enterprise_runtime must be provisioned as a restricted runtime role';
+  SELECT pg_get_userbyid(c.relowner)
+    INTO owner_role
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'solvex_enterprise'
+     AND c.relname = 'business_nodes';
+
+  IF owner_role IS NULL THEN
+    RAISE EXCEPTION 'business_nodes owner is required to repair enterprise default privileges';
   END IF;
 
-  FOR grant_row IN
-    SELECT table_name, column_name
-      FROM information_schema.column_privileges
-     WHERE grantee = 'solvex_enterprise_runtime'
-       AND table_schema = 'solvex_enterprise'
-       AND privilege_type = 'UPDATE'
-       AND table_name IN (
-         'business_nodes',
-         'software_purchase_entitlements',
-         'business_node_messages'
-       )
-  LOOP
-    EXECUTE format(
-      'REVOKE UPDATE (%I) ON TABLE %I.%I FROM %I',
-      grant_row.column_name,
-      'solvex_enterprise',
-      grant_row.table_name,
-      'solvex_enterprise_runtime'
-    );
-  END LOOP;
-END $$;
+  SELECT string_agg(format('%I', rolname), ', ' ORDER BY rolname)
+    INTO service_roles
+    FROM pg_roles
+   WHERE rolname IN (
+     'solvex_enterprise_runtime',
+     'solvex_enterprise_worker',
+     'solvex_enterprise_verifier',
+     'solvex_enterprise_dispatch_control',
+     'solvex_enterprise_verifier_control'
+   );
 
-REVOKE UPDATE ON TABLE solvex_enterprise.business_nodes
-  FROM solvex_enterprise_runtime;
-REVOKE UPDATE ON TABLE solvex_enterprise.software_purchase_entitlements
-  FROM solvex_enterprise_runtime;
-REVOKE UPDATE ON TABLE solvex_enterprise.business_node_messages
-  FROM solvex_enterprise_runtime;
+  IF service_roles IS NULL THEN
+    RAISE EXCEPTION 'enterprise service roles are required to repair default privileges';
+  END IF;
+
+  EXECUTE format(
+    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA solvex_enterprise REVOKE ALL ON TABLES FROM %s',
+    owner_role,
+    service_roles
+  );
+END
+$verify$;
+
+-- None of the worker, verifier, or control-plane roles needs direct access to
+-- the business-node mesh tables. The runtime gets read/insert plus column-level
+-- updates only.
+REVOKE ALL PRIVILEGES ON TABLE
+  solvex_enterprise.business_nodes,
+  solvex_enterprise.software_purchase_entitlements,
+  solvex_enterprise.business_node_messages,
+  solvex_enterprise.business_node_audit
+FROM
+  solvex_enterprise_runtime,
+  solvex_enterprise_worker,
+  solvex_enterprise_verifier,
+  solvex_enterprise_dispatch_control,
+  solvex_enterprise_verifier_control;
 
 GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_runtime;
+
+GRANT SELECT, INSERT ON TABLE
+  solvex_enterprise.business_nodes,
+  solvex_enterprise.software_purchase_entitlements,
+  solvex_enterprise.business_node_messages,
+  solvex_enterprise.business_node_audit
+TO solvex_enterprise_runtime;
 
 -- Node lifecycle: tenant and node identity columns remain immutable.
 GRANT UPDATE (
