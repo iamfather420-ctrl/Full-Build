@@ -457,6 +457,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   };
   const manifest = createCrystalClearManifest({ problem, solution });
   const sandboxVerification = await verifySolutionOnly(solution);
+  const remoteVerifier = await submitConfiguredVerifier(universalEngine);
 
   res.setHeader("Cache-Control", "no-store");
   res.json({
@@ -474,6 +475,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
         : "Kinetic generated a domain-specific candidate plan. The Stage 6 verifier did not accept it, and external evidence, independent verification, durable audit storage, and release authorization are not connected."
     },
     sandboxVerification,
+    remoteVerifier,
     engine: { ...kernelStatus(), businessSolutionMode: domainSolution ? "DOMAIN_PLAYBOOK" : "EXPLORATORY_ONLY" },
     paradoxEater: paradoxEater.receipt,
     universalEngine: {
