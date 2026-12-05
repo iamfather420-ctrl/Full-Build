@@ -176,7 +176,7 @@ enterpriseRouter.post("/node-heartbeat", async (req, res) => {
 enterpriseRouter.post("/node-message", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    res.status(200).json(await acceptNodeMessage({ tenantId: String(req.body?.tenant_id ?? ""), fromNodeId: String(req.body?.from_node_id ?? ""), toNodeNumber: Number(req.body?.to_node), body: String(req.body?.body ?? ""), signature: String(req.body?.signature ?? "") }));
+    res.status(200).json(await acceptNodeMessage({ tenantId: String(req.body?.tenant_id ?? ""), fromNodeId: String(req.body?.from_node_id ?? ""), messageId: String(req.body?.message_id ?? ""), issuedAt: String(req.body?.issued_at ?? ""), toNodeNumber: Number(req.body?.to_node), body: String(req.body?.body ?? ""), signature: String(req.body?.signature ?? "") }));
   } catch (error) {
     if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_MESSAGE" }); return; }
     res.status(401).json({ state: "NODE_MESSAGE_REJECTED", reason: error instanceof Error ? error.message : "unknown", mesh_executed: false });
@@ -251,9 +251,10 @@ document.querySelector("#send").addEventListener("click", async () => {
     if (!body.trim()) throw new Error("Enter a message before sending.");
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
     const bodySha = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
-    const payload = "SOLVEX_NODE_MESSAGE_V1\\n" + stored.tenant + "\\n" + stored.number + "\\n" + to + "\\n" + bodySha;
+    const messageId = crypto.randomUUID(); const issuedAt = new Date().toISOString();
+    const payload = "SOLVEX_NODE_MESSAGE_V1\\n" + stored.tenant + "\\n" + messageId + "\\n" + issuedAt + "\\n" + stored.number + "\\n" + to + "\\n" + bodySha;
     const signature = await sign(stored, payload);
-    const result = await post("/api/enterprise/node-message", { tenant_id: stored.tenant, from_node_id: stored.id, to_node: to, body, signature });
+    const result = await post("/api/enterprise/node-message", { tenant_id: stored.tenant, from_node_id: stored.id, message_id: messageId, issued_at: issuedAt, to_node: to, body, signature });
     out.textContent = result.state + "\\nfrom=" + result.from_node + " to=" + result.to_node + "\\nsha256=" + result.body_sha256;
   } catch (error) { out.textContent = error.message; }
 });
