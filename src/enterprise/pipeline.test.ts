@@ -36,6 +36,9 @@ test("a business problem is scored without publishing or proving the claim", asy
     assert.equal(result.stages[14].customerEvidence.not_executed, true);
     assert.equal(result.stages[20].status, "BLOCKED");
     assert.equal(result.stages[20].customerEvidence.not_executed, true);
+    assert.equal("offer_created" in result.stages[20].customerEvidence, false);
+    assert.equal("publication_authorized" in result.stages[20].customerEvidence, false);
+    assert.equal("payments_enabled" in result.stages[20].customerEvidence, false);
     const serialized = JSON.stringify(result);
     assert.equal(serialized.includes("owner@example.com"), false);
     assert.equal(serialized.includes("TENANT_SOVEREIGN_ROOT"), false);
@@ -53,7 +56,7 @@ test("a blocked customer-code admission gate prevents downstream stage execution
     tenantId: "tenant-a",
     problemId: "00000000-0000-4000-8000-000000000003",
     title: "Review submitted implementation",
-    description: "Please inspect this submitted source: " + String.fromCharCode(96,96,96) + "ts\nexport const value = 1;\n" + String.fromCharCode(96,96,96),
+    description: "Please inspect this submitted source: " + String.fromCharCode(96, 96, 96) + "ts\nexport const value = 1;\n" + String.fromCharCode(96, 96, 96),
     industry: "logistics",
     constraints: [],
   });

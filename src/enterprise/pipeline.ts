@@ -141,7 +141,7 @@ export async function runEnterpriseAnalysis(input: EnterpriseAnalysisInput): Pro
   const run = async (stageNumber: number, execute: () => Promise<StageOutcome> | StageOutcome) => {
     const started = Date.now();
     let outcome: StageOutcome;
-    if (haltedAt !== undefined && stageNumber !== 9) {
+    if (haltedAt !== undefined) {
       outcome = block(`Not executed: pipeline halted after stage ${haltedAt}.`, { not_executed: true });
     } else {
       try {

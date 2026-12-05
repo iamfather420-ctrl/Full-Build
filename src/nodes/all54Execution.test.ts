@@ -15,17 +15,19 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn06?.evidence.ledger_type, 'LINEAR_HASH_CHAIN_NOT_MERKLE');
   assert.equal(dn06?.evidence.signed, false);
   const dn11 = report.results.find((node) => node.node_id === 'DN-11');
-  assert.equal(dn11?.status, 'PROVIDER_REQUIRED',
-    'the local pipeline must run and preserve its external-oracle boundary without making a third-party AI call');
-  assert.equal(dn11?.evidence.external_provider_required, true);
+  assert.equal(dn11?.status, 'FAIL_CLOSED',
+    'the local pipeline must fail closed when its digest-pinned sandbox is unavailable');
+  assert.equal(dn11?.evidence.external_provider_required, false);
+  assert.match(String(dn11?.evidence.rejection_reason), /digest-pinned sandbox image/i);
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
-  assert.equal(dn05?.status, 'PROVIDER_REQUIRED',
-    'missing independent oracle trust must remain provider-required, never a false verification or generic failure');
+  assert.equal(dn05?.status, 'FAIL_CLOSED',
+    'missing source-bound proof must fail closed, never become a false verification or provider placeholder');
   assert.equal(dn05?.evidence.proof_integrity_verified, false);
   assert.equal(dn05?.evidence.public_audit_token_present, false);
   const dn29 = report.results.find((node) => node.node_id === 'DN-29');
-  assert.equal(dn29?.status, 'PROVIDER_REQUIRED',
-    'the dependent solution must remain provider-required until the independent oracle trust root exists');
+  assert.equal(dn29?.status, 'FAIL_CLOSED',
+    'the dependent solution must fail closed until source-bound proof exists');
+  assert.equal(dn29?.evidence.external_provider_required, false);
   const dn07 = report.results.find((node) => node.node_id === 'DN-07');
   assert.equal(dn07?.status, 'PROVIDER_REQUIRED',
     'local tamper detection must not be represented as cross-restart durability');

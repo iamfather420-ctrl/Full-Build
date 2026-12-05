@@ -366,7 +366,7 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
-    SELECT j.id AS job_id, j.tenant_id, j.worker_id, j.status AS job_status,
+    SELECT j.id AS job_id, j.tenant_id, j.worker_id, j.worker_profile, j.status AS job_status,
            j.source_sha256,
            p.title AS problem_title, p.description AS problem_description,
            p.industry AS problem_industry, p.constraints AS problem_constraints,
@@ -398,6 +398,7 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     tenant_id: String(first.tenant_id),
     job_id: String(first.job_id),
     worker_id: String(first.worker_id),
+    worker_profile: String(first.worker_profile),
     source_sha256: String(first.source_sha256),
     problem: {
       title: String(first.problem_title),
