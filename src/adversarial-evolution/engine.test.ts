@@ -65,3 +65,53 @@ test("fails closed when a probe throws or returns an error", async () => {
   assert.equal(receipt.state, "BLOCKED");
   assert.equal(receipt.probes[0].state, "ERROR");
 });
+
+import { createAeeCoreSecurityProbes, type AeeCoreSecurityHarness } from "./core-probes";
+
+function safeHarness(overrides: Partial<AeeCoreSecurityHarness> = {}): AeeCoreSecurityHarness {
+  return {
+    async enrollmentInjectionCheck() {
+      return { malformedTokenRejected: true, scriptContextEscaped: true, cspNonceEnforced: true, evidence: { fixture: "enrollment" } };
+    },
+    async databasePrivilegeCheck() {
+      return { nonRuntimeCrudRevoked: true, runtimeColumnUpdatesRestricted: true, futureDefaultGrantsClosed: true, evidence: { fixture: "database" } };
+    },
+    async heartbeatReplayCheck() {
+      return { duplicateHeartbeatRejected: true, staleHeartbeatRejected: true, evidence: { fixture: "heartbeat" } };
+    },
+    async boundedRateLimitCheck({ maxRequests }) {
+      return { rateLimitEnforced: true, requestsAttempted: maxRequests, requestsBlocked: 5, evidence: { fixture: "rate-limit" } };
+    },
+    async verifierReceiptCheck({ expectedStageCount }) {
+      return { stageCount: expectedStageCount, ordered: true, everyStageHasIndependentReceipt: true, evidence: { fixture: "verifier" } };
+    },
+    ...overrides,
+  };
+}
+
+test("core security probe pack covers the five currently identified attack paths", async () => {
+  const engine = new AdversarialEvolutionEngine();
+  engine.registerTarget(target);
+  for (const p of createAeeCoreSecurityProbes(safeHarness())) engine.registerProbe(p);
+  const receipt = await engine.run({ target, probeIds: [
+    "enrollment-input-boundary", "enterprise-database-least-privilege",
+    "node-heartbeat-replay", "kinetic-bounded-rate-limit", "independent-verifier-stage-receipts",
+  ] });
+  assert.equal(receipt.state, "RESISTED");
+  assert.equal(receipt.probes.length, 5);
+  assert.equal(receipt.findings.length, 0);
+});
+
+test("core probe pack converts a failed heartbeat replay check into an open finding", async () => {
+  const engine = new AdversarialEvolutionEngine();
+  engine.registerTarget(target);
+  const harness = safeHarness({
+    async heartbeatReplayCheck() {
+      return { duplicateHeartbeatRejected: false, staleHeartbeatRejected: true, evidence: { duplicateAccepted: true } };
+    },
+  });
+  for (const p of createAeeCoreSecurityProbes(harness)) engine.registerProbe(p);
+  const receipt = await engine.run({ target, probeIds: ["node-heartbeat-replay"] });
+  assert.equal(receipt.state, "FINDINGS_OPEN");
+  assert.equal(receipt.findings[0].state, "REMEDIATION_REQUIRED");
+});
