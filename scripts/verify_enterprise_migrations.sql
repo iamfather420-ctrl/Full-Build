@@ -35,7 +35,6 @@ DECLARE
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
-    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit'
   ];
   role_name TEXT;
 BEGIN
@@ -238,7 +237,8 @@ WHERE n.nspname = 'solvex_enterprise'
   AND c.relname IN (
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
-    'solution_job_verifications','verifier_attestation_nonces'
+    'solution_job_verifications','verifier_attestation_nonces',
+    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit'
   )
   AND c.relrowsecurity
   AND c.relforcerowsecurity;
