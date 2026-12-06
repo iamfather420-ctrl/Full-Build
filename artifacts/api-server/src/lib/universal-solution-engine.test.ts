@@ -116,7 +116,7 @@ test("universal intake executes each activated SAP paradox pathway before synthe
       executedParadoxIds: string[];
       failedParadoxIds: string[];
       executedNodeIds: string[];
-      tracks: Array<{ paradoxCode: string; disposition: string; nodes: Array<{ nodeId: string; disposition: string; inputSha256: string; outputSha256: string }> }>;
+      tracks: Array<{ paradoxCode: string; disposition: string; pathExecutionTrace: Array<{ nodeId: string; status: string; evidenceSha256: string }>; nodes: Array<{ nodeId: string; disposition: string; inputSha256: string; outputSha256: string }> }>;
     };
     solution: unknown;
     jitArtifact: { sha256: string };
@@ -129,6 +129,7 @@ test("universal intake executes each activated SAP paradox pathway before synthe
   assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
   assert.ok(body.paradoxExecution.executedNodeIds.length > 0);
   assert.equal(body.paradoxExecution.tracks.every((track) => track.disposition === "EXECUTED"), true);
+  assert.equal(body.paradoxExecution.tracks.every((track) => track.pathExecutionTrace.some((step) => step.nodeId === "DN-20") && track.pathExecutionTrace.every((step) => /^[a-f0-9]{64}$/.test(step.evidenceSha256))), true);
   assert.equal(body.paradoxExecution.tracks.every((track) => track.nodes.every((node) => /^[a-f0-9]{64}$/.test(node.inputSha256) && /^[a-f0-9]{64}$/.test(node.outputSha256))), true);
   assert.ok(body.solution);
   assert.match(body.jitArtifact.sha256, /^[a-f0-9]{64}$/);
