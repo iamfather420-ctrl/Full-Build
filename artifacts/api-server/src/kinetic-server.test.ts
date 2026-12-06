@@ -103,6 +103,67 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   assert.ok(["PROOF_PASSED", "PROOF_FAILED"].includes(body.jitProofTerminal.terminalStatus));
 });
 
+test("one-off Colossus noise and vibration problem through node-free universal engine", async () => {
+  const input = {
+    title: "Noise and vibration exposure reportedly associated with xAI Colossus",
+    description: "Reports describe noise and low-frequency vibration reportedly associated with the xAI Colossus facility, including perceived shaking and concerns about possible structural effects. These reports are observations, not independently verified measurements or proof of source attribution. Assess the problem using a repeatable baseline measurement plan for calibrated sound pressure levels, frequency spectrum, vibration acceleration and displacement, time of day, weather and background conditions, and consistent indoor/outdoor locations. Distinguish any facility contribution from background sources. Preserve uncertainty about source attribution, root cause, exposure levels, structural impact, and any legal violation. Develop reversible, evidence-led mitigation alternatives and a small controlled pilot. Include piezoelectric vibration harvesting as one testable hypothesis only; do not assume energy harvesting reduces noise or vibration. Do not contact the facility, public agencies, or live systems; do not make legal conclusions or claims of structural damage without independent evidence.",
+    category: "customer-provided",
+    objectives: [
+      "Create a repeatable sound and vibration baseline measurement plan",
+      "Separate reported observations, measurements, hypotheses, and independently verified evidence",
+      "Compare reversible mitigation options and define a controlled pilot",
+      "Evaluate piezoelectric harvesting only as a testable hypothesis, not as an assumed mitigation",
+      "Specify just-in-time evidence capture and audit software for the resulting measurements"
+    ],
+    constraints: [
+      "No facility contact or live-system access",
+      "No unsupported source attribution, causation, structural-damage, or legal claims",
+      "Keep unknown measurements and evidence gaps explicit",
+      "Any proposed pilot must be reversible and require human approval"
+    ],
+    stakeholders: ["Affected occupants and nearby community", "Facility operator", "Independent acoustics and vibration assessor"],
+    affectedSystems: ["Indoor and outdoor measurement locations", "Building vibration observations", "Evidence and measurement records"],
+    unknowns: [
+      "Actual sound pressure levels and frequency spectrum",
+      "Actual vibration acceleration and displacement",
+      "Source attribution and background contributions",
+      "Causal link to the facility",
+      "Any structural impact or legal violation"
+    ],
+    desiredOutcomes: [
+      "A reproducible evidence plan that distinguishes observation from proof",
+      "A reversible, controlled mitigation pilot with measurable success and stop criteria",
+      "A tailored JIT evidence-recording and audit specification"
+    ]
+  };
+  const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const body = await response.json() as Record<string, any>;
+  console.log("[COLossus-NODE-FREE-RUN]", JSON.stringify({
+    httpStatus: response.status,
+    status: body.status,
+    problemId: body.universalEngine?.problemId,
+    jobId: body.universalEngine?.jobId,
+    triggerCorpus: body.triggerEvaluation?.corpus,
+    activatedParadoxIds: body.triggerEvaluation?.activatedParadoxIds,
+    nodeExecution: body.nodeExecution,
+    solution: body.solution,
+    jitArtifact: body.jitArtifact ? { artifactId: body.jitArtifact.artifactId, sha256: body.jitArtifact.sha256, productionAuthorized: body.jitArtifact.productionAuthorized } : null,
+    proofTerminal: body.jitProofTerminal ? { terminalStatus: body.jitProofTerminal.terminalStatus, checks: body.jitProofTerminal.checks, crystalClear: body.jitProofTerminal.crystalClear } : null,
+    independentVerifier: body.independentVerifier,
+    release: body.release,
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(body.executionMode, "NODE_FREE_UNIVERSAL_TRIGGER_MODE");
+  assert.equal(body.triggerEvaluation?.corpus?.considered, 120);
+  assert.equal(body.nodeExecution?.nodesInvoked, 0);
+  assert.equal(body.nodeExecution?.nodeTopologyConsulted, false);
+  assert.equal(body.release?.status, "BLOCKED");
+});
+
 test("health endpoint reports the standalone Kinetic service", async () => {
   const response = await fetch(`${baseUrl}/healthz`);
   assert.equal(response.status, 200);
