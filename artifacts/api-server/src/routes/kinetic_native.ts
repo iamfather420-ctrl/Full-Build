@@ -461,6 +461,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     paradoxTracks: paradoxExecution.tracks.map((track) => ({
       paradoxCode: track.paradoxCode,
       disposition: track.disposition,
+      pathExecutionTrace: track.pathExecutionTrace,
       nodes: track.nodes.map((node) => ({
         nodeId: node.nodeId,
         inputSha256: node.inputSha256,
