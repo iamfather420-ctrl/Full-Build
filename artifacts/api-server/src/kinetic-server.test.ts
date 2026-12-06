@@ -347,6 +347,48 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
 });
 
 
+test("Colossus noise and vibration intake preserves resolver paradoxes and dispatches activated nodes", async () => {
+  const description = [
+    "Build a site-specific noise and vibration monitoring, diagnosis, mitigation, and compliance operating system for xAI Colossus data-center power-generation equipment.",
+    "Ingest calibrated acoustic and vibration sensors; preserve sensor identity, calibration, timestamps, location, weather, sampling intervals, equipment state, generator load, maintenance events, and mitigation state.",
+    "Evaluate only site-specific permits, ordinances, and regulations. Generate corrective actions with accountable owners, deadlines, escalation, and mitigation-effectiveness tracking. Keep a tenant-scoped, tamper-evident evidence ledger.",
+    "Design five operational node roles: sensor ingestion and calibration; equipment-state correlation; site-specific compliance rules; mitigation and corrective-action orchestration; independent verification and audit evidence.",
+    "Public reporting of resident complaints, low-frequency rumble, noise, vibration, and mitigation spending is unverified context. Litigation allegations are not adjudicated facts. Do not treat reporting as measured telemetry or proof.",
+    "Never invent sound levels, vibration amplitudes, exposure measurements, permit limits, violations, costs, or outcomes. Identify required site data, permits, calibrated instruments, chain-of-custody records, and independent measurements before factual compliance conclusions.",
+    "Return the concrete solution, JIT software specification and artifact, actual node execution records, sandbox verifier results, evidence gaps, and release status. This test authorizes no external equipment controls, regulatory filings, public claims, or production changes."
+  ].join(" ");
+  const response = await fetch(`${baseUrl}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "xAI Colossus environmental noise and vibration management",
+      category: "REGULATORY_COMPLIANCE",
+      description,
+    }),
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  const resolverIds = [body.routingAssessment?.primaryKey, body.routingAssessment?.secondaryKey]
+    .flatMap((key: string | undefined) => {
+      const match = key?.match(/^(?:DH|DFRL)-P-\\d{3}/);
+      return match ? [match[0]] : [];
+    })
+    .sort();
+  assert.equal(resolverIds.length, 2);
+  assert.deepEqual(body.paradoxEater?.resolverSelectedParadoxIds, resolverIds);
+  const tetherResolverIds = body.tetherNetwork?.paradox_activations
+    ?.filter((item: any) => item.activation_basis === "KINETIC_RESOLVER_KEY")
+    .map((item: any) => item.id)
+    .sort();
+  assert.deepEqual(tetherResolverIds, resolverIds);
+  assert.ok(body.tetherNetwork?.brain?.activated_nodes > 0);
+  assert.ok(body.catalogExecution?.tetherNodeExecution?.nodes?.length > 0);
+  assert.ok(body.catalogExecution.tetherNodeExecution.nodes.some((node: any) => node.executed));
+  assert.ok(body.catalogExecution.executedNodeIds.length > 0);
+  assert.equal(body.verification?.status, "NOT_VERIFIED");
+  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
+});
+
 test("a SAP-worded problem stays on the universal candidate and keeps release blocked", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
