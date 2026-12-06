@@ -41,29 +41,7 @@ export interface UniversalProblemSubmission {
   hypotheses?: ParadoxEaterHypothesis[];
 }
 
-type DomainId =
-  | "ENTERPRISE_SOFTWARE_INTEGRATION"
-  | "MANUFACTURING_BOTTLENECK"
-  | "HEALTHCARE_SCHEDULING"
-  | "FINANCIAL_RECONCILIATION"
-  | "CYBERSECURITY_REMEDIATION"
-  | "SUPPLY_CHAIN_DISRUPTION"
-  | "REGULATORY_COMPLIANCE"
-  | "CUSTOMER_SERVICE_OPERATIONS"
-  | "DATA_QUALITY_INTEROPERABILITY"
-  | "GENERAL_PURPOSE";
-
-const DOMAINS: Array<{ id: Exclude<DomainId, "GENERAL_PURPOSE">; patterns: RegExp[] }> = [
-  { id: "ENTERPRISE_SOFTWARE_INTEGRATION", patterns: [/\bsap\b/i, /\berp\b/i, /\bsaas\b/i, /\bconnector\b/i, /\bodata\b/i, /\bintegration\b/i, /\bmapping\b/i] },
-  { id: "MANUFACTURING_BOTTLENECK", patterns: [/\bbottleneck\b/i, /\bthroughput\b/i, /\bwork\s*center\b/i, /\bcycle time\b/i, /\boee\b/i, /\bproduction line\b/i] },
-  { id: "HEALTHCARE_SCHEDULING", patterns: [/\bclinic\b/i, /\bpatient\b/i, /\bappointment\b/i, /\bstaffing\b/i, /\bschedul/i, /\bhospital\b/i] },
-  { id: "FINANCIAL_RECONCILIATION", patterns: [/\breconcil/i, /\bledger\b/i, /\bjournal\b/i, /\bsubledger\b/i, /\bbreak\b/i, /\baccounts?\b/i] },
-  { id: "CYBERSECURITY_REMEDIATION", patterns: [/\bcve\b/i, /\bvulnerabilit/i, /\bpatch\b/i, /\bexploit\b/i, /\bremediat/i] },
-  { id: "SUPPLY_CHAIN_DISRUPTION", patterns: [/\bsupplier\b/i, /\bdisruption\b/i, /\blead time\b/i, /\bshipment\b/i, /\bshortage\b/i] },
-  { id: "REGULATORY_COMPLIANCE", patterns: [/\bcompliance\b/i, /\bregulat/i, /\baudit finding\b/i, /\bcontrol gap\b/i, /\bpolicy\b/i] },
-  { id: "CUSTOMER_SERVICE_OPERATIONS", patterns: [/\bticket\b/i, /\bcontact center\b/i, /\bsla\b/i, /\bcustomer service\b/i, /\bbacklog\b/i] },
-  { id: "DATA_QUALITY_INTEROPERABILITY", patterns: [/\bdata quality\b/i, /\bduplicate\b/i, /\binteroperab/i, /\bschema\b/i, /\bmaster data\b/i] },
-];
+type DomainId = "GENERAL_PURPOSE";
 
 const memoryReceipts = new Map<string, UniversalSolutionReceipt>();
 
@@ -310,16 +288,10 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
   };
 }
 
-function classify(text: string): { primary: DomainId; matched: DomainId[]; scores: Record<string, number> } {
-  const scores: Record<string, number> = {};
-  const matched: DomainId[] = [];
-  for (const domain of DOMAINS) {
-    const score = domain.patterns.filter((pattern) => pattern.test(text)).length;
-    scores[domain.id] = score;
-    if (score > 0) matched.push(domain.id);
-  }
-  matched.sort((a, b) => (scores[b] - scores[a]) || a.localeCompare(b));
-  return { primary: matched[0] ?? "GENERAL_PURPOSE", matched, scores };
+function classify(_text: string): { primary: DomainId; matched: DomainId[]; scores: Record<string, number> } {
+  // The universal engine does not hard-code industry/problem taxonomies.
+  // Customer-provided category remains input metadata; it never selects a solution path.
+  return { primary: "GENERAL_PURPOSE", matched: [], scores: {} };
 }
 
 function contradictions(text: string): string[] {
