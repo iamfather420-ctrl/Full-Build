@@ -91,8 +91,9 @@ test("independent verifier catches altered pricing arithmetic without promoting 
 test("accepts exactly variables and solution and keeps factual verdict unverified", () => {
   const result = assessProblemSolution({
     variables: { title: "Colossus noise monitoring", description: "Build calibrated noise and vibration monitoring", desiredOutcomes: ["reduce noise exposure"] },
-    solution: { solutionId: "SOL-1", rootCauseAnalysis: "Causes remain hypotheses", architecture: ["Colossus noise monitoring sensors"],
-      implementationSequence: ["Build calibrated sensor ingestion"], verificationCriteria: ["Independent acoustic measurements"] },
+    solution: { solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS", recommendation: "Build calibrated Colossus noise monitoring",
+      problemRestatement: { title: "Colossus noise monitoring", description: "Build calibrated noise and vibration monitoring" },
+      requiredNextInputs: ["Calibrated sensor measurements"] },
   }, "verifier-a");
   assert.equal(result.state, "ASSESSMENT_COMPLETE");
   assert.equal(result.checks.exact_two_field_contract, "PASSED");
