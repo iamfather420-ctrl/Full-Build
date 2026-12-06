@@ -2,8 +2,8 @@ import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { pgTable, pgSchema, bigserial, bigint, text, integer, boolean, timestamp, numeric, index, uniqueIndex, jsonb, varchar } from "drizzle-orm/pg-core";
 
-const databaseUrl = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL;
-if (!databaseUrl) throw new Error("DATABASE_URL or NEON_DATABASE_URL must be configured for the outreach worker");
+const databaseUrl = process.env.SOLVEX_AUTH_DATABASE_URL ?? process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL;
+if (!databaseUrl) throw new Error("SOLVEX_AUTH_DATABASE_URL, DATABASE_URL, or NEON_DATABASE_URL must be configured");
 
 export const db = drizzle(neon(databaseUrl));
 export const authSql = neon(databaseUrl);
@@ -19,10 +19,11 @@ export interface OidcTenantIdentity {
 
 /** Issues a short-lived claim only for an existing active OIDC user and membership. */
 export async function resolveOidcTenantIdentity(subject: string, email: string, databaseUrl?: string): Promise<OidcTenantIdentity> {
+  const useNeonAuthSchema = !databaseUrl && Boolean(process.env.SOLVEX_AUTH_DATABASE_URL);
   const sql = databaseUrl ? neon(databaseUrl) : authSql;
-  const rows = await sql`
-    SELECT * FROM solvex_private.issue_oidc_session_claim(${subject}, ${email})
-  `;
+  const rows = useNeonAuthSchema
+    ? await sql`SELECT * FROM solvex_auth_private.issue_oidc_session_claim(${subject}, ${email})`
+    : await sql`SELECT * FROM solvex_private.issue_oidc_session_claim(${subject}, ${email})`;
   if (rows.length !== 1) throw new Error("OIDC identity did not resolve to exactly one active tenant membership.");
   const row = rows[0] as OidcTenantIdentity;
   if (!row.user_id || !row.tenant_id || !row.signed_token ||
