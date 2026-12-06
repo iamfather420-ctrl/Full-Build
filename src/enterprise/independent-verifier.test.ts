@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "./independent-verifier.js";
+import { assessEnterpriseVerificationInput, assessProblemSolution, canonicalEnterpriseVerifierJson } from "./independent-verifier.js";
 
 const sha = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 
@@ -59,4 +59,21 @@ test("independent verifier blocks stage receipt gaps and worker/verifier identit
   const sameIdentity = assessEnterpriseVerificationInput(fixture(), "worker-a");
   assert.equal(sameIdentity.state, "ASSESSMENT_BLOCKED");
   assert.ok(sameIdentity.blockers.includes("TENANT_JOB_OR_ARTIFACT_BINDING_INVALID"));
+});
+
+test("accepts exact problem variables and Kinetic solution only", () => {
+  const result = assessProblemSolution({
+    variables: { title: "xAI Colossus environmental noise and vibration management", description: "Build a site-specific noise and vibration monitoring operating system." },
+    solution: { solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS", recommendation: "A candidate for Colossus noise and vibration monitoring.",
+      problemRestatement: { title: "xAI Colossus environmental noise and vibration management" } },
+  }, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_COMPLETE");
+  assert.equal(result.checks.exact_two_field_contract, "PASSED");
+  assert.equal(result.factual_verdict, "UNVERIFIED");
+  assert.equal(result.release_authorization, "BLOCKED");
+});
+test("rejects payload fields beyond variables and solution", () => {
+  const result = assessProblemSolution({ variables: { title: "Test", description: "Test" }, solution: {}, tenant_id: "extra" }, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.ok(result.blockers.includes("REQUEST_MUST_CONTAIN_ONLY_VARIABLES_AND_SOLUTION"));
 });
