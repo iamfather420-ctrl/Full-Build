@@ -200,12 +200,13 @@ test("universal processor generates and executes a tenant-bound JIT validator in
   const required = Object.fromEntries(
     solved.decomposition.capabilitiesRequired.map((key) => [key, "sandbox-probe"]),
   );
-  assert.deepEqual(executeGeneratedValidator(solved.jitArtifact.source, required), { ok: true, missing: [] });
+  const validResult = executeGeneratedValidator(solved.jitArtifact.source, required);
+  assert.equal(validResult.ok, true);
+  assert.deepEqual(Array.from(validResult.missing), []);
   const missingKey = solved.decomposition.capabilitiesRequired[0];
   const incomplete = { ...required };
   delete (incomplete as Record<string, unknown>)[missingKey];
-  assert.deepEqual(
-    executeGeneratedValidator(solved.jitArtifact.source, incomplete),
-    { ok: false, missing: [missingKey] },
-  );
+  const invalidResult = executeGeneratedValidator(solved.jitArtifact.source, incomplete);
+  assert.equal(invalidResult.ok, false);
+  assert.deepEqual(Array.from(invalidResult.missing), [missingKey]);
 });
