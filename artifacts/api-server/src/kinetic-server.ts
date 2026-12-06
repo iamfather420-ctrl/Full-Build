@@ -5,6 +5,8 @@ import { enterpriseRouter } from "../../../src/enterprise/http.js";
 import kineticRouter from "./routes/kinetic_native";
 import { initializeWorkerPool } from "./lib/workers";
 
+export const shouldRunB2bBootExecution = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true" && env.SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED === "true";
+
 export const app = express();
 app.disable("x-powered-by");
 app.use(express.json({ limit: "64kb", strict: true }));
@@ -42,7 +44,7 @@ if (process.env.KINETIC_TEST_MODE !== "true") {
   app.listen(port, "0.0.0.0", () => {
     initializeWorkerPool();
     console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; 54 logical-node Tether grid initialized on one physical worker`);
-    if (process.env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true") {
+    if (shouldRunB2bBootExecution()) {
       const problem = {
         title: "SAP On-Prem to vendor SaaS bidirectional integration",
         category: "B2B Enterprise SaaS",
