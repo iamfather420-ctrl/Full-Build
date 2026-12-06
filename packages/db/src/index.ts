@@ -2,11 +2,12 @@ import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { pgTable, pgSchema, bigserial, bigint, text, integer, boolean, timestamp, numeric, index, uniqueIndex, jsonb, varchar } from "drizzle-orm/pg-core";
 
-const databaseUrl = process.env.SOLVEX_AUTH_DATABASE_URL ?? process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL;
-if (!databaseUrl) throw new Error("SOLVEX_AUTH_DATABASE_URL, DATABASE_URL, or NEON_DATABASE_URL must be configured");
+const authDatabaseUrl = process.env.SOLVEX_AUTH_DATABASE_URL ?? process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL;
+const applicationDatabaseUrl = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? authDatabaseUrl;
+if (!authDatabaseUrl) throw new Error("SOLVEX_AUTH_DATABASE_URL, DATABASE_URL, or NEON_DATABASE_URL must be configured");
 
-export const db = drizzle(neon(databaseUrl));
-export const authSql = neon(databaseUrl);
+export const db = drizzle(neon(applicationDatabaseUrl));
+export const authSql = neon(authDatabaseUrl);
 
 export interface OidcTenantIdentity {
   user_id: string;
