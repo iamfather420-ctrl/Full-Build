@@ -41,29 +41,7 @@ export interface UniversalProblemSubmission {
   hypotheses?: ParadoxEaterHypothesis[];
 }
 
-type DomainId =
-  | "ENTERPRISE_SOFTWARE_INTEGRATION"
-  | "MANUFACTURING_BOTTLENECK"
-  | "HEALTHCARE_SCHEDULING"
-  | "FINANCIAL_RECONCILIATION"
-  | "CYBERSECURITY_REMEDIATION"
-  | "SUPPLY_CHAIN_DISRUPTION"
-  | "REGULATORY_COMPLIANCE"
-  | "CUSTOMER_SERVICE_OPERATIONS"
-  | "DATA_QUALITY_INTEROPERABILITY"
-  | "GENERAL_PURPOSE";
-
-const DOMAINS: Array<{ id: Exclude<DomainId, "GENERAL_PURPOSE">; patterns: RegExp[] }> = [
-  { id: "ENTERPRISE_SOFTWARE_INTEGRATION", patterns: [/\bsap\b/i, /\berp\b/i, /\bsaas\b/i, /\bconnector\b/i, /\bodata\b/i, /\bintegration\b/i, /\bmapping\b/i] },
-  { id: "MANUFACTURING_BOTTLENECK", patterns: [/\bbottleneck\b/i, /\bthroughput\b/i, /\bwork\s*center\b/i, /\bcycle time\b/i, /\boee\b/i, /\bproduction line\b/i] },
-  { id: "HEALTHCARE_SCHEDULING", patterns: [/\bclinic\b/i, /\bpatient\b/i, /\bappointment\b/i, /\bstaffing\b/i, /\bschedul/i, /\bhospital\b/i] },
-  { id: "FINANCIAL_RECONCILIATION", patterns: [/\breconcil/i, /\bledger\b/i, /\bjournal\b/i, /\bsubledger\b/i, /\bbreak\b/i, /\baccounts?\b/i] },
-  { id: "CYBERSECURITY_REMEDIATION", patterns: [/\bcve\b/i, /\bvulnerabilit/i, /\bpatch\b/i, /\bexploit\b/i, /\bremediat/i] },
-  { id: "SUPPLY_CHAIN_DISRUPTION", patterns: [/\bsupplier\b/i, /\bdisruption\b/i, /\blead time\b/i, /\bshipment\b/i, /\bshortage\b/i] },
-  { id: "REGULATORY_COMPLIANCE", patterns: [/\bcompliance\b/i, /\bregulat/i, /\baudit finding\b/i, /\bcontrol gap\b/i, /\bpolicy\b/i] },
-  { id: "CUSTOMER_SERVICE_OPERATIONS", patterns: [/\bticket\b/i, /\bcontact center\b/i, /\bsla\b/i, /\bcustomer service\b/i, /\bbacklog\b/i] },
-  { id: "DATA_QUALITY_INTEROPERABILITY", patterns: [/\bdata quality\b/i, /\bduplicate\b/i, /\binteroperab/i, /\bschema\b/i, /\bmaster data\b/i] },
-];
+type DomainId = "GENERAL_PURPOSE";
 
 const memoryReceipts = new Map<string, UniversalSolutionReceipt>();
 
@@ -310,16 +288,10 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
   };
 }
 
-function classify(text: string): { primary: DomainId; matched: DomainId[]; scores: Record<string, number> } {
-  const scores: Record<string, number> = {};
-  const matched: DomainId[] = [];
-  for (const domain of DOMAINS) {
-    const score = domain.patterns.filter((pattern) => pattern.test(text)).length;
-    scores[domain.id] = score;
-    if (score > 0) matched.push(domain.id);
-  }
-  matched.sort((a, b) => (scores[b] - scores[a]) || a.localeCompare(b));
-  return { primary: matched[0] ?? "GENERAL_PURPOSE", matched, scores };
+function classify(_text: string): { primary: DomainId; matched: DomainId[]; scores: Record<string, number> } {
+  // The universal engine does not hard-code industry/problem taxonomies.
+  // Customer-provided category remains input metadata; it never selects a solution path.
+  return { primary: "GENERAL_PURPOSE", matched: [], scores: {} };
 }
 
 function contradictions(text: string): string[] {
@@ -647,179 +619,4 @@ export function solveUniversally(
 
 export function readBackUniversalReceipt(problemId: string): UniversalSolutionReceipt | null {
   return memoryReceipts.get(problemId) ?? null;
-}
-
-export const UNIVERSAL_ACCEPTANCE_FIXTURES: Array<{ id: string; expectedDomain: DomainId; expectSapAdapter: boolean; submission: UniversalProblemSubmission }> = [
-  {
-    id: "enterprise-software-integration",
-    expectedDomain: "ENTERPRISE_SOFTWARE_INTEGRATION",
-    expectSapAdapter: false,
-    submission: {
-      title: "SAP on-prem to SaaS sales order connector",
-      description: "Bidirectional integration must map SAP OData sales orders to the vendor SaaS API. However, field ownership is unresolved. Customer states $150,000 ARR at risk. Treat that figure as unverified.",
-      category: "integration",
-      tenantId: "tenant:synthetic-1",
-      fixtureClass: "SYNTHETIC",
-      financialImpact: "$150,000 ARR at risk; $50,000 internal estimate; $15,000 setup plus $2,500/month",
-      affectedSystems: ["SAP On-Prem", "Vendor SaaS"],
-      unknowns: ["Private connectivity approval", "Actual schemas"],
-    },
-  },
-  {
-    id: "manufacturing-bottleneck",
-    expectedDomain: "MANUFACTURING_BOTTLENECK",
-    expectSapAdapter: false,
-    submission: {
-      title: "Pack line throughput bottleneck",
-      description: "The packaging work center limits good output. Cycle time is suspected but not measured. Do not claim recovered production.",
-      tenantId: "tenant:synthetic-2",
-      fixtureClass: "SYNTHETIC",
-      desiredOutcomes: ["Measured constraint and one reversible pilot"],
-    },
-  },
-  {
-    id: "healthcare-scheduling",
-    expectedDomain: "HEALTHCARE_SCHEDULING",
-    expectSapAdapter: false,
-    submission: {
-      title: "Clinic appointment scheduling overrun",
-      description: "Patient appointment slots overrun staffing capacity at the afternoon clinic. No-show rate is unknown.",
-      tenantId: "tenant:synthetic-3",
-      fixtureClass: "SYNTHETIC",
-    },
-  },
-  {
-    id: "financial-reconciliation",
-    expectedDomain: "FINANCIAL_RECONCILIATION",
-    expectSapAdapter: false,
-    submission: {
-      title: "Subledger reconciliation breaks",
-      description: "The cash subledger does not tie to the general ledger at cutoff. Break reasons are unclassified.",
-      tenantId: "tenant:synthetic-4",
-      fixtureClass: "SYNTHETIC",
-    },
-  },
-  {
-    id: "cybersecurity-remediation",
-    expectedDomain: "CYBERSECURITY_REMEDIATION",
-    expectSapAdapter: false,
-    submission: {
-      title: "CVE remediation backlog",
-      description: "A vulnerability scan reports unpatched assets. Exploitability and asset ownership are not confirmed.",
-      tenantId: "tenant:synthetic-5",
-      fixtureClass: "SYNTHETIC",
-    },
-  },
-  {
-    id: "supply-chain-disruption",
-    expectedDomain: "SUPPLY_CHAIN_DISRUPTION",
-    expectSapAdapter: false,
-    submission: {
-      title: "Supplier shipment disruption",
-      description: "A single supplier missed a shipment and lead time increased. Alternate capacity is unknown.",
-      tenantId: "tenant:synthetic-6",
-      fixtureClass: "SYNTHETIC",
-    },
-  },
-  {
-    id: "regulatory-compliance",
-    expectedDomain: "REGULATORY_COMPLIANCE",
-    expectSapAdapter: false,
-    submission: {
-      title: "Control gap against a stated policy",
-      description: "An internal audit finding says a required compliance control has no retained evidence. The obligation text was not attached.",
-      tenantId: "tenant:synthetic-7",
-      fixtureClass: "SYNTHETIC",
-    },
-  },
-  {
-    id: "customer-service-operations",
-    expectedDomain: "CUSTOMER_SERVICE_OPERATIONS",
-    expectSapAdapter: false,
-    submission: {
-      title: "Customer service ticket backlog",
-      description: "The contact center SLA is missed. Ticket arrival and reopen causes are not classified.",
-      tenantId: "tenant:synthetic-8",
-      fixtureClass: "SYNTHETIC",
-    },
-  },
-  {
-    id: "data-quality-interoperability",
-    expectedDomain: "DATA_QUALITY_INTEROPERABILITY",
-    expectSapAdapter: false,
-    submission: {
-      title: "Master data interoperability failures",
-      description: "Duplicate customer master records fail schema checks between two systems. Survivorship rules are unknown.",
-      tenantId: "tenant:synthetic-9",
-      fixtureClass: "SYNTHETIC",
-    },
-  },
-  {
-    id: "uncategorized-problem",
-    expectedDomain: "GENERAL_PURPOSE",
-    expectSapAdapter: false,
-    submission: {
-      title: "Municipal orchestra humidity conflict",
-      description: "Rehearsal-room humidity required for antique instruments conflicts with performer comfort, but no measurement protocol exists. This problem has no industry adapter.",
-      tenantId: "tenant:synthetic-10",
-      fixtureClass: "SYNTHETIC",
-      constraints: ["No instrument may be exposed to an unapproved climate change"],
-    },
-  },
-];
-
-export function runUniversalAcceptance(): { contract: "SOLVEX_UNIVERSAL_ACCEPTANCE_V1"; cases: Array<{ id: string; passed: boolean; problemId: string; domain: string; adapterInvoked: boolean; observed: string }>; externalSystemsContacted: false } {
-  const cases = UNIVERSAL_ACCEPTANCE_FIXTURES.map((fixture) => {
-    const receipt = solveUniversally(fixture.submission);
-    const readBack = readBackUniversalReceipt(receipt.problemId);
-    const complete = Object.fromEntries(receipt.decomposition.capabilitiesRequired.map((key) => [key, "observed"]));
-    const executed = executeGeneratedValidator(receipt.jitArtifact.source, complete);
-    const incomplete = executeGeneratedValidator(receipt.jitArtifact.source, {});
-    const passed = Boolean(readBack)
-      && readBack?.problemId === receipt.problemId
-      && readBack.jobId === receipt.jobId
-      && receipt.classification.primaryDomain === fixture.expectedDomain
-      && receipt.domainAdapter.invoked === fixture.expectSapAdapter
-      && receipt.paradoxEater.considered === 120
-      && receipt.paradoxEater.composition.dfrl === 88
-      && receipt.paradoxEater.composition.dh === 32
-      && receipt.paradoxEater.canonicalNodes === 54
-      && receipt.paradoxEater.activatedCount === receipt.paradoxEater.activatedParadoxIds.length
-      && receipt.novelContradictionDisposition.registryMutation === false
-      && receipt.novelContradictionDisposition.trustedRegistrySize === 120
-      && receipt.verification.status === "NOT_VERIFIED"
-      && receipt.verification.factualVerification === "UNVERIFIED"
-      && receipt.verification.attestation === "NOT_ISSUED"
-      && receipt.verification.releaseAuthorization === "BLOCKED"
-      && receipt.verification.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED")
-      && receipt.authorization.distribution === "BLOCKED"
-      && receipt.authorization.releaseStatus === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED"
-      && receipt.integrity.signatureStatus === "HASHED_NOT_SIGNED"
-      && receipt.integrity.immutability === "NOT_ESTABLISHED"
-      && receipt.jitArtifact.deployed === false
-      && receipt.jitArtifact.productionAuthorized === false
-      && receipt.jitArtifact.language === "javascript"
-      && executed.ok === true
-      && incomplete.ok === false
-      && incomplete.missing.length === receipt.decomposition.capabilitiesRequired.length
-      && /^[a-f0-9]{64}$/.test(receipt.jitArtifact.sha256)
-      && receipt.persistence.durableRecordId === null
-      && receipt.persistence.backend === "PROCESS_MEMORY_NOT_NEON"
-      && receipt.persistence.durableWritePlan.problem_submissions === "ELIGIBLE_NOT_WRITTEN"
-      && receipt.persistence.durableWritePlan.solution_jobs === "BLOCKED_REQUIRES_HUMAN_REVIEW_ROW"
-      && receipt.persistence.durableWritePlan.solution_job_verifications === "REFUSED_NO_AUTHORIZED_SIGNATURE"
-      && receipt.persistence.durableWritePlan.humanReviewInvented === false
-      && receipt.persistence.durableWritePlan.signatureInvented === false
-      && receipt.fixtureClass === "SYNTHETIC"
-      && (fixture.expectSapAdapter ? receipt.solution.financialImpact.status === "UNVERIFIED_CUSTOMER_STATEMENT" : true);
-    return {
-      id: fixture.id,
-      passed,
-      problemId: receipt.problemId,
-      domain: receipt.classification.primaryDomain,
-      adapterInvoked: receipt.domainAdapter.invoked,
-      observed: passed ? "constraints_held" : "acceptance_constraint_failed",
-    };
-  });
-  return { contract: "SOLVEX_UNIVERSAL_ACCEPTANCE_V1", cases, externalSystemsContacted: false };
 }

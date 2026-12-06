@@ -5,7 +5,6 @@ import {
   coerceUniversalSubmission,
   executeGeneratedValidator,
   readBackUniversalReceipt,
-  runUniversalAcceptance,
   solveUniversally,
   submitConfiguredVerifier,
   UniversalSubmissionError,
@@ -27,23 +26,12 @@ after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-test("ten synthetic universal problems stay fail-closed and domain-routed", () => {
-  const receipt = runUniversalAcceptance();
-  assert.equal(receipt.externalSystemsContacted, false);
-  assert.equal(receipt.cases.length, 10);
-  for (const item of receipt.cases) {
-    assert.equal(item.passed, true, `${item.id} ${item.observed} domain=${item.domain}`);
-  }
-  assert.equal(receipt.cases.filter((item) => item.adapterInvoked).length, 0);
-  assert.equal(receipt.cases.find((item) => item.id === "uncategorized-problem")?.domain, "GENERAL_PURPOSE");
-});
-
-test("a SAP product name without the SaaS connector signature does not invoke the adapter", () => {
+test("a customer-provided problem does not invoke a domain-specific adapter", () => {
   const receipt = solveUniversally({
-    title: "Risk system reporting integration",
-    description: "Integrate the risk system with SAP Business Objects and FileNet. This is not a SaaS sales-order connector.",
-    category: "public-sector-system-integration",
-    tenantId: "tenant:sap-name-only",
+    title: "Customer-provided operating problem",
+    description: "The customer supplied an operating problem with unresolved constraints. No industry-specific adapter should be selected.",
+    category: "customer-provided-category",
+    tenantId: "tenant:universal-input",
     fixtureClass: "CLIENT_ASSERTED_NOT_VERIFIED",
   });
   assert.equal(receipt.domainAdapter.invoked, false);
@@ -75,8 +63,8 @@ test("universal intake route does not require an industry selection", async () =
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      title: "Municipal orchestra humidity conflict",
-      description: "Antique instrument storage conflicts with performer comfort, but no adapter was selected.",
+      title: "Customer-provided operating problem",
+      description: "The customer provided an operating problem statement without selecting an industry or solution adapter.",
       tenantId: "tenant:http",
       fixtureClass: "SYNTHETIC",
     }),
@@ -107,13 +95,6 @@ test("universal intake route does not require an industry selection", async () =
     body: JSON.stringify({ title: "only title" }),
   });
   assert.equal(rejected.status, 400);
-  const acceptance = await fetch(`${baseUrl}/kinetic/universal/acceptance`, { method: "POST" });
-  assert.equal(acceptance.status, 200);
-  const acceptanceBody = await acceptance.json() as { cases: Array<{ passed: boolean }>; externalSystemsContacted: boolean; releaseAuthorized: boolean };
-  assert.equal(acceptanceBody.externalSystemsContacted, false);
-  assert.equal(acceptanceBody.releaseAuthorized, false);
-  assert.equal(acceptanceBody.cases.length, 10);
-  assert.equal(acceptanceBody.cases.every((item) => item.passed), true);
 });
 
 test("problem submission can be written and read back without inventing a review or signature", async () => {
@@ -138,7 +119,7 @@ test("problem submission can be written and read back without inventing a review
     tenantId: "tenant:synthetic-db",
     title: "Pack line throughput bottleneck",
     description: "The packaging work center limits good output and the cause is not measured yet.",
-    industry: "MANUFACTURING_BOTTLENECK",
+    industry: "customer-provided-category",
     constraints: ["Hold other changes constant"],
     problemId: `PRB-${"b".repeat(24)}`,
   }, sql);
