@@ -2,30 +2,20 @@ name: Universal Infinite Space Solution Engine
 on:
   pull_request:
     paths:
-      - "artifacts/api-server/src/lib/universal-solution-engine.ts"
-      - "artifacts/api-server/src/lib/universal-solution-engine.test.ts"
-      - "artifacts/api-server/src/lib/universal-system-connector.ts"
-      - "artifacts/api-server/src/lib/universal-system-connector.test.ts"
-      - "artifacts/api-server/src/lib/solution-sandbox-verification.ts"
-      - "artifacts/api-server/src/lib/solution-sandbox-verification.test.ts"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/api-server/src/routes/kinetic_native.ts"
       - "artifacts/api-server/src/kinetic-server.test.ts"
-      - "ops/colossus-runner/server.mjs"
+      - "ops/colossus-runner/**"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/universal-solution-engine.yml"
   push:
     branches: [main]
     paths:
-      - "artifacts/api-server/src/lib/universal-solution-engine.ts"
-      - "artifacts/api-server/src/lib/universal-solution-engine.test.ts"
-      - "artifacts/api-server/src/lib/universal-system-connector.ts"
-      - "artifacts/api-server/src/lib/universal-system-connector.test.ts"
-      - "artifacts/api-server/src/lib/solution-sandbox-verification.ts"
-      - "artifacts/api-server/src/lib/solution-sandbox-verification.test.ts"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/api-server/src/routes/kinetic_native.ts"
       - "artifacts/api-server/src/kinetic-server.test.ts"
-      - "ops/colossus-runner/server.mjs"
+      - "ops/colossus-runner/**"
       - "package.json"
       - "bun.lock"
 jobs:
