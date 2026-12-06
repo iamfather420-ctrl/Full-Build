@@ -292,7 +292,6 @@ export async function runActivatedParadoxExecutions(input: {
     const failedNodeIds: string[] = [];
     for (const nodeId of item.nodeIds) {
       const inputSha256 = sha256(JSON.stringify({ tenantId: input.tenantId, paradoxCode: item.paradoxCode, nodeId }));
-      let result: NodeActivationResult & { executed?: boolean; evidence?: unknown };
       let session: Awaited<ReturnType<typeof runTetherSession>>;
       try {
         session = await runTetherSession({
