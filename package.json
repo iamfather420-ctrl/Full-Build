@@ -62,7 +62,7 @@
     "test:enterprise-worker-remote": "tsx --test --test-concurrency=1 src/enterprise/worker-remote.test.ts src/enterprise/worker-http.test.ts",
     "test:enterprise-worker-boundary": "tsx --test --test-concurrency=1 src/enterprise/worker-boundary.test.ts",
     "test:enterprise-verifier-boundary": "tsx --test --test-concurrency=1 src/enterprise/verifier-boundary.test.ts",
-    "test:independent-verifier": "tsx --test --test-concurrency=1 src/enterprise/independent-verifier.test.ts",
+    "test:independent-verifier": "tsx --test --test-concurrency=1 src/enterprise/independent-verifier.test.ts src/enterprise/factual-evidence.test.ts",
     "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts",
     "start:enterprise": "tsx server-enterprise.ts",
     "start:kinetic": "tsx artifacts/api-server/src/kinetic-server.ts",

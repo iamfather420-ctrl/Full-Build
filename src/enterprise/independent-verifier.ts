@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { assessFactualEvidence, type FactualEvidenceTrust } from "./factual-evidence.js";
 
 type JsonRecord = Record<string, unknown>;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -85,6 +86,7 @@ export interface IndependentVerifierAssessment {
   blockers: string[];
   checks: Record<string, "PASSED" | "FAILED" | "NOT_RUN">;
   deterministic_financial_claims?: ReturnType<typeof verifyDeterministicFinancialClaims>;
+  factual_evidence?: ReturnType<typeof assessFactualEvidence>;
 }
 
 /**
@@ -178,8 +180,21 @@ export function assessEnterpriseVerificationInput(
   // Customer-provided ARR/cost/timing inputs remain assertions, not external proof.
   const deterministicFinancialClaims = verifyDeterministicFinancialClaims(artifactBytes);
   checks.deterministic_financial_claims = deterministicFinancialClaims.state;
-  // No independently sourced, provenance-qualified customer evidence is attached.
-  checks.independent_customer_evidence = "NOT_RUN";
+  // Trusted acquisition keys are public verification material, configured only in the control plane.
+  // Provenance is never promoted to factual truth; claim-specific review remains separate.
+  let factualEvidenceTrust: FactualEvidenceTrust = { issuers: {}, publisher_registry: {} };
+  try {
+    const configured = process.env.SOLVEX_EVIDENCE_ISSUER_KEYS_JSON;
+    if (configured) factualEvidenceTrust = JSON.parse(configured) as FactualEvidenceTrust;
+  } catch {
+    factualEvidenceTrust = { issuers: {}, publisher_registry: {} };
+  }
+  const factualEvidence = assessFactualEvidence(bundle.factual_evidence, factualEvidenceTrust, {
+    tenant_id: String(bundle.tenant_id),
+    job_id: String(bundle.job_id),
+    source_sha256: String(bundle.source_sha256),
+  });
+  checks.independent_customer_evidence = factualEvidence.state === "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW" ? "PASSED" : "FAILED";
   return {
     state: "ASSESSMENT_COMPLETE",
     integrity: "VERIFIED",
@@ -191,8 +206,8 @@ export function assessEnterpriseVerificationInput(
     source_sha256: String(bundle.source_sha256),
     evidence_bundle_sha256: input.evidence_bundle_sha256,
     blockers: [
-      "INDEPENDENT_CUSTOMER_SOURCE_EVIDENCE_NOT_ATTACHED",
-      "FACTUAL_CLAIMS_NOT_INDEPENDENTLY_CORROBORATED",
+      ...factualEvidence.blockers,
+      "FACTUAL_CLAIMS_NOT_PROVEN_BY_PROVENANCE_ALONE",
       "PRODUCTION_VERIFIER_SIGNING_CUSTODY_NOT_CONFIGURED",
       "HUMAN_RELEASE_AUTHORIZATION_NOT_GRANTED",
       ...(deterministicFinancialClaims.state === "FAILED" ? ["DETERMINISTIC_FINANCIAL_ARITHMETIC_CHECK_FAILED"] : []),
@@ -200,6 +215,7 @@ export function assessEnterpriseVerificationInput(
     ],
     checks,
     deterministic_financial_claims: deterministicFinancialClaims,
+    factual_evidence: factualEvidence,
   };
 }
 
