@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { pgTable, bigserial, bigint, text, integer, boolean, timestamp, numeric, index, uniqueIndex, jsonb, varchar } from "drizzle-orm/pg-core";
+import { pgTable, pgSchema, bigserial, bigint, text, integer, boolean, timestamp, numeric, index, uniqueIndex, jsonb, varchar } from "drizzle-orm/pg-core";
 
 const databaseUrl = process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL or NEON_DATABASE_URL must be configured for the outreach worker");
@@ -63,39 +63,47 @@ export async function resolveUniqueActiveOidcOwnerIdentity(databaseUrl: string):
 /** Verifies signature, expiry, and current active membership on every authenticated request. */
 export async function verifyOidcTenantToken(token: string, databaseUrl?: string): Promise<Record<string, unknown> | null> {
   if (!token || token.length > 8192) return null;
+  const useNeonAuthSchema = !databaseUrl && Boolean(process.env.SOLVEX_AUTH_DATABASE_URL);
   const sql = databaseUrl ? neon(databaseUrl) : authSql;
-  const rows = await sql`
-    WITH token_context AS MATERIALIZED (
-      SELECT set_config('app.auth_token', ${token}, true) AS configured
-    ),
-    claims AS MATERIALIZED (
-      SELECT solvex_private.current_claims() AS value FROM token_context
-    )
-    SELECT c.value
-      FROM claims c
-      JOIN public.users u
-        ON u.id = c.value->>'user_id'
-       AND u.email = c.value->>'email'
-       AND u.status = 'ACTIVE'
-      JOIN public.tenant_memberships m
-        ON m.user_id = u.id
-       AND m.tenant_id = c.value->>'tenant_id'
-       AND m.status = 'ACTIVE'
-      JOIN public.tenants t
-        ON t.id = m.tenant_id
-       AND t.status = 'ACTIVE'
-      JOIN public.roles r
-        ON r.id = m.role_id
-       AND r.tenant_id = m.tenant_id
-       AND r.status = 'ACTIVE'
-       AND upper(r.name) = c.value->>'role'
-     WHERE c.value IS NOT NULL
-       AND (SELECT count(*) FROM public.tenant_memberships m2
-            JOIN public.tenants t2 ON t2.id=m2.tenant_id AND t2.status='ACTIVE'
-            JOIN public.roles r2 ON r2.id=m2.role_id AND r2.tenant_id=m2.tenant_id AND r2.status='ACTIVE'
-            WHERE m2.user_id=u.id AND m2.status='ACTIVE'
-              AND upper(r2.name) IN ('OWNER','ADMIN','VERIFIER','CUSTOMER')) = 1
-  `;
+  const rows = useNeonAuthSchema
+    ? await sql`
+        WITH token_context AS MATERIALIZED (
+          SELECT set_config('app.auth_token', ${token}, true) AS configured
+        )
+        SELECT solvex_auth_private.current_claims() AS value FROM token_context
+      `
+    : await sql`
+        WITH token_context AS MATERIALIZED (
+          SELECT set_config('app.auth_token', ${token}, true) AS configured
+        ),
+        claims AS MATERIALIZED (
+          SELECT solvex_private.current_claims() AS value FROM token_context
+        )
+        SELECT c.value
+          FROM claims c
+          JOIN public.users u
+            ON u.id = c.value->>'user_id'
+           AND u.email = c.value->>'email'
+           AND u.status = 'ACTIVE'
+          JOIN public.tenant_memberships m
+            ON m.user_id = u.id
+           AND m.tenant_id = c.value->>'tenant_id'
+           AND m.status = 'ACTIVE'
+          JOIN public.tenants t
+            ON t.id = m.tenant_id
+           AND t.status = 'ACTIVE'
+          JOIN public.roles r
+            ON r.id = m.role_id
+           AND r.tenant_id = m.tenant_id
+           AND r.status = 'ACTIVE'
+           AND upper(r.name) = c.value->>'role'
+         WHERE c.value IS NOT NULL
+           AND (SELECT count(*) FROM public.tenant_memberships m2
+                JOIN public.tenants t2 ON t2.id=m2.tenant_id AND t2.status='ACTIVE'
+                JOIN public.roles r2 ON r2.id=m2.role_id AND r2.tenant_id=m2.tenant_id AND r2.status='ACTIVE'
+                WHERE m2.user_id=u.id AND m2.status='ACTIVE'
+                  AND upper(r2.name) IN ('OWNER','ADMIN','VERIFIER','CUSTOMER')) = 1
+      `;
   return rows.length === 1 && rows[0].value && typeof rows[0].value === "object"
     ? rows[0].value as Record<string, unknown>
     : null;
@@ -141,7 +149,7 @@ export const outreachEvents = pgTable("outreach_events", {
 
 // API login sessions are separate from the outreach prospect/event tables.
 // The matching SQL migration creates this table in the shared Neon database.
-export const sessionsTable = pgTable("auth_sessions", {
+const solvexAuthSchema = pgSchema("solvex_auth");\nexport const sessionsTable = solvexAuthSchema.table("auth_sessions", {
   sid: varchar("sid", { length: 64 }).primaryKey(),
   sess: jsonb("sess").$type<Record<string, unknown>>().notNull(),
   expire: timestamp("expire", { withTimezone: true }).notNull(),
