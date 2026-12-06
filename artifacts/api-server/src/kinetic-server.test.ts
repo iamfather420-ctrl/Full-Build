@@ -374,7 +374,7 @@ test("Colossus noise and vibration intake preserves resolver paradoxes and dispa
       return match ? [match[0]] : [];
     })
     .sort();
-  assert.equal(resolverIds.length, 2);
+  assert.equal(resolverIds.length, 2, JSON.stringify({ routingAssessment: body.routingAssessment, activated: body.tetherNetwork?.corpus?.activated, activatedParadoxes: body.tetherNetwork?.paradox_activations?.filter((item: any) => item.status === "ACTIVATED")?.map((item: any) => ({ id: item.id, basis: item.activation_basis, matched: item.matched_terms })) }));
   assert.deepEqual(body.paradoxEater?.resolverSelectedParadoxIds, resolverIds);
   const tetherResolverIds = body.tetherNetwork?.paradox_activations
     ?.filter((item: any) => item.activation_basis === "KINETIC_RESOLVER_KEY")
