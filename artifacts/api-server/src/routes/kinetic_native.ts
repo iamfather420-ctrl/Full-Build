@@ -456,9 +456,9 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     tenantIdSha256: createHash("sha256").update(universalEngine.tenantId).digest("hex"),
     problemId: universalEngine.problemId,
     selectedParadoxIds: paradoxExecution.executedParadoxIds,
-    executedNodeIds: [...catalogExecution.executedNodeIds, ...adapterNodeExecution.executedNodeIds].sort(),
-    failedNodeIds: [...catalogExecution.failedNodeIds, ...adapterNodeExecution.nodes.filter((node) => !node.executed).map((node) => node.nodeId)].sort(),
-    catalogTracks: catalogExecution.tracks.map((track) => ({
+    executedNodeIds: [...paradoxExecution.executedNodeIds, ...adapterNodeExecution.executedNodeIds].sort(),
+    failedNodeIds: [...paradoxExecution.failedNodeIds, ...adapterNodeExecution.nodes.filter((node) => !node.executed).map((node) => node.nodeId)].sort(),
+    paradoxTracks: paradoxExecution.tracks.map((track) => ({
       paradoxCode: track.paradoxCode,
       disposition: track.disposition,
       nodes: track.nodes.map((node) => ({
