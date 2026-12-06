@@ -182,12 +182,12 @@ export function assessEnterpriseVerificationInput(
   checks.deterministic_financial_claims = deterministicFinancialClaims.state;
   // Trusted acquisition keys are public verification material, configured only in the control plane.
   // Provenance is never promoted to factual truth; claim-specific review remains separate.
-  let factualEvidenceTrust: FactualEvidenceTrust = { issuers: {} };
+  let factualEvidenceTrust: FactualEvidenceTrust = { issuers: {}, publisher_registry: {} };
   try {
     const configured = process.env.SOLVEX_EVIDENCE_ISSUER_KEYS_JSON;
     if (configured) factualEvidenceTrust = JSON.parse(configured) as FactualEvidenceTrust;
   } catch {
-    factualEvidenceTrust = { issuers: {} };
+    factualEvidenceTrust = { issuers: {}, publisher_registry: {} };
   }
   const factualEvidence = assessFactualEvidence(bundle.factual_evidence, factualEvidenceTrust, {
     tenant_id: String(bundle.tenant_id),
