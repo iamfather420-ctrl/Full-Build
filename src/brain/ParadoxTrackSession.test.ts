@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DaisySubsystemExecutors } from "../nodes/DaisySubsystemExecutors";
 import { EXECUTABLE_PARADOXES } from "./ParadoxPathway";
-import { catalogTopologyManifest, catalogTrackSelection, refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "./ParadoxTrackSession";
+import { catalogTopologyManifest, catalogTrackSelection, refuseUnverifiedLearningAdmission, runActivatedParadoxExecutions, runSelectedParadoxTracks } from "./ParadoxTrackSession";
 
 test("topology manifest keeps 54 nodes, six declared edges, and admits the existing Burali-Forti pathway", () => {
   const manifest = catalogTopologyManifest();
@@ -79,6 +79,48 @@ test("the same selected node is executed again for a different tenant", async ()
   await runSelectedParadoxTracks({ tenantId: "tenant:a", activatedParadoxIds: ["DH-P-002"], execute });
   await runSelectedParadoxTracks({ tenantId: "tenant:b", activatedParadoxIds: ["DH-P-002"], execute });
   assert.equal(calls.filter((nodeId) => nodeId === "DN-21").length, 2);
+});
+
+test("activated paradoxes must execute their actual problem-conditioned Tether pathways", async () => {
+  const receipt = await runActivatedParadoxExecutions({
+    tenantId: "tenant:problem-conditioned",
+    activations: [
+      { paradoxCode: "DFRL-P-018", nodeIds: ["DN-45", "DN-48"] },
+      { paradoxCode: "DFRL-P-019", nodeIds: ["DN-46", "DN-54"] },
+    ],
+    execute: async (nodeId) => ({
+      node_id: nodeId,
+      status: "SUCCESS",
+      executed: true,
+      evidence: { nodeId, executed: true },
+    }),
+  });
+  assert.equal(receipt.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.deepEqual(receipt.executedParadoxIds, ["DFRL-P-018", "DFRL-P-019"]);
+  assert.deepEqual(receipt.failedParadoxIds, []);
+  assert.equal(receipt.tracks.length, 2);
+  assert.equal(receipt.tracks.every((track) => track.disposition === "EXECUTED"), true);
+  assert.equal(receipt.executorCallCount, 6);
+  assert.equal(receipt.verification, "NOT_VERIFIED");
+  assert.equal(receipt.releaseAuthorization, "BLOCKED");
+});
+
+test("zero activation or a pathway without mapped nodes is an engine integrity failure", async () => {
+  const zero = await runActivatedParadoxExecutions({
+    tenantId: "tenant:zero",
+    activations: [],
+    execute: async () => ({ node_id: "DN-45", status: "SUCCESS", executed: true, evidence: {} }),
+  });
+  assert.equal(zero.status, "PARADOX_EXECUTION_FAILED");
+  assert.deepEqual(zero.executedParadoxIds, []);
+
+  const unmapped = await runActivatedParadoxExecutions({
+    tenantId: "tenant:unmapped",
+    activations: [{ paradoxCode: "DFRL-P-999", nodeIds: [] }],
+    execute: async () => ({ node_id: "DN-45", status: "SUCCESS", executed: true, evidence: {} }),
+  });
+  assert.equal(unmapped.status, "PARADOX_EXECUTION_FAILED");
+  assert.deepEqual(unmapped.failedParadoxIds, ["DFRL-P-999"]);
 });
 
 test("unverified contradiction text is not admitted to learning", () => {
