@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { app } from "./kinetic-server";
+import { app, shouldRunB2bBootExecution } from "./kinetic-server";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
 import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
 import { runTetherNetwork } from "./lib/tether-network";
@@ -21,6 +21,12 @@ before(async () => {
 after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   await shutdownWorkerPool();
+});
+
+test("B2B boot execution requires explicit second approval", () => {
+  assert.equal(shouldRunB2bBootExecution({ SOLVEX_B2B_EXECUTION_ON_BOOT: "true" }), false);
+  assert.equal(shouldRunB2bBootExecution({ SOLVEX_B2B_EXECUTION_ON_BOOT: "true", SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED: "true" }), true);
+  assert.equal(shouldRunB2bBootExecution({ SOLVEX_B2B_EXECUTION_ON_BOOT: "false", SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED: "true" }), false);
 });
 
 test("Kinetic kernel loads all 120 existing formal contracts as resolution keys", () => {
