@@ -90,6 +90,7 @@ test("universal intake route does not require an industry selection", async () =
     domainAdapter: { invoked: boolean };
     catalogExecution: { status: string; executedNodeIds: string[]; verification: string };
     learningAdmission: { admitted: boolean };
+    jitArtifactSmokeTest: { state: string; independentProof: boolean; productionExecutionAuthorized: boolean };
   };
   assert.equal(body.classification.primaryDomain, "GENERAL_PURPOSE");
   assert.equal(body.domainAdapter.invoked, false);
@@ -98,6 +99,9 @@ test("universal intake route does not require an industry selection", async () =
   assert.equal(body.catalogExecution.executedNodeIds.length, 0);
   assert.equal(body.catalogExecution.verification, "NOT_VERIFIED");
   assert.equal(body.learningAdmission.admitted, false);
+  assert.equal(body.jitArtifactSmokeTest.state, "LOCAL_JIT_SMOKE_TEST_PASSED");
+  assert.equal(body.jitArtifactSmokeTest.independentProof, false);
+  assert.equal(body.jitArtifactSmokeTest.productionExecutionAuthorized, false);
   const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`);
   assert.equal(read.status, 200);
   const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`);
