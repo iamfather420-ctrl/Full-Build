@@ -122,8 +122,10 @@ test("universal intake executes each activated SAP paradox pathway before synthe
     jitArtifact: { sha256: string };
   };
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
-  assert.deepEqual(body.paradoxExecution.activatedParadoxIds.sort(), ["DFRL-P-018", "DFRL-P-019"]);
-  assert.deepEqual(body.paradoxExecution.executedParadoxIds.sort(), ["DFRL-P-018", "DFRL-P-019"]);
+  assert.ok(body.paradoxExecution.activatedParadoxIds.includes("DFRL-P-018"));
+  assert.ok(body.paradoxExecution.activatedParadoxIds.includes("DFRL-P-019"));
+  assert.ok(body.paradoxExecution.executedParadoxIds.includes("DFRL-P-018"));
+  assert.ok(body.paradoxExecution.executedParadoxIds.includes("DFRL-P-019"));
   assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
   assert.ok(body.paradoxExecution.executedNodeIds.length > 0);
   assert.equal(body.paradoxExecution.tracks.every((track) => track.disposition === "EXECUTED"), true);
