@@ -1,102 +1,121 @@
-import http from "node:http";
+import { createServer } from "node:http";
+import { timingSafeEqual, randomUUID } from "node:crypto";
 
-const kinetic = process.env.SOLVEX_KINETIC_URL;
-const description = [
-  "Build a site-specific noise and vibration monitoring, diagnosis, mitigation, and compliance operating system for xAI Colossus data-center power-generation equipment.",
-  "Ingest calibrated acoustic and vibration sensors; preserve sensor identity, calibration, timestamps, location, weather, sampling intervals, equipment state, generator load, maintenance events, and mitigation state.",
-  "Evaluate only site-specific permits, ordinances, and regulations. Generate corrective actions with accountable owners, deadlines, escalation, and mitigation-effectiveness tracking. Keep a tenant-scoped, tamper-evident evidence ledger.",
-  "Design five operational node roles: sensor ingestion and calibration; equipment-state correlation; site-specific compliance rules; mitigation and corrective-action orchestration; independent verification and audit evidence.",
-  "Public reporting of resident complaints, low-frequency rumble, noise, vibration, and mitigation spending is unverified context. Litigation allegations are not adjudicated facts. Do not treat reporting as measured telemetry or proof.",
-  "Never invent sound levels, vibration amplitudes, exposure measurements, permit limits, violations, costs, or outcomes. Identify required site data, permits, calibrated instruments, chain-of-custody records, and independent measurements before factual compliance conclusions.",
-  "Return the concrete solution, JIT software specification and artifact, actual node execution records, sandbox verifier results, evidence gaps, and release status. This test authorizes no external equipment controls, regulatory filings, public claims, or production changes."
-].join(" ");
+const port = Number(process.env.PORT ?? 10000);
+const kineticBase = process.env.SOLVEX_KINETIC_URL?.trim() ?? "";
+const intakeToken = process.env.SOLVEX_INTAKE_TOKEN ?? "";
+const MAX_BODY_BYTES = 64 * 1024;
 
-const problem = {
-  title: "xAI Colossus environmental noise and vibration management",
-  category: "REGULATORY_COMPLIANCE",
-  description
-};
-
-const state = { status: "STARTING", startedAt: new Date().toISOString(), completedAt: null, stages: [] };
-let finalResult = null;
-
-async function post(path, body = problem) {
-  const response = await fetch(new URL(path, kinetic), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(240000)
+function json(res, status, value) {
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
   });
-  const raw = await response.text();
-  let result;
-  try { result = JSON.parse(raw); } catch (error) { result = { raw: raw.slice(0, 12000) }; }
-  const stage = { path, httpStatus: response.status, ok: response.ok, result };
-  state.stages.push(stage);
-  console.log("SOLVEX_COLOSSUS_STAGE " + JSON.stringify(stage));
-  if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
-  return result;
+  res.end(JSON.stringify(value));
 }
 
-async function execute() {
-  if (!kinetic) throw new Error("SOLVEX_KINETIC_URL is not configured");
-  state.status = "RUNNING_ENGINE_SOLUTION_SANDBOX_RETURN";
-  const engine = await post("/kinetic/solve", problem);
-  state.status = "RUNNING_CUSTOMER_PROOF_TERMINAL";
-  const proofTerminal = await post("/kinetic/proof-terminal", {
-    ...problem,
-    solution: engine.solution,
-    solutionKind: engine.solution && engine.solution.solutionKind || "CANDIDATE",
-    adapterNodeExecution: engine.adapterNodeExecution || null
-  });
-  finalResult = {
-    pipeline: "SOLVEX_COLOSSUS_ENGINE_SANDBOX_PROOF_TERMINAL_RETURN",
-    engineProblemId: engine.universalEngine && engine.universalEngine.problemId || null,
-    engineJobId: engine.universalEngine && engine.universalEngine.jobId || null,
-    solution: engine.solution || null,
-    proofTerminal,
-    proofTerminalStatus: proofTerminal.terminalStatus || null,
-    proofTerminalChecks: proofTerminal.checks || [],
-    remoteVerifier: engine.remoteVerifier || null,
-    sandboxVerification: engine.sandboxVerification || null,
-    catalogExecution: engine.catalogExecution || null,
-    adapterNodeExecution: engine.adapterNodeExecution || null,
-    tetherNetwork: engine.tetherNetwork || null,
-    jitArtifactSha256: engine.universalEngine && engine.universalEngine.jitArtifactSha256 || null,
-    universalEngine: engine.universalEngine || null,
-    status: engine.status || null,
-    verification: engine.verification || null,
-    releaseStatus: engine.status || null,
-    fullEngineResponse: engine
-  };
-  state.status = "COMPLETED_WITH_ENGINE_AND_PROOF_TERMINAL_RETURN";
-  state.completedAt = new Date().toISOString();
-  console.log("SOLVEX_COLOSSUS_FINAL " + JSON.stringify(finalResult));
+function authorized(req) {
+  if (intakeToken.length < 32) return false;
+  const supplied = req.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "";
+  const expectedBytes = Buffer.from(intakeToken);
+  const suppliedBytes = Buffer.from(supplied);
+  return expectedBytes.length === suppliedBytes.length &&
+    timingSafeEqual(expectedBytes, suppliedBytes);
 }
 
-const server = http.createServer(function (req, res) {
-  res.setHeader("content-type", "application/json; charset=utf-8");
-  res.setHeader("cache-control", "no-store");
-  if (req.url === "/health") {
-    res.writeHead(200);
-    res.end(JSON.stringify({ service: "solvex-colossus-full-engine-pipeline", status: state.status }));
-    return;
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw Object.assign(new Error("REQUEST_TOO_LARGE"), { status: 413 });
+    chunks.push(chunk);
   }
-  if (req.url === "/" || req.url === "/result") {
-    const code = state.status === "COMPLETED_WITH_ENGINE_AND_PROOF_TERMINAL_RETURN" ? 200 : state.status === "FAILED" ? 500 : 202;
-    res.writeHead(code);
-    res.end(JSON.stringify({ state: state, finalResult: finalResult }, null, 2));
-    return;
+  let value;
+  try {
+    value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
   }
-  res.writeHead(404);
-  res.end(JSON.stringify({ error: "not_found" }));
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw Object.assign(new Error("JSON_OBJECT_REQUIRED"), { status: 400 });
+  }
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  const description = typeof value.description === "string" ? value.description.trim() : "";
+  if (!title || !description) {
+    throw Object.assign(new Error("TITLE_AND_DESCRIPTION_REQUIRED"), { status: 400 });
+  }
+  if (title.length > 300 || description.length > 12000) {
+    throw Object.assign(new Error("PROBLEM_INPUT_TOO_LARGE"), { status: 413 });
+  }
+  return { ...value, title, description };
+}
+
+const server = createServer(async (req, res) => {
+  const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+  if (req.method === "GET" && pathname === "/health") {
+    return json(res, 200, {
+      service: "solvex-universal-intake",
+      status: "IDLE",
+      engineConfigured: Boolean(kineticBase),
+      intakeAuthorizationConfigured: intakeToken.length >= 32,
+      automaticSubmissionOnStartup: false,
+    });
+  }
+  if (req.method !== "POST" || pathname !== "/submit") {
+    return json(res, 404, { state: "NOT_FOUND" });
+  }
+  if (!authorized(req)) {
+    return json(res, intakeToken.length >= 32 ? 401 : 503, {
+      state: intakeToken.length >= 32 ? "AUTHENTICATION_REQUIRED" : "INTAKE_AUTH_NOT_CONFIGURED",
+      submitted: false,
+    });
+  }
+  if (!kineticBase) {
+    return json(res, 503, { state: "KINETIC_ENGINE_NOT_CONFIGURED", submitted: false });
+  }
+  if (!/^https:\/\//i.test(kineticBase)) {
+    return json(res, 503, { state: "KINETIC_ENGINE_URL_REFUSED", submitted: false });
+  }
+  if (!String(req.headers["content-type"] ?? "").toLowerCase().includes("application/json")) {
+    return json(res, 415, { state: "APPLICATION_JSON_REQUIRED", submitted: false });
+  }
+
+  let submission;
+  try {
+    submission = await readJson(req);
+  } catch (error) {
+    return json(res, error.status ?? 400, { state: error.message ?? "INVALID_REQUEST", submitted: false });
+  }
+
+  const intakeId = randomUUID();
+  try {
+    const response = await fetch(new URL("/kinetic/problems", kineticBase), {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify(submission),
+      signal: AbortSignal.timeout(240000),
+    });
+    const raw = await response.text();
+    let result;
+    try { result = JSON.parse(raw); }
+    catch { result = { responseText: raw.slice(0, 8000) }; }
+    return json(res, response.status, {
+      intakeId,
+      submitted: response.ok,
+      engineHttpStatus: response.status,
+      engineResult: result,
+    });
+  } catch {
+    return json(res, 502, {
+      intakeId,
+      submitted: false,
+      state: "KINETIC_ENGINE_UNREACHABLE",
+    });
+  }
 });
 
-server.listen(Number(process.env.PORT || 10000), "0.0.0.0", function () {
-  console.log("SOLVEX_COLOSSUS_PIPELINE_SERVICE_READY");
-  execute().catch(function (error) {
-    state.status = "FAILED";
-    state.error = String(error && error.message || error);
-    state.completedAt = new Date().toISOString();
-    console.error("SOLVEX_COLOSSUS_PIPELINE_FAILED " + state.error);
-  });
+server.listen(port, "0.0.0.0", () => {
+  console.log("SOLVEX_UNIVERSAL_INTAKE_READY");
 });
