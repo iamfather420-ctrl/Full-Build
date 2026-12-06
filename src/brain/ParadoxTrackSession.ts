@@ -307,7 +307,7 @@ export async function runActivatedParadoxExecutions(input: {
           },
         });
       } catch {
-        session = { reachedGoal: false, isolated: [nodeId], activations: [] } as Awaited<ReturnType<typeof runTetherSession>>;
+        session = { reachedGoal: false, isolated: [nodeId], activations: [], escalated: true };
       }
       for (const activation of session.activations) {
         pathExecutionTrace.push({
