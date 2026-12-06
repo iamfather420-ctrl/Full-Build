@@ -8,7 +8,6 @@ import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution"
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
 import { previewUniversalConnector, UniversalConnectorError } from "../lib/universal-system-connector";
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
-import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { verifySolutionOnly } from "../lib/solution-sandbox-verification";
@@ -247,7 +246,7 @@ async function runCustomerProof(problem: { title: string; description: string; c
   const paradoxEater = ingestWithParadoxEater(problem);
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
 
-  const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
+  const domainSolution = buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = supplied?.solution ?? domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
   const mappedNodeIds = paradoxEater.tetherNetwork.domain_adapter
     ? [...new Set(Object.values(paradoxEater.tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
