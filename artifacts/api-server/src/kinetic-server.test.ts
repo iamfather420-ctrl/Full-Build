@@ -140,7 +140,7 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.success, true);
   assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
   assert.equal(body.tetherNetwork?.corpus?.considered, 120);
@@ -223,7 +223,7 @@ test("third-party supply-chain risk receives a domain-specific candidate and rej
     })
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.success, true);
   assert.equal(body.solution.solutionKind, "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM");
   assert.equal(body.solution.evidenceStatus, "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED");
@@ -303,7 +303,7 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
     )).problem),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.paradoxEater?.schemaVersion, "SOLVEX_PARADOX_EATER_INTAKE_V1");
   assert.equal(body.paradoxEater?.status, "INGESTED_AND_ROUTED");
   assert.match(body.paradoxEater?.inputSha256, /^[a-f0-9]{64}$/);
@@ -350,7 +350,7 @@ test("Kinetic generates the SAP On-Prem to SaaS JIT solution and keeps release b
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.success, true);
   assert.equal(body.solution?.solutionKind, "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR");
   assert.equal(body.paradoxExecution?.status, "PARADOX_EXECUTION_COMPLETE");
@@ -488,7 +488,7 @@ test("Crystal Clear proof terminal executes the SAP adapter node path before sea
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.contract, "SOLVEX_CUSTOMER_PROOF_TERMINAL_V1");
   assert.equal(body.adapterNodeExecution?.contract, "SOLVEX_DECLARED_NODE_EXECUTION_V1");
   for (const nodeId of ["DN-45", "DN-46", "DN-47", "DN-48", "DN-54"]) {
