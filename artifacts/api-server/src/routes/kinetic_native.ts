@@ -9,7 +9,7 @@ import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-conn
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
-import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
+import { refuseUnverifiedLearningAdmission, runActivatedParadoxExecutions, runDeclaredNodeExecutions } from "../../../../src/brain/ParadoxTrackSession";
 import { verifySolutionOnly } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage, deliverProvedJit } from "../lib/customer-workspace";
@@ -26,15 +26,37 @@ function executionAuth(req: { header(name: string): string | undefined }): "auth
   return "authorized";
 }
 
-async function executeSelectedCatalog(tenantId: string, activatedParadoxIds: readonly string[]) {
-  return runSelectedParadoxTracks({
+async function executeActivatedParadoxes(tenantId: string, tetherNetwork: {
+  paradox_activations?: Array<{ id: string; status: string }>;
+  node_activations?: Array<{ id: string; fired_by: string[] }>;
+}) {
+  const activatedIds = (tetherNetwork.paradox_activations ?? [])
+    .filter((item) => item.status === "ACTIVATED")
+    .map((item) => item.id);
+  const nodeIdsByParadox = new Map<string, string[]>();
+  for (const node of tetherNetwork.node_activations ?? []) {
+    for (const paradoxCode of node.fired_by ?? []) {
+      nodeIdsByParadox.set(paradoxCode, [...(nodeIdsByParadox.get(paradoxCode) ?? []), node.id]);
+    }
+  }
+  return runActivatedParadoxExecutions({
     tenantId,
-    activatedParadoxIds,
+    activations: activatedIds.map((paradoxCode) => ({
+      paradoxCode,
+      nodeIds: nodeIdsByParadox.get(paradoxCode) ?? [],
+    })),
     execute: async (nodeId) => {
       const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
       return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
     },
   });
+}
+
+class ParadoxExecutionRequiredError extends Error {
+  constructor(readonly receipt: Awaited<ReturnType<typeof executeActivatedParadoxes>>) {
+    super("ENGINE_INTEGRITY_FAILURE: every activated paradox must execute through its problem-conditioned TetherSession pathway");
+    this.name = "ParadoxExecutionRequiredError";
+  }
 }
 
 function buildLateInvoiceSolution(problem: { title: string; description: string; category: string }) {
@@ -139,14 +161,31 @@ router.post("/kinetic/problems", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const submission = coerceUniversalSubmission(req.body);
-    const receipt = solveUniversally(submission);
+    const paradoxEater = ingestWithParadoxEater({
+      title: submission.title,
+      description: submission.description,
+      category: submission.category ?? "unspecified",
+    }, submission.hypotheses ?? []);
+    const paradoxExecution = await executeActivatedParadoxes(submission.tenantId ?? "tenant:unspecified", paradoxEater.tetherNetwork);
+    if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
+      res.status(409).json({
+        state: "ENGINE_INTEGRITY_FAILURE",
+        reason: "No solution synthesis is permitted unless every activated paradox executes through its problem-conditioned pathway.",
+        paradoxEater: paradoxEater.receipt,
+        paradoxExecution,
+        solutionGenerated: false,
+        jitGenerated: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
+    const receipt = solveUniversally(submission, paradoxEater);
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
-    const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
     const sandboxVerification = await verifySolutionOnly(receipt.solution);
     res.status(200).json({
       ...receipt,
+      paradoxExecution,
       remoteVerifier,
-      catalogExecution,
       sandboxVerification,
       learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
     });
@@ -218,6 +257,8 @@ router.get(["/", "/customer"], (_req, res) => {
 
 async function runCustomerProof(problem: { title: string; description: string; category: string }, supplied?: { solution?: unknown; solutionKind?: string; adapterNodeExecution?: Parameters<typeof sealCustomerProof>[0]["adapterNodeExecution"] }) {
   const paradoxEater = ingestWithParadoxEater(problem);
+  const paradoxExecution = await executeActivatedParadoxes("tenant:customer-proof", paradoxEater.tetherNetwork);
+  if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") throw new ParadoxExecutionRequiredError(paradoxExecution);
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
 
   const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
@@ -234,7 +275,7 @@ async function runCustomerProof(problem: { title: string; description: string; c
       return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
     },
   });
-  return sealCustomerProof({
+  const sealed = await sealCustomerProof({
     problem,
     solution,
     solutionKind: typeof solution.solutionKind === "string" ? solution.solutionKind : "CANDIDATE",
@@ -242,6 +283,7 @@ async function runCustomerProof(problem: { title: string; description: string; c
     jitSha256: universal.jitArtifact.sha256,
     adapterNodeExecution,
   });
+  return { ...sealed, paradoxExecution };
 }
 
 router.post("/kinetic/proof-terminal", async (req, res) => {
@@ -265,6 +307,10 @@ router.post("/kinetic/proof-terminal", async (req, res) => {
     } : undefined;
     res.status(200).json(await runCustomerProof({ title, description, category }, suppliedSolution));
   } catch (error) {
+    if (error instanceof ParadoxExecutionRequiredError) {
+      res.status(409).json({ state: "ENGINE_INTEGRITY_FAILURE", paradoxExecution: error.receipt, solutionGenerated: false, jitGenerated: false, releaseAuthorized: false });
+      return;
+    }
     if (error instanceof UniversalSubmissionError) {
       res.status(400).json({ error: error.message });
       return;
@@ -297,6 +343,10 @@ router.post("/kinetic/jit-email", async (req, res) => {
     const status = delivery.delivery === "SENT" ? 200 : delivery.delivery === "EMAIL_NOT_CONFIGURED" ? 503 : 409;
     res.status(status).json(delivery);
   } catch (error) {
+    if (error instanceof ParadoxExecutionRequiredError) {
+      res.status(409).json({ state: "ENGINE_INTEGRITY_FAILURE", paradoxExecution: error.receipt, delivery: "BLOCKED", purchase: "NOT_A_PAID_SALE", paymentsEnabled: false });
+      return;
+    }
     if (error instanceof UniversalSubmissionError) {
       res.status(400).json({ error: error.message, purchase: "NOT_A_PAID_SALE", paymentsEnabled: false });
       return;
@@ -344,6 +394,22 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const heuristic = resolveHeuristic(input);
   const paradoxEater = ingestWithParadoxEater(problem, hypotheses);
   const tetherNetwork = paradoxEater.tetherNetwork;
+  const paradoxExecution = await executeActivatedParadoxes(
+    typeof req.body?.tenantId === "string" ? req.body.tenantId : "tenant:unspecified",
+    tetherNetwork,
+  );
+  if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
+    res.status(409).json({
+      state: "ENGINE_INTEGRITY_FAILURE",
+      reason: "No solution synthesis is permitted unless every activated paradox executes through its problem-conditioned pathway.",
+      paradoxEater: paradoxEater.receipt,
+      paradoxExecution,
+      solutionGenerated: false,
+      jitGenerated: false,
+      releaseAuthorized: false,
+    });
+    return;
+  }
   let universalEngine;
   try {
     universalEngine = solveUniversally({
@@ -370,10 +436,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     }
     throw error;
   }
-  const catalogExecution = await executeSelectedCatalog(
-    universalEngine.tenantId,
-    universalEngine.paradoxEater.activatedParadoxIds,
-  );
+  const catalogExecution = paradoxExecution;
   const mappedNodeIds = tetherNetwork.domain_adapter
     ? [...new Set(Object.values(tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
     : [];
@@ -520,7 +583,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       integrity: universalEngine.integrity,
       persistence: universalEngine.persistence,
     },
-    catalogExecution,
+    paradoxExecution,
     adapterNodeExecution,
     tetherSynchronization,
     tetherNetwork,
