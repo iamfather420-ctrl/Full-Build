@@ -10,7 +10,7 @@ export const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 
 /** Load the shared auth database only when a session operation actually needs it.
  * Serverless enterprise readiness and unauthenticated requests must boot without
- * the optional shared DATABASE_URL; authenticated requests still fail closed.
+ * the optional shared SOLVEX_AUTH_DATABASE_URL; authenticated requests still fail closed.
  */
 async function getAuthSql() {
   const { authSql } = await import("../../../../packages/db/src/index.js");
@@ -35,7 +35,7 @@ export async function getOidcConfig(): Promise<client.Configuration> {
     throw new Error("OIDC_ISSUER_URL and OIDC_CLIENT_ID must be configured for authentication.");
   }
   if (!oidcConfig) {
-    oidcConfig = await client.discovery(new URL(ISSUER_URL), OIDC_CLIENT_ID);
+    oidcConfig = await client.discovery(new URL(ISSUER_URL), OIDC_CLIENT_ID, undefined, client.None());
   }
   return oidcConfig;
 }
@@ -48,7 +48,7 @@ export async function createSession(data: SessionData): Promise<string> {
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )
-    INSERT INTO public.auth_sessions (sid, sess, expire)
+    INSERT INTO solvex_auth.auth_sessions (sid, sess, expire)
     SELECT ${sid}, ${JSON.stringify(data)}::jsonb, ${expires.toISOString()}::timestamptz
       FROM session_context
   `;
@@ -63,7 +63,7 @@ export async function getSession(sid: string): Promise<SessionData | null> {
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )
     SELECT s.sess, s.expire
-      FROM public.auth_sessions s
+      FROM solvex_auth.auth_sessions s
       CROSS JOIN session_context
      WHERE s.sid = ${sid}
      LIMIT 1
@@ -84,11 +84,11 @@ export async function updateSession(sid: string, data: SessionData): Promise<voi
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )
-    UPDATE public.auth_sessions
+    UPDATE solvex_auth.auth_sessions
        SET sess = ${JSON.stringify(data)}::jsonb,
            expire = ${expires.toISOString()}::timestamptz
       FROM session_context
-     WHERE public.auth_sessions.sid = ${sid}
+     WHERE solvex_auth.auth_sessions.sid = ${sid}
   `;
 }
 
@@ -99,9 +99,9 @@ export async function deleteSession(sid: string): Promise<void> {
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )
-    DELETE FROM public.auth_sessions
+    DELETE FROM solvex_auth.auth_sessions
      USING session_context
-     WHERE public.auth_sessions.sid = ${sid}
+     WHERE solvex_auth.auth_sessions.sid = ${sid}
   `;
 }
 

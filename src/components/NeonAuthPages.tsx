@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { neonAuthClient } from "../auth/neonAuthClient";
+import { NEON_AUTH_URL, neonAuthClient } from "../auth/neonAuthClient";
 
 type OAuthClientInfo = {
   client_id?: string;
@@ -42,6 +42,7 @@ export function NeonAuthPages() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [name, setName] = useState("");
+  const [organizationName, setOrganizationName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -56,14 +57,48 @@ export function NeonAuthPages() {
   // Only continue an OAuth authorization when this page was opened with an OAuth request.
   const hasOAuthRequest = params.has("client_id") && params.has("redirect_uri");
 
+  const ensureOrganization = async () => {
+    const listResponse = await fetch(NEON_AUTH_URL + "/organization/list", { credentials: "include" });
+    if (!listResponse.ok) throw new Error("Could not verify your SolveX organization membership.");
+    const organizations = await listResponse.json() as unknown;
+    if (!Array.isArray(organizations)) throw new Error("Neon Auth returned an invalid organization list.");
+    if (organizations.length > 1) throw new Error("This MVP requires one active SolveX organization per login. Ask an organization administrator to resolve multiple memberships.");
+    if (organizations.length === 1) return;
+    const workspaceName = organizationName.trim();
+    if (!workspaceName) throw new Error("Enter your business workspace name to finish setting up tenant access.");
+    const slugBase = workspaceName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "solvex-workspace";
+    const createResponse = await fetch(NEON_AUTH_URL + "/organization/create", {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: workspaceName, slug: slugBase + "-" + crypto.randomUUID().slice(0, 8), keepCurrentActiveOrganization: true }),
+    });
+    if (!createResponse.ok) throw new Error((await createResponse.text()).slice(0, 300) || "Could not create your SolveX business workspace.");
+    const created = await createResponse.json() as { id?: string };
+    if (!created.id) throw new Error("Neon Auth did not confirm the new organization identifier.");
+  };
+
+  const continueSolveXAuthorization = async () => {
+    await ensureOrganization();
+    if (hasOAuthRequest) {
+      const continued = await auth.oauth2.continue({ selected: true });
+      if (continued.error) throw new Error("This authorization request expired. Start again from SolveX.");
+    } else {
+      window.location.assign("/api/login");
+    }
+  };
+
   useEffect(() => {
     let alive = true;
     const resume = async () => {
       try {
         const { data } = await neonAuthClient.getSession();
         if (data?.user && hasOAuthRequest) {
-          const result = await auth.oauth2.continue({ selected: true });
-          if (result.error && alive) setError("This sign-in request expired. Return to SolveX and start again.");
+          try {
+            await continueSolveXAuthorization();
+          } catch (resumeError) {
+            if (alive) setError(resumeError instanceof Error ? resumeError.message : "Could not finish SolveX organization authorization.");
+          }
         }
       } catch {
         // Signed-out visitors remain on the login form.
@@ -103,14 +138,10 @@ export function NeonAuthPages() {
         } else {
           setError(message);
         }
-      } else if (!result.data?.redirect && hasOAuthRequest) {
-        const continued = await auth.oauth2.continue({ selected: true });
-        if (continued.error) setError("This authorization request expired. Start again from SolveX.");
       } else if (!result.data?.redirect) {
-        // Neon Auth sign-in establishes the identity-provider session. Complete
-        // the separate SolveX server session through the OIDC callback before
-        // showing the protected workspace.
-        window.location.assign("/api/login");
+        // Organization membership is the canonical tenant boundary. First-time
+        // accounts create one workspace; existing users must resolve to one.
+        await continueSolveXAuthorization();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed.");
@@ -206,17 +237,14 @@ export function NeonAuthPages() {
       const result = await auth.emailOtp.verifyEmail({ email: email.trim(), otp: otp.trim() });
       if (result.error) {
         setError(result.error.message || "Email verification failed.");
-      } else if (hasOAuthRequest) {
-        const continued = await auth.oauth2.continue({ selected: true });
-        if (continued.error) setError("Email verified, but the authorization request expired. Start again from SolveX.");
       } else if (password) {
         const signInResult = await neonAuthClient.signIn.email({ email: email.trim(), password });
         if (signInResult.error) {
+          setNeedsVerification(false);
           setNotice("Your email is verified. Sign in with your SolveX password to continue.");
           setError(signInResult.error.message || "Email verified, but password sign-in did not complete.");
         } else {
-          // Complete the SolveX server-side OIDC session after Neon Auth login.
-          window.location.assign("/api/login");
+          await continueSolveXAuthorization();
         }
       } else {
         setNeedsVerification(false);
@@ -254,8 +282,14 @@ export function NeonAuthPages() {
                 <label className="block text-sm text-slate-300">Name
                   <input autoComplete="name" type="text" required value={name} onChange={e=>setName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
                 </label>
+                <label className="block text-sm text-slate-300">Business / workspace name
+                  <input autoComplete="organization" type="text" required maxLength={120} value={organizationName} onChange={e=>setOrganizationName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
+                </label>
                 <label className="block text-sm text-slate-300">Email
                   <input autoComplete="email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
+                </label>
+                <label className="block text-sm text-slate-300">Business / workspace name (only if creating a new workspace)
+                  <input autoComplete="organization" type="text" maxLength={120} value={organizationName} onChange={e=>setOrganizationName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
                 </label>
                 <label className="block text-sm text-slate-300">Create password
                   <input autoComplete="new-password" type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />

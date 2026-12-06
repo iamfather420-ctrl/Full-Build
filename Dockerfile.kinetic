@@ -8,6 +8,6 @@ RUN rm -f bun.lock && bun install
 # Run the bounded Kinetic smoke/integration suite during image build, not
 # on every service restart. Runtime startup must only launch the API and its
 # 54-worker Tether grid; test-process memory must not compete with live traffic.
-RUN KINETIC_TEST_MODE=true node --import tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts
+RUN KINETIC_TEST_MODE=true node --import tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts artifacts/api-server/src/kinetic-auth-mount.test.ts
 EXPOSE 8080
 CMD ["node", "--import", "tsx", "artifacts/api-server/src/kinetic-server.ts"]

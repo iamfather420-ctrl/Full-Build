@@ -68,7 +68,7 @@
     "start:kinetic": "tsx artifacts/api-server/src/kinetic-server.ts",
     "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts artifacts/api-server/src/lib/solution-sandbox-verification.test.ts",
     "test:universal-engine": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-solution-engine.test.ts",
-    "test:catalog-tracks": "tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts",
+    "test:catalog-tracks": "tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

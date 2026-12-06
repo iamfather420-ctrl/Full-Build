@@ -4,6 +4,7 @@ import { createAuthClient } from "@neon/auth";
 const authUrl = (import.meta.env.VITE_NEON_AUTH_URL as string | undefined)
   // Local and protected preview builds can still render the app when only
   // production has a configured Vite environment variable.
-  ?? "https://ep-silent-mode-b4j1qb27.neonauth.c-6.us-east-2.aws.neon.tech/neondb/auth";
+  ?? "https://ep-mute-block-axvy7jjd.neonauth.c-4.us-east-2.aws.neon.tech/neondb/auth";
 
+export const NEON_AUTH_URL = authUrl;
 export const neonAuthClient = createAuthClient(authUrl);

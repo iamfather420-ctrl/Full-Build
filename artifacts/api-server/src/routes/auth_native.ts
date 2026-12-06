@@ -6,7 +6,7 @@ import {
   ExchangeMobileAuthorizationCodeResponse,
   LogoutMobileSessionResponse,
 } from "../../../../lib/api-zod/src/generated/api_native.js";
-import { resolveOidcTenantIdentity, type OidcTenantIdentity } from "../../../../packages/db/src/index.js";
+import type { OidcTenantIdentity } from "../../../../packages/db/src/index.js";
 import {
   clearSession, getOidcConfig, getSessionId, createSession, deleteSession,
   SESSION_COOKIE, SESSION_TTL, ISSUER_URL, OIDC_CLIENT_ID, type SessionData,
@@ -128,6 +128,7 @@ router.get("/callback", async (req: Request, res: Response) => {
   const claims = { ...idTokenClaims, ...userInfo };
   let identity: OidcTenantIdentity;
   try {
+    const { resolveOidcTenantIdentity } = await import("../../../../packages/db/src/index.js");
     identity = await resolveOidcTenantIdentity(subject, email);
   } catch (error) {
     req.log.warn({ error }, "OIDC login denied: no unique active tenant membership");
@@ -199,6 +200,7 @@ router.post("/mobile-auth/token-exchange", async (req: Request, res: Response) =
       return;
     }
     const claims = { ...idTokenClaims, ...userInfo };
+    const { resolveOidcTenantIdentity } = await import("../../../../packages/db/src/index.js");
     const identity = await resolveOidcTenantIdentity(subject, email);
     const now = Math.floor(Date.now() / 1000);
     const sessionData: SessionData = {
