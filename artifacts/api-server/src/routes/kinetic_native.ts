@@ -4,7 +4,7 @@ import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
-import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { coerceUniversalSubmission, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
@@ -90,19 +90,6 @@ router.post("/kinetic/problems", async (req, res) => {
     }
     throw error;
   }
-});
-
-router.post("/kinetic/universal/acceptance", (_req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  const receipt = runUniversalAcceptance();
-  const passed = receipt.cases.every((item) => item.passed);
-  res.status(passed ? 200 : 409).json({
-    ...receipt,
-    executedAt: new Date().toISOString(),
-    executionEnvironment: "KINETIC_SERVICE",
-    releaseAuthorized: false,
-    persistedToNeon: false,
-  });
 });
 
 router.get("/kinetic/problems/:problemId", (req, res) => {
