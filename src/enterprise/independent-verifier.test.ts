@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "./independent-verifier.js";
+import { assessEnterpriseVerificationInput, assessProblemSolution, canonicalEnterpriseVerifierJson } from "./independent-verifier.js";
 
 const sha = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 
@@ -86,4 +86,21 @@ test("independent verifier catches altered pricing arithmetic without promoting 
   assert.equal(result.checks.deterministic_financial_claims, "FAILED");
   assert.ok(result.blockers.includes("DETERMINISTIC_FINANCIAL_ARITHMETIC_CHECK_FAILED"));
   assert.equal(result.release_authorization, "BLOCKED");
+});
+
+test("accepts exactly variables and solution and keeps factual verdict unverified", () => {
+  const result = assessProblemSolution({
+    variables: { title: "Colossus noise monitoring", description: "Build calibrated noise and vibration monitoring", desiredOutcomes: ["reduce noise exposure"] },
+    solution: { solutionId: "SOL-1", rootCauseAnalysis: "Causes remain hypotheses", architecture: ["Colossus noise monitoring sensors"],
+      implementationSequence: ["Build calibrated sensor ingestion"], verificationCriteria: ["Independent acoustic measurements"] },
+  }, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_COMPLETE");
+  assert.equal(result.checks.exact_two_field_contract, "PASSED");
+  assert.equal(result.factual_verdict, "UNVERIFIED");
+  assert.equal(result.release_authorization, "BLOCKED");
+});
+test("rejects verifier payloads with fields beyond variables and solution", () => {
+  const result = assessProblemSolution({ variables: { title: "Test", description: "Test" }, solution: {}, tenant_id: "extra" }, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.ok(result.blockers.includes("REQUEST_MUST_CONTAIN_ONLY_VARIABLES_AND_SOLUTION"));
 });

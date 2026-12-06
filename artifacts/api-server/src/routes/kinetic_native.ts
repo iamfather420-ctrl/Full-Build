@@ -140,7 +140,7 @@ router.post("/kinetic/problems", async (req, res) => {
   try {
     const submission = coerceUniversalSubmission(req.body);
     const receipt = solveUniversally(submission);
-    const remoteVerifier = await submitConfiguredVerifier(receipt);
+    const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
     const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
     const sandboxVerification = await verifySolutionOnly(receipt.solution);
     res.status(200).json({
@@ -486,7 +486,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   };
   const manifest = createCrystalClearManifest({ problem, solution });
   const sandboxVerification = await verifySolutionOnly(solution);
-  const remoteVerifier = await submitConfiguredVerifier(universalEngine);
+  const remoteVerifier = await submitConfiguredVerifier(problem, universalEngine);
 
   res.setHeader("Cache-Control", "no-store");
   res.json({
