@@ -436,7 +436,6 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     }
     throw error;
   }
-  const catalogExecution = paradoxExecution;
   const mappedNodeIds = tetherNetwork.domain_adapter
     ? [...new Set(Object.values(tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
     : [];
