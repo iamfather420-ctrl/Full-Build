@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
-import { ingestWithParadoxEater } from "../lib/paradox-eater";
+import { ingestWithParadoxEater, ingestUniversalTriggers } from "../lib/paradox-eater";
 import { coerceUniversalSubmission, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
@@ -50,6 +50,99 @@ function universalSandboxPacket(
     solution,
   };
 }
+
+router.post("/kinetic/solve-node-free", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const submission = coerceUniversalSubmission(req.body);
+    const triggerBundle = ingestUniversalTriggers({
+      title: submission.title,
+      description: submission.description,
+      category: submission.category ?? "unspecified",
+    }, submission.hypotheses ?? []);
+    const receipt = solveUniversally(submission, triggerBundle);
+    const problem = {
+      title: submission.title,
+      description: submission.description,
+      category: submission.category ?? "unspecified",
+    };
+    const proofTerminal = await sealCustomerProof({
+      problem,
+      solution: receipt.solution,
+      solutionKind: "UNIVERSAL_CANDIDATE",
+      jitSource: receipt.jitArtifact.source,
+      jitSha256: receipt.jitArtifact.sha256,
+      engineExecuted: true,
+      variables: {
+        unknowns: receipt.decomposition.unknowns,
+        requiredObservations: receipt.decomposition.capabilitiesRequired,
+      },
+    });
+    const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
+    res.status(200).json({
+      success: proofTerminal.terminalStatus === "PROOF_PASSED",
+      status: proofTerminal.terminalStatus === "PROOF_PASSED"
+        ? "NODE_FREE_CANDIDATE_SANDBOX_PROOF_PASSED_DISTRIBUTION_BLOCKED"
+        : "NODE_FREE_CANDIDATE_PROOF_FAILED_DISTRIBUTION_BLOCKED",
+      executionMode: "NODE_FREE_UNIVERSAL_TRIGGER_MODE",
+      input: problem,
+      triggerEvaluation: {
+        model: triggerBundle.tetherNetwork.model,
+        status: triggerBundle.tetherNetwork.status,
+        corpus: triggerBundle.tetherNetwork.corpus,
+        activatedParadoxIds: receipt.paradoxEater.activatedParadoxIds,
+        executionTrace: triggerBundle.tetherNetwork.execution_trace,
+      },
+      nodeExecution: {
+        status: "NOT_RUN_BY_REQUEST",
+        nodesInvoked: 0,
+        nodeTopologyConsulted: false,
+        tetherPropagation: "NOT_RUN",
+        workerGrid: "NOT_RUN",
+      },
+      solution: receipt.solution,
+      jitArtifact: {
+        artifactId: receipt.jitArtifact.artifactId,
+        sha256: receipt.jitArtifact.sha256,
+        source: receipt.jitArtifact.source,
+        productionAuthorized: false,
+      },
+      jitProofTerminal: proofTerminal,
+      independentVerifier: remoteVerifier,
+      universalEngine: {
+        contract: receipt.contract,
+        problemId: receipt.problemId,
+        jobId: receipt.jobId,
+        classification: receipt.classification,
+        paradoxEater: receipt.paradoxEater,
+        verification: receipt.verification,
+        authorization: receipt.authorization,
+        integrity: receipt.integrity,
+        persistence: receipt.persistence,
+      },
+      crystalClear: proofTerminal.crystalClear,
+      release: {
+        status: "BLOCKED",
+        factualVerification: "UNVERIFIED",
+        independentCustomerProof: false,
+        humanAuthorization: "NOT_RECORDED",
+        productionExecution: "NOT_AUTHORIZED",
+      },
+    });
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({
+        state: error.code,
+        error: error.message,
+        externalSystemsContacted: false,
+        persistedToNeon: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
+    throw error;
+  }
+});
 
 router.post("/kinetic/problems", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
