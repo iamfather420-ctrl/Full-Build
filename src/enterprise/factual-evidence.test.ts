@@ -38,7 +38,7 @@ function fixture() {
     };
     item.acquisition_receipt = {
       issuer: receipt.issuer, kid: receipt.kid,
-      signature_base64: sign(null, Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(receipt).sort(([a],[b]) => a.localeCompare(b))))), privateKey).toString("base64"),
+      signature_base64: sign(null, Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(receipt).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)))), privateKey).toString("base64"),
     };
   }
   return input;
