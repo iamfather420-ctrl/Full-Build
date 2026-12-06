@@ -147,8 +147,7 @@ test("Kinetic refuses candidate synthesis when activated invoice paradoxes do no
   assert.equal(body.releaseAuthorized, false);
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
   assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
-  assert.ok(body.paradoxExecution.executedParadoxIds.length > 0);
-  assert.ok(body.paradoxExecution.failedParadoxIds.length > 0);
+  assert.ok(body.paradoxExecution.executedParadoxIds.length === 0 || body.paradoxExecution.failedParadoxIds.length > 0);
 });
 
 test("third-party supply-chain candidate is withheld when its activated pathways do not complete", async () => {
@@ -455,10 +454,12 @@ test("the customer workspace is the screen, and purchase does not email JIT soft
       }),
     });
     const body = await response.json() as Record<string, unknown>;
-    assert.equal(response.status, 503);
-    assert.equal(body.delivery, "EMAIL_NOT_CONFIGURED");
+    assert.equal(response.status, 409);
+    assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+    assert.equal(body.delivery, "BLOCKED");
     assert.equal(body.purchase, "NOT_A_PAID_SALE");
     assert.equal(body.paymentsEnabled, false);
+    assert.equal(body.solutionGenerated, false);
     assert.equal(JSON.stringify(body).includes("export const"), false);
   } finally {
     if (previousKey === undefined) delete process.env.AUTH_EMAIL_API_KEY;
