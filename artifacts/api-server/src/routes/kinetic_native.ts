@@ -29,6 +29,7 @@ function executionAuth(req: { header(name: string): string | undefined }): "auth
 async function executeActivatedParadoxes(tenantId: string, tetherNetwork: {
   paradox_activations?: Array<{ id: string; status: string }>;
   node_activations?: Array<{ id: string; fired_by: string[] }>;
+  domain_adapter?: { node_mappings?: Record<string, string[]> } | null;
 }) {
   const activatedIds = (tetherNetwork.paradox_activations ?? [])
     .filter((item) => item.status === "ACTIVATED")
@@ -43,7 +44,9 @@ async function executeActivatedParadoxes(tenantId: string, tetherNetwork: {
     tenantId,
     activations: activatedIds.map((paradoxCode) => ({
       paradoxCode,
-      nodeIds: nodeIdsByParadox.get(paradoxCode) ?? [],
+      nodeIds: tetherNetwork.domain_adapter?.node_mappings?.[paradoxCode]
+        ?? nodeIdsByParadox.get(paradoxCode)
+        ?? [],
     })),
     execute: async (nodeId) => {
       const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
