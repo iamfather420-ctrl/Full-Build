@@ -258,6 +258,7 @@ export interface ActivatedParadoxExecutionReceipt {
     requiredNodeIds: string[];
     executedNodeIds: string[];
     failedNodeIds: string[];
+    pathExecutionTrace: Array<{ nodeId: string; status: string; evidenceSha256: string }>;
     nodes: Array<{
       nodeId: string;
       disposition: "EXECUTED" | "FAILED";
@@ -289,6 +290,7 @@ export async function runActivatedParadoxExecutions(input: {
 
   for (const item of activations) {
     const nodes: ActivatedParadoxExecutionReceipt["tracks"][number]["nodes"] = [];
+    const pathExecutionTrace: ActivatedParadoxExecutionReceipt["tracks"][number]["pathExecutionTrace"] = [];
     const failedNodeIds: string[] = [];
     for (const nodeId of item.nodeIds) {
       const inputSha256 = sha256(JSON.stringify({ tenantId: input.tenantId, paradoxCode: item.paradoxCode, nodeId }));
@@ -306,6 +308,13 @@ export async function runActivatedParadoxExecutions(input: {
         });
       } catch {
         session = { reachedGoal: false, isolated: [nodeId], activations: [] } as Awaited<ReturnType<typeof runTetherSession>>;
+      }
+      for (const activation of session.activations) {
+        pathExecutionTrace.push({
+          nodeId: activation.nodeId,
+          status: activation.status,
+          evidenceSha256: activation.evidenceSha256,
+        });
       }
       const goalActivation = session.activations.find((activation) => activation.nodeId === nodeId);
       const executed = session.reachedGoal && goalActivation?.status === "SUCCESS";
@@ -328,6 +337,7 @@ export async function runActivatedParadoxExecutions(input: {
       requiredNodeIds: item.nodeIds,
       executedNodeIds,
       failedNodeIds,
+      pathExecutionTrace,
       nodes,
     });
   }
