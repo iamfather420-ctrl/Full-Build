@@ -141,7 +141,7 @@ export function assessFactualEvidence(
         claimBlockers.push("TRUSTED_SOURCE_ACQUISITION_RECEIPT_INVALID");
         continue;
       }
-      publishers.add(evidence.publisher.toLowerCase().trim());
+      publishers.add(url.hostname.toLowerCase());
     }
     const ready = publishers.size >= minimum && claimBlockers.length === 0;
     if (publishers.size < minimum) claimBlockers.push("INSUFFICIENT_DISTINCT_TRUSTED_INDEPENDENT_PUBLISHERS");
