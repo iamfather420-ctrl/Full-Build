@@ -139,7 +139,7 @@ router.post("/kinetic/problems", async (req, res) => {
   try {
     const submission = coerceUniversalSubmission(req.body);
     const receipt = solveUniversally(submission);
-    const remoteVerifier = await submitConfiguredVerifier(receipt);
+    const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
     const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
     const sandboxVerification = await verifySolutionOnly(receipt.solution);
     res.status(200).json({
