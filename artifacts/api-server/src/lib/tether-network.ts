@@ -5,42 +5,17 @@ import { NodeRegistry } from "../../../../src/nodes/NodeRegistry";
 
 type ParadoxRecord = { id: string; name: string; domain: string; text: string; source: string; scope: string };
 type NodeRecord = { id: string; name: string; category: string; purpose: string; mode: string };
-type Activation = { id: string; score: number; matched_terms: string[]; named_matched_terms: string[]; status: "ACTIVATED" | "DORMANT"; activation_basis: "CORPUS_DERIVED_MATCH" | "EXPLICIT_DOMAIN_ADAPTER" | "NONE"; domain_adapter_id?: string; adapter_rationale?: string };
+type Activation = { id: string; score: number; matched_terms: string[]; named_matched_terms: string[]; status: "ACTIVATED" | "DORMANT"; activation_basis: "CORPUS_DERIVED_MATCH" | "NONE" };
 type EvidenceHypothesis = { id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string };
 
 const STOP = new Set([
   "the","and","for","with","from","that","this","into","when","where","what","which","does","not","all","are","can","under","over","its","their","then","than","through","between","within","without","using","based","must","only","paradox","contradiction","conflict","problem","issue","solution","analysis","system","theory","unresolved",
-  // Generic enterprise vocabulary must not create spurious paradox or node activation.
-  "enterprise","organization","organizations","business","company","companies","supplier","suppliers",
-  "vendor","vendors","third","fourth","party","parties","supply","chain","software","cyber","security",
-  "risk","risks","resilience","dependency","dependencies","provider","providers","cloud","service","services",
-  "data","access","privilege","process","processes","contract","contracts","procurement","legal","operations",
-  "operational","incident","incidents","evidence","verified","verification","proof","source","sources",
-  "public","report","global","large","critical","impact","owner","owners","workflow","workflows",
-  "integration","integrations","audit","auditable","privacy","confidentiality","continuity","recovery",
-  "concentration","exposure","baseline","measurement","measurements","human","authorization","approval",
-  "approved","candidate","customer","customers","challenge","challenges","vulnerability","vulnerabilities",
-  "subcontractor","subcontractors","hosting","region","regions","assessment","assessments","questionnaire",
-  "questionnaires","current","records","record","known","unknown","missing","stale","fragmented"
 ]);
 function tokens(value: string): Set<string> {
   return new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((x) => x.length > 2 && !STOP.has(x)));
 }
 function overlap(a: Set<string>, b: Set<string>): string[] {
   return [...a].filter((term) => b.has(term)).sort();
-}
-
-type DomainAdapter = {
-  id: string;
-  matchedSignature: string[];
-  paradoxMappings: Array<{ paradoxId: string; rationale: string; signals: string[] }>;
-  nodeMappings: Record<string, string[]>;
-  semantics: string;
-};
-
-/** No problem text selects a domain adapter. Routing stays on the corpus. */
-function resolveDomainAdapter(_problem: { title: string; description: string; category: string }): DomainAdapter | null {
-  return null;
 }
 
 function analyzeCompetingHypotheses(hypotheses: EvidenceHypothesis[], paradoxes: ParadoxRecord[]) {
@@ -110,7 +85,6 @@ function corpus(): ParadoxRecord[] {
 export function runTetherNetwork(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = []) {
   const paradoxes = corpus();
   const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
-  const domainAdapter = resolveDomainAdapter(problem);
   const nodes = NodeRegistry.getInstance().getAllNodes() as NodeRecord[];
   if (nodes.length !== 54 || new Set(nodes.map((n) => n.id)).size !== 54) {
     throw new Error(`TETHER_RUNTIME_BLOCKED: expected 54 canonical nodes, found ${nodes.length}`);
@@ -135,17 +109,14 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     // not merely a generic phrase buried in its formal description.
     const namedTerms = tokens([p.id, p.name, p.domain].join(" "));
     const namedMatched = overlap(discriminatingProblemTerms, namedTerms);
-    const adapterMapping = domainAdapter?.paradoxMappings.find((mapping) => mapping.paradoxId === p.id);
-    const corpusActivated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
-    const activated = corpusActivated || Boolean(adapterMapping);
+    const activated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
     return {
       id: p.id,
-      score: matched.length + (adapterMapping ? adapterMapping.signals.length : 0),
+      score: matched.length,
       matched_terms: matched,
       named_matched_terms: namedMatched,
       status: activated ? "ACTIVATED" : "DORMANT",
-      activation_basis: adapterMapping ? "EXPLICIT_DOMAIN_ADAPTER" : corpusActivated ? "CORPUS_DERIVED_MATCH" : "NONE",
-      ...(adapterMapping ? { domain_adapter_id: domainAdapter!.id, adapter_rationale: adapterMapping.rationale } : {}),
+      activation_basis: activated ? "CORPUS_DERIVED_MATCH" : "NONE",
     };
   });
   const active = paradoxStates.filter((p) => p.status === "ACTIVATED");
