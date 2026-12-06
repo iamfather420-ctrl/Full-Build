@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { assessFactualEvidence, type FactualEvidenceTrust } from "./factual-evidence.js";
 
 type JsonRecord = Record<string, unknown>;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -85,6 +86,7 @@ export interface IndependentVerifierAssessment {
   blockers: string[];
   checks: Record<string, "PASSED" | "FAILED" | "NOT_RUN">;
   deterministic_financial_claims?: ReturnType<typeof verifyDeterministicFinancialClaims>;
+  factual_evidence?: ReturnType<typeof assessFactualEvidence>;
 }
 
 /**
@@ -199,7 +201,7 @@ export function assessEnterpriseVerificationInput(
       ...(deterministicFinancialClaims.state === "NOT_RUN" ? ["NO_SUPPORTED_DETERMINISTIC_FINANCIAL_CLAIMS_FOUND_IN_ARTIFACT"] : []),
     ],
     checks,
-    deterministic_financial_claims: deterministicFinancialClaims,
+    deterministic_financial_claims: deterministicFinancialClaims,\n    factual_evidence: factualEvidence,
   };
 }
 
