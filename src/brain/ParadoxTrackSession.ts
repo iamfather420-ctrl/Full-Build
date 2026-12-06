@@ -282,7 +282,7 @@ export async function runActivatedParadoxExecutions(input: {
   execute: (nodeId: string) => Promise<NodeActivationResult & { executed?: boolean; evidence?: unknown }>;
 }): Promise<ActivatedParadoxExecutionReceipt> {
   const activations = [...input.activations]
-    .map((item) => ({ paradoxCode: item.paradoxCode, nodeIds: [...new Set(item.nodeIds)].filter((id) => /^DN-\\d{2}$/.test(id)).sort() }))
+    .map((item) => ({ paradoxCode: item.paradoxCode, nodeIds: [...new Set(item.nodeIds)].filter((id) => /^DN-\d{2}$/.test(id)).sort() }))
     .sort((a, b) => a.paradoxCode.localeCompare(b.paradoxCode));
   const tracks: ActivatedParadoxExecutionReceipt["tracks"] = [];
   let executorCallCount = 0;
