@@ -2,7 +2,7 @@ import type { TetherEdge } from './DaisyReasoningKernel';
 
 /**
  * Traverses caller-supplied tether edges. It does not contain or invent the
- * canonical 120-synapse topology.
+ * canonical tether topology or infer an edge count from the 120-item paradox corpus.
  */
 export function selectTetherPath(edges: TetherEdge[], start: string, goal: string, unavailable: ReadonlySet<string> = new Set()): string[] | null {
   const open: string[][] = [[start]];

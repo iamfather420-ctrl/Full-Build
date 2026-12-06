@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -25,11 +25,38 @@ test('a Learning Bubble survives a new process-level store and stays ineligible 
     license_status: 'UNKNOWN',
     paradox_ids: [],
     node_ids: ['DN-01'],
-    synapse_ids: [],
+    tether_ids: [],
     contradiction_refs: [],
   });
   const stored = new FileLearningBubbleStore(directory).get(created.bubble_id);
   assert.equal(stored?.content, content);
   assert.equal(stored?.training_eligibility, 'INELIGIBLE');
   assert.equal(new LearningBubbleRegistry(new FileLearningBubbleStore(directory)).getTrainingEligible().length, 0);
+});
+
+test('legacy local bubble synapse_ids are normalized to tether_ids on read', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'daisy-bubbles-legacy-'));
+  const content = 'legacy observation';
+  const created = new LearningBubbleRegistry(new FileLearningBubbleStore(directory)).create({
+    content,
+    source: {
+      source_id: 'src-legacy',
+      source_type: 'note',
+      captured_at: new Date().toISOString(),
+      source_sha256: createHash('sha256').update('legacy source').digest('hex'),
+      captured_content_sha256: createHash('sha256').update(content).digest('hex'),
+    },
+    evidence_refs: [],
+    verification: 'UNREVIEWED',
+    license_status: 'UNKNOWN',
+    paradox_ids: [],
+    node_ids: ['DN-01'],
+    tether_ids: [],
+    contradiction_refs: [],
+  });
+  const legacyRecord = { ...created, tether_ids: undefined, synapse_ids: ['DS-LEGACY-01'] };
+  writeFileSync(path.join(directory, `${created.bubble_id}.json`), JSON.stringify(legacyRecord));
+  const migrated = new FileLearningBubbleStore(directory).get(created.bubble_id);
+  assert.deepEqual(migrated?.tether_ids, ['DS-LEGACY-01']);
+  assert.equal(migrated && 'synapse_ids' in migrated, false);
 });
