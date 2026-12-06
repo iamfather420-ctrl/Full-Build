@@ -1,0 +1,33 @@
+name: Universal Infinite Space Solution Engine
+on:
+  pull_request:
+    paths:
+      - "artifacts/api-server/src/lib/**"
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - "artifacts/api-server/src/kinetic-server.test.ts"
+      - "ops/colossus-runner/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/universal-solution-engine.yml"
+  push:
+    branches: [main]
+    paths:
+      - "artifacts/api-server/src/lib/**"
+      - "artifacts/api-server/src/routes/kinetic_native.ts"
+      - "artifacts/api-server/src/kinetic-server.test.ts"
+      - "ops/colossus-runner/**"
+      - "package.json"
+      - "bun.lock"
+jobs:
+  universal-engine-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - run: bun install --frozen-lockfile
+      - name: Test universal processor, JIT artifact, and connector mapping
+        run: bun run test:universal-engine
+      - name: Test Kinetic intake and sandbox validation
+        run: bun run test:kinetic

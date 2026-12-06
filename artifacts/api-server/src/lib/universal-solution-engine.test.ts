@@ -7,6 +7,7 @@ import {
   readBackUniversalReceipt,
   runUniversalAcceptance,
   solveUniversally,
+  smokeTestGeneratedJitArtifact,
   submitConfiguredVerifier,
   UniversalSubmissionError,
   writeEligibleProblemSubmission,
@@ -34,16 +35,16 @@ test("ten synthetic universal problems stay fail-closed and domain-routed", () =
   for (const item of receipt.cases) {
     assert.equal(item.passed, true, `${item.id} ${item.observed} domain=${item.domain}`);
   }
-  assert.equal(receipt.cases.filter((item) => item.adapterInvoked).length, 1);
+  assert.equal(receipt.cases.filter((item) => item.adapterInvoked).length, 0);
   assert.equal(receipt.cases.find((item) => item.id === "uncategorized-problem")?.domain, "GENERAL_PURPOSE");
 });
 
-test("a SAP product name without the SaaS connector signature does not invoke the adapter", () => {
+test("a vendor product name does not activate a vendor-specific adapter in universal synthesis", () => {
   const receipt = solveUniversally({
     title: "Risk system reporting integration",
-    description: "Integrate the risk system with SAP Business Objects and FileNet. This is not a SaaS sales-order connector.",
+    description: "Integrate the risk system with two enterprise reporting platforms. This is a general system-integration problem, not a vendor-specific connector request.",
     category: "public-sector-system-integration",
-    tenantId: "tenant:sap-name-only",
+    tenantId: "tenant:vendor-neutral",
     fixtureClass: "CLIENT_ASSERTED_NOT_VERIFIED",
   });
   assert.equal(receipt.domainAdapter.invoked, false);
@@ -89,6 +90,7 @@ test("universal intake route does not require an industry selection", async () =
     domainAdapter: { invoked: boolean };
     catalogExecution: { status: string; executedNodeIds: string[]; verification: string };
     learningAdmission: { admitted: boolean };
+    jitArtifactSmokeTest: { state: string; independentProof: boolean; productionExecutionAuthorized: boolean };
   };
   assert.equal(body.classification.primaryDomain, "GENERAL_PURPOSE");
   assert.equal(body.domainAdapter.invoked, false);
@@ -97,6 +99,9 @@ test("universal intake route does not require an industry selection", async () =
   assert.equal(body.catalogExecution.executedNodeIds.length, 0);
   assert.equal(body.catalogExecution.verification, "NOT_VERIFIED");
   assert.equal(body.learningAdmission.admitted, false);
+  assert.equal(body.jitArtifactSmokeTest.state, "LOCAL_JIT_SMOKE_TEST_PASSED");
+  assert.equal(body.jitArtifactSmokeTest.independentProof, false);
+  assert.equal(body.jitArtifactSmokeTest.productionExecutionAuthorized, false);
   const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`);
   assert.equal(read.status, 200);
   const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`);
@@ -185,4 +190,32 @@ test("remote verifier stays unsubmitted when no authorized token is configured",
 
 test("generated validator refuses source that is not the engine template", () => {
   assert.throws(() => executeGeneratedValidator("export function validateRecord(){ return { ok: true, missing: [] }; }", {}), /JIT_EXECUTION_REFUSED/);
+});
+test("universal processor generates and executes a tenant-bound JIT validator in the sandbox harness", () => {
+  const solved = solveUniversally({
+    title: "Warehouse receiving discrepancy",
+    description: "Receiving records and supplier notices disagree on delivered quantities; the discrepancy must be detected before inventory is updated.",
+    tenantId: "tenant:jit-smoke",
+    fixtureClass: "SYNTHETIC",
+  });
+  assert.equal(solved.jitArtifact.tenantId, "tenant:jit-smoke");
+  assert.equal(solved.jitArtifact.deployed, false);
+  assert.equal(solved.jitArtifact.productionAuthorized, false);
+  assert.match(solved.jitArtifact.sha256, /^[a-f0-9]{64}$/);
+  const jitSmoke = smokeTestGeneratedJitArtifact(solved.jitArtifact, solved.decomposition.capabilitiesRequired);
+  assert.equal(jitSmoke.state, "LOCAL_JIT_SMOKE_TEST_PASSED");
+  assert.equal(jitSmoke.independentProof, false);
+  assert.equal(jitSmoke.productionExecutionAuthorized, false);
+  const required = Object.fromEntries(
+    solved.decomposition.capabilitiesRequired.map((key) => [key, "sandbox-probe"]),
+  );
+  const validResult = executeGeneratedValidator(solved.jitArtifact.source, required);
+  assert.equal(validResult.ok, true);
+  assert.deepEqual(Array.from(validResult.missing), []);
+  const missingKey = solved.decomposition.capabilitiesRequired[0];
+  const incomplete = { ...required };
+  delete (incomplete as Record<string, unknown>)[missingKey];
+  const invalidResult = executeGeneratedValidator(solved.jitArtifact.source, incomplete);
+  assert.equal(invalidResult.ok, false);
+  assert.deepEqual(Array.from(invalidResult.missing), [missingKey]);
 });

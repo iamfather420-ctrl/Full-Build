@@ -6,15 +6,41 @@ import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
 import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution";
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
+import { previewUniversalConnector, UniversalConnectorError } from "../lib/universal-system-connector";
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
-import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
-import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, smokeTestGeneratedJitArtifact, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { verifySolutionOnly } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage, deliverProvedJit } from "../lib/customer-workspace";
 
 const router = Router();
+
+router.post("/kinetic/universal-connector/preview", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const auth = executionAuth(req);
+  if (auth !== "authorized") {
+    res.status(auth === "unconfigured" ? 503 : 401).json({
+      state: auth === "unconfigured" ? "EXECUTION_AUTH_NOT_CONFIGURED" : "AUTHENTICATION_REQUIRED",
+      externalSystemsContacted: false,
+    });
+    return;
+  }
+  try {
+    const result = previewUniversalConnector(req.body);
+    res.status(200).json(result);
+  } catch (error) {
+    res.status(400).json({
+      contract: "SOLVEX_UNIVERSAL_CONNECTOR_PREVIEW_V1",
+      state: "MAPPING_REJECTED",
+      error: error instanceof UniversalConnectorError ? error.message : "INVALID_CONNECTOR_REQUEST",
+      externalSystemsContacted: false,
+      persisted: false,
+      productionWriteAuthorized: false,
+      releaseAuthorized: false,
+    });
+  }
+});
 
 function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
   const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
@@ -143,11 +169,16 @@ router.post("/kinetic/problems", async (req, res) => {
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
     const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
     const sandboxVerification = await verifySolutionOnly(receipt.solution);
+    const jitArtifactSmokeTest = smokeTestGeneratedJitArtifact(
+      receipt.jitArtifact,
+      receipt.decomposition.capabilitiesRequired,
+    );
     res.status(200).json({
       ...receipt,
       remoteVerifier,
       catalogExecution,
       sandboxVerification,
+      jitArtifactSmokeTest,
       learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
     });
   } catch (error) {
@@ -220,7 +251,7 @@ async function runCustomerProof(problem: { title: string; description: string; c
   const paradoxEater = ingestWithParadoxEater(problem);
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
 
-  const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
+  const domainSolution = buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = supplied?.solution ?? domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
   const mappedNodeIds = paradoxEater.tetherNetwork.domain_adapter
     ? [...new Set(Object.values(paradoxEater.tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
