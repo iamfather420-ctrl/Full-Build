@@ -3,6 +3,8 @@ import { createHash, createPublicKey, verify as verifySignature } from "node:cry
 export interface FactualEvidenceTrust {
   /** Trusted source-acquisition issuers and their Ed25519 public keys, keyed by issuer then key id. */
   issuers: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** Publisher IDs are provisioned out-of-band and mapped to distinct legal organizations and allowed hosts. */
+  publisher_registry: Readonly<Record<string, { organization_id: string; allowed_hosts: readonly string[] }>>;
   minimumIndependentPublishers?: number;
   now?: () => number;
   maxEvidenceAgeSeconds?: number;
@@ -43,7 +45,7 @@ function validIsoDate(value: unknown): value is string {
 
 function verifyReceipt(receipt: unknown, trust: FactualEvidenceTrust, expected: {
   tenant_id: string; job_id: string; claim_id: string; evidence_id: string;
-  source_uri: string; publisher: string; content_sha256: string; retrieved_at: string;
+  source_uri: string; publisher: string; publisher_id: string; content_sha256: string; retrieved_at: string;
 }): boolean {
   if (!isObject(receipt) || Object.keys(receipt).sort().join(",") !==
       ["issuer", "kid", "signature_base64"].sort().join(",")) return false;
@@ -70,6 +72,7 @@ function verifyReceipt(receipt: unknown, trust: FactualEvidenceTrust, expected: 
 export function assessFactualEvidence(
   input: unknown,
   trust: FactualEvidenceTrust,
+  binding: { tenant_id: string; job_id: string; source_sha256: string },
 ): FactualEvidenceAssessment {
   const blocked = (reason: string): FactualEvidenceAssessment => ({
     state: "BLOCKED", factual_verdict: "UNVERIFIED", release_authorization: "BLOCKED",
@@ -79,6 +82,8 @@ export function assessFactualEvidence(
       typeof input.tenant_id !== "string" || !input.tenant_id.trim() ||
       typeof input.job_id !== "string" || !ID.test(input.job_id) ||
       typeof input.source_sha256 !== "string" || !SHA256.test(input.source_sha256) ||
+      !binding || input.tenant_id !== binding.tenant_id || input.job_id !== binding.job_id ||
+      input.source_sha256 !== binding.source_sha256 ||
       !Array.isArray(input.claims) || input.claims.length === 0 || input.claims.length > 500 ||
       !trust || !isObject(trust.issuers)) return blocked("FACTUAL_EVIDENCE_ENVELOPE_INVALID");
 
@@ -109,6 +114,7 @@ export function assessFactualEvidence(
           !ID.test(evidence.evidence_id) || evidenceIds.has(evidence.evidence_id) ||
           (evidence.source_class !== "INDEPENDENT" && evidence.source_class !== "CUSTOMER_SUPPLIED") ||
           typeof evidence.publisher !== "string" || !evidence.publisher.trim() ||
+          typeof evidence.publisher_id !== "string" || !ID.test(evidence.publisher_id) ||
           typeof evidence.source_uri !== "string" || evidence.source_uri.length > 2048 ||
           typeof evidence.content_sha256 !== "string" || !SHA256.test(evidence.content_sha256) ||
           !validIsoDate(evidence.retrieved_at)) {
@@ -131,17 +137,25 @@ export function assessFactualEvidence(
         claimBlockers.push("CUSTOMER_SUPPLIED_EVIDENCE_IS_NOT_INDEPENDENT");
         continue;
       }
+      const publisher = trust.publisher_registry?.[evidence.publisher_id];
+      const hostname = url.hostname.toLowerCase();
+      if (!publisher || typeof publisher.organization_id !== "string" ||
+          !publisher.organization_id.trim() || !Array.isArray(publisher.allowed_hosts) ||
+          !publisher.allowed_hosts.map(host => host.toLowerCase()).includes(hostname)) {
+        claimBlockers.push("PUBLISHER_NOT_IN_TRUST_REGISTRY_OR_HOST_NOT_ALLOWED");
+        continue;
+      }
       const expected = {
         tenant_id: input.tenant_id, job_id: input.job_id, claim_id: claim.claim_id,
         evidence_id: evidence.evidence_id, source_uri: evidence.source_uri,
-        publisher: evidence.publisher, content_sha256: evidence.content_sha256,
-        retrieved_at: evidence.retrieved_at,
+        publisher: evidence.publisher, publisher_id: evidence.publisher_id,
+        content_sha256: evidence.content_sha256, retrieved_at: evidence.retrieved_at,
       };
       if (!verifyReceipt(evidence.acquisition_receipt, trust, expected)) {
         claimBlockers.push("TRUSTED_SOURCE_ACQUISITION_RECEIPT_INVALID");
         continue;
       }
-      publishers.add(url.hostname.toLowerCase());
+      publishers.add(publisher.organization_id);
     }
     const ready = publishers.size >= minimum && claimBlockers.length === 0;
     if (publishers.size < minimum) claimBlockers.push("INSUFFICIENT_DISTINCT_TRUSTED_INDEPENDENT_PUBLISHERS");
