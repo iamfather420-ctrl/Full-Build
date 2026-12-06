@@ -123,6 +123,22 @@ test("zero activation or a pathway without mapped nodes is an engine integrity f
   assert.deepEqual(unmapped.failedParadoxIds, ["DFRL-P-999"]);
 });
 
+test("a paradox whose TetherSession node fails is not counted as executed", async () => {
+  const receipt = await runActivatedParadoxExecutions({
+    tenantId: "tenant:failed-path",
+    activations: [{ paradoxCode: "DFRL-P-018", nodeIds: ["DN-45"] }],
+    execute: async (nodeId) => ({
+      node_id: nodeId,
+      status: nodeId === "DN-45" ? "FAIL" : "SUCCESS",
+      evidence: { nodeId, failure: nodeId === "DN-45" },
+    }),
+  });
+  assert.equal(receipt.status, "PARADOX_EXECUTION_FAILED");
+  assert.deepEqual(receipt.executedParadoxIds, []);
+  assert.deepEqual(receipt.failedParadoxIds, ["DFRL-P-018"]);
+  assert.deepEqual(receipt.failedNodeIds, ["DN-45"]);
+});
+
 test("unverified contradiction text is not admitted to learning", () => {
   const admission = refuseUnverifiedLearningAdmission("A candidate contradiction without proof.");
   assert.equal(admission.admitted, false);
