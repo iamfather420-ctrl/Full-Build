@@ -10,7 +10,7 @@ export const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 
 /** Load the shared auth database only when a session operation actually needs it.
  * Serverless enterprise readiness and unauthenticated requests must boot without
- * the optional shared DATABASE_URL; authenticated requests still fail closed.
+ * the optional shared SOLVEX_AUTH_DATABASE_URL; authenticated requests still fail closed.
  */
 async function getAuthSql() {
   const { authSql } = await import("../../../../packages/db/src/index.js");
