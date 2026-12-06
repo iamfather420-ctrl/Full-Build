@@ -412,4 +412,3 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
 
 export default router;
 
-// Trigger live SAP Kinetic execution workflow; no runtime behavior change.
