@@ -4,7 +4,7 @@ import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater, ingestUniversalTriggers } from "../lib/paradox-eater";
-import { coerceUniversalSubmission, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { coerceUniversalSubmission, executeGeneratedValidator, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
@@ -203,6 +203,53 @@ router.get("/kinetic/problems/:problemId", (req, res) => {
     return;
   }
   res.status(200).json(receipt);
+});
+
+/**
+ * Adapter boundary for an already-generated JIT artifact. Generation and
+ * verification remain separate operations: this route executes only the exact
+ * source bytes supplied by the caller, after authenticating the caller and
+ * recomputing the declared SHA-256 digest.
+ */
+router.post("/kinetic/jit/execute", async (req, res) => {
+  const auth = executionAuth(req);
+  if (auth !== "authorized") {
+    res.status(auth === "unconfigured" ? 503 : 401).json({
+      state: auth === "unconfigured" ? "EXECUTION_NOT_CONFIGURED" : "EXECUTION_AUTHORIZATION_REQUIRED",
+      execution: "NOT_RUN",
+    });
+    return;
+  }
+  const source = typeof req.body?.source === "string" ? req.body.source : "";
+  const expectedSha256 = typeof req.body?.expectedSha256 === "string" ? req.body.expectedSha256.toLowerCase() : "";
+  const record = req.body?.record;
+  if (!source || source.length > 100_000 || !record || typeof record !== "object" || Array.isArray(record) || !/^[a-f0-9]{64}$/.test(expectedSha256)) {
+    res.status(400).json({ state: "INVALID_JIT_EXECUTION_REQUEST", execution: "NOT_RUN" });
+    return;
+  }
+  const actualSha256 = createHash("sha256").update(source, "utf8").digest("hex");
+  if (actualSha256 !== expectedSha256) {
+    res.status(409).json({ state: "JIT_ARTIFACT_DIGEST_MISMATCH", execution: "NOT_RUN", expectedSha256, actualSha256 });
+    return;
+  }
+  try {
+    const result = executeGeneratedValidator(source, record as Record<string, unknown>);
+    res.status(200).json({
+      state: "JIT_EXECUTION_COMPLETE",
+      execution: "EXECUTED_BY_SOLVEX_VALIDATOR",
+      artifactSha256: actualSha256,
+      result,
+      productionAuthorized: false,
+    });
+  } catch (error) {
+    res.status(422).json({
+      state: "JIT_EXECUTION_REJECTED",
+      execution: "EXECUTION_ATTEMPTED",
+      artifactSha256: actualSha256,
+      reason: error instanceof Error ? error.message : "JIT execution rejected",
+      productionAuthorized: false,
+    });
+  }
 });
 
 router.get(["/", "/customer"], (_req, res) => {
@@ -491,4 +538,3 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
 });
 
 export default router;
-
