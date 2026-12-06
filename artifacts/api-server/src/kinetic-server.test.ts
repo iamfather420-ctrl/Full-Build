@@ -353,8 +353,11 @@ test("Kinetic generates the SAP On-Prem to SaaS JIT solution and keeps release b
   assert.equal(response.status, 200);
   assert.equal(body.success, true);
   assert.equal(body.solution?.solutionKind, "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR");
-  assert.equal(body.catalogExecution?.status, "NO_CATALOG_TRACK_SELECTED");
-  assert.equal(body.catalogExecution?.executedNodeIds?.length, 0);
+  assert.equal(body.paradoxExecution?.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.ok(body.paradoxExecution?.activatedParadoxIds.length > 0);
+  assert.deepEqual(body.paradoxExecution?.activatedParadoxIds, body.paradoxExecution?.executedParadoxIds);
+  assert.ok(body.paradoxExecution?.executedNodeIds.length > 0);
+  assert.equal(body.paradoxExecution?.failedParadoxIds.length, 0);
   assert.equal(body.adapterNodeExecution?.basis, "EXPLICIT_DOMAIN_ADAPTER");
   assert.equal(body.adapterNodeExecution?.edgeContract, "NOT_A_NEW_TETHER_PATHWAY");
   assert.equal(body.adapterNodeExecution?.verification, "NOT_VERIFIED");
