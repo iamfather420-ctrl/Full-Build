@@ -1,7 +1,8 @@
 /**
  * SOLVEX-CORE-FINALIZED — Pillar 1: RECURSIVE AUTONOMY
- * 54 concurrent Worker Threads forming a consensus-capable state-grid.
- * Each node is a recursive verifier. Results are committed only after quorum.
+ * 54 concurrent Worker Threads providing shared-state telemetry and deterministic
+ * responsiveness probes. The workers echo the same hash challenge; they are not
+ * independent semantic verifiers and their quorum is not business-solution proof.
  *
  * Pillar 6: LAMPORT CAUSALITY — each worker maintains its own Lamport counter.
  *
@@ -78,7 +79,7 @@ setInterval(() => {
   ops = 0;
 }, 1000);
 
-// Consensus probe handler — deterministic hash of challenge
+// Deterministic hash echo for worker responsiveness only; not an independent semantic vote.
 parentPort.on('message', (msg) => {
   if (msg.type === 'CONSENSUS_PROBE') {
     lamportTick = Math.max(lamportTick, msg.lamport) + 1;
@@ -172,8 +173,15 @@ async function runConsensusRound(): Promise<void> {
   pendingVotes.set(round, []);
 
   const active = pool.filter(n => n.status === "ACTIVE");
+  const dispatched: WorkerNode[] = [];
   for (const node of active) {
-    node.worker.postMessage({ type: "CONSENSUS_PROBE", challenge, round, lamport });
+    try {
+      node.worker.postMessage({ type: "CONSENSUS_PROBE", challenge, round, lamport });
+      dispatched.push(node);
+    } catch (error) {
+      node.status = "FAULTED";
+      logger.warn({ nodeId: node.id, round, error }, "Tether worker probe dispatch failed; node faulted");
+    }
   }
 
   await new Promise(resolve => setTimeout(resolve, CONSENSUS_TIMEOUT_MS));
@@ -235,18 +243,59 @@ export const getPhysicalNodeCount = (): number => pool.length;
 export const getLastConsensus = (): ConsensusRecord | null => lastConsensus;
 export const isSystemIsolated = (): boolean => systemIsolated;
 
-// Tether.sync — trigger an out-of-band consensus probe with a custom seed
-// Used by the Kinetic Resolver to broadcast Force-Collapse resolution pulses
-export const triggerConsensusProbe = async (seed: string): Promise<void> => {
-  if (pool.length === 0) return;
+// Tether sync: broadcast a Kinetic execution-trace digest to the 54-worker pool.
+// The receipt measures deterministic worker responsiveness, not semantic proof.
+export interface TetherProbeReceipt {
+  state: "SYNCHRONIZED" | "QUORUM_NOT_MET" | "WORKER_POOL_NOT_READY";
+  mode: "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY";
+  workerPoolSize: number;
+  activeNodes: number;
+  respondents: number;
+  quorumRequired: number;
+  round: number | null;
+  challengeSha256: string | null;
+  committedHash: string;
+  lamportTick: number;
+  timestamp: number | null;
+  semanticProof: false;
+  factualVerification: "UNVERIFIED";
+  releaseAuthorization: "BLOCKED";
+}
+
+export const triggerConsensusProbe = async (seed: string): Promise<TetherProbeReceipt> => {
+  if (pool.length !== NODE_COUNT) {
+    return {
+      state: "WORKER_POOL_NOT_READY",
+      mode: "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY",
+      workerPoolSize: pool.length,
+      activeNodes: pool.filter(n => n.status === "ACTIVE").length,
+      respondents: 0,
+      quorumRequired: CONSENSUS_QUORUM,
+      round: null,
+      challengeSha256: null,
+      committedHash: "UNCOMMITTED",
+      lamportTick: 0,
+      timestamp: null,
+      semanticProof: false,
+      factualVerification: "UNVERIFIED",
+      releaseAuthorization: "BLOCKED",
+    };
+  }
   const round = ++consensusRound;
   const challenge = crypto.createHash("sha256").update(seed).digest("hex");
   const lamport = tickLamport();
 
   pendingVotes.set(round, []);
   const active = pool.filter(n => n.status === "ACTIVE");
+  const dispatched: WorkerNode[] = [];
   for (const node of active) {
-    node.worker.postMessage({ type: "CONSENSUS_PROBE", challenge, round, lamport });
+    try {
+      node.worker.postMessage({ type: "CONSENSUS_PROBE", challenge, round, lamport });
+      dispatched.push(node);
+    } catch (error) {
+      node.status = "FAULTED";
+      logger.warn({ nodeId: node.id, round, error }, "Tether worker probe dispatch failed; node faulted");
+    }
   }
 
   await new Promise(resolve => setTimeout(resolve, CONSENSUS_TIMEOUT_MS));
@@ -254,21 +303,49 @@ export const triggerConsensusProbe = async (seed: string): Promise<void> => {
   const votes = pendingVotes.get(round) ?? [];
   pendingVotes.delete(round);
   const expectedHash = crypto.createHash("sha256").update(challenge).digest("hex");
-  const correct = votes.filter(v => v.vote === expectedHash);
+  const uniqueVotes = [...new Map(votes.map(vote => [vote.nodeId, vote])).values()];
+  const correct = uniqueVotes.filter(v => v.vote === expectedHash);
+  const byzantine = uniqueVotes.filter(v => v.vote !== expectedHash);
+  const highestLamport = Math.max(...uniqueVotes.map(v => v.lamport), 0);
+  const quorumMet = correct.length >= CONSENSUS_QUORUM;
+  const timestamp = Date.now();
 
   lastConsensus = {
     round,
     challenge,
-    quorumMet: correct.length >= CONSENSUS_QUORUM,
-    respondents: votes.length,
-    byzantineFaults: votes.filter(v => v.vote !== expectedHash).length,
-    committedHash: correct.length >= CONSENSUS_QUORUM ? expectedHash : "UNCOMMITTED",
-    lamportTick: Math.max(...votes.map(v => v.lamport), 0),
-    timestamp: Date.now(),
+    quorumMet,
+    respondents: uniqueVotes.length,
+    byzantineFaults: byzantine.length,
+    committedHash: quorumMet ? expectedHash : "UNCOMMITTED",
+    lamportTick: highestLamport,
+    timestamp,
   };
 
+  // Publish only coordination telemetry to the shared Tether. This is not a
+  // semantic vote on the business solution and cannot satisfy proof/release gates.
+  tetherWrite(TETHER_SLOTS.CONSENSUS_ROUND, round);
+  tetherWrite(TETHER_SLOTS.ACTIVE_NODES, pool.filter(n => n.status === "ACTIVE").length);
+  tetherWrite(TETHER_SLOTS.LAMPORT, highestLamport);
+
   logger.info(
-    { round, respondents: votes.length, quorum: correct.length >= CONSENSUS_QUORUM, seed },
-    "TETHER_SYNC: Force-Collapse pulse broadcast complete",
+    { round, activeNodes: dispatched.length, respondents: uniqueVotes.length, quorumMet },
+    "TETHER_SYNC: Kinetic execution trace broadcast completed",
   );
+
+  return {
+    state: quorumMet ? "SYNCHRONIZED" : "QUORUM_NOT_MET",
+    mode: "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY",
+    workerPoolSize: pool.length,
+    activeNodes: dispatched.length,
+    respondents: uniqueVotes.length,
+    quorumRequired: CONSENSUS_QUORUM,
+    round,
+    challengeSha256: challenge,
+    committedHash: quorumMet ? expectedHash : "UNCOMMITTED",
+    lamportTick: highestLamport,
+    timestamp,
+    semanticProof: false,
+    factualVerification: "UNVERIFIED",
+    releaseAuthorization: "BLOCKED",
+  };
 };
