@@ -16,7 +16,7 @@ const router = Router();
 
 function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeuristic>): string[] {
   const ids = [assessment.primaryKey, assessment.secondaryKey].flatMap((key) => {
-    const match = key?.match(/^(?:DH|DFRL)-P-\\d{3}/);
+    const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
     return match ? [match[0]] : [];
   });
   return [...new Set(ids)].sort();
