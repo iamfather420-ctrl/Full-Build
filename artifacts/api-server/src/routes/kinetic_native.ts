@@ -6,6 +6,7 @@ import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
 import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution";
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
+import { previewUniversalConnector, UniversalConnectorError } from "../lib/universal-system-connector";
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { buildSapSaasIntegrationSolution } from "../lib/sap-saas-solution";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
@@ -15,6 +16,32 @@ import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage, deliverProvedJit } from "../lib/customer-workspace";
 
 const router = Router();
+
+router.post("/kinetic/universal-connector/preview", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const auth = executionAuth(req);
+  if (auth !== "authorized") {
+    res.status(auth === "unconfigured" ? 503 : 401).json({
+      state: auth === "unconfigured" ? "EXECUTION_AUTH_NOT_CONFIGURED" : "AUTHENTICATION_REQUIRED",
+      externalSystemsContacted: false,
+    });
+    return;
+  }
+  try {
+    const result = previewUniversalConnector(req.body);
+    res.status(200).json(result);
+  } catch (error) {
+    res.status(400).json({
+      contract: "SOLVEX_UNIVERSAL_CONNECTOR_PREVIEW_V1",
+      state: "MAPPING_REJECTED",
+      error: error instanceof UniversalConnectorError ? error.message : "INVALID_CONNECTOR_REQUEST",
+      externalSystemsContacted: false,
+      persisted: false,
+      productionWriteAuthorized: false,
+      releaseAuthorized: false,
+    });
+  }
+});
 
 function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
   const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
