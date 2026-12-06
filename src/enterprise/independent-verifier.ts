@@ -189,7 +189,11 @@ export function assessEnterpriseVerificationInput(
   } catch {
     factualEvidenceTrust = { issuers: {} };
   }
-  const factualEvidence = assessFactualEvidence(bundle.factual_evidence, factualEvidenceTrust);
+  const factualEvidence = assessFactualEvidence(bundle.factual_evidence, factualEvidenceTrust, {
+    tenant_id: String(bundle.tenant_id),
+    job_id: String(bundle.job_id),
+    source_sha256: String(bundle.source_sha256),
+  });
   checks.independent_customer_evidence = factualEvidence.state === "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW" ? "PASSED" : "FAILED";
   return {
     state: "ASSESSMENT_COMPLETE",
