@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import vm from "node:vm";
 import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "../../../../src/enterprise/independent-verifier.js";
-import { ingestWithParadoxEater, type ParadoxEaterHypothesis } from "./paradox-eater";
+import { ingestWithParadoxEater, ingestUniversalTriggers, type ParadoxEaterHypothesis } from "./paradox-eater";
 
 /**
  * Domain-neutral intake for the Infinite Space Solution Engine.
@@ -456,7 +456,7 @@ function buildJit(input: { artifactId: string; problemId: string; tenantId: stri
 
 export function solveUniversally(
   submission: UniversalProblemSubmission,
-  precomputed?: ReturnType<typeof ingestWithParadoxEater>,
+  precomputed?: ReturnType<typeof ingestWithParadoxEater> | ReturnType<typeof ingestUniversalTriggers>,
 ): UniversalSolutionReceipt {
   const problemDigest = sha256(canonical(submission));
   const problemId = `PRB-${problemDigest.slice(0, 24)}`;
@@ -473,8 +473,12 @@ export function solveUniversally(
     corpus: { considered: number; composition: { dfrl: number; dh: number }; activated: number };
     brain: { canonical_nodes: number; activated_nodes: number };
   };
-  if (tether.corpus.considered !== 120 || tether.corpus.composition.dfrl !== 88 || tether.corpus.composition.dh !== 32 || tether.brain.canonical_nodes !== 54) {
-    throw new Error("UNIVERSAL_ENGINE_BLOCKED: canonical 120-contract / 54-node topology is incomplete");
+  const nodeFreeMode = bundle.receipt.semantics === "UNIVERSAL_TRIGGER_EVALUATION_ONLY_NO_NODE_EXECUTION; NOT FACTUAL_EVIDENCE_OR_PROOF";
+  const topologyValid = nodeFreeMode
+    ? tether.brain.canonical_nodes === 0 && tether.brain.activated_nodes === 0
+    : tether.brain.canonical_nodes === 54;
+  if (tether.corpus.considered !== 120 || tether.corpus.composition.dfrl !== 88 || tether.corpus.composition.dh !== 32 || !topologyValid) {
+    throw new Error("UNIVERSAL_ENGINE_BLOCKED: trigger corpus incomplete or requested execution topology invalid");
   }
   const ids = activatedIds(tether);
   const entities = ["observation", "constraint", "decision", "evidenceReference", "outcomeMeasure"];

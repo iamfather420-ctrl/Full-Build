@@ -82,6 +82,76 @@ function corpus(): ParadoxRecord[] {
  * All 120 source records are considered; only relevant records fire.
  * Runtime links are observed activation events, not a fabricated canonical tether manifest.
  */
+/**
+ * Universal trigger evaluation without consulting or invoking the node registry.
+ * This evaluates the same canonical 88 DFRL + 32 DH trigger corpus and returns
+ * activation evidence only. No Tether nodes, node propagation, or worker grid run.
+ */
+export function runUniversalTriggers(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = []) {
+  const paradoxes = corpus();
+  const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
+  const problemTerms = tokens([problem.title, problem.description, problem.category].join(" "));
+  const paradoxTermSets = paradoxes.map((p) => tokens([p.id, p.name, p.domain, p.text].join(" ")));
+  const documentFrequency = new Map<string, number>();
+  for (const terms of paradoxTermSets) {
+    for (const term of terms) documentFrequency.set(term, (documentFrequency.get(term) ?? 0) + 1);
+  }
+  const maxDocumentFrequency = Math.max(2, Math.floor(paradoxes.length * 0.04));
+  const discriminatingProblemTerms = new Set([...problemTerms].filter((term) =>
+    (documentFrequency.get(term) ?? 0) <= maxDocumentFrequency
+  ));
+  const minimumDistinctSignals = 2;
+  const activations: Activation[] = paradoxes.map((p, index) => {
+    const matched = overlap(discriminatingProblemTerms, paradoxTermSets[index]);
+    const namedTerms = tokens([p.id, p.name, p.domain].join(" "));
+    const namedMatched = overlap(discriminatingProblemTerms, namedTerms);
+    const activated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
+    return {
+      id: p.id,
+      score: matched.length,
+      matched_terms: matched,
+      named_matched_terms: namedMatched,
+      status: activated ? "ACTIVATED" : "DORMANT",
+      activation_basis: activated ? "CORPUS_DERIVED_MATCH" : "NONE",
+    };
+  });
+  const active = activations.filter((item) => item.status === "ACTIVATED");
+  return {
+    model: "SOLVEX_UNIVERSAL_TRIGGER_EVALUATION_V1",
+    status: active.length ? "UNIVERSAL_TRIGGERS_ACTIVATED" : "NO_UNIVERSAL_TRIGGER_ACTIVATED",
+    execution_semantics: "CORPUS_DERIVED_TRIGGER_EVALUATION_ONLY; NO_NODE_EXECUTION_OR_PROPAGATION",
+    corpus: {
+      considered: paradoxes.length,
+      activated: active.length,
+      dormant: paradoxes.length - active.length,
+      composition: { dfrl: 88, dh: 32 },
+      activationPolicy: {
+        method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH",
+        maxDocumentFrequency,
+        minimumDistinctSignals,
+        requiresNamedOrDomainMatch: true,
+        discriminatingInputTerms: [...discriminatingProblemTerms].sort(),
+      },
+    },
+    brain: { canonical_nodes: 0, activated_nodes: 0, activated_node_ids: [] as string[] },
+    paradox_activations: activations,
+    hypothesis_analysis: hypothesisAnalysis,
+    tether_bubble: { event_links: 0, topology: "NOT_RUN_NODE_FREE_MODE", events: [] as unknown[] },
+    execution_trace: {
+      schema_version: "SOLVEX_UNIVERSAL_TRIGGER_TRACE_V1",
+      event_count: active.length,
+      events: active.map((item, index) => ({
+        sequence: index + 1,
+        kind: "UNIVERSAL_TRIGGER_ACTIVATION",
+        destination: item.id,
+        trigger_evidence: item.matched_terms,
+        activation_basis: item.activation_basis,
+      })),
+      semantics: "DETERMINISTIC_TRIGGER_RECEIPT_ONLY; NOT_NODE_EXECUTION; NOT_FACTUAL_EVIDENCE_OR_PROOF",
+    },
+  };
+}
+
 export function runTetherNetwork(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = []) {
   const paradoxes = corpus();
   const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
