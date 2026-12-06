@@ -180,8 +180,17 @@ export function assessEnterpriseVerificationInput(
   // Customer-provided ARR/cost/timing inputs remain assertions, not external proof.
   const deterministicFinancialClaims = verifyDeterministicFinancialClaims(artifactBytes);
   checks.deterministic_financial_claims = deterministicFinancialClaims.state;
-  // No independently sourced, provenance-qualified customer evidence is attached.
-  checks.independent_customer_evidence = "NOT_RUN";
+  // Trusted acquisition keys are public verification material, configured only in the control plane.
+  // Provenance is never promoted to factual truth; claim-specific review remains separate.
+  let factualEvidenceTrust: FactualEvidenceTrust = { issuers: {} };
+  try {
+    const configured = process.env.SOLVEX_EVIDENCE_ISSUER_KEYS_JSON;
+    if (configured) factualEvidenceTrust = JSON.parse(configured) as FactualEvidenceTrust;
+  } catch {
+    factualEvidenceTrust = { issuers: {} };
+  }
+  const factualEvidence = assessFactualEvidence(bundle.factual_evidence, factualEvidenceTrust);
+  checks.independent_customer_evidence = factualEvidence.state === "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW" ? "PASSED" : "FAILED";
   return {
     state: "ASSESSMENT_COMPLETE",
     integrity: "VERIFIED",
@@ -193,15 +202,16 @@ export function assessEnterpriseVerificationInput(
     source_sha256: String(bundle.source_sha256),
     evidence_bundle_sha256: input.evidence_bundle_sha256,
     blockers: [
-      "INDEPENDENT_CUSTOMER_SOURCE_EVIDENCE_NOT_ATTACHED",
-      "FACTUAL_CLAIMS_NOT_INDEPENDENTLY_CORROBORATED",
+      ...factualEvidence.blockers,
+      "FACTUAL_CLAIMS_NOT_PROVEN_BY_PROVENANCE_ALONE",
       "PRODUCTION_VERIFIER_SIGNING_CUSTODY_NOT_CONFIGURED",
       "HUMAN_RELEASE_AUTHORIZATION_NOT_GRANTED",
       ...(deterministicFinancialClaims.state === "FAILED" ? ["DETERMINISTIC_FINANCIAL_ARITHMETIC_CHECK_FAILED"] : []),
       ...(deterministicFinancialClaims.state === "NOT_RUN" ? ["NO_SUPPORTED_DETERMINISTIC_FINANCIAL_CLAIMS_FOUND_IN_ARTIFACT"] : []),
     ],
     checks,
-    deterministic_financial_claims: deterministicFinancialClaims,\n    factual_evidence: factualEvidence,
+    deterministic_financial_claims: deterministicFinancialClaims,
+    factual_evidence: factualEvidence,
   };
 }
 
