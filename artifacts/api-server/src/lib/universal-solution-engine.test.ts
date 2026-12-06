@@ -7,6 +7,7 @@ import {
   readBackUniversalReceipt,
   runUniversalAcceptance,
   solveUniversally,
+  smokeTestGeneratedJitArtifact,
   submitConfiguredVerifier,
   UniversalSubmissionError,
   writeEligibleProblemSubmission,
@@ -197,6 +198,10 @@ test("universal processor generates and executes a tenant-bound JIT validator in
   assert.equal(solved.jitArtifact.deployed, false);
   assert.equal(solved.jitArtifact.productionAuthorized, false);
   assert.match(solved.jitArtifact.sha256, /^[a-f0-9]{64}$/);
+  const jitSmoke = smokeTestGeneratedJitArtifact(solved.jitArtifact, solved.decomposition.capabilitiesRequired);
+  assert.equal(jitSmoke.state, "LOCAL_JIT_SMOKE_TEST_PASSED");
+  assert.equal(jitSmoke.independentProof, false);
+  assert.equal(jitSmoke.productionExecutionAuthorized, false);
   const required = Object.fromEntries(
     solved.decomposition.capabilitiesRequired.map((key) => [key, "sandbox-probe"]),
   );
