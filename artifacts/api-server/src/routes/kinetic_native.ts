@@ -380,6 +380,15 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
         evidenceSha256: node.evidenceSha256,
       })),
     })),
+    tetherNodeExecution: {
+      basis: catalogExecution.tetherNodeExecution.basis,
+      nodes: catalogExecution.tetherNodeExecution.nodes.map((node) => ({
+        nodeId: node.nodeId,
+        disposition: node.disposition,
+        inputSha256: node.inputSha256,
+        outputSha256: node.outputSha256,
+      })),
+    },
   })).digest("hex");
   const tetherSynchronization = await triggerConsensusProbe(tetherTraceDigest);
   const creativeSolutionProtocol = {
