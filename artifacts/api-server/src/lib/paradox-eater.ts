@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { runTetherNetwork } from "./tether-network";
+import { runTetherNetwork, runUniversalTriggers } from "./tether-network";
 
 export interface ParadoxEaterProblem {
   title: string;
@@ -74,5 +74,54 @@ export function ingestWithParadoxEater(
       semantics: "DETERMINISTIC_INTAKE_AND_ROUTING_RECEIPT; NOT FACTUAL_EVIDENCE_OR_PROOF",
     },
     tetherNetwork,
+  };
+}
+
+/**
+ * Node-free intake: evaluate the universal trigger corpus without touching
+ * NodeRegistry, Tether node propagation, or the worker grid.
+ */
+export function ingestUniversalTriggers(
+  problem: ParadoxEaterProblem,
+  hypotheses: ParadoxEaterHypothesis[] = [],
+) {
+  const canonicalInput = JSON.stringify({
+    title: problem.title.trim(),
+    description: problem.description.trim(),
+    category: problem.category.trim(),
+    hypotheses: hypotheses.map((item) => ({
+      id: item.id,
+      label: item.label,
+      statement: item.statement,
+      evidenceTokens: [...item.evidenceTokens].sort(),
+      provenance: item.provenance,
+      evidenceUnit: item.evidenceUnit,
+      disputedFeature: item.disputedFeature,
+    })),
+  });
+  const inputSha256 = createHash("sha256").update(canonicalInput).digest("hex");
+  const triggerEvaluation = runUniversalTriggers(problem, hypotheses);
+  if (triggerEvaluation.corpus.considered !== 120 ||
+      triggerEvaluation.corpus.composition.dfrl !== 88 ||
+      triggerEvaluation.corpus.composition.dh !== 32 ||
+      triggerEvaluation.brain.canonical_nodes !== 0) {
+    throw new Error("UNIVERSAL_TRIGGER_INTAKE_BLOCKED: trigger corpus incomplete or node-free boundary violated");
+  }
+  return {
+    receipt: {
+      schemaVersion: "SOLVEX_UNIVERSAL_TRIGGER_INTAKE_V1",
+      status: triggerEvaluation.status,
+      inputSha256,
+      hypothesisCount: hypotheses.length,
+      paradoxCorpus: {
+        considered: triggerEvaluation.corpus.considered,
+        composition: triggerEvaluation.corpus.composition,
+        activated: triggerEvaluation.corpus.activated,
+      },
+      nodeTopology: { canonical: 0, activated: 0 },
+      tetherBubble: { eventLinks: 0, topology: "NOT_RUN_NODE_FREE_MODE" },
+      semantics: "UNIVERSAL_TRIGGER_EVALUATION_ONLY_NO_NODE_EXECUTION; NOT FACTUAL_EVIDENCE_OR_PROOF",
+    },
+    tetherNetwork: triggerEvaluation,
   };
 }
