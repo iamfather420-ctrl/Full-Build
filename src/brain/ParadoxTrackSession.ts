@@ -293,26 +293,31 @@ export async function runActivatedParadoxExecutions(input: {
     for (const nodeId of item.nodeIds) {
       const inputSha256 = sha256(JSON.stringify({ tenantId: input.tenantId, paradoxCode: item.paradoxCode, nodeId }));
       let result: NodeActivationResult & { executed?: boolean; evidence?: unknown };
+      let session: Awaited<ReturnType<typeof runTetherSession>>;
       try {
-        executorCallCount += 1;
-        result = await input.execute(nodeId);
-      } catch (error) {
-        result = {
-          node_id: nodeId,
-          status: "FAIL",
-          executed: false,
-          evidence: { error: error instanceof Error ? error.message : "executor failed" },
-        };
+        session = await runTetherSession({
+          edges: [{ from: "DN-20", to: nodeId, relation: item.paradoxCode }],
+          start: "DN-20",
+          goal: nodeId,
+          maxActivations: 4,
+          execute: async (pathNodeId) => {
+            executorCallCount += 1;
+            return input.execute(pathNodeId);
+          },
+        });
+      } catch {
+        session = { reachedGoal: false, isolated: [nodeId], activations: [] } as Awaited<ReturnType<typeof runTetherSession>>;
       }
-      const executed = result.status === "SUCCESS" && result.executed !== false;
-      const output = JSON.stringify(result.evidence ?? null);
+      const goalActivation = session.activations.find((activation) => activation.nodeId === nodeId);
+      const executed = session.reachedGoal && goalActivation?.status === "SUCCESS";
+      const output = JSON.stringify({ reachedGoal: session.reachedGoal, isolated: session.isolated, goalActivation: goalActivation ?? null });
       nodes.push({
         nodeId,
         disposition: executed ? "EXECUTED" : "FAILED",
-        executorStatus: result.status,
+        executorStatus: goalActivation?.status ?? "NO_GOAL_ACTIVATION",
         inputSha256,
         outputSha256: sha256(output),
-        evidenceSha256: sha256(output),
+        evidenceSha256: goalActivation?.evidenceSha256 ?? sha256(output),
       });
       if (!executed) failedNodeIds.push(nodeId);
     }
