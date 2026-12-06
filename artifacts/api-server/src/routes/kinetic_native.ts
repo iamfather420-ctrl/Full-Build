@@ -8,7 +8,7 @@ import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution"
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
 import { previewUniversalConnector, UniversalConnectorError } from "../lib/universal-system-connector";
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
-import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, smokeTestGeneratedJitArtifact, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { verifySolutionOnly } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
@@ -169,11 +169,16 @@ router.post("/kinetic/problems", async (req, res) => {
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
     const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
     const sandboxVerification = await verifySolutionOnly(receipt.solution);
+    const jitArtifactSmokeTest = smokeTestGeneratedJitArtifact(
+      receipt.jitArtifact,
+      receipt.decomposition.capabilitiesRequired,
+    );
     res.status(200).json({
       ...receipt,
       remoteVerifier,
       catalogExecution,
       sandboxVerification,
+      jitArtifactSmokeTest,
       learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
     });
   } catch (error) {
