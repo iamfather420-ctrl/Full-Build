@@ -207,9 +207,20 @@ router.post("/kinetic/problems", async (req, res) => {
 router.post("/kinetic/universal/acceptance", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const receipt = runUniversalAcceptance();
-  const passed = receipt.cases.every((item) => item.passed);
-  res.status(passed ? 200 : 409).json({
+  // This legacy synthetic harness exercises synthesis contracts only. It does
+  // not invoke the problem-conditioned paradox executors, so it cannot certify
+  // a successful SOLVEX engine run or be reported as a passing execution.
+  const cases = receipt.cases.map((item) => ({
+    ...item,
+    passed: false,
+    observed: "PARADOX_EXECUTION_NOT_RUN",
+  }));
+  res.status(409).json({
     ...receipt,
+    cases,
+    state: "ENGINE_INTEGRITY_FAILURE",
+    execution: "NOT_EXECUTED",
+    reason: "The synthetic acceptance harness did not execute activated paradox pathways; it cannot certify a SOLVEX engine run.",
     executedAt: new Date().toISOString(),
     executionEnvironment: "KINETIC_SERVICE",
     releaseAuthorized: false,
