@@ -281,6 +281,7 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
   assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
 });
 
+// Uses a universal paradox as test input; no customer-specific problem fixture is embedded.
 test("Paradox Eater intake is connected to Kinetic and emits a topology-bound receipt", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
