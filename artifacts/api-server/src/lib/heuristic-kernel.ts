@@ -92,22 +92,6 @@ const GENERIC_KEY_TERMS = new Set([
   "reading", "readings", "translation", "language", "historical", "baseline", "test",
   "task", "output", "inscription", "reference", "references", "time", "future",
   "green", "blue", "color", "colour", "one", "two", "box", "predictor", "choose",
-  // Broad enterprise vocabulary is not paradox-specific evidence.
-  "enterprise", "organization", "organizations", "business", "company", "companies",
-  "supplier", "suppliers", "vendor", "vendors", "third", "fourth", "party", "parties",
-  "supply", "chain", "software", "cyber", "security", "risk", "risks", "resilience",
-  "dependency", "dependencies", "provider", "providers", "cloud", "service", "services",
-  "system", "systems", "data", "access", "privilege", "process", "processes",
-  "contract", "contracts", "procurement", "legal", "operations", "operational",
-  "incident", "incidents", "evidence", "verified", "verification", "proof", "source",
-  "sources", "public", "report", "global", "large", "critical", "impact", "owner",
-  "owners", "workflow", "workflows", "integration", "integrations", "audit", "auditable",
-  "privacy", "confidentiality", "continuity", "recovery", "concentration", "exposure",
-  "baseline", "measurement", "measurements", "human", "authorization", "approval",
-  "approved", "candidate", "customer", "customers", "business", "challenge", "challenges",
-  "vulnerability", "vulnerabilities", "subcontractor", "subcontractors", "hosting",
-  "region", "regions", "assessment", "assessments", "questionnaire", "questionnaires",
-  "current", "records", "record", "known", "unknown", "missing", "stale", "fragmented"
 ]);
 
 /** Select only exact, non-generic token matches; never inject fallback keys. */
@@ -165,7 +149,7 @@ export function resolveHeuristic(state: ParadoxState): ResolutionVector {
     executionPath.push('NO_TWO_KEY_MATCH:SOVEREIGN_HOLD');
     return {
       solutionType: 'SOVEREIGN_HOLD',
-      directive: 'No two distinct historical keys met the exact non-generic relevance threshold. Hold for an explicit domain adapter; do not inject unrelated fallback paradoxes.',
+      directive: 'No two distinct historical keys met the exact non-generic relevance threshold. Hold for the next universal trigger cycle; do not inject unrelated fallback paradoxes.',
       rationale: 'The 120-record registry was available for comparison, but fewer than two relevant keys were identified by exact token overlap. This routing hold is not proof that no solution exists.',
       confidence: 0,
       lamportWeight: 0,
