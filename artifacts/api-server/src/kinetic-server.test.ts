@@ -311,6 +311,20 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
   assert.equal(body.crystalClear?.distribution?.authorized, false);
 });
 
+test("Tether Bubble preserves Kinetic resolver-selected paradox IDs", () => {
+  const network = runTetherNetwork(
+    { title: "generic problem", description: "No lexical match is required after the resolver selected these exact corpus keys.", category: "general" },
+    [],
+    ["DH-P-027", "DFRL-P-006"],
+  );
+  const resolverActivations = network.paradox_activations
+    .filter((item: any) => item.activation_basis === "KINETIC_RESOLVER_KEY")
+    .map((item: any) => item.id)
+    .sort();
+  assert.deepEqual(resolverActivations, ["DFRL-P-006", "DH-P-027"]);
+  assert.equal(network.corpus.activated, 2);
+});
+
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
   const network = runTetherNetwork({
     title: "Russell self-reference set theory contradiction",
