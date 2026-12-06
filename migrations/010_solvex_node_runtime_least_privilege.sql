@@ -1,12 +1,13 @@
--- Close the legacy schema default-privilege grant that gave every enterprise
--- service role full CRUD on newly created tables. Then grant only the exact
--- business-node operations required by the runtime role.
+-- Close the legacy schema default-privilege grant that gave enterprise
+-- service roles broad access to newly created tables. Then grant only the
+-- exact business-node operations required by the runtime role.
 BEGIN;
 
 DO $verify$
 DECLARE
   owner_role TEXT;
-  service_roles TEXT;
+  service_role TEXT;
+  service_role_count INTEGER;
 BEGIN
   SELECT pg_get_userbyid(c.relowner)
     INTO owner_role
@@ -19,8 +20,8 @@ BEGIN
     RAISE EXCEPTION 'business_nodes owner is required to repair enterprise default privileges';
   END IF;
 
-  SELECT string_agg(format('%I', rolname), ', ' ORDER BY rolname)
-    INTO service_roles
+  SELECT count(*)
+    INTO service_role_count
     FROM pg_roles
    WHERE rolname IN (
      'solvex_enterprise_runtime',
@@ -30,20 +31,36 @@ BEGIN
      'solvex_enterprise_verifier_control'
    );
 
-  IF service_roles IS NULL THEN
-    RAISE EXCEPTION 'enterprise service roles are required to repair default privileges';
+  IF service_role_count <> 5 THEN
+    RAISE EXCEPTION 'all five enterprise service roles are required; found %', service_role_count;
   END IF;
 
-  EXECUTE format(
-    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA solvex_enterprise REVOKE ALL ON TABLES FROM %s',
-    owner_role,
-    service_roles
-  );
-  EXECUTE format(
-    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA solvex_enterprise REVOKE ALL ON SEQUENCES FROM %s',
-    owner_role,
-    service_roles
-  );
+  -- Revoke each grantee separately. Neon can reject a multi-grantee
+  -- ALTER DEFAULT PRIVILEGES operation while resolving its default-ACL
+  -- catalog tuple; individual ACL updates avoid that combined operation.
+  FOR service_role IN
+    SELECT rolname
+      FROM pg_roles
+     WHERE rolname IN (
+       'solvex_enterprise_runtime',
+       'solvex_enterprise_worker',
+       'solvex_enterprise_verifier',
+       'solvex_enterprise_dispatch_control',
+       'solvex_enterprise_verifier_control'
+     )
+     ORDER BY rolname
+  LOOP
+    EXECUTE format(
+      'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA solvex_enterprise REVOKE ALL ON TABLES FROM %I',
+      owner_role,
+      service_role
+    );
+    EXECUTE format(
+      'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA solvex_enterprise REVOKE ALL ON SEQUENCES FROM %I',
+      owner_role,
+      service_role
+    );
+  END LOOP;
 END
 $verify$;
 

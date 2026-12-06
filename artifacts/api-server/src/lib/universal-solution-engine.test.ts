@@ -70,7 +70,7 @@ test("malformed intake is rejected and secrets are redacted", () => {
   assert.equal(readBackUniversalReceipt(solved.problemId)?.integrity.manifestSha256, solved.integrity.manifestSha256);
 });
 
-test("universal intake route does not require an industry selection", async () => {
+test("universal intake fails closed when no paradox activates and executes", async () => {
   const created = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -81,39 +81,68 @@ test("universal intake route does not require an industry selection", async () =
       fixtureClass: "SYNTHETIC",
     }),
   });
-  assert.equal(created.status, 200);
+  assert.equal(created.status, 409);
   const body = await created.json() as {
-    problemId: string;
-    classification: { primaryDomain: string };
-    authorization: { distribution: string };
-    domainAdapter: { invoked: boolean };
-    catalogExecution: { status: string; executedNodeIds: string[]; verification: string };
-    learningAdmission: { admitted: boolean };
+    state: string;
+    paradoxExecution: { status: string; activatedParadoxIds: string[]; executedParadoxIds: string[] };
+    solutionGenerated: boolean;
+    jitGenerated: boolean;
   };
-  assert.equal(body.classification.primaryDomain, "GENERAL_PURPOSE");
-  assert.equal(body.domainAdapter.invoked, false);
-  assert.equal(body.authorization.distribution, "BLOCKED");
-  assert.equal(body.catalogExecution.status, "NO_CATALOG_TRACK_SELECTED");
-  assert.equal(body.catalogExecution.executedNodeIds.length, 0);
-  assert.equal(body.catalogExecution.verification, "NOT_VERIFIED");
-  assert.equal(body.learningAdmission.admitted, false);
-  const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`);
-  assert.equal(read.status, 200);
-  const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`);
-  assert.equal(missing.status, 404);
-  const rejected = await fetch(`${baseUrl}/kinetic/problems`, {
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+  assert.equal(body.paradoxExecution.activatedParadoxIds.length, 0);
+  assert.equal(body.paradoxExecution.executedParadoxIds.length, 0);
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+});
+
+test("synthetic acceptance harness cannot report a successful engine execution", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/universal/acceptance`, { method: "POST" });
+  assert.equal(response.status, 409);
+  const body = await response.json() as { state: string; execution: string; cases: Array<{ passed: boolean; observed: string }>; releaseAuthorized: boolean };
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.execution, "NOT_EXECUTED");
+  assert.equal(body.releaseAuthorized, false);
+  assert.equal(body.cases.every((item) => item.passed === false && item.observed === "PARADOX_EXECUTION_NOT_RUN"), true);
+});
+
+test("universal intake executes each activated SAP paradox pathway before synthesis", async () => {
+  const created = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ title: "only title" }),
+    body: JSON.stringify({
+      title: "SAP on-prem to SaaS bidirectional sales-order connector",
+      description: "Map SAP OData sales orders to the vendor SaaS API. The bidirectional integration must resolve schema mapping, payload acknowledgement, retries, and asynchronous delivery.",
+      category: "integration",
+      tenantId: "tenant:paradox-execution",
+      fixtureClass: "SYNTHETIC",
+    }),
   });
-  assert.equal(rejected.status, 400);
-  const acceptance = await fetch(`${baseUrl}/kinetic/universal/acceptance`, { method: "POST" });
-  assert.equal(acceptance.status, 200);
-  const acceptanceBody = await acceptance.json() as { cases: Array<{ passed: boolean }>; externalSystemsContacted: boolean; releaseAuthorized: boolean };
-  assert.equal(acceptanceBody.externalSystemsContacted, false);
-  assert.equal(acceptanceBody.releaseAuthorized, false);
-  assert.equal(acceptanceBody.cases.length, 10);
-  assert.equal(acceptanceBody.cases.every((item) => item.passed), true);
+  assert.equal(created.status, 200);
+  const body = await created.json() as {
+    paradoxExecution: {
+      status: string;
+      activatedParadoxIds: string[];
+      executedParadoxIds: string[];
+      failedParadoxIds: string[];
+      executedNodeIds: string[];
+      tracks: Array<{ paradoxCode: string; disposition: string; pathExecutionTrace: Array<{ nodeId: string; status: string; evidenceSha256: string }>; nodes: Array<{ nodeId: string; disposition: string; inputSha256: string; outputSha256: string }> }>;
+    };
+    solution: unknown;
+    jitArtifact: { sha256: string };
+  };
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.ok(body.paradoxExecution.activatedParadoxIds.includes("DFRL-P-018"));
+  assert.ok(body.paradoxExecution.activatedParadoxIds.includes("DFRL-P-019"));
+  assert.ok(body.paradoxExecution.executedParadoxIds.includes("DFRL-P-018"));
+  assert.ok(body.paradoxExecution.executedParadoxIds.includes("DFRL-P-019"));
+  assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
+  assert.ok(body.paradoxExecution.executedNodeIds.length > 0);
+  assert.equal(body.paradoxExecution.tracks.every((track) => track.disposition === "EXECUTED"), true);
+  assert.equal(body.paradoxExecution.tracks.every((track) => track.pathExecutionTrace.some((step) => step.nodeId === "DN-20") && track.pathExecutionTrace.every((step) => /^[a-f0-9]{64}$/.test(step.evidenceSha256))), true);
+  assert.equal(body.paradoxExecution.tracks.every((track) => track.nodes.every((node) => /^[a-f0-9]{64}$/.test(node.inputSha256) && /^[a-f0-9]{64}$/.test(node.outputSha256))), true);
+  assert.ok(body.solution);
+  assert.match(body.jitArtifact.sha256, /^[a-f0-9]{64}$/);
 });
 
 test("problem submission can be written and read back without inventing a review or signature", async () => {

@@ -14,9 +14,10 @@ if (fixture.schema !== "solvex.kinetic-b2b-candidate-fixture.v1") {
   throw new Error("Captured Kinetic B2B candidate fixture schema is not recognized.");
 }
 
-// Generate a fresh candidate from the current PR's actual Kinetic HTTP route.
-// The resulting object is then passed across the process boundary into the
-// digest-pinned, networkless sandbox below.
+// Query the current PR's actual Kinetic HTTP route first. If paradox
+// execution is blocked, record that current failure and use only the clearly
+// labelled historical fixture to exercise the isolated sandbox boundary.
+// A historical candidate is never presented as current engine output.
 process.env.KINETIC_TEST_MODE = "true";
 const { app } = await import("../artifacts/api-server/src/kinetic-server");
 const server = app.listen(0, "127.0.0.1");
@@ -24,6 +25,8 @@ await new Promise<void>((resolve) => server.once("listening", resolve));
 const address = server.address();
 if (!address || typeof address === "string") throw new Error("Kinetic sandbox-input server did not bind a TCP port.");
 let generated: any;
+let currentEngineRun: Record<string, unknown> | null = null;
+let candidateSource: "CURRENT_KINETIC_RUN" | "HISTORICAL_CAPTURED_FIXTURE" = "CURRENT_KINETIC_RUN";
 try {
   const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/solve`, {
     method: "POST",
@@ -31,15 +34,57 @@ try {
     body: JSON.stringify(fixture.problem),
     signal: AbortSignal.timeout(120_000),
   });
-  if (!response.ok) throw new Error(`Current Kinetic route returned HTTP ${response.status}: ${await response.text()}`);
-  generated = await response.json();
+  const responseBody = await response.json() as Record<string, any>;
+  if (response.ok) {
+    generated = responseBody;
+  } else if (
+    response.status === 409 &&
+    responseBody.state === "ENGINE_INTEGRITY_FAILURE" &&
+    responseBody.solutionGenerated === false &&
+    responseBody.jitGenerated === false &&
+    responseBody.releaseAuthorized === false &&
+    responseBody.paradoxExecution?.status === "PARADOX_EXECUTION_FAILED"
+  ) {
+    const execution = responseBody.paradoxExecution;
+    if (execution.activatedParadoxIds.length === 0 ||
+        execution.executedParadoxIds.length === 0 ||
+        execution.failedParadoxIds.length === 0) {
+      throw new Error("The captured problem did not demonstrate both real paradox execution and an explicit failed pathway.");
+    }
+    currentEngineRun = {
+      state: responseBody.state,
+      synthesis: "BLOCKED",
+      solutionGenerated: false,
+      jitGenerated: false,
+      releaseAuthorized: false,
+      paradoxExecution: execution,
+    };
+    candidateSource = "HISTORICAL_CAPTURED_FIXTURE";
+    generated = {
+      input: fixture.problem,
+      solution: fixture.solution,
+      crystalClear: fixture.manifest,
+      status: fixture.run.status,
+      verification: fixture.run.verification,
+      engine: fixture.run.engine,
+      tetherNetwork: {
+        corpus: fixture.run.activation,
+        brain: { activated_nodes: fixture.run.activatedNodes },
+        tether_bubble: { event_links: fixture.run.eventLinks },
+      },
+      paradoxEater: responseBody.paradoxEater,
+    };
+  } else {
+    throw new Error(`Current Kinetic route returned unexpected HTTP ${response.status}: ${JSON.stringify(responseBody)}`);
+  }
 } finally {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 const tether = generated.tetherNetwork;
 const candidate = {
   schema: fixture.schema,
-  sourceCommit: process.env.GITHUB_SHA ?? "unknown",
+  sourceCommit: candidateSource === "CURRENT_KINETIC_RUN" ? (process.env.GITHUB_SHA ?? "unknown") : fixture.sourceCommit,
+  sourceType: candidateSource,
   problem: generated.input,
   solution: generated.solution,
   manifest: generated.crystalClear,
@@ -206,7 +251,9 @@ console.log(JSON.stringify({
   image_digest: image.split("@sha256:")[1],
   candidate: {
     title: fixture.run.title,
-    source_commit: fixture.sourceCommit,
+    source_commit: candidate.sourceCommit,
+    source_type: candidate.sourceType,
+    current_engine_run: currentEngineRun,
     problem_sha256: fixture.manifest.problemDigest,
     solution_sha256: fixture.manifest.solutionDigest,
     manifest_sha256: fixture.manifest.manifestDigest,

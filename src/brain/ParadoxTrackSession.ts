@@ -242,6 +242,132 @@ export async function runSelectedParadoxTracks(input: {
   };
 }
 
+export interface ActivatedParadoxExecutionReceipt {
+  contract: "SOLVEX_ACTIVATED_PARADOX_EXECUTION_V1";
+  status: "PARADOX_EXECUTION_COMPLETE" | "PARADOX_EXECUTION_FAILED";
+  tenantId: string;
+  activatedParadoxIds: string[];
+  executedParadoxIds: string[];
+  failedParadoxIds: string[];
+  executedNodeIds: string[];
+  failedNodeIds: string[];
+  executorCallCount: number;
+  tracks: Array<{
+    paradoxCode: string;
+    disposition: "EXECUTED" | "FAILED";
+    requiredNodeIds: string[];
+    executedNodeIds: string[];
+    failedNodeIds: string[];
+    pathExecutionTrace: Array<{ nodeId: string; status: string; evidenceSha256: string }>;
+    nodes: Array<{
+      nodeId: string;
+      disposition: "EXECUTED" | "FAILED";
+      executorStatus: string;
+      inputSha256: string;
+      outputSha256: string;
+      evidenceSha256: string;
+    }>;
+  }>;
+  releaseAuthorization: "BLOCKED";
+  verification: "NOT_VERIFIED";
+}
+
+/**
+ * Execute every paradox activated by the problem-conditioned Tether router.
+ * Node targets come from the router's actual fired_by edges; no synthetic
+ * paradox-to-node mapping is introduced here.
+ */
+export async function runActivatedParadoxExecutions(input: {
+  tenantId: string;
+  activations: ReadonlyArray<{ paradoxCode: string; nodeIds: readonly string[] }>;
+  execute: (nodeId: string) => Promise<NodeActivationResult & { executed?: boolean; evidence?: unknown }>;
+}): Promise<ActivatedParadoxExecutionReceipt> {
+  const activations = [...input.activations]
+    .map((item) => ({ paradoxCode: item.paradoxCode, nodeIds: [...new Set(item.nodeIds)].filter((id) => /^DN-\d{2}$/.test(id)).sort() }))
+    .sort((a, b) => a.paradoxCode.localeCompare(b.paradoxCode));
+  const tracks: ActivatedParadoxExecutionReceipt["tracks"] = [];
+  let executorCallCount = 0;
+
+  for (const item of activations) {
+    const nodes: ActivatedParadoxExecutionReceipt["tracks"][number]["nodes"] = [];
+    const pathExecutionTrace: ActivatedParadoxExecutionReceipt["tracks"][number]["pathExecutionTrace"] = [];
+    const failedNodeIds: string[] = [];
+    for (const nodeId of item.nodeIds) {
+      const inputSha256 = sha256(JSON.stringify({ tenantId: input.tenantId, paradoxCode: item.paradoxCode, nodeId }));
+      let session: Awaited<ReturnType<typeof runTetherSession>>;
+      try {
+        session = await runTetherSession({
+          edges: [{ from: "DN-20", to: nodeId, relation: item.paradoxCode }],
+          start: "DN-20",
+          goal: nodeId,
+          maxActivations: 4,
+          execute: async (pathNodeId) => {
+            executorCallCount += 1;
+            return input.execute(pathNodeId);
+          },
+        });
+      } catch {
+        session = { reachedGoal: false, isolated: [nodeId], activations: [], escalated: true };
+      }
+      for (const activation of session.activations) {
+        pathExecutionTrace.push({
+          nodeId: activation.nodeId,
+          status: activation.status,
+          evidenceSha256: activation.evidenceSha256,
+        });
+      }
+      const goalActivation = session.activations.find((activation) => activation.nodeId === nodeId);
+      const executed = session.reachedGoal && goalActivation?.status === "SUCCESS";
+      const output = JSON.stringify({ reachedGoal: session.reachedGoal, isolated: session.isolated, goalActivation: goalActivation ?? null });
+      nodes.push({
+        nodeId,
+        disposition: executed ? "EXECUTED" : "FAILED",
+        executorStatus: goalActivation?.status ?? "NO_GOAL_ACTIVATION",
+        inputSha256,
+        outputSha256: sha256(output),
+        evidenceSha256: goalActivation?.evidenceSha256 ?? sha256(output),
+      });
+      if (!executed) failedNodeIds.push(nodeId);
+    }
+    const executedNodeIds = nodes.filter((node) => node.disposition === "EXECUTED").map((node) => node.nodeId);
+    const complete = item.nodeIds.length > 0 && failedNodeIds.length === 0 && executedNodeIds.length === item.nodeIds.length;
+    tracks.push({
+      paradoxCode: item.paradoxCode,
+      disposition: complete ? "EXECUTED" : "FAILED",
+      requiredNodeIds: item.nodeIds,
+      executedNodeIds,
+      failedNodeIds,
+      pathExecutionTrace,
+      nodes,
+    });
+  }
+
+  const activatedParadoxIds = activations.map((item) => item.paradoxCode);
+  const executedParadoxIds = tracks.filter((track) => track.disposition === "EXECUTED").map((track) => track.paradoxCode);
+  const failedParadoxIds = tracks.filter((track) => track.disposition === "FAILED").map((track) => track.paradoxCode);
+  const executedNodeIds = [...new Set(tracks.flatMap((track) => track.executedNodeIds))].sort();
+  const failedNodeIds = [...new Set(tracks.flatMap((track) => track.failedNodeIds))].sort();
+  const complete = activatedParadoxIds.length > 0
+    && executedParadoxIds.length === activatedParadoxIds.length
+    && executedNodeIds.length > 0
+    && failedNodeIds.length === 0;
+
+  return {
+    contract: "SOLVEX_ACTIVATED_PARADOX_EXECUTION_V1",
+    status: complete ? "PARADOX_EXECUTION_COMPLETE" : "PARADOX_EXECUTION_FAILED",
+    tenantId: input.tenantId,
+    activatedParadoxIds,
+    executedParadoxIds,
+    failedParadoxIds: complete ? [] : [...new Set([...failedParadoxIds, ...activatedParadoxIds.filter((id) => !executedParadoxIds.includes(id))])].sort(),
+    executedNodeIds,
+    failedNodeIds,
+    executorCallCount,
+    tracks,
+    releaseAuthorization: "BLOCKED",
+    verification: "NOT_VERIFIED",
+  };
+}
+
 export function refuseUnverifiedLearningAdmission(content: string): { admitted: false; trainingEligibility: "INELIGIBLE"; reason: "UNVERIFIED_MATERIAL_IS_NOT_ADMITTED"; contentSha256: string } {
   return {
     admitted: false,
