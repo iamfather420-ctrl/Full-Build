@@ -370,7 +370,7 @@ test("Colossus noise and vibration intake preserves resolver paradoxes and dispa
   assert.equal(response.status, 200);
   const resolverIds = [body.routingAssessment?.primaryKey, body.routingAssessment?.secondaryKey]
     .flatMap((key: string | undefined) => {
-      const match = key?.match(/^(?:DH|DFRL)-P-\\d{3}/);
+      const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
       return match ? [match[0]] : [];
     })
     .sort();
