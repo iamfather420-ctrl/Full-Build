@@ -34,6 +34,8 @@ jobs:
           bun-version: 1.4.5
       - name: Install exact dependencies from the committed Bun lockfile
         run: bun install --frozen-lockfile
+      - name: Factual evidence provenance, publisher independence, and tenant/job/source binding tests
+        run: bun run test:independent-verifier
       - name: Standalone Kinetic intake and synthesis workflow tests
         run: bun run test:kinetic
       - name: Build and publish digest-pinned Stage 6 sandbox
@@ -234,8 +236,6 @@ jobs:
         run: bun run test:enterprise-worker-boundary
       - name: Independent enterprise verifier attestation trust tests
         run: bun run test:enterprise-verifier-boundary
-      - name: Factual evidence provenance, publisher independence, and tenant/job/source binding tests
-        run: bun run test:independent-verifier
       - name: Tenant-scoped enterprise artifact storage integrity tests
         run: bun run test:enterprise-artifact-store
       - name: Enterprise invariants
