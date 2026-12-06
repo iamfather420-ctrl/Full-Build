@@ -126,7 +126,7 @@ router.post("/kinetic/problems", async (req, res) => {
   try {
     const submission = coerceUniversalSubmission(req.body);
     const routingAssessment = resolveHeuristic({
-      title: `${submission.title}\\n\\n${submission.description}`,
+      title: `${submission.title}\n\n${submission.description}`,
       category: submission.category ?? "unspecified",
       entropy: 0,
       ageMs: 0,
@@ -230,7 +230,7 @@ router.get(["/", "/customer"], (_req, res) => {
 
 async function runCustomerProof(problem: { title: string; description: string; category: string }) {
   const routingAssessment = resolveHeuristic({
-    title: `${problem.title}\\n\\n${problem.description}`,
+    title: `${problem.title}\n\n${problem.description}`,
     category: problem.category,
     entropy: 0,
     ageMs: 0,
