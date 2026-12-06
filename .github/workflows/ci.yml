@@ -234,6 +234,8 @@ jobs:
         run: bun run test:enterprise-worker-boundary
       - name: Independent enterprise verifier attestation trust tests
         run: bun run test:enterprise-verifier-boundary
+      - name: Factual evidence provenance, publisher independence, and tenant/job/source binding tests
+        run: bun run test:independent-verifier
       - name: Tenant-scoped enterprise artifact storage integrity tests
         run: bun run test:enterprise-artifact-store
       - name: Enterprise invariants
