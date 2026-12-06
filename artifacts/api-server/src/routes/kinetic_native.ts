@@ -462,7 +462,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   };
   const manifest = createCrystalClearManifest({ problem, solution });
   const sandboxVerification = await verifySolutionOnly(solution);
-  const remoteVerifier = await submitConfiguredVerifier(universalEngine);
+  const remoteVerifier = await submitConfiguredVerifier(problem, universalEngine);
 
   res.setHeader("Cache-Control", "no-store");
   res.json({
