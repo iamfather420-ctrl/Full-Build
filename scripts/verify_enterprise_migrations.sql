@@ -13,6 +13,12 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier') THEN
     CREATE ROLE solvex_enterprise_verifier LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_dispatch_control') THEN
+    CREATE ROLE solvex_enterprise_dispatch_control LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier_control') THEN
+    CREATE ROLE solvex_enterprise_verifier_control LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
+  END IF;
 END $$;
 
 \i packages/db/migrations/0005_enterprise_problem_intake.sql
@@ -22,13 +28,39 @@ END $$;
 \i packages/db/migrations/0009_enterprise_runtime_least_privilege.sql
 \i packages/db/migrations/0010_enterprise_worker_least_privilege.sql
 
+-- Reproduce the legacy production default ACL before creating the mesh tables.
+-- Migration 010 must revoke this from every service role.
+ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
+  GRANT ALL ON TABLES TO
+    solvex_enterprise_runtime,
+    solvex_enterprise_worker,
+    solvex_enterprise_verifier,
+    solvex_enterprise_dispatch_control,
+    solvex_enterprise_verifier_control;
+ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
+  GRANT ALL ON SEQUENCES TO
+    solvex_enterprise_runtime,
+    solvex_enterprise_worker,
+    solvex_enterprise_verifier,
+    solvex_enterprise_dispatch_control,
+    solvex_enterprise_verifier_control;
+
+\i packages/db/migrations/0011_enterprise_integrity_assessments.sql
+\i migrations/006_solvex_business_node_mesh.sql
+\i migrations/007_solvex_node_audit_chain.sql
+\i migrations/008_solvex_purchase_verification_provenance.sql
+\i migrations/009_solvex_node_inbox_delivery.sql
+\i migrations/010_solvex_node_runtime_least_privilege.sql
+
 DO $$
 DECLARE
   relation_name TEXT;
   required_tables TEXT[] := ARRAY[
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
-    'solution_job_verifications','verifier_attestation_nonces'
+    'solution_job_verifications','verifier_attestation_nonces',
+    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
+    'solution_job_integrity_assessments'
   ];
   role_name TEXT;
 BEGIN
@@ -116,6 +148,38 @@ BEGIN
 
   IF EXISTS (
     SELECT 1
+      FROM information_schema.table_privileges
+     WHERE table_schema = 'solvex_enterprise'
+       AND table_name IN ('business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit','solution_job_integrity_assessments')
+       AND grantee IN (
+         'solvex_enterprise_worker',
+         'solvex_enterprise_verifier',
+         'solvex_enterprise_dispatch_control',
+         'solvex_enterprise_verifier_control'
+       )
+  ) THEN
+    RAISE EXCEPTION 'Non-runtime service roles retain direct privileges on business-node mesh tables.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_default_acl d
+      CROSS JOIN LATERAL aclexplode(d.defaclacl) acl
+     WHERE d.defaclnamespace = 'solvex_enterprise'::regnamespace
+       AND d.defaclobjtype IN ('r','S')
+       AND acl.grantee IN (
+         'solvex_enterprise_runtime'::regrole,
+         'solvex_enterprise_worker'::regrole,
+         'solvex_enterprise_verifier'::regrole,
+         'solvex_enterprise_dispatch_control'::regrole,
+         'solvex_enterprise_verifier_control'::regrole
+       )
+  ) THEN
+    RAISE EXCEPTION 'Enterprise schema still grants broad default table privileges to service roles.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
       FROM pg_auth_members m
       JOIN pg_roles member_role ON member_role.oid = m.member
      WHERE member_role.rolname = 'solvex_enterprise_worker'
@@ -182,6 +246,9 @@ BEGIN
          (table_name = 'problem_submissions' AND column_name IN ('status','updated_at'))
          OR (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
          OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
+          OR (table_name = 'business_nodes' AND column_name IN ('state','assigned_email','invite_token_hash','invite_expires_at','invited_at','device_id','device_label','public_key_pem','public_key_sha256','activated_at','last_seen_at','last_heartbeat_sha256','revoked_at','updated_at'))
+          OR (table_name = 'software_purchase_entitlements' AND column_name IN ('nodes_issued'))
+          OR (table_name = 'business_node_messages' AND column_name IN ('delivered_at'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
@@ -197,10 +264,104 @@ BEGIN
   END IF;
 
   IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','INSERT')
-     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','SELECT') THEN
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','state','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','invite_token_hash','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','public_key_pem','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','last_heartbeat_sha256','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_nodes','revoked_at','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.software_purchase_entitlements','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.software_purchase_entitlements','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.software_purchase_entitlements','nodes_issued','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','delivered_at','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','body','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_messages','tenant_id','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','INSERT') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
 END $$;
+
+
+-- Exercise inbox delivery as the restricted runtime role, not as the migration owner.
+-- This proves the column-level delivered_at grant and tenant RLS permit the intended operation.
+BEGIN;
+SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-000000000001', true);
+INSERT INTO solvex_enterprise.business_node_messages (
+  id, tenant_id, client_message_id, from_node, to_node, body, body_sha256, signature
+) VALUES (
+  '00000000-0000-4000-8000-000000000002',
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000003',
+  1, 2, 'disposable inbox grant probe', repeat('a', 64), 'test-signature'
+);
+GRANT solvex_enterprise_runtime TO CURRENT_USER;
+SET LOCAL ROLE solvex_enterprise_runtime;
+SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-000000000001', true);
+SELECT count(*) AS delivered_messages
+  FROM solvex_enterprise.deliver_business_node_inbox(
+    '00000000-0000-4000-8000-000000000001', 2
+  );
+RESET ROLE;
+DO $verify$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM solvex_enterprise.business_node_messages
+     WHERE id = '00000000-0000-4000-8000-000000000002'
+       AND tenant_id = '00000000-0000-4000-8000-000000000001'
+       AND delivered_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Runtime inbox delivery did not set delivered_at under tenant RLS.';
+  END IF;
+END $verify$;
+ROLLBACK;
+
+-- Verify newly created tables no longer inherit service-role CRUD grants.
+BEGIN;
+CREATE TABLE solvex_enterprise.__default_acl_probe (id UUID PRIMARY KEY);
+DO $verify$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+      FROM information_schema.table_privileges
+     WHERE table_schema = 'solvex_enterprise'
+       AND table_name = '__default_acl_probe'
+       AND grantee IN (
+         'solvex_enterprise_runtime',
+         'solvex_enterprise_worker',
+         'solvex_enterprise_verifier',
+         'solvex_enterprise_dispatch_control',
+         'solvex_enterprise_verifier_control'
+       )
+  ) THEN
+    RAISE EXCEPTION 'New enterprise tables still inherit service-role privileges.';
+  END IF;
+END
+$verify$;
+DROP TABLE solvex_enterprise.__default_acl_probe;
+CREATE SEQUENCE solvex_enterprise.__default_acl_probe_seq;
+DO $verify$
+BEGIN
+  IF has_sequence_privilege('solvex_enterprise_runtime','solvex_enterprise.__default_acl_probe_seq','USAGE')
+     OR has_sequence_privilege('solvex_enterprise_runtime','solvex_enterprise.__default_acl_probe_seq','SELECT')
+     OR has_sequence_privilege('solvex_enterprise_runtime','solvex_enterprise.__default_acl_probe_seq','UPDATE')
+     OR has_sequence_privilege('solvex_enterprise_worker','solvex_enterprise.__default_acl_probe_seq','USAGE')
+     OR has_sequence_privilege('solvex_enterprise_verifier','solvex_enterprise.__default_acl_probe_seq','USAGE')
+     OR has_sequence_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.__default_acl_probe_seq','USAGE')
+     OR has_sequence_privilege('solvex_enterprise_verifier_control','solvex_enterprise.__default_acl_probe_seq','USAGE') THEN
+    RAISE EXCEPTION 'New enterprise sequences still inherit service-role privileges.';
+  END IF;
+END
+$verify$;
+DROP SEQUENCE solvex_enterprise.__default_acl_probe_seq;
+COMMIT;
 
 SELECT
   'ENTERPRISE_MIGRATIONS_VERIFIED' AS state,
@@ -211,7 +372,9 @@ WHERE n.nspname = 'solvex_enterprise'
   AND c.relname IN (
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
-    'solution_job_verifications','verifier_attestation_nonces'
+    'solution_job_verifications','verifier_attestation_nonces',
+    'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
+    'solution_job_integrity_assessments'
   )
   AND c.relrowsecurity
   AND c.relforcerowsecurity;
