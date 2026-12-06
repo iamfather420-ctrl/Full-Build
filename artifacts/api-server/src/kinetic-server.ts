@@ -6,6 +6,7 @@ import kineticRouter from "./routes/kinetic_native";
 import { initializeWorkerPool } from "./lib/workers";
 
 export const shouldRunB2bBootExecution = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true" && env.SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED === "true";
+export const shouldInitializeTetherNodes = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_TETHER_NODES_ENABLED === "true";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -42,8 +43,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 if (process.env.KINETIC_TEST_MODE !== "true") {
   app.listen(port, "0.0.0.0", () => {
-    initializeWorkerPool();
-    console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; 54 logical-node Tether grid initialized on one physical worker`);
+    if (shouldInitializeTetherNodes()) initializeWorkerPool();
+    console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; Tether node grid ${shouldInitializeTetherNodes() ? "explicitly enabled" : "disabled"}`);
     if (shouldRunB2bBootExecution()) {
       const problem = {
         title: "SAP On-Prem to vendor SaaS bidirectional integration",

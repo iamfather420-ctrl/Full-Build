@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { app, shouldRunB2bBootExecution } from "./kinetic-server";
+import { app, shouldInitializeTetherNodes, shouldRunB2bBootExecution } from "./kinetic-server";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
 import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
 import { runTetherNetwork, runUniversalTriggers } from "./lib/tether-network";
@@ -20,6 +20,12 @@ before(async () => {
 after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   await shutdownWorkerPool();
+});
+
+test("Tether node grid is disabled unless explicitly enabled", () => {
+  assert.equal(shouldInitializeTetherNodes({}), false);
+  assert.equal(shouldInitializeTetherNodes({ SOLVEX_TETHER_NODES_ENABLED: "false" }), false);
+  assert.equal(shouldInitializeTetherNodes({ SOLVEX_TETHER_NODES_ENABLED: "true" }), true);
 });
 
 test("B2B boot execution requires explicit second approval", () => {
