@@ -203,7 +203,7 @@ export function assessEnterpriseVerificationInput(
   };
 }
 
-/** Accept only the problem variables and candidate solution at the independent boundary. */
+/** Accept only the problem variables and exact candidate solution at the independent boundary. */
 export function assessProblemSolution(input: unknown, verifierId: string): {
   state: "ASSESSMENT_COMPLETE" | "ASSESSMENT_BLOCKED"; integrity: "VERIFIED" | "FAILED";
   factual_verdict: "UNVERIFIED"; release_authorization: "BLOCKED"; attestation: "NOT_ISSUED";
@@ -230,11 +230,10 @@ export function assessProblemSolution(input: unknown, verifierId: string): {
     return blocked(["PROBLEM_VARIABLES_INVALID"]);
   }
   checks.problem_variables = "PASSED";
-  if (!record(solution) || typeof solution.solutionId !== "string" ||
-      typeof solution.rootCauseAnalysis !== "string" || !Array.isArray(solution.architecture) ||
-      !solution.architecture.length || !Array.isArray(solution.implementationSequence) ||
-      !solution.implementationSequence.length || !Array.isArray(solution.verificationCriteria) ||
-      !solution.verificationCriteria.length) {
+  if (!record(solution) || Object.keys(solution).length === 0 ||
+      !["solutionId", "solutionKind", "recommendation"].some((key) => typeof solution[key] === "string" && String(solution[key]).trim()) ||
+      !["architecture", "implementationSequence", "operatingPlan", "diagnosis", "problemRestatement", "recommendation"]
+        .some((key) => solution[key] !== undefined && solution[key] !== null)) {
     return blocked(["CANDIDATE_SOLUTION_STRUCTURE_INVALID"]);
   }
   checks.candidate_solution = "PASSED";
