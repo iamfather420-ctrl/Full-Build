@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "./independent-verifier.js";
+import { assessEnterpriseVerificationInput, assessProblemSolution, canonicalEnterpriseVerifierJson } from "./independent-verifier.js";
 
 const sha = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 
@@ -86,4 +86,34 @@ test("independent verifier catches altered pricing arithmetic without promoting 
   assert.equal(result.checks.deterministic_financial_claims, "FAILED");
   assert.ok(result.blockers.includes("DETERMINISTIC_FINANCIAL_ARITHMETIC_CHECK_FAILED"));
   assert.equal(result.release_authorization, "BLOCKED");
+});
+
+
+test("independent verifier accepts exactly problem variables and solution only", () => {
+  const result = assessProblemSolution({
+    variables: { title: "Colossus noise monitoring", description: "Build a calibrated noise and vibration monitoring system", desiredOutcomes: ["reduce noise exposure"] },
+    solution: {
+      solutionId: "SOL-1",
+      rootCauseAnalysis: "Noise and vibration causes remain hypotheses until measured.",
+      architecture: ["Calibrated sensor ingestion", "Site-specific compliance assessment"],
+      implementationSequence: ["Collect calibrated sensor readings", "Compare with applicable permit limits"],
+      expectedOutcomes: [{ statement: "reduce noise exposure", status: "PROPOSED_NOT_REALIZED" }],
+      verificationCriteria: ["Independent acoustic measurements"],
+    },
+  }, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_COMPLETE");
+  assert.equal(result.integrity, "VERIFIED");
+  assert.equal(result.factual_verdict, "UNVERIFIED");
+  assert.equal(result.checks.exact_two_field_contract, "PASSED");
+  assert.equal(result.release_authorization, "BLOCKED");
+});
+
+test("independent verifier rejects any payload fields beyond variables and solution", () => {
+  const result = assessProblemSolution({
+    variables: { title: "Test problem", description: "Test description" },
+    solution: { solutionId: "SOL-1", rootCauseAnalysis: "Unknown", architecture: ["A"], implementationSequence: ["B"], verificationCriteria: ["C"] },
+    tenant_id: "must-not-be-sent",
+  }, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.ok(result.blockers.includes("REQUEST_MUST_CONTAIN_ONLY_VARIABLES_AND_SOLUTION"));
 });
