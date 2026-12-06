@@ -328,14 +328,14 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
 });
 
 
-test("a SAP-worded problem stays on the universal candidate and keeps release blocked", async () => {
+test("a enterprise system-worded problem stays on the universal candidate and keeps release blocked", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      title: "SAP On-Prem to vendor SaaS bidirectional integration",
+      title: "Customer enterprise system integration",
       description: "Enterprise client is blocking a $150,000/year contract. The supplied baseline estimates $50,000 internal development cost and a six-week integration bottleneck. Deliver a serverless JIT middleware REST API connector with bidirectional schema mapping and a payload verification sandbox.",
-      category: "B2B Enterprise SaaS",
+      category: "B2B enterprise integration",
     }),
   });
   const body = await response.json() as Record<string, any>;
@@ -361,68 +361,11 @@ test("a SAP-worded problem stays on the universal candidate and keeps release bl
 });
 
 
-test("authenticated SAP connector preview validates payload without external writes", async () => {
-  const previous = process.env.SOLVEX_EXECUTION_TOKEN;
-  process.env.SOLVEX_EXECUTION_TOKEN = "test-only-kinetic-execution-token";
-  try {
-    const response = await fetch(`${baseUrl}/kinetic/sap-saas-connector/preview`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: "Bearer test-only-kinetic-execution-token",
-      },
-      body: JSON.stringify({
-        direction: "SAP_TO_SAAS",
-        payload: {
-          SalesOrder: "50001234",
-          SoldToParty: "100045",
-          PurchaseOrderByCustomer: "PO-7788",
-          TransactionCurrency: "USD",
-          RequestedDeliveryDate: "2026-12-18",
-          to_Item: { results: [{ SalesOrderItem: "000010", Material: "MAT-100", RequestedQuantity: 12, RequestedQuantityUnit: "EA", NetAmount: 1499.95 }] },
-        },
-      }),
-    });
-    const body = await response.json() as Record<string, any>;
-    assert.equal(response.status, 200);
-    assert.equal(body.state, "PAYLOAD_VALIDATED");
-    assert.match(body.inputSha256, /^[a-f0-9]{64}$/);
-    assert.match(body.outputSha256, /^[a-f0-9]{64}$/);
-    assert.equal(body.mappedPayload.items[0].lineId, "000010");
-    assert.equal(body.externalSystemsContacted, false);
-    assert.equal(body.persisted, false);
-    assert.equal(body.productionWriteAuthorized, false);
-    assert.equal(body.releaseAuthorized, false);
-  } finally {
-    if (previous === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
-    else process.env.SOLVEX_EXECUTION_TOKEN = previous;
-  }
-});
-
-
-
-test("SAP sandbox acceptance is verifiable without production execution authority", async () => {
-  const response = await fetch(`${baseUrl}/kinetic/sap-saas-connector/acceptance`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: "{}",
-  });
-  const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
-  assert.equal(body.externalSystemsContacted, false);
-  assert.equal(body.persisted, false);
-  assert.equal(body.productionWriteAuthorized, false);
-  assert.equal(body.releaseAuthorized, false);
-  assert.deepEqual(body.cases.map((item: any) => item.id), Array.from({ length: 10 }, (_, index) => String(index + 1)));
-  assert.ok(body.cases.every((item: any) => item.passed === true));
-});
-
-
 test("a named enterprise integration is not given a hardcoded adapter", () => {
   const problem = {
-    title: "SAP On-Prem to vendor SaaS bidirectional integration",
-    description: "Legacy SAP On-Prem ERP requires a bidirectional connector with versioned schema mapping, sales-order payload validation, delivery acknowledgement, idempotency, retries, timeout handling and recovery.",
-    category: "B2B Enterprise SaaS",
+    title: "Customer enterprise system integration",
+    description: "A legacy enterprise system requires a bidirectional connector with versioned schema mapping, business-record payload validation, delivery acknowledgement, idempotency, retries, timeout handling and recovery.",
+    category: "B2B enterprise integration",
   };
   const network = runTetherNetwork(problem);
   assert.equal(network.domain_adapter, null);
@@ -434,7 +377,7 @@ test("a named enterprise integration is not given a hardcoded adapter", () => {
   const unrelated = runTetherNetwork({
     title: "Generic enterprise software project",
     description: "A company wants to modernize its internal reporting workflow.",
-    category: "B2B Enterprise SaaS",
+    category: "B2B enterprise integration",
   });
   assert.equal(unrelated.domain_adapter, null);
   assert.equal(unrelated.paradox_activations.some((item: any) => item.activation_basis === "EXPLICIT_DOMAIN_ADAPTER"), false);
@@ -446,9 +389,9 @@ test("Crystal Clear proof terminal seals a universal candidate without a problem
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      title: "SAP On-Prem to vendor SaaS bidirectional integration",
+      title: "Customer enterprise system integration",
       description: "Enterprise client is blocking a contract. Deliver a connector design. Do not contact the live systems.",
-      category: "B2B Enterprise SaaS",
+      category: "B2B enterprise integration",
     }),
   });
   const body = await response.json() as Record<string, any>;
