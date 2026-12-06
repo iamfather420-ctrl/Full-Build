@@ -7,7 +7,7 @@ import { ingestWithParadoxEater } from "../lib/paradox-eater";
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
-import { refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
+import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage, deliverProvedJit } from "../lib/customer-workspace";
@@ -24,15 +24,37 @@ function executionAuth(req: { header(name: string): string | undefined }): "auth
   return "authorized";
 }
 
-async function executeSelectedCatalog(tenantId: string, activatedParadoxIds: readonly string[]) {
-  return runSelectedParadoxTracks({
+async function executeSelectedCatalog(tenantId: string, activatedParadoxIds: readonly string[], activatedNodeIds: readonly string[] = []) {
+  const execute = async (nodeId: string) => {
+    const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
+    return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
+  };
+  const catalog = await runSelectedParadoxTracks({ tenantId, activatedParadoxIds, execute });
+  // Catalog tracks and Tether Bubble propagation are two views of the same
+  // execution flow. Do not re-run a node already attempted by a selected catalog track.
+  const catalogAttemptedNodeIds = new Set(catalog.tracks.flatMap((track) => track.nodes.map((node) => node.nodeId)));
+  const tetherNodeExecution = await runDeclaredNodeExecutions({
     tenantId,
-    activatedParadoxIds,
-    execute: async (nodeId) => {
-      const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
-      return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
-    },
+    nodeIds: activatedNodeIds.filter((nodeId) => !catalogAttemptedNodeIds.has(nodeId)),
+    basis: "TETHER_BUBBLE_PROPAGATION",
+    execute,
   });
+  const executedNodeIds = [...new Set([...catalog.executedNodeIds, ...tetherNodeExecution.executedNodeIds])].sort();
+  const failedNodeIds = [...new Set([
+    ...catalog.failedNodeIds,
+    ...tetherNodeExecution.nodes.filter((node) => !node.executed).map((node) => node.nodeId),
+  ])].sort();
+  return {
+    ...catalog,
+    status: catalog.status === "NO_CATALOG_TRACK_SELECTED" && executedNodeIds.length > 0
+      ? "TRACKS_EXECUTED" as const
+      : catalog.status,
+    catalogExecutedNodeIds: catalog.executedNodeIds,
+    executedNodeIds,
+    failedNodeIds,
+    executorCallCount: catalog.executorCallCount + tetherNodeExecution.nodes.length,
+    tetherNodeExecution,
+  };
 }
 
 function paradoxDidExecute(catalog: { status: string; executedNodeIds: readonly string[] }): boolean {
@@ -95,9 +117,17 @@ router.post("/kinetic/problems", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const submission = coerceUniversalSubmission(req.body);
-    const receipt = solveUniversally(submission);
+    const paradoxEater = ingestWithParadoxEater(
+      { title: submission.title, description: submission.description, category: submission.category ?? "unspecified" },
+      submission.hypotheses ?? [],
+    );
+    const receipt = solveUniversally(submission, paradoxEater);
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
-    const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
+    const catalogExecution = await executeSelectedCatalog(
+      receipt.tenantId,
+      receipt.paradoxEater.activatedParadoxIds,
+      paradoxEater.tetherNetwork.node_activations.map((node: { id: string }) => node.id),
+    );
     const executed = paradoxDidExecute(catalogExecution);
     const sandboxVerification = executed
       ? await verifySolutionOnly(universalSandboxPacket(
@@ -186,7 +216,11 @@ router.get(["/", "/customer"], (_req, res) => {
 async function runCustomerProof(problem: { title: string; description: string; category: string }) {
   const paradoxEater = ingestWithParadoxEater(problem);
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
-  const catalogExecution = await executeSelectedCatalog(universal.tenantId, universal.paradoxEater.activatedParadoxIds);
+  const catalogExecution = await executeSelectedCatalog(
+    universal.tenantId,
+    universal.paradoxEater.activatedParadoxIds,
+    paradoxEater.tetherNetwork.node_activations.map((node: { id: string }) => node.id),
+  );
   return sealCustomerProof({
     problem,
     solution: universal.solution,
@@ -325,6 +359,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const catalogExecution = await executeSelectedCatalog(
     universalEngine.tenantId,
     universalEngine.paradoxEater.activatedParadoxIds,
+    tetherNetwork.node_activations.map((node: { id: string }) => node.id),
   );
   const executed = paradoxDidExecute(catalogExecution);
   const solution = universalEngine.solution;
