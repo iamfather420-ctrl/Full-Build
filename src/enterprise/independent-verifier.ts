@@ -202,3 +202,52 @@ export function assessEnterpriseVerificationInput(
     deterministic_financial_claims: deterministicFinancialClaims,
   };
 }
+
+/** Accept only the problem variables and exact candidate solution at the independent boundary. */
+export function assessProblemSolution(input: unknown, verifierId: string): {
+  state: "ASSESSMENT_COMPLETE" | "ASSESSMENT_BLOCKED"; integrity: "VERIFIED" | "FAILED";
+  factual_verdict: "UNVERIFIED"; release_authorization: "BLOCKED"; attestation: "NOT_ISSUED";
+  verifier_id: string; checks: Record<string, "PASSED" | "FAILED">; blockers: string[];
+} {
+  const checks: Record<string, "PASSED" | "FAILED"> = {
+    exact_two_field_contract: "FAILED", problem_variables: "FAILED",
+    candidate_solution: "FAILED", problem_solution_traceability: "FAILED",
+  };
+  const blocked = (blockers: string[]) => ({
+    state: "ASSESSMENT_BLOCKED" as const, integrity: "FAILED" as const,
+    factual_verdict: "UNVERIFIED" as const, release_authorization: "BLOCKED" as const,
+    attestation: "NOT_ISSUED" as const, verifier_id: verifierId, checks, blockers,
+  });
+  if (!record(input) || Object.keys(input).length !== 2 ||
+      !Object.prototype.hasOwnProperty.call(input, "variables") ||
+      !Object.prototype.hasOwnProperty.call(input, "solution")) {
+    return blocked(["REQUEST_MUST_CONTAIN_ONLY_VARIABLES_AND_SOLUTION"]);
+  }
+  checks.exact_two_field_contract = "PASSED";
+  const variables = input.variables, solution = input.solution;
+  if (!record(variables) || typeof variables.title !== "string" || !variables.title.trim() ||
+      typeof variables.description !== "string" || !variables.description.trim()) {
+    return blocked(["PROBLEM_VARIABLES_INVALID"]);
+  }
+  checks.problem_variables = "PASSED";
+  if (!record(solution) || Object.keys(solution).length === 0 ||
+      !["solutionId", "solutionKind", "recommendation"].some((key) => typeof solution[key] === "string" && String(solution[key]).trim()) ||
+      !["architecture", "implementationSequence", "operatingPlan", "diagnosis", "problemRestatement", "recommendation"]
+        .some((key) => solution[key] !== undefined && solution[key] !== null)) {
+    return blocked(["CANDIDATE_SOLUTION_STRUCTURE_INVALID"]);
+  }
+  checks.candidate_solution = "PASSED";
+  const terms = [variables.title, variables.description].join(" ").toLowerCase()
+    .split(/[^a-z0-9]+/).filter((term) => term.length >= 5);
+  const solutionText = JSON.stringify(solution).toLowerCase();
+  if (!terms.some((term) => solutionText.includes(term))) {
+    return blocked(["SOLUTION_HAS_NO_DEMONSTRABLE_LINK_TO_PROBLEM_VARIABLES"]);
+  }
+  checks.problem_solution_traceability = "PASSED";
+  return {
+    state: "ASSESSMENT_COMPLETE", integrity: "VERIFIED", factual_verdict: "UNVERIFIED",
+    release_authorization: "BLOCKED", attestation: "NOT_ISSUED", verifier_id: verifierId, checks,
+    blockers: ["FACTUAL_CLAIMS_NOT_PROVEN_BY_VARIABLES_AND_SOLUTION_ALONE",
+      "EXTERNAL_EVIDENCE_REQUIRED_FOR_FACTUAL_VERDICT", "HUMAN_RELEASE_AUTHORIZATION_NOT_GRANTED"],
+  };
+}

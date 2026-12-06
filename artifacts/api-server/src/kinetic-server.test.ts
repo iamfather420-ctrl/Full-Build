@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { app } from "./kinetic-server";
+import { app, shouldRunB2bBootExecution } from "./kinetic-server";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
 import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
 import { runTetherNetwork } from "./lib/tether-network";
+import { getPhysicalNodeCount, getWorkerStatus, initializeWorkerPool, shutdownWorkerPool, triggerConsensusProbe } from "./lib/workers";
 
 let server: ReturnType<typeof app.listen>;
 let baseUrl: string;
@@ -19,6 +20,13 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await shutdownWorkerPool();
+});
+
+test("B2B boot execution requires explicit second approval", () => {
+  assert.equal(shouldRunB2bBootExecution({ SOLVEX_B2B_EXECUTION_ON_BOOT: "true" }), false);
+  assert.equal(shouldRunB2bBootExecution({ SOLVEX_B2B_EXECUTION_ON_BOOT: "true", SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED: "true" }), true);
+  assert.equal(shouldRunB2bBootExecution({ SOLVEX_B2B_EXECUTION_ON_BOOT: "false", SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED: "true" }), false);
 });
 
 test("Kinetic kernel loads all 120 existing formal contracts as resolution keys", () => {
@@ -334,6 +342,11 @@ test("a SAP-worded problem stays on the universal candidate and keeps release bl
   assert.equal(response.status, 200);
   assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
   assert.equal(body.universalEngine?.domainAdapter?.invoked, false);
+  assert.equal(body.adapterNodeExecution, undefined);
+  assert.equal(body.tetherSynchronization?.mode, "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY");
+  assert.equal(body.tetherSynchronization?.semanticProof, false);
+  assert.equal(body.tetherSynchronization?.factualVerification, "UNVERIFIED");
+  assert.equal(body.tetherSynchronization?.releaseAuthorization, "BLOCKED");
   assert.equal(body.verification?.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
   assert.equal(body.crystalClear?.distribution?.authorized, false);
@@ -506,4 +519,22 @@ test("the customer workspace is the screen, and purchase does not email JIT soft
     if (previousOrigin === undefined) delete process.env.AUTH_PUBLIC_ORIGIN;
     else process.env.AUTH_PUBLIC_ORIGIN = previousOrigin;
   }
+});
+
+
+test("54 logical Tether nodes synchronize through one bounded physical worker", async () => {
+  initializeWorkerPool();
+  assert.equal(getWorkerStatus().length, 54);
+  assert.equal(getWorkerStatus().every((node) => node.status === "ACTIVE"), true);
+  assert.equal(getPhysicalNodeCount(), 1);
+
+  const receipt = await triggerConsensusProbe("kinetic-54-logical-node-regression");
+  assert.equal(receipt.state, "SYNCHRONIZED");
+  assert.equal(receipt.workerPoolSize, 54);
+  assert.equal(receipt.activeNodes, 54);
+  assert.equal(receipt.respondents, 54);
+  assert.equal(receipt.quorumRequired, 28);
+  assert.equal(receipt.semanticProof, false);
+  assert.equal(receipt.factualVerification, "UNVERIFIED");
+  assert.equal(receipt.releaseAuthorization, "BLOCKED");
 });

@@ -171,8 +171,8 @@ test("remote verifier stays unsubmitted when no authorized token is configured",
       tenantId: "tenant:verifier",
       fixtureClass: "SYNTHETIC",
     });
-    const remote = await submitConfiguredVerifier(solved);
-    assert.deepEqual(remote, { submitted: false, reason: "VERIFIER_NOT_CONFIGURED" });
+    const remote = await submitConfiguredVerifier({ title: "Verifier boundary", description: "This synthetic problem must not contact a verifier or invent a signature." }, solved);
+    assert.deepEqual(remote, { submitted: false, accepted: false, reason: "VERIFIER_NOT_CONFIGURED" });
     assert.equal(solved.verification.factualVerification, "UNVERIFIED");
     assert.equal(solved.verification.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"), true);
   } finally {
