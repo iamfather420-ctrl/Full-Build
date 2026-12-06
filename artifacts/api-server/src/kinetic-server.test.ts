@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { app, shouldRunB2bBootExecution } from "./kinetic-server";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
 import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
-import { runTetherNetwork } from "./lib/tether-network";
+import { runTetherNetwork, runUniversalTriggers } from "./lib/tether-network";
 import { getPhysicalNodeCount, getWorkerStatus, initializeWorkerPool, shutdownWorkerPool, triggerConsensusProbe } from "./lib/workers";
 
 let server: ReturnType<typeof app.listen>;
@@ -56,6 +56,45 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   assert.equal(unmatched.solutionType, "SOVEREIGN_HOLD");
   assert.equal(unmatched.confidence, 0);
   assert.match(unmatched.directive, /next universal trigger cycle/i);
+});
+
+test("universal trigger evaluation runs all 120 contracts without consulting nodes", () => {
+  const result = runUniversalTriggers({
+    title: "Conflicting measurements",
+    description: "Two independent observations report incompatible values for the same measurement. Preserve uncertainty and identify the evidence needed to distinguish them.",
+    category: "customer-provided",
+  });
+  assert.equal(result.corpus.considered, 120);
+  assert.deepEqual(result.corpus.composition, { dfrl: 88, dh: 32 });
+  assert.equal(result.brain.canonical_nodes, 0);
+  assert.equal(result.brain.activated_nodes, 0);
+  assert.equal(result.tether_bubble.event_links, 0);
+  assert.equal(result.execution_semantics, "CORPUS_DERIVED_TRIGGER_EVALUATION_ONLY; NO_NODE_EXECUTION_OR_PROPAGATION");
+});
+
+test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stages without node calls", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "Conflicting measurements",
+      description: "Two independent observations report incompatible values for the same measurement. Preserve uncertainty and identify the evidence needed to distinguish them.",
+      category: "customer-provided",
+    }),
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.executionMode, "NODE_FREE_UNIVERSAL_TRIGGER_MODE");
+  assert.equal(body.triggerEvaluation.corpus.considered, 120);
+  assert.deepEqual(body.triggerEvaluation.corpus.composition, { dfrl: 88, dh: 32 });
+  assert.equal(body.nodeExecution.nodesInvoked, 0);
+  assert.equal(body.nodeExecution.nodeTopologyConsulted, false);
+  assert.equal(body.universalEngine.paradoxEater.canonicalNodes, 0);
+  assert.equal(body.release.status, "BLOCKED");
+  assert.equal(body.release.factualVerification, "UNVERIFIED");
+  assert.equal(body.release.productionExecution, "NOT_AUTHORIZED");
+  assert.equal(body.jitProofTerminal.independentCustomerProof, false);
+  assert.ok(["PROOF_PASSED", "PROOF_FAILED"].includes(body.jitProofTerminal.terminalStatus));
 });
 
 test("health endpoint reports the standalone Kinetic service", async () => {
