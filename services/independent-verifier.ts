@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { assessEnterpriseVerificationInput } from "../src/enterprise/independent-verifier.js";
+import { assessProblemSolution } from "../src/enterprise/independent-verifier.js";
 
 const port = Number(process.env.PORT ?? 10002);
 const verifierId = process.env.SOLVEX_VERIFIER_ID?.trim() ?? "";
@@ -64,7 +64,7 @@ const server = createServer(async (req, res) => {
   if (!authorized(req)) return json(res, 401, { state: "VERIFIER_AUTHENTICATION_REQUIRED" });
   try {
     const input = await readBody(req);
-    const assessment = assessEnterpriseVerificationInput(input, verifierId);
+    const assessment = assessProblemSolution(input, verifierId);
     return json(res, assessment.state === "ASSESSMENT_COMPLETE" ? 200 : 422, assessment);
   } catch {
     return json(res, 400, { state: "VERIFIER_INPUT_REJECTED" });

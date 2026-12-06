@@ -284,33 +284,39 @@ export async function writeEligibleProblemSubmission(
   return { status: "WRITTEN_AND_READ_BACK", durableRecordId: id, tablesWritten: ["solvex_enterprise.problem_submissions"] };
 }
 
-export async function submitConfiguredVerifier(receipt: Pick<UniversalSolutionReceipt, "tenantId" | "jobId" | "jitArtifact">): Promise<
-  | { submitted: false; reason: "VERIFIER_NOT_CONFIGURED" | "VERIFIER_URL_REFUSED" | "VERIFIER_UNREACHABLE" }
-  | { submitted: true; httpStatus: number; factualVerdict: string | null; attestation: string | null }
+export async function submitConfiguredVerifier(
+  variables: Omit<UniversalProblemSubmission, "tenantId" | "fixtureClass" | "hypotheses">,
+  receipt: Pick<UniversalSolutionReceipt, "solution">,
+): Promise<
+  | { submitted: false; accepted: false; reason: "VERIFIER_NOT_CONFIGURED" | "VERIFIER_URL_REFUSED" | "VERIFIER_UNREACHABLE" }
+  | { submitted: true; accepted: boolean; httpStatus: number; assessment: Record<string, unknown> | null }
 > {
   const base = process.env.SOLVEX_VERIFIER_BASE_URL?.trim() ?? "";
   const token = process.env.SOLVEX_VERIFIER_REQUEST_TOKEN ?? "";
-  if (!base || token.length < 32) return { submitted: false, reason: "VERIFIER_NOT_CONFIGURED" };
+  if (!base || token.length < 32) return { submitted: false, accepted: false, reason: "VERIFIER_NOT_CONFIGURED" };
   let url: URL;
-  try {
-    url = new URL("/verify", base.endsWith("/") ? base : `${base}/`);
-  } catch {
-    return { submitted: false, reason: "VERIFIER_URL_REFUSED" };
-  }
-  if (url.protocol !== "https:") return { submitted: false, reason: "VERIFIER_URL_REFUSED" };
-  const bytes = Buffer.from(receipt.jitArtifact.source);
-  const bundle = {
-    tenant_id: receipt.tenantId,
-    job_id: receipt.jobId,
-    worker_id: "solvex-universal-engine",
-    source_sha256: receipt.jitArtifact.sha256,
-    artifact: { artifact_sha256: receipt.jitArtifact.sha256, size_bytes: bytes.length },
-    stages: [] as unknown[],
-  };
+  try { url = new URL("/verify", base.endsWith("/") ? base : `${base}/`); }
+  catch { return { submitted: false, accepted: false, reason: "VERIFIER_URL_REFUSED" }; }
+  if (url.protocol !== "https:") return { submitted: false, accepted: false, reason: "VERIFIER_URL_REFUSED" };
+
+  // The verifier boundary is intentionally limited to the problem variables and candidate solution.
   const body = {
-    bundle,
-    source_artifact_base64: bytes.toString("base64"),
-    evidence_bundle_sha256: sha256(canonicalEnterpriseVerifierJson(bundle)),
+    variables: {
+      title: variables.title,
+      description: variables.description,
+      category: variables.category ?? null,
+      objectives: variables.objectives ?? [],
+      constraints: variables.constraints ?? [],
+      stakeholders: variables.stakeholders ?? [],
+      affectedSystems: variables.affectedSystems ?? [],
+      knownCauses: variables.knownCauses ?? [],
+      unknowns: variables.unknowns ?? [],
+      evidenceReferences: variables.evidenceReferences ?? [],
+      financialImpact: variables.financialImpact ?? null,
+      complianceConstraints: variables.complianceConstraints ?? [],
+      desiredOutcomes: variables.desiredOutcomes ?? [],
+    },
+    solution: receipt.solution,
   };
   try {
     const response = await fetch(url, {
@@ -319,18 +325,14 @@ export async function submitConfiguredVerifier(receipt: Pick<UniversalSolutionRe
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });
-    let factualVerdict: string | null = null;
-    let attestation: string | null = null;
+    let assessment: Record<string, unknown> | null = null;
     try {
-      const parsed = await response.json() as { factual_verdict?: unknown; attestation?: unknown };
-      factualVerdict = typeof parsed.factual_verdict === "string" ? parsed.factual_verdict : null;
-      attestation = typeof parsed.attestation === "string" ? parsed.attestation : null;
-    } catch {
-      factualVerdict = null;
-    }
-    return { submitted: true, httpStatus: response.status, factualVerdict, attestation };
+      const parsed = await response.json() as Record<string, unknown>;
+      assessment = parsed;
+    } catch { assessment = null; }
+    return { submitted: true, accepted: response.ok, httpStatus: response.status, assessment };
   } catch {
-    return { submitted: false, reason: "VERIFIER_UNREACHABLE" };
+    return { submitted: false, accepted: false, reason: "VERIFIER_UNREACHABLE" };
   }
 }
 
