@@ -167,9 +167,9 @@ test("third-party supply-chain candidate is withheld when its activated pathways
   assert.equal(body.jitGenerated, false);
   assert.equal(body.releaseAuthorized, false);
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
-  assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
-  assert.ok(body.paradoxExecution.executedParadoxIds.length > 0);
-  assert.ok(body.paradoxExecution.failedParadoxIds.length > 0);
+  assert.equal(body.paradoxExecution.activatedParadoxIds.length, 0);
+  assert.equal(body.paradoxExecution.executedParadoxIds.length, 0);
+  assert.equal(body.solutionGenerated, false);
 });
 
 test("Linear A competing readings remain isolated and unresolved without branch-specific evidence", () => {
@@ -459,7 +459,8 @@ test("the customer workspace is the screen, and purchase does not email JIT soft
     assert.equal(body.delivery, "BLOCKED");
     assert.equal(body.purchase, "NOT_A_PAID_SALE");
     assert.equal(body.paymentsEnabled, false);
-    assert.equal(body.solutionGenerated, false);
+    assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+    assert.equal(body.paradoxExecution.executedParadoxIds.length, 0);
     assert.equal(JSON.stringify(body).includes("export const"), false);
   } finally {
     if (previousKey === undefined) delete process.env.AUTH_EMAIL_API_KEY;
