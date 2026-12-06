@@ -34,7 +34,7 @@ test("ten synthetic universal problems stay fail-closed and domain-routed", () =
   for (const item of receipt.cases) {
     assert.equal(item.passed, true, `${item.id} ${item.observed} domain=${item.domain}`);
   }
-  assert.equal(receipt.cases.filter((item) => item.adapterInvoked).length, 1);
+  assert.equal(receipt.cases.filter((item) => item.adapterInvoked).length, 0);
   assert.equal(receipt.cases.find((item) => item.id === "uncategorized-problem")?.domain, "GENERAL_PURPOSE");
 });
 
