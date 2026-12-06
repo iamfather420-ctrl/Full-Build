@@ -175,18 +175,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     }).filter((x) => x.matched.length > 0)
       .sort((a, b) => b.matched.length - a.matched.length || a.node.id.localeCompare(b.node.id))
       .slice(0, 3);
-    const adapterNodeIds = domainAdapter?.nodeMappings[p.id] ?? [];
-    const adapterRanked = nodes.filter((node) => adapterNodeIds.includes(node.id))
-      .map((node) => ({ node, matched: ["sap-integration-domain-adapter"], activationBasis: "EXPLICIT_DOMAIN_ADAPTER" }));
-    const rankedById = new Map<string, { node: NodeRecord; matched: string[]; activationBasis: string }>();
-    for (const hit of lexicalRanked) rankedById.set(hit.node.id, hit);
-    for (const hit of adapterRanked) {
-      const prior = rankedById.get(hit.node.id);
-      rankedById.set(hit.node.id, prior
-        ? { ...prior, matched: [...new Set([...prior.matched, ...hit.matched])], activationBasis: "LEXICAL_AND_EXPLICIT_DOMAIN_ADAPTER" }
-        : hit);
-    }
-    const ranked = [...rankedById.values()];
+    const ranked = lexicalRanked;
     for (const hit of ranked) {
       const current = nodeStates.get(hit.node.id) ?? { score: 0, matched_terms: new Set<string>(), fired_by: new Set<string>() };
       const before = {
@@ -225,10 +214,10 @@ export function runTetherNetwork(problem: { title: string; description: string; 
 
   return {
     model: "TETHER_BUBBLE_EVENT_DRIVEN_GRAPH_V1",
-    domain_adapter: domainAdapter ? { id: domainAdapter.id, matched_signature: domainAdapter.matchedSignature, mappings: domainAdapter.paradoxMappings, node_mappings: domainAdapter.nodeMappings, semantics: domainAdapter.semantics } : null,
+    domain_adapter: null,
     status: active.length && activatedNodes.length ? "ACTIVATION_PROPAGATED" : "NO_RELEVANT_ACTIVATION",
     execution_semantics: "CONCURRENT_PROBLEM_CONDITIONED_ACTIVATION_WITH_NODE_PROPAGATION",
-    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, domainAdapterId: domainAdapter?.id ?? null, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH", maxDocumentFrequency, minimumDistinctSignals, requiresNamedOrDomainMatch: true, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
+    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH", maxDocumentFrequency, minimumDistinctSignals, requiresNamedOrDomainMatch: true, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
     brain: { canonical_nodes: nodes.length, activated_nodes: activatedNodes.length, activated_node_ids: activatedNodes.map((n) => n.id) },
     tether_bubble: {
       event_links: tetherEvents.length,
