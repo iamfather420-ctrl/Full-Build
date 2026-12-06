@@ -128,14 +128,15 @@ export const initializeWorkerPool = (): void => {
   for (let i = 0; i < NODE_COUNT; i++) {
     const worker = new Worker(WORKER_CODE, {
       eval: true,
-      // Keep the full 54-thread topology inside the existing 512 MiB Render
-      // instance: the workers perform bounded hash/telemetry work and do not
-      // need Node's default multi-megabyte native thread stack or large heaps.
+      // Preserve all 54 concurrent Tether workers while tightly bounding
+      // each isolate for Render's 512 MiB service. These workers only maintain
+      // counters, timers and short SHA-256 responsiveness probes; they do not
+      // need application-sized heaps or the default native thread stack.
       resourceLimits: {
-        maxOldGenerationSizeMb: 16,
-        maxYoungGenerationSizeMb: 4,
-        codeRangeSizeMb: 4,
-        stackSizeMb: 1,
+        maxOldGenerationSizeMb: 4,
+        maxYoungGenerationSizeMb: 1,
+        codeRangeSizeMb: 1,
+        stackSizeMb: 0.5,
       },
       workerData: { nodeId: i, tetherBuffer: TETHER_BUFFER },
     });
