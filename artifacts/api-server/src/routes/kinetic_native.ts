@@ -4,8 +4,6 @@ import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
-import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
-import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
 import { coerceUniversalSubmission, readBackUniversalReceipt, runUniversalAcceptance, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
@@ -52,44 +50,6 @@ function universalSandboxPacket(
     solution,
   };
 }
-
-router.get("/kinetic/sap-saas-connector/status", (_req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  res.status(200).json({
-    status: "ready",
-    connector: "SOLVEX_JIT_SAP_SAAS_CONNECTOR_SANDBOX_V1",
-    solutionKind: "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR",
-    // Render injects this immutable revision identifier into each deployed service.
-    buildCommit: process.env.RENDER_GIT_COMMIT ?? null,
-  });
-});
-
-router.post("/kinetic/sap-saas-connector/preview", (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  const auth = executionAuth(req);
-  if (auth !== "authorized") {
-    res.status(auth === "unconfigured" ? 503 : 401).json({ state: auth === "unconfigured" ? "EXECUTION_AUTH_NOT_CONFIGURED" : "AUTHENTICATION_REQUIRED" });
-    return;
-  }
-  try {
-    const result = runConnectorSandbox(req.body?.direction, req.body?.payload);
-    res.status(200).json(result);
-  } catch (error) {
-    if (error instanceof ConnectorPayloadError) {
-      res.status(400).json({
-        contract: "SOLVEX_JIT_SAP_SAAS_CONNECTOR_SANDBOX_V1",
-        state: "PAYLOAD_REJECTED",
-        error: error.message,
-        externalSystemsContacted: false,
-        persisted: false,
-        productionWriteAuthorized: false,
-        releaseAuthorized: false,
-      });
-      return;
-    }
-    res.status(400).json({ state: "PAYLOAD_REJECTED", externalSystemsContacted: false, persisted: false });
-  }
-});
 
 router.post("/kinetic/problems", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -163,19 +123,6 @@ router.get("/kinetic/problems/:problemId", (req, res) => {
     return;
   }
   res.status(200).json(receipt);
-});
-
-// This endpoint runs only fixed, deterministic in-memory sandbox cases. It has
-// no external-system access, persistence, production writes, or release authority.
-// Keep it independently verifiable; authenticated execution remains on /kinetic/execute.
-router.post("/kinetic/sap-saas-connector/acceptance", (_req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  const receipt = runAcceptanceReceipt();
-  res.status(receipt.cases.every(item => item.passed) ? 200 : 409).json({
-    ...receipt,
-    executedAt: new Date().toISOString(),
-    executionEnvironment: "KINETIC_SERVICE",
-  });
 });
 
 router.get(["/", "/customer"], (_req, res) => {
