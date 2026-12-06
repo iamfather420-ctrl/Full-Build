@@ -14,6 +14,14 @@ import { customerWorkspacePage, deliverProvedJit } from "../lib/customer-workspa
 
 const router = Router();
 
+function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeuristic>): string[] {
+  const ids = [assessment.primaryKey, assessment.secondaryKey].flatMap((key) => {
+    const match = key?.match(/^(?:DH|DFRL)-P-\\d{3}/);
+    return match ? [match[0]] : [];
+  });
+  return [...new Set(ids)].sort();
+}
+
 function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
   const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
   if (!expected) return "unconfigured";
@@ -117,9 +125,16 @@ router.post("/kinetic/problems", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const submission = coerceUniversalSubmission(req.body);
+    const routingAssessment = resolveHeuristic({
+      title: `${submission.title}\\n\\n${submission.description}`,
+      category: submission.category ?? "unspecified",
+      entropy: 0,
+      ageMs: 0,
+    });
     const paradoxEater = ingestWithParadoxEater(
       { title: submission.title, description: submission.description, category: submission.category ?? "unspecified" },
       submission.hypotheses ?? [],
+      resolverSelectedParadoxIds(routingAssessment),
     );
     const receipt = solveUniversally(submission, paradoxEater);
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
@@ -214,7 +229,13 @@ router.get(["/", "/customer"], (_req, res) => {
 });
 
 async function runCustomerProof(problem: { title: string; description: string; category: string }) {
-  const paradoxEater = ingestWithParadoxEater(problem);
+  const routingAssessment = resolveHeuristic({
+    title: `${problem.title}\\n\\n${problem.description}`,
+    category: problem.category,
+    entropy: 0,
+    ageMs: 0,
+  });
+  const paradoxEater = ingestWithParadoxEater(problem, [], resolverSelectedParadoxIds(routingAssessment));
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
   const catalogExecution = await executeSelectedCatalog(
     universal.tenantId,
@@ -328,7 +349,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const hypotheses = (rawHypotheses ?? []) as Array<{ id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string }>;
   const input: ParadoxState = { title: `${title}\n\n${description}`, category, entropy: 0, ageMs: 0 };
   const heuristic = resolveHeuristic(input);
-  const paradoxEater = ingestWithParadoxEater(problem, hypotheses);
+  const paradoxEater = ingestWithParadoxEater(problem, hypotheses, resolverSelectedParadoxIds(heuristic));
   const tetherNetwork = paradoxEater.tetherNetwork;
   let universalEngine;
   try {
