@@ -150,15 +150,14 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.ok(body.tetherNetwork?.brain?.activated_nodes > 0);
   assert.ok(body.tetherNetwork?.tether_bubble?.event_links > 0);
   assert.equal(body.tetherNetwork?.proof_boundary?.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
-  assert.equal(body.catalogExecution?.contract, "SOLVEX_CATALOG_TRACK_EXECUTION_V1");
-  assert.equal(body.catalogExecution?.verification, "NOT_VERIFIED");
-  assert.equal(body.catalogExecution?.releaseAuthorization, "BLOCKED");
-  assert.equal(body.catalogExecution?.sixthPathway?.status, "ADMITTED");
-  assert.equal(body.catalogExecution?.sixthPathway?.observedNode, "DN-25");
-  assert.equal(body.catalogExecution?.sixthPathway?.observedContract, "DH-P-009");
-  if (body.catalogExecution?.status === "NO_CATALOG_TRACK_SELECTED") {
-    assert.equal(body.catalogExecution.executedNodeIds.length, 0);
-  }
+  assert.equal(body.paradoxExecution?.contract, "SOLVEX_ACTIVATED_PARADOX_EXECUTION_V1");
+  assert.equal(body.paradoxExecution?.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.ok(body.paradoxExecution?.activatedParadoxIds.length > 0);
+  assert.deepEqual(body.paradoxExecution?.activatedParadoxIds, body.paradoxExecution?.executedParadoxIds);
+  assert.equal(body.paradoxExecution?.failedParadoxIds.length, 0);
+  assert.ok(body.paradoxExecution?.executedNodeIds.length > 0);
+  assert.equal(body.paradoxExecution?.verification, "NOT_VERIFIED");
+  assert.equal(body.paradoxExecution?.releaseAuthorization, "BLOCKED");
 
   assert.equal(body.verification?.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear?.integrity?.status, "HASHED_NOT_SIGNED");
