@@ -103,7 +103,6 @@ BEGIN
      AND lower(u.email) = lower(p_email)
      AND u."emailVerified" = true
      AND coalesce(u.banned, false) = false
-     AND lower(m.role) IN ('owner','admin','verifier','member');
   IF membership_count <> 1 THEN
     RAISE EXCEPTION 'Neon Auth identity must resolve to exactly one active organization membership' USING ERRCODE = '28000';
   END IF;
@@ -177,6 +176,11 @@ BEGIN
        floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint THEN
       RETURN NULL;
     END IF;
+    IF coalesce((claims->>'issued_at')::bigint, 0) >
+       floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint + 30000 OR
+       coalesce((claims->>'expires_at')::bigint, 0) - coalesce((claims->>'issued_at')::bigint, 0) > 900000 THEN
+      RETURN NULL;
+    END IF;
   EXCEPTION WHEN OTHERS THEN
     RETURN NULL;
   END;
@@ -188,16 +192,29 @@ BEGIN
    WHERE u.id::text = claims->>'user_id'
      AND lower(u.email) = lower(claims->>'email')
      AND u."emailVerified" = true
-     AND coalesce(u.banned, false) = false
-     AND o.id::text = claims->>'tenant_id'
-     AND CASE lower(m.role)
-           WHEN 'owner' THEN 'OWNER'
-           WHEN 'admin' THEN 'ADMIN'
-           WHEN 'verifier' THEN 'VERIFIER'
-           WHEN 'member' THEN 'CUSTOMER'
-           ELSE NULL
-         END = claims->>'role';
+     AND coalesce(u.banned, false) = false;
   IF membership_count <> 1 THEN
+    RETURN NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM neon_auth."user" u
+      JOIN neon_auth.member m ON m."userId" = u.id
+      JOIN neon_auth.organization o ON o.id = m."organizationId"
+     WHERE u.id::text = claims->>'user_id'
+       AND lower(u.email) = lower(claims->>'email')
+       AND u."emailVerified" = true
+       AND coalesce(u.banned, false) = false
+       AND o.id::text = claims->>'tenant_id'
+       AND CASE lower(m.role)
+             WHEN 'owner' THEN 'OWNER'
+             WHEN 'admin' THEN 'ADMIN'
+             WHEN 'verifier' THEN 'VERIFIER'
+             WHEN 'member' THEN 'CUSTOMER'
+             ELSE NULL
+           END = claims->>'role'
+  ) THEN
     RETURN NULL;
   END IF;
   RETURN claims;
