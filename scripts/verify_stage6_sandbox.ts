@@ -10,7 +10,7 @@ if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
 
 const fixturePath = new URL("../sandbox/fixtures/kinetic-b2b-candidate-2026-12-03.json", import.meta.url);
 const fixture = JSON.parse(await readFile(fixturePath, "utf8"));
-if (fixture.schema !== "solvex.kinetic-b2b-candidate-fixture.v1") {
+if (fixture.schema !== "solvex.kinetic-b2b-candidate-fixture.v1" || fixture.testOnly !== true || fixture.evidenceStatus !== "SYNTHETIC_TEST_INPUT_NOT_CUSTOMER_EVIDENCE") {
   throw new Error("Captured Kinetic B2B candidate fixture schema is not recognized.");
 }
 
@@ -203,15 +203,15 @@ console.log(JSON.stringify({
   productionTrust: "NOT_ESTABLISHED; EPHEMERAL_TEST_KEY_ONLY",
   image_digest: image.split("@sha256:")[1],
   candidate: {
-    title: fixture.run.title,
-    source_commit: fixture.sourceCommit,
-    problem_sha256: fixture.manifest.problemDigest,
-    solution_sha256: fixture.manifest.solutionDigest,
-    manifest_sha256: fixture.manifest.manifestDigest,
-    paradoxes_considered: fixture.run.activation.considered,
-    paradoxes_activated: fixture.run.activation.activated,
-    nodes_activated: fixture.run.activatedNodes,
-    event_links: fixture.run.eventLinks
+    title: candidate.problem.title,
+    source_commit: candidate.sourceCommit,
+    problem_sha256: candidate.manifest.problemDigest,
+    solution_sha256: candidate.manifest.solutionDigest,
+    manifest_sha256: candidate.manifest.manifestDigest,
+    paradoxes_considered: candidate.run.activation.considered,
+    paradoxes_activated: candidate.run.activation.activated,
+    nodes_activated: candidate.run.activatedNodes,
+    event_links: candidate.run.eventLinks
   },
   checks: {
     canonical_problem_digest: "PASS",
