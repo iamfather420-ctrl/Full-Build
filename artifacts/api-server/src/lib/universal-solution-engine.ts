@@ -286,7 +286,7 @@ export async function writeEligibleProblemSubmission(
 
 export async function submitConfiguredVerifier(
   variables: Omit<UniversalProblemSubmission, "tenantId" | "fixtureClass" | "hypotheses">,
-  receipt: Pick<UniversalSolutionReceipt, "solution">,
+  receipt: { solution: unknown },
 ): Promise<
   | { submitted: false; accepted: false; reason: "VERIFIER_NOT_CONFIGURED" | "VERIFIER_URL_REFUSED" | "VERIFIER_UNREACHABLE" }
   | { submitted: true; accepted: boolean; httpStatus: number; assessment: Record<string, unknown> | null }
