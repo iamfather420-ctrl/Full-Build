@@ -455,7 +455,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
     contract: "SOLVEX_KINETIC_EXECUTION_TETHER_SYNC_V1",
     tenantIdSha256: createHash("sha256").update(universalEngine.tenantId).digest("hex"),
     problemId: universalEngine.problemId,
-    selectedParadoxIds: catalogExecution.selectedParadoxIds,
+    selectedParadoxIds: paradoxExecution.executedParadoxIds,
     executedNodeIds: [...catalogExecution.executedNodeIds, ...adapterNodeExecution.executedNodeIds].sort(),
     failedNodeIds: [...catalogExecution.failedNodeIds, ...adapterNodeExecution.nodes.filter((node) => !node.executed).map((node) => node.nodeId)].sort(),
     catalogTracks: catalogExecution.tracks.map((track) => ({
