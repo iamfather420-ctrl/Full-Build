@@ -96,6 +96,16 @@ test("universal intake fails closed when no paradox activates and executes", asy
   assert.equal(body.jitGenerated, false);
 });
 
+test("synthetic acceptance harness cannot report a successful engine execution", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/universal/acceptance`, { method: "POST" });
+  assert.equal(response.status, 409);
+  const body = await response.json() as { state: string; execution: string; cases: Array<{ passed: boolean; observed: string }>; releaseAuthorized: boolean };
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.execution, "NOT_EXECUTED");
+  assert.equal(body.releaseAuthorized, false);
+  assert.equal(body.cases.every((item) => item.passed === false && item.observed === "PARADOX_EXECUTION_NOT_RUN"), true);
+});
+
 test("universal intake executes each activated SAP paradox pathway before synthesis", async () => {
   const created = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
