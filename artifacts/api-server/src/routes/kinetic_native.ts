@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater } from "../lib/paradox-eater";
+import { buildEnvironmentalNoiseSolution } from "../lib/environmental-noise-vibration-solution";
 import { buildSupplyChainRiskSolution } from "../lib/supply-chain-risk-solution";
 import { runConnectorSandbox, ConnectorPayloadError } from "../lib/sap-saas-connector";
 import { runAcceptanceReceipt } from "../lib/sap-saas-sandbox-runtime";
@@ -218,7 +219,7 @@ router.get(["/", "/customer"], (_req, res) => {
 async function runCustomerProof(problem: { title: string; description: string; category: string }) {
   const paradoxEater = ingestWithParadoxEater(problem);
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
-  const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
+  const domainSolution = buildEnvironmentalNoiseSolution(problem) ?? buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? { solutionKind: "CANDIDATE", recommendation: "No priced product is attached to this trial." };
   const mappedNodeIds = paradoxEater.tetherNetwork.domain_adapter
     ? [...new Set(Object.values(paradoxEater.tetherNetwork.domain_adapter.node_mappings ?? {}).flat())]
@@ -379,7 +380,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
     },
   });
-  const domainSolution = buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
+  const domainSolution = buildEnvironmentalNoiseSolution(problem) ?? buildSapSaasIntegrationSolution(problem) ?? buildLateInvoiceSolution(problem) ?? buildSupplyChainRiskSolution(problem);
   const solution = domainSolution ?? {
     solutionKind: "EXPLORATORY_PROBLEM_ANALYSIS",
     recommendation: "This problem has not matched a validated domain playbook. Do not treat historical paradox matching as a factual solution.",

@@ -3,6 +3,7 @@ import vm from "node:vm";
 import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "../../../../src/enterprise/independent-verifier.js";
 import { ingestWithParadoxEater, type ParadoxEaterHypothesis } from "./paradox-eater";
 import { buildSapSaasIntegrationSolution } from "./sap-saas-solution";
+import { buildEnvironmentalNoiseSolution } from "./environmental-noise-vibration-solution";
 
 /**
  * Domain-neutral intake and synthesis for the Infinite Space Solution Engine.
@@ -617,7 +618,10 @@ export function solveUniversally(
   const sapSolution = sapRelevant
     ? buildSapSaasIntegrationSolution({ title: submission.title, description: submission.description, category: submission.category ?? "" })
     : null;
-  const entities = domain?.entities ?? ["observation", "constraint", "decision", "evidenceReference", "outcomeMeasure"];
+  const noiseSolution = buildEnvironmentalNoiseSolution({ title: submission.title, description: submission.description, category: submission.category ?? "" });
+  const entities = noiseSolution
+    ? ["receptorId", "metric", "observedValue", "unit", "equipmentState", "evidenceClass", "limitStatus"]
+    : domain?.entities ?? ["observation", "constraint", "decision", "evidenceReference", "outcomeMeasure"];
   const sequence = [
     "Restate the submitted problem, constraints, and desired outcomes without treating them as verified facts.",
     ...(domain?.steps ?? [
@@ -640,7 +644,7 @@ export function solveUniversally(
       "Tenant-scoped problem record and evidence references.",
       "Measurement ledger for the verification criteria below.",
       "Change proposal with an explicit rollback.",
-      sapSolution ? "Optional SAP on-prem to SaaS adapter, invoked only because this submission matched that adapter." : "No domain adapter invoked.",
+      sapSolution ? "Optional SAP on-prem to SaaS adapter, invoked only because this submission matched that adapter." : noiseSolution ? "Environmental noise and vibration operating design. It is not a site measurement or a compliance result." : "No domain adapter invoked.",
     ],
     resources: ["Accountable owner", "Source evidence the customer can actually produce", "A reversible pilot environment"],
     implementationSequence: sequence,
@@ -727,7 +731,9 @@ export function solveUniversally(
       : { count: 0, status: "NO_NOVEL_CONTRADICTION_FORMALIZED", registryAdmission: "NOT_ATTEMPTED", registryMutation: false, trustedRegistrySize: 120 },
     domainAdapter: sapSolution
       ? { invoked: true, id: "SAP_SAAS_BIDIRECTIONAL_INTEGRATION_V1", solutionKind: String(sapSolution.solutionKind), reason: "Submission matched the existing SAP adapter signature." }
-      : { invoked: false, id: null, solutionKind: null, reason: "NO_RELEVANT_DOMAIN_ADAPTER" },
+      : noiseSolution
+        ? { invoked: true, id: "ENVIRONMENTAL_NOISE_VIBRATION_V1", solutionKind: noiseSolution.solutionKind, reason: "Submission matched the noise and vibration operating-design signature. Site telemetry was not supplied." }
+        : { invoked: false, id: null, solutionKind: null, reason: "NO_RELEVANT_DOMAIN_ADAPTER" },
     solution: solutionBody,
     jitArtifact,
     verification: {
