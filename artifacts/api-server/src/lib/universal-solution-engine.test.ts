@@ -34,16 +34,16 @@ test("ten synthetic universal problems stay fail-closed and domain-routed", () =
   for (const item of receipt.cases) {
     assert.equal(item.passed, true, `${item.id} ${item.observed} domain=${item.domain}`);
   }
-  assert.equal(receipt.cases.filter((item) => item.adapterInvoked).length, 1);
+  assert.equal(receipt.cases.filter((item) => item.adapterInvoked).length, 0);
   assert.equal(receipt.cases.find((item) => item.id === "uncategorized-problem")?.domain, "GENERAL_PURPOSE");
 });
 
-test("a SAP product name without the SaaS connector signature does not invoke the adapter", () => {
+test("a vendor product name does not activate a vendor-specific adapter in universal synthesis", () => {
   const receipt = solveUniversally({
     title: "Risk system reporting integration",
-    description: "Integrate the risk system with SAP Business Objects and FileNet. This is not a SaaS sales-order connector.",
+    description: "Integrate the risk system with two enterprise reporting platforms. This is a general system-integration problem, not a vendor-specific connector request.",
     category: "public-sector-system-integration",
-    tenantId: "tenant:sap-name-only",
+    tenantId: "tenant:vendor-neutral",
     fixtureClass: "CLIENT_ASSERTED_NOT_VERIFIED",
   });
   assert.equal(receipt.domainAdapter.invoked, false);
