@@ -102,7 +102,7 @@ BEGIN
    WHERE u.id::text = p_subject
      AND lower(u.email) = lower(p_email)
      AND u."emailVerified" = true
-     AND coalesce(u.banned, false) = false
+     AND coalesce(u.banned, false) = false;
   IF membership_count <> 1 THEN
     RAISE EXCEPTION 'Neon Auth identity must resolve to exactly one active organization membership' USING ERRCODE = '28000';
   END IF;
