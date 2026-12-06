@@ -126,7 +126,7 @@ BEGIN
     'issued_at', issued_ms,
     'expires_at', expires_ms
   );
-  encoded_claims := replace(encode(convert_to(claims::text, 'UTF8'), 'base64'), E'\\n', '');
+  encoded_claims := replace(encode(convert_to(claims::text, 'UTF8'), 'base64'), E'\n', '');
   signature := encode(public.hmac(convert_to(encoded_claims, 'UTF8'),
                                   convert_to(signing_secret, 'UTF8'), 'sha256'), 'hex');
 
@@ -152,7 +152,7 @@ DECLARE
   membership_count integer;
 BEGIN
   token := current_setting('app.auth_token', true);
-  IF token IS NULL OR length(token) > 8192 OR token !~ '^[A-Za-z0-9+/=]+\\.[a-f0-9]{64}$' THEN
+  IF token IS NULL OR length(token) > 8192 OR token !~ '^[A-Za-z0-9+/=]+\.[a-f0-9]{64}$' THEN
     RETURN NULL;
   END IF;
 
