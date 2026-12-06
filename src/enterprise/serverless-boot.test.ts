@@ -123,3 +123,42 @@ test("Vercel enterprise catch-all preserves POST routing and fail-closed handler
     restoreDatabaseEnvironment(previous);
   }
 });
+
+
+test("public node enrollment page rejects script-breaking query tokens", async () => {
+  const previous = clearDatabaseEnvironment();
+  let server: Server | undefined;
+  try {
+    server = createServer((req, res) => enterprisePath(req as Request, res as Response));
+    server.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve, reject) => {
+      server!.once("listening", resolve);
+      server!.once("error", reject);
+    });
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const base = `http://127.0.0.1:${(address as AddressInfo).port}`;
+    const attack = '</script><script>globalThis.__solvex_xss_probe__=1</script><script>';
+    const malicious = await fetch(`${base}/api/enterprise/node-enroll?token=${encodeURIComponent(attack)}`);
+    const maliciousHtml = await malicious.text();
+    assert.equal(malicious.status, 200);
+    assert.equal(maliciousHtml.includes("__solvex_xss_probe__"), false);
+    const policy = malicious.headers.get("content-security-policy") ?? "";
+    assert.match(policy, /script-src 'nonce-[^']+'/);
+    assert.equal(policy.includes("script-src 'unsafe-inline'"), false);
+    assert.match(maliciousHtml, /const token="";/);
+
+    const validToken = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa." + "A".repeat(43);
+    const valid = await fetch(`${base}/api/enterprise/node-enroll?token=${encodeURIComponent(validToken)}`);
+    const validHtml = await valid.text();
+    assert.equal(valid.status, 200);
+    assert.ok(validHtml.includes(JSON.stringify(validToken)));
+  } finally {
+    if (server?.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server!.close((error) => error ? reject(error) : resolve());
+      });
+    }
+    restoreDatabaseEnvironment(previous);
+  }
+});
