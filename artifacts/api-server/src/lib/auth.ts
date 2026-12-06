@@ -35,7 +35,7 @@ export async function getOidcConfig(): Promise<client.Configuration> {
     throw new Error("OIDC_ISSUER_URL and OIDC_CLIENT_ID must be configured for authentication.");
   }
   if (!oidcConfig) {
-    oidcConfig = await client.discovery(new URL(ISSUER_URL), OIDC_CLIENT_ID);
+    oidcConfig = await client.discovery(new URL(ISSUER_URL), OIDC_CLIENT_ID, undefined, client.None());
   }
   return oidcConfig;
 }
