@@ -7,12 +7,6 @@ const sourceSchema = {
   required: ["orderId", "buyer"],
   properties: { orderId: { type: "string" }, buyer: { type: "object" }, amount: { type: "number" } },
 };
-const targetSchema = {
-  type: "object",
-  required: ["externalId", "customer.name"],
-  properties: { externalId: { type: "string" }, customer: { type: "object" } },
-};
-
 test("maps arbitrary named source and target systems using customer-supplied schemas", () => {
   const result = previewUniversalConnector({
     tenantId: "tenant-a",
