@@ -150,7 +150,8 @@ export const outreachEvents = pgTable("outreach_events", {
 
 // API login sessions are separate from the outreach prospect/event tables.
 // The matching SQL migration creates this table in the shared Neon database.
-const solvexAuthSchema = pgSchema("solvex_auth");\nexport const sessionsTable = solvexAuthSchema.table("auth_sessions", {
+const solvexAuthSchema = pgSchema("solvex_auth");
+export const sessionsTable = solvexAuthSchema.table("auth_sessions", {
   sid: varchar("sid", { length: 64 }).primaryKey(),
   sess: jsonb("sess").$type<Record<string, unknown>>().notNull(),
   expire: timestamp("expire", { withTimezone: true }).notNull(),
