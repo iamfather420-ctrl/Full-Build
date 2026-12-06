@@ -207,3 +207,10 @@ $function$;
 REVOKE ALL ON TABLE solvex_auth_private.auth_secrets FROM PUBLIC;
 REVOKE ALL ON FUNCTION solvex_auth_private.issue_oidc_session_claim(text,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION solvex_auth_private.current_claims() FROM PUBLIC;
+
+-- The runtime role is created separately with Neon least-privilege role provisioning.
+GRANT USAGE ON SCHEMA solvex_auth TO solvex_auth_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE solvex_auth.auth_sessions TO solvex_auth_runtime;
+GRANT USAGE ON SCHEMA solvex_auth_private TO solvex_auth_runtime;
+GRANT EXECUTE ON FUNCTION solvex_auth_private.issue_oidc_session_claim(text,text) TO solvex_auth_runtime;
+GRANT EXECUTE ON FUNCTION solvex_auth_private.current_claims() TO solvex_auth_runtime;
