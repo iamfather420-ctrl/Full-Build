@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { app, shouldRunB2bBootExecution } from "./kinetic-server";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
@@ -286,10 +285,11 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(JSON.parse(await readFile(
-      new URL("../../../sandbox/fixtures/kinetic-b2b-candidate-2026-12-03.json", import.meta.url),
-      "utf8",
-    )).problem),
+    body: JSON.stringify({
+      title: "Russell self-reference set theory contradiction",
+      description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction.",
+      category: "SET_THEORY",
+    }),
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
