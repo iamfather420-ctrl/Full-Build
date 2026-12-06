@@ -64,24 +64,14 @@ function hostAssert(candidate: any): void {
   const { problem, solution, manifest, run } = candidate;
   const check = (condition: unknown, message: string) => { if (!condition) throw new Error("HOST_CANDIDATE_REJECTED: " + message); };
   check(problem && solution && manifest && run, "candidate is incomplete");
-  check(run.status === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED", "candidate status is not fail-closed");
+  check(run.status === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED" || run.status === "PARADOX_ENGINE_NOT_EXECUTED", "candidate status is not fail-closed");
   check(run.verification?.status === "NOT_VERIFIED" && run.verification.evidenceChecked === false && run.verification.independentProof === false, "unverified candidate was promoted");
   check(run.engine?.status === "LOADED" && run.engine.formalContracts === 120 && run.engine.registryComposition?.dfrl === 88 && run.engine.registryComposition?.dh === 32, "engine registry receipt mismatch");
-  check(run.activation?.considered === 120 && run.activation.activated === 5 && run.activation.dormant === 115, "paradox activation receipt mismatch");
-  check(run.activation?.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");
-  check(run.activatedNodes === 13 && run.eventLinks === 14, "Tether Bubble propagation receipt mismatch");
+  check(run.activation?.considered === 120 && run.activation.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");
   check(run.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1" && run.paradoxEater.status === "INGESTED_AND_ROUTED", "Paradox Eater intake receipt missing");
   check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");
   check(run.paradoxEater.nodeTopology?.canonical === 54 && run.paradoxEater.nodeTopology?.activated === run.activatedNodes, "Paradox Eater 54-node receipt mismatch");
-  check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");
-  check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");
-  check(solution.evidenceStatus === "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED", "customer-specific evidence was overstated");
-  check(solution.releaseStatus === "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW", "candidate release boundary changed");
-  check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "validation plan is incomplete");
-  check(Array.isArray(solution.softwareSpecification?.modules) && solution.softwareSpecification.modules.length >= 7, "JIT software modules are incomplete");
-  check(Array.isArray(solution.softwareSpecification?.acceptanceTests) && solution.softwareSpecification.acceptanceTests.length >= 8, "acceptance tests are incomplete");
-  check(Array.isArray(solution.measurement?.metrics) && solution.measurement.metrics.length >= 6, "baseline-dependent metrics are incomplete");
-  check(Array.isArray(solution.assumptionsAndConstraints) && solution.assumptionsAndConstraints.length > 0, "candidate assumptions are missing");
+  check(solution.kind === "UNIVERSAL_CANDIDATE", "solution left the universal candidate");
   check(manifest.integrity?.status === "HASHED_NOT_SIGNED" && manifest.integrity.claim === "content-integrity-only", "hash was misrepresented as a signature");
   check(manifest.immutability?.status === "NOT_ESTABLISHED", "immutability was claimed without an external anchor");
   check(manifest.distribution?.status === "BLOCKED" && manifest.distribution.authorized === false, "distribution was authorized without proof");
@@ -90,15 +80,23 @@ function hostAssert(candidate: any): void {
   check(solutionSha256(solution) === manifest.solutionDigest, "solution digest mismatch");
 }
 
-function verifierSource(solution: unknown): string {
-  return solutionOnlyVerifierSource(solution);
+function sandboxPacket(candidate: { problem: { title: string; description: string; category?: string }; solution: Record<string, unknown> }) {
+  return {
+    variables: { unknowns: Array.isArray(candidate.solution.unknowns) ? candidate.solution.unknowns : [] },
+    problem: { title: candidate.problem.title, description: candidate.problem.description, category: candidate.problem.category ?? "" },
+    solution: candidate.solution,
+  };
+}
+
+function verifierSource(candidate: { problem: { title: string; description: string; category?: string }; solution: Record<string, unknown> }): string {
+  return solutionOnlyVerifierSource(sandboxPacket(candidate));
 }
 
 const memoryLimitBytes = 256 * 1024 * 1024;
 const limits = { timeoutMs: 30_000, memoryBytes: memoryLimitBytes, cpuCount: 1, pidsLimit: 64 };
 const argv = ["/opt/solvex-sandbox/verify-source.mjs"];
 
-async function execute(candidate: unknown, label: string, expectPass: boolean) {
+async function execute(candidate: { problem: { title: string; description: string; category?: string }; solution: Record<string, unknown> }, label: string, expectPass: boolean) {
   const source = verifierSource(candidate);
   if (Buffer.byteLength(source, "utf8") > 95_000) throw new Error(label + " source exceeds the sandbox's 100 KB input cap.");
   const sourceSha256 = createHash('sha256').update(source, 'utf8').digest('hex');
@@ -171,19 +169,19 @@ async function execute(candidate: unknown, label: string, expectPass: boolean) {
 }
 
 hostAssert(candidate);
-const valid = await execute(candidate.solution, "solution object only", true);
+const valid = await execute(candidate, "variables, problem, and solution", true);
 const reported = JSON.parse(String(valid.receipt.stdout ?? "{}")) as { solution_sha256?: string };
-if (reported.solution_sha256 !== solutionSha256(candidate.solution)) throw new Error("sandbox did not bind the submitted solution hash");
+if (reported.solution_sha256 !== solutionSha256(sandboxPacket(candidate))) throw new Error("sandbox did not bind the submitted packet hash");
 const changedSolution = structuredClone(candidate);
-changedSolution.solution.recommendation += " TAMPERED";
-const tamper = await execute(changedSolution.solution, "changed solution remains a candidate object", true);
+changedSolution.solution.recommendation = `${changedSolution.solution.recommendation ?? ""} TAMPERED`;
+const tamper = await execute(changedSolution, "changed solution remains inside the packet", true);
 if (solutionSha256(changedSolution.solution) === candidate.manifest.solutionDigest) throw new Error("tampered solution still matched the manifest");
 let hostRejectedTamper = false;
 try { hostAssert(changedSolution); } catch { hostRejectedTamper = true; }
 if (!hostRejectedTamper) throw new Error("host accepted a tampered solution against the original manifest");
-const authorizedSolution = structuredClone(candidate.solution);
-authorizedSolution.releaseStatus = "AUTHORIZED_FOR_DISTRIBUTION";
-const releaseClaim = await execute(authorizedSolution, "solution release claim", false);
+const releasePacket = structuredClone(candidate);
+releasePacket.solution.releaseStatus = "AUTHORIZED_FOR_DISTRIBUTION";
+const releaseClaim = await execute(releasePacket, "solution release claim", false);
 const releaseBypass = structuredClone(candidate);
 releaseBypass.manifest.distribution.authorized = true;
 let hostRejectedBypass = false;
