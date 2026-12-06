@@ -100,7 +100,7 @@ test("activated paradoxes must execute their actual problem-conditioned Tether p
   assert.deepEqual(receipt.failedParadoxIds, []);
   assert.equal(receipt.tracks.length, 2);
   assert.equal(receipt.tracks.every((track) => track.disposition === "EXECUTED"), true);
-  assert.equal(receipt.executorCallCount, 6);
+  assert.equal(receipt.executorCallCount, 8);
   assert.equal(receipt.verification, "NOT_VERIFIED");
   assert.equal(receipt.releaseAuthorization, "BLOCKED");
 });
