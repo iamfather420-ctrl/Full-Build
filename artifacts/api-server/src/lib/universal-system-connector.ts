@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 
 type JsonRecord = Record<string, unknown>;
-type FieldType = "string" | "number" | "integer" | "boolean" | "object" | "array";
-
 export class UniversalConnectorError extends Error {
   constructor(message: string) { super(message); this.name = "UniversalConnectorError"; }
 }
