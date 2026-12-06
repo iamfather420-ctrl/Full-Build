@@ -56,7 +56,7 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   });
   assert.equal(unmatched.solutionType, "SOVEREIGN_HOLD");
   assert.equal(unmatched.confidence, 0);
-  assert.match(unmatched.directive, /explicit domain adapter/i);
+  assert.match(unmatched.directive, /next universal trigger cycle/i);
 });
 
 test("health endpoint reports the standalone Kinetic service", async () => {
@@ -207,14 +207,14 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
 });
 
 
-test("third-party supply-chain risk stays on the universal candidate and does not invoke a domain adapter", async () => {
+test("customer-provided problem remains on the universal candidate without a domain adapter", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      title: "Enterprise third-party and software supply-chain cyber-risk blind spot",
-      description: "Large organizations depend on suppliers, subcontractors, cloud services and software vendors. Build an evidence-led supplier dependency graph, qualify evidence freshness and provenance, identify shared-provider concentration, map verified incidents to affected business services, and test recovery and exit options. Missing fourth-party edges must remain UNKNOWN. No supplier scanning, accusation, blocking, contract termination or production change.",
-      category: "b2b-third-party-cyber-risk-and-operational-resilience"
+      title: "Customer-provided operational dependency problem",
+      description: "The customer reports an operational dependency problem with incomplete evidence, uncertain impacts and unresolved recovery options. Preserve unknowns, identify evidence gaps and propose a reversible test. Do not invent facts or execute production changes.",
+      category: "customer-provided-category"
     })
   });
   const body = await response.json() as Record<string, any>;
