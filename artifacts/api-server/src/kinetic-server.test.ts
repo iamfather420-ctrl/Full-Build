@@ -303,7 +303,7 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
     )).problem),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200, JSON.stringify(body));
+  if (response.status !== 200) throw new Error(`Expected paradox execution success, received ${response.status}: ${JSON.stringify(body)}`);
   assert.equal(body.paradoxEater?.schemaVersion, "SOLVEX_PARADOX_EATER_INTAKE_V1");
   assert.equal(body.paradoxEater?.status, "INGESTED_AND_ROUTED");
   assert.match(body.paradoxEater?.inputSha256, /^[a-f0-9]{64}$/);
@@ -350,7 +350,7 @@ test("Kinetic generates the SAP On-Prem to SaaS JIT solution and keeps release b
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200, JSON.stringify(body));
+  if (response.status !== 200) throw new Error(`Expected paradox execution success, received ${response.status}: ${JSON.stringify(body)}`);
   assert.equal(body.success, true);
   assert.equal(body.solution?.solutionKind, "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR");
   assert.equal(body.paradoxExecution?.status, "PARADOX_EXECUTION_COMPLETE");
