@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import vm from "node:vm";
 import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "../../../../src/enterprise/independent-verifier.js";
 import { ingestWithParadoxEater, type ParadoxEaterHypothesis } from "./paradox-eater";
-import { buildSapSaasIntegrationSolution } from "./sap-saas-solution";
 
 /**
  * Domain-neutral intake and synthesis for the Infinite Space Solution Engine.
@@ -58,7 +57,7 @@ type DomainId =
 const DOMAINS: Array<{ id: Exclude<DomainId, "GENERAL_PURPOSE">; patterns: RegExp[]; entities: string[]; steps: string[] }> = [
   {
     id: "ENTERPRISE_SOFTWARE_INTEGRATION",
-    patterns: [/\bsap\b/i, /\berp\b/i, /\bsaas\b/i, /\bconnector\b/i, /\bodata\b/i, /\bintegration\b/i, /\bmapping\b/i],
+    patterns: [/\berp\b/i, /\bsaas\b/i, /\bconnector\b/i, /\bodata\b/i, /\bintegration\b/i, /\bmapping\b/i],
     entities: ["sourceSystem", "targetSystem", "businessKey", "mappingVersion", "idempotencyKey"],
     steps: [
       "Collect both interface contracts and redacted representative payloads.",
@@ -591,18 +590,6 @@ export function solveUniversally(
     throw new Error("UNIVERSAL_ENGINE_BLOCKED: canonical 120-contract / 54-node topology is incomplete");
   }
   const ids = activatedIds(tether);
-  const sapSource = text.toLowerCase();
-  const sapRelevant = classification.matched.includes("ENTERPRISE_SOFTWARE_INTEGRATION")
-    && [
-      /\bsap\b/.test(sapSource),
-      /\bsaas\b/.test(sapSource),
-      /bi[- ]directional|bidirectional/.test(sapSource),
-      /integration|connector/.test(sapSource),
-      /schema|mapping|sales.?order|payload/.test(sapSource),
-    ].every(Boolean);
-  const sapSolution = sapRelevant
-    ? buildSapSaasIntegrationSolution({ title: submission.title, description: submission.description, category: submission.category ?? "" })
-    : null;
   const entities = domain?.entities ?? ["observation", "constraint", "decision", "evidenceReference", "outcomeMeasure"];
   const sequence = [
     "Restate the submitted problem, constraints, and desired outcomes without treating them as verified facts.",
@@ -626,7 +613,7 @@ export function solveUniversally(
       "Tenant-scoped problem record and evidence references.",
       "Measurement ledger for the verification criteria below.",
       "Change proposal with an explicit rollback.",
-      sapSolution ? "Optional SAP on-prem to SaaS adapter, invoked only because this submission matched that adapter." : "No domain adapter invoked.",
+      "Universal connector configuration is separate from problem synthesis; no vendor-specific connector is required here.",
     ],
     resources: ["Accountable owner", "Source evidence the customer can actually produce", "A reversible pilot environment"],
     implementationSequence: sequence,
@@ -711,9 +698,7 @@ export function solveUniversally(
     novelContradictionDisposition: extracted.length
       ? { count: extracted.length, status: "CANDIDATE_NOT_ADMITTED", registryAdmission: "REFUSED", registryMutation: false, trustedRegistrySize: 120 }
       : { count: 0, status: "NO_NOVEL_CONTRADICTION_FORMALIZED", registryAdmission: "NOT_ATTEMPTED", registryMutation: false, trustedRegistrySize: 120 },
-    domainAdapter: sapSolution
-      ? { invoked: true, id: "SAP_SAAS_BIDIRECTIONAL_INTEGRATION_V1", solutionKind: String(sapSolution.solutionKind), reason: "Submission matched the existing SAP adapter signature." }
-      : { invoked: false, id: null, solutionKind: null, reason: "NO_RELEVANT_DOMAIN_ADAPTER" },
+    domainAdapter: { invoked: false, id: null, solutionKind: null, reason: "NO_VENDOR_SPECIFIC_ADAPTER_REQUIRED_FOR_UNIVERSAL_SYNTHESIS" },
     solution: solutionBody,
     jitArtifact,
     verification: {
@@ -755,26 +740,23 @@ export function readBackUniversalReceipt(problemId: string): UniversalSolutionRe
   return memoryReceipts.get(problemId) ?? null;
 }
 
-export const UNIVERSAL_ACCEPTANCE_FIXTURES: Array<{ id: string; expectedDomain: DomainId; expectSapAdapter: boolean; submission: UniversalProblemSubmission }> = [
+export const UNIVERSAL_ACCEPTANCE_FIXTURES: Array<{ id: string; expectedDomain: DomainId; submission: UniversalProblemSubmission }> = [
   {
     id: "enterprise-software-integration",
     expectedDomain: "ENTERPRISE_SOFTWARE_INTEGRATION",
-    expectSapAdapter: true,
     submission: {
-      title: "SAP on-prem to SaaS sales order connector",
-      description: "Bidirectional integration must map SAP OData sales orders to the vendor SaaS API. However, field ownership is unresolved. Customer states $150,000 ARR at risk. Treat that figure as unverified.",
+      title: "Customer order platform to vendor fulfillment integration",
+      description: "Bidirectional integration must map order records from a customer-managed source system to a vendor-managed fulfillment API. Field ownership and schemas are unresolved; financial impact is unknown.",
       category: "integration",
       tenantId: "tenant:synthetic-1",
       fixtureClass: "SYNTHETIC",
-      financialImpact: "$150,000 ARR at risk; $50,000 internal estimate; $15,000 setup plus $2,500/month",
-      affectedSystems: ["SAP On-Prem", "Vendor SaaS"],
-      unknowns: ["Private connectivity approval", "Actual schemas"],
+      affectedSystems: ["Customer order platform", "Vendor fulfillment API"],
+      unknowns: ["Private connectivity approval", "Actual schemas", "Field ownership"],
     },
   },
   {
     id: "manufacturing-bottleneck",
     expectedDomain: "MANUFACTURING_BOTTLENECK",
-    expectSapAdapter: false,
     submission: {
       title: "Pack line throughput bottleneck",
       description: "The packaging work center limits good output. Cycle time is suspected but not measured. Do not claim recovered production.",
@@ -885,7 +867,7 @@ export function runUniversalAcceptance(): { contract: "SOLVEX_UNIVERSAL_ACCEPTAN
       && readBack?.problemId === receipt.problemId
       && readBack.jobId === receipt.jobId
       && receipt.classification.primaryDomain === fixture.expectedDomain
-      && receipt.domainAdapter.invoked === fixture.expectSapAdapter
+      && receipt.domainAdapter.invoked === false
       && receipt.paradoxEater.considered === 120
       && receipt.paradoxEater.composition.dfrl === 88
       && receipt.paradoxEater.composition.dh === 32
@@ -917,7 +899,7 @@ export function runUniversalAcceptance(): { contract: "SOLVEX_UNIVERSAL_ACCEPTAN
       && receipt.persistence.durableWritePlan.humanReviewInvented === false
       && receipt.persistence.durableWritePlan.signatureInvented === false
       && receipt.fixtureClass === "SYNTHETIC"
-      && (fixture.expectSapAdapter ? receipt.solution.financialImpact.status === "UNVERIFIED_CUSTOMER_STATEMENT" : true);
+      && (receipt.solution.financialImpact.status === (receipt.solution.financialImpact.stated ? "UNVERIFIED_CUSTOMER_STATEMENT" : "NOT_PROVIDED"));
     return {
       id: fixture.id,
       passed,
