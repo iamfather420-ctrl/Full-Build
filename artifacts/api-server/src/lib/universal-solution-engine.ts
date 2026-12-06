@@ -2,15 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import vm from "node:vm";
 import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "../../../../src/enterprise/independent-verifier.js";
 import { ingestWithParadoxEater, type ParadoxEaterHypothesis } from "./paradox-eater";
-import { buildSapSaasIntegrationSolution } from "./sap-saas-solution";
 
 /**
- * Domain-neutral intake and synthesis for the Infinite Space Solution Engine.
+ * Domain-neutral intake for the Infinite Space Solution Engine.
  *
- * SAP and other playbooks are optional adapters. An unrecognized problem still
- * receives a general-purpose decomposition, a candidate solution, and a JIT
- * artifact. Nothing here admits a paradox into the trusted 120-contract
- * registry, signs a manifest, or authorizes production execution.
+ * Every problem uses the same path. A domain label is not a solution.
+ * This function does not select a playbook, admit a paradox into the
+ * trusted 120-contract registry, sign a manifest, or authorize release.
  */
 
 export const UNIVERSAL_ENGINE_CONTRACT = "SOLVEX_UNIVERSAL_PROBLEM_V1";
@@ -55,99 +53,16 @@ type DomainId =
   | "DATA_QUALITY_INTEROPERABILITY"
   | "GENERAL_PURPOSE";
 
-const DOMAINS: Array<{ id: Exclude<DomainId, "GENERAL_PURPOSE">; patterns: RegExp[]; entities: string[]; steps: string[] }> = [
-  {
-    id: "ENTERPRISE_SOFTWARE_INTEGRATION",
-    patterns: [/\bsap\b/i, /\berp\b/i, /\bsaas\b/i, /\bconnector\b/i, /\bodata\b/i, /\bintegration\b/i, /\bmapping\b/i],
-    entities: ["sourceSystem", "targetSystem", "businessKey", "mappingVersion", "idempotencyKey"],
-    steps: [
-      "Collect both interface contracts and redacted representative payloads.",
-      "Define a versioned canonical model and system-of-record ownership per field.",
-      "Implement tenant-scoped adapters, idempotent delivery, retry bounds, and quarantine.",
-      "Reconcile business keys before any production cutover.",
-    ],
-  },
-  {
-    id: "MANUFACTURING_BOTTLENECK",
-    patterns: [/\bbottleneck\b/i, /\bthroughput\b/i, /\bwork\s*center\b/i, /\bcycle time\b/i, /\boee\b/i, /\bproduction line\b/i],
-    entities: ["workCenter", "constraintResource", "cycleTime", "queueTime", "goodOutput"],
-    steps: [
-      "Measure cycle time, queue time, and good output at each work center.",
-      "Identify the constraint with the measured throughput limit, not the loudest symptom.",
-      "Pilot one reversible change at the constraint and hold other changes constant.",
-      "Compare matched periods before claiming a throughput change.",
-    ],
-  },
-  {
-    id: "HEALTHCARE_SCHEDULING",
-    patterns: [/\bclinic\b/i, /\bpatient\b/i, /\bappointment\b/i, /\bstaffing\b/i, /\bschedul/i, /\bhospital\b/i],
-    entities: ["resource", "appointmentSlot", "demand", "constraint", "noShowFlag"],
-    steps: [
-      "Separate demand, capacity, and no-show observations by resource and time window.",
-      "Do not move patient care on a generated schedule without clinical and operational authorization.",
-      "Pilot slot rules on a limited service line with a rollback to the prior template.",
-    ],
-  },
-  {
-    id: "FINANCIAL_RECONCILIATION",
-    patterns: [/\breconcil/i, /\bledger\b/i, /\bjournal\b/i, /\bsubledger\b/i, /\bbreak\b/i, /\baccounts?\b/i],
-    entities: ["sourceLedger", "targetLedger", "businessKey", "amount", "breakReason"],
-    steps: [
-      "Tie source and target balances to an agreed cutoff and business key.",
-      "Classify breaks as timing, mapping, missing source, or unknown.",
-      "Do not post adjusting entries from this candidate without finance authorization.",
-    ],
-  },
-  {
-    id: "CYBERSECURITY_REMEDIATION",
-    patterns: [/\bcve\b/i, /\bvulnerabilit/i, /\bpatch\b/i, /\bexploit\b/i, /\bremediat/i],
-    entities: ["assetId", "findingId", "severity", "exposure", "remediationState"],
-    steps: [
-      "Bind each finding to an owned asset, exposure path, and evidence source.",
-      "Sequence containment, patch or compensating control, and verification.",
-      "Do not claim the finding is closed without an independent retest.",
-    ],
-  },
-  {
-    id: "SUPPLY_CHAIN_DISRUPTION",
-    patterns: [/\bsupplier\b/i, /\bdisruption\b/i, /\blead time\b/i, /\bshipment\b/i, /\bshortage\b/i],
-    entities: ["supplierId", "itemId", "leadTimeDays", "alternateSource", "shortageQuantity"],
-    steps: [
-      "Map the disrupted item to demand, on-hand quantity, and confirmed lead time.",
-      "Evaluate alternate sources as hypotheses until quality and capacity evidence exists.",
-      "Do not promise recovered revenue or on-time delivery from this candidate.",
-    ],
-  },
-  {
-    id: "REGULATORY_COMPLIANCE",
-    patterns: [/\bcompliance\b/i, /\bregulat/i, /\baudit finding\b/i, /\bcontrol gap\b/i, /\bpolicy\b/i],
-    entities: ["obligation", "controlId", "evidenceRecord", "gapStatus", "owner"],
-    steps: [
-      "Cite the specific obligation and the control that is claimed to meet it.",
-      "Separate a missing control from missing evidence of a control that exists.",
-      "Require the compliance owner to accept or reject the gap classification.",
-    ],
-  },
-  {
-    id: "CUSTOMER_SERVICE_OPERATIONS",
-    patterns: [/\bticket\b/i, /\bcontact center\b/i, /\bsla\b/i, /\bcustomer service\b/i, /\bbacklog\b/i],
-    entities: ["caseId", "queue", "arrivalTime", "resolutionTime", "causeCode"],
-    steps: [
-      "Measure arrival, handle time, and reopen rate before changing staffing or scripts.",
-      "Assign a cause code or UNKNOWN to aged cases.",
-      "Pilot one queue change and keep a rollback to the prior routing rules.",
-    ],
-  },
-  {
-    id: "DATA_QUALITY_INTEROPERABILITY",
-    patterns: [/\bdata quality\b/i, /\bduplicate\b/i, /\binteroperab/i, /\bschema\b/i, /\bmaster data\b/i],
-    entities: ["recordId", "sourceSystem", "fieldName", "qualityRule", "disposition"],
-    steps: [
-      "Define the business key and the quality rule that failed.",
-      "Quarantine records that fail the rule instead of silently dropping them.",
-      "Reconcile accepted records to the source count before downstream use.",
-    ],
-  },
+const DOMAINS: Array<{ id: Exclude<DomainId, "GENERAL_PURPOSE">; patterns: RegExp[] }> = [
+  { id: "ENTERPRISE_SOFTWARE_INTEGRATION", patterns: [/\bsap\b/i, /\berp\b/i, /\bsaas\b/i, /\bconnector\b/i, /\bodata\b/i, /\bintegration\b/i, /\bmapping\b/i] },
+  { id: "MANUFACTURING_BOTTLENECK", patterns: [/\bbottleneck\b/i, /\bthroughput\b/i, /\bwork\s*center\b/i, /\bcycle time\b/i, /\boee\b/i, /\bproduction line\b/i] },
+  { id: "HEALTHCARE_SCHEDULING", patterns: [/\bclinic\b/i, /\bpatient\b/i, /\bappointment\b/i, /\bstaffing\b/i, /\bschedul/i, /\bhospital\b/i] },
+  { id: "FINANCIAL_RECONCILIATION", patterns: [/\breconcil/i, /\bledger\b/i, /\bjournal\b/i, /\bsubledger\b/i, /\bbreak\b/i, /\baccounts?\b/i] },
+  { id: "CYBERSECURITY_REMEDIATION", patterns: [/\bcve\b/i, /\bvulnerabilit/i, /\bpatch\b/i, /\bexploit\b/i, /\bremediat/i] },
+  { id: "SUPPLY_CHAIN_DISRUPTION", patterns: [/\bsupplier\b/i, /\bdisruption\b/i, /\blead time\b/i, /\bshipment\b/i, /\bshortage\b/i] },
+  { id: "REGULATORY_COMPLIANCE", patterns: [/\bcompliance\b/i, /\bregulat/i, /\baudit finding\b/i, /\bcontrol gap\b/i, /\bpolicy\b/i] },
+  { id: "CUSTOMER_SERVICE_OPERATIONS", patterns: [/\bticket\b/i, /\bcontact center\b/i, /\bsla\b/i, /\bcustomer service\b/i, /\bbacklog\b/i] },
+  { id: "DATA_QUALITY_INTEROPERABILITY", patterns: [/\bdata quality\b/i, /\bduplicate\b/i, /\binteroperab/i, /\bschema\b/i, /\bmaster data\b/i] },
 ];
 
 const memoryReceipts = new Map<string, UniversalSolutionReceipt>();
@@ -576,7 +491,6 @@ export function solveUniversally(
   const jobId = `JOB-${sha256(`job:${problemDigest}`).slice(0, 24)}`;
   const text = [submission.title, submission.description, submission.category ?? "", ...(submission.affectedSystems ?? [])].join(" ");
   const classification = classify(text);
-  const domain = DOMAINS.find((item) => item.id === classification.primary);
   const extracted = contradictions(`${submission.title}. ${submission.description}`);
   const bundle = precomputed ?? ingestWithParadoxEater(
     { title: submission.title, description: submission.description, category: submission.category ?? "unspecified" },
@@ -591,29 +505,11 @@ export function solveUniversally(
     throw new Error("UNIVERSAL_ENGINE_BLOCKED: canonical 120-contract / 54-node topology is incomplete");
   }
   const ids = activatedIds(tether);
-  const sapSource = text.toLowerCase();
-  const sapRelevant = classification.matched.includes("ENTERPRISE_SOFTWARE_INTEGRATION")
-    && [
-      /\bsap\b/.test(sapSource),
-      /\bsaas\b/.test(sapSource),
-      /bi[- ]directional|bidirectional/.test(sapSource),
-      /integration|connector/.test(sapSource),
-      /schema|mapping|sales.?order|payload/.test(sapSource),
-    ].every(Boolean);
-  const sapSolution = sapRelevant
-    ? buildSapSaasIntegrationSolution({ title: submission.title, description: submission.description, category: submission.category ?? "" })
-    : null;
-  const entities = domain?.entities ?? ["observation", "constraint", "decision", "evidenceReference", "outcomeMeasure"];
+  const entities = ["observation", "constraint", "decision", "evidenceReference", "outcomeMeasure"];
   const sequence = [
     "Restate the submitted problem, constraints, and desired outcomes without treating them as verified facts.",
-    ...(domain?.steps ?? [
-      "Decompose the problem into observations, constraints, decisions, and missing evidence.",
-      "Use the general-purpose pathway because no domain adapter matched.",
-      "Define the smallest reversible test that could falsify the candidate.",
-    ]),
-    ids.length
-      ? `Use activated routing pathways ${ids.join(", ")} as constraints to inspect, not as proof.`
-      : "No corpus pathway activated. Do not invent a paradox match; continue on the general-purpose pathway.",
+    "Decompose the problem into observations, constraints, decisions, and missing evidence.",
+    "Define the smallest reversible test that could falsify the candidate.",
     "Preserve a rollback to the prior operating state before any authorized change.",
   ];
   const solutionBody = {
@@ -626,7 +522,7 @@ export function solveUniversally(
       "Tenant-scoped problem record and evidence references.",
       "Measurement ledger for the verification criteria below.",
       "Change proposal with an explicit rollback.",
-      sapSolution ? "Optional SAP on-prem to SaaS adapter, invoked only because this submission matched that adapter." : "No domain adapter invoked.",
+      "No problem-specific adapter is part of this candidate.",
     ],
     resources: ["Accountable owner", "Source evidence the customer can actually produce", "A reversible pilot environment"],
     implementationSequence: sequence,
@@ -711,9 +607,7 @@ export function solveUniversally(
     novelContradictionDisposition: extracted.length
       ? { count: extracted.length, status: "CANDIDATE_NOT_ADMITTED", registryAdmission: "REFUSED", registryMutation: false, trustedRegistrySize: 120 }
       : { count: 0, status: "NO_NOVEL_CONTRADICTION_FORMALIZED", registryAdmission: "NOT_ATTEMPTED", registryMutation: false, trustedRegistrySize: 120 },
-    domainAdapter: sapSolution
-      ? { invoked: true, id: "SAP_SAAS_BIDIRECTIONAL_INTEGRATION_V1", solutionKind: String(sapSolution.solutionKind), reason: "Submission matched the existing SAP adapter signature." }
-      : { invoked: false, id: null, solutionKind: null, reason: "NO_RELEVANT_DOMAIN_ADAPTER" },
+    domainAdapter: { invoked: false, id: null, solutionKind: null, reason: "UNIVERSAL_PATH_HAS_NO_PROBLEM_SPECIFIC_ADAPTER" },
     solution: solutionBody,
     jitArtifact,
     verification: {
@@ -759,7 +653,7 @@ export const UNIVERSAL_ACCEPTANCE_FIXTURES: Array<{ id: string; expectedDomain: 
   {
     id: "enterprise-software-integration",
     expectedDomain: "ENTERPRISE_SOFTWARE_INTEGRATION",
-    expectSapAdapter: true,
+    expectSapAdapter: false,
     submission: {
       title: "SAP on-prem to SaaS sales order connector",
       description: "Bidirectional integration must map SAP OData sales orders to the vendor SaaS API. However, field ownership is unresolved. Customer states $150,000 ARR at risk. Treat that figure as unverified.",

@@ -38,44 +38,9 @@ type DomainAdapter = {
   semantics: string;
 };
 
-/**
- * Curated, auditable domain bridge for the SAP↔SaaS integration pattern.
- * It only fires when the problem explicitly names SAP, SaaS, bidirectional
- * integration/connector, and schema/mapping/order/payload concerns.
- * These are routing analogies, not proof that a paradox is a business fact.
- */
-// Curated domain routing is an analogy for candidate selection, never semantic proof or factual evidence.
-function resolveDomainAdapter(problem: { title: string; description: string; category: string }): DomainAdapter | null {
-  const source = [problem.title, problem.description, problem.category].join(" ").toLowerCase();
-  const signature = [
-    /\bsap\b/.test(source),
-    /\bsaas\b/.test(source),
-    /bi[- ]directional|bidirectional/.test(source),
-    /integration|connector/.test(source),
-    /schema|mapping|sales.?order|payload/.test(source),
-  ];
-  if (!signature.every(Boolean)) return null;
-  return {
-    id: "SAP_SAAS_BIDIRECTIONAL_INTEGRATION_V1",
-    matchedSignature: ["SAP", "SaaS", "bidirectional", "integration-or-connector", "schema-or-mapping-or-order-or-payload"],
-    paradoxMappings: [
-      {
-        paradoxId: "DFRL-P-018",
-        rationale: "Two Generals models the acknowledgement/coordination limit over an unreliable communication link; relevant to delivery acknowledgement, retries and duplicate-safe processing.",
-        signals: ["delivery acknowledgement", "retry", "idempotency", "unreliable communication"],
-      },
-      {
-        paradoxId: "DFRL-P-019",
-        rationale: "FLP models asynchronous progress under possible process failure; relevant to timeout, retry, ordering and recovery semantics in distributed integration.",
-        signals: ["asynchronous delivery", "timeout", "process failure", "recovery"],
-      },
-    ],
-    nodeMappings: {
-      "DFRL-P-018": ["DN-45", "DN-48", "DN-54"],
-      "DFRL-P-019": ["DN-46", "DN-47", "DN-48", "DN-54"],
-    },
-    semantics: "CURATED_DOMAIN_ROUTING_ANALOGY_ONLY_NOT_SEMANTIC_PROOF_OR_FACTUAL_EVIDENCE",
-  };
+/** No problem text selects a domain adapter. Routing stays on the corpus. */
+function resolveDomainAdapter(_problem: { title: string; description: string; category: string }): DomainAdapter | null {
+  return null;
 }
 
 function analyzeCompetingHypotheses(hypotheses: EvidenceHypothesis[], paradoxes: ParadoxRecord[]) {

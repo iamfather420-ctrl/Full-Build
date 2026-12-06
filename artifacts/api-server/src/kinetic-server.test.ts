@@ -141,8 +141,6 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
-  assert.equal(body.success, true);
-  assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
   assert.equal(body.tetherNetwork?.corpus?.considered, 120);
   assert.deepEqual(body.tetherNetwork?.corpus?.composition, { dfrl: 88, dh: 32 });
   assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
@@ -167,22 +165,18 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "kinetic_synthesis")?.status, "PASSED");
   assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "immutable_audit_persistence")?.status, "BLOCKED");
   assert.ok(body.solution);
-  assert.equal(body.solution.solutionKind, "B2B_ACCOUNTS_RECEIVABLE_OPERATING_PLAN");
-  assert.match(body.solution.recommendation, /accounts-receivable/i);
-  assert.ok(body.solution.operatingPlan.length >= 5);
-  assert.ok(body.solution.softwareSpecification.modules.includes("Dispute case queue with reason codes and ownership"));
-  assert.equal(body.solution.evidenceStatus, "NO_EXTERNAL_EVIDENCE_CONNECTED; BUSINESS_BASELINE_REQUIRED");
-  assert.equal(body.solution.releaseStatus, "CANDIDATE_ONLY_REQUIRES_BUSINESS_REVIEW");
-  assert.ok(body.solution.validationPlan.length >= 4);
-  assert.ok(body.solution.diagnosis.rootCauseHypotheses.some((item: any) => /liquidity/i.test(item.cause)));
-  assert.ok(body.solution.diagnosis.rootCauseHypotheses.some((item: any) => /administrative/i.test(item.cause)));
-  assert.ok(body.solution.operatingPlan[2].actions.some((action: string) => /UNKNOWN/.test(action)));
-  assert.equal(body.solution.jurisdictionalReview.status, "REQUIRED_BEFORE_LEGAL_ESCALATION_OR_TERM_CHANGES");
-  assert.match(body.solution.jurisdictionalReview.legalConclusion, /NONE_MADE/);
-  assert.ok(body.solution.jurisdictionalReview.requiredChecks.some((check: string) => /private B2B/i.test(check)));
-  const discountPlan = body.solution.operatingPlan[4];
-  assert.ok(discountPlan.actions.some((action: string) => /break-even annual funding rate/i.test(action)));
-  assert.ok(body.solution.softwareSpecification.acceptanceTests.some((item: string) => /Prompt Payment Act or EU/i.test(item)));
+  assert.equal(body.solution.kind, "UNIVERSAL_CANDIDATE");
+  assert.equal(body.engine.businessSolutionMode, "UNIVERSAL");
+  assert.equal(body.universalEngine.domainAdapter.invoked, false);
+  if (body.catalogExecution.executedNodeIds.length === 0) {
+    assert.equal(body.success, false);
+    assert.equal(body.status, "PARADOX_ENGINE_NOT_EXECUTED");
+    assert.equal(body.sandboxVerification.status, "NOT_RUN");
+  } else {
+    assert.equal(body.success, true);
+    assert.equal(body.catalogExecution.executedNodeIds.length > 0, true);
+    assert.equal(body.sandboxVerification.scope, "PROBLEM_SOLUTION_VARIABLES");
+  }
   assert.equal(body.creativeSolutionProtocol.protocol, "SOLVEX_CREATIVE_SOLUTION_PROTOCOL");
   for (const stage of ["FRAME:", "DIVERGE:", "CHALLENGE:", "HYPOTHESIZE:", "PROTOTYPE:", "EVALUATE:", "FALSIFY:", "REFINE:"]) {
     assert.ok(body.creativeSolutionProtocol.stages.some((item: string) => item.startsWith(stage)));
@@ -199,9 +193,9 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /payments.*disabled/i.test(item)));
   assert.ok(body.executionGuidelines.decisionBoundaries.some((item: string) => /UNKNOWN/.test(item)));
   assert.ok(body.executionGuidelines.currentStandaloneLimitations.some((item: string) => /does not execute the full 46-gate/i.test(item)));
-  assert.equal(body.engine.businessSolutionMode, "DOMAIN_PLAYBOOK");
+  assert.equal(body.engine.businessSolutionMode, "UNIVERSAL");
   assert.equal(body.crystalClear.distribution.authorized, false);
-  assert.equal(body.sandboxVerification?.scope, "SOLUTION_ONLY");
+  assert.equal(body.sandboxVerification?.scope, "PROBLEM_SOLUTION_VARIABLES");
   assert.ok(body.sandboxVerification?.terminal === "STAGE6_NETWORKLESS_SANDBOX" || body.sandboxVerification?.terminal === "STAGE6_VERIFIER_IN_SERVICE");
   assert.equal(body.sandboxVerification?.factualVerification, "UNVERIFIED");
   assert.equal(body.sandboxVerification?.releaseAuthorization, "BLOCKED");
@@ -213,7 +207,7 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
 });
 
 
-test("third-party supply-chain risk receives a domain-specific candidate and rejects generic paradox matches", async () => {
+test("third-party supply-chain risk stays on the universal candidate and does not invoke a domain adapter", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -225,15 +219,9 @@ test("third-party supply-chain risk receives a domain-specific candidate and rej
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
-  assert.equal(body.success, true);
-  assert.equal(body.solution.solutionKind, "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM");
-  assert.equal(body.solution.evidenceStatus, "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED");
-  assert.equal(body.solution.releaseStatus, "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW");
-  assert.ok(body.solution.operatingPlan.length >= 6);
-  assert.ok(body.solution.softwareSpecification.modules.includes("Supplier-to-service-to-business-process dependency graph"));
-  assert.ok(body.solution.softwareSpecification.acceptanceTests.some((item: string) => /Tenant A cannot.*Tenant B/i.test(item)));
-  assert.ok(body.solution.measurement.metrics.some((item: any) => item.name === "Verified dependency coverage"));
-  assert.match(body.solution.recommendation, /dependency and resilience control plane/i);
+  assert.equal(body.solution.kind, "UNIVERSAL_CANDIDATE");
+  assert.equal(body.engine.businessSolutionMode, "UNIVERSAL");
+  assert.equal(body.universalEngine.domainAdapter.invoked, false);
   assert.equal(body.verification.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear.distribution.authorized, false);
   assert.equal(body.routingAssessment.solutionType, "SOVEREIGN_HOLD");
@@ -340,7 +328,7 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
 });
 
 
-test("Kinetic generates the SAP On-Prem to SaaS JIT solution and keeps release blocked", async () => {
+test("a SAP-worded problem stays on the universal candidate and keeps release blocked", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -352,35 +340,24 @@ test("Kinetic generates the SAP On-Prem to SaaS JIT solution and keeps release b
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
-  assert.equal(body.success, true);
-  assert.equal(body.solution?.solutionKind, "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR");
-  assert.equal(body.catalogExecution?.status, "NO_CATALOG_TRACK_SELECTED");
-  assert.equal(body.catalogExecution?.executedNodeIds?.length, 0);
-  assert.equal(body.adapterNodeExecution?.basis, "EXPLICIT_DOMAIN_ADAPTER");
-  assert.equal(body.adapterNodeExecution?.edgeContract, "NOT_A_NEW_TETHER_PATHWAY");
-  assert.equal(body.adapterNodeExecution?.verification, "NOT_VERIFIED");
-  assert.equal(body.adapterNodeExecution?.releaseAuthorization, "BLOCKED");
-  assert.equal(body.tetherSynchronization?.state, "WORKER_POOL_NOT_READY");
+  assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
+  assert.equal(body.universalEngine?.domainAdapter?.invoked, false);
+  assert.equal(body.adapterNodeExecution, undefined);
   assert.equal(body.tetherSynchronization?.mode, "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY");
   assert.equal(body.tetherSynchronization?.semanticProof, false);
   assert.equal(body.tetherSynchronization?.factualVerification, "UNVERIFIED");
   assert.equal(body.tetherSynchronization?.releaseAuthorization, "BLOCKED");
-  for (const nodeId of ["DN-45", "DN-46", "DN-47", "DN-48"]) {
-    assert.equal(body.adapterNodeExecution.executedNodeIds.includes(nodeId), true, nodeId);
-  }
-  const twoGenerals = body.adapterNodeExecution.nodes.find((node: { nodeId: string }) => node.nodeId === "DN-45");
-  assert.equal(twoGenerals?.executed, true);
-  assert.equal(twoGenerals?.evidence?.distributed_network_executed, false);
-  const gateway = body.adapterNodeExecution.nodes.find((node: { nodeId: string; disposition: string; executed: boolean; evidence?: { http_status?: number } }) => node.nodeId === "DN-54");
-  assert.ok(gateway);
-  assert.equal(gateway.executed, gateway.disposition === "EXECUTED");
-  assert.ok(gateway.disposition === "EXECUTED" || gateway.disposition === "FAILED");
-  assert.equal(typeof gateway.evidence?.http_status, "number");
-  assert.equal(body.solution?.financialAssessment?.proposedCommercialModel?.firstYearTotalUsd, 45000);
-  assert.equal(body.solution?.verificationStatus, "TECHNICAL_SANDBOX_IMPLEMENTED; CUSTOMER_SCHEMAS_AND_LIVE_CONNECTIVITY_NOT_VERIFIED");
   assert.equal(body.verification?.status, "NOT_VERIFIED");
   assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
   assert.equal(body.crystalClear?.distribution?.authorized, false);
+  if (body.catalogExecution?.executedNodeIds?.length > 0) {
+    assert.equal(body.success, true);
+    assert.equal(body.sandboxVerification?.scope, "PROBLEM_SOLUTION_VARIABLES");
+  } else {
+    assert.equal(body.success, false);
+    assert.equal(body.status, "PARADOX_ENGINE_NOT_EXECUTED");
+    assert.equal(body.sandboxVerification?.status, "NOT_RUN");
+  }
 });
 
 
@@ -441,28 +418,17 @@ test("SAP sandbox acceptance is verifiable without production execution authorit
 });
 
 
-test("SAP bidirectional integration uses an explicit, auditable domain adapter and propagates only mapped pathways", () => {
+test("a named enterprise integration is not given a hardcoded adapter", () => {
   const problem = {
     title: "SAP On-Prem to vendor SaaS bidirectional integration",
     description: "Legacy SAP On-Prem ERP requires a bidirectional connector with versioned schema mapping, sales-order payload validation, delivery acknowledgement, idempotency, retries, timeout handling and recovery.",
     category: "B2B Enterprise SaaS",
   };
   const network = runTetherNetwork(problem);
-  assert.equal(network.domain_adapter?.id, "SAP_SAAS_BIDIRECTIONAL_INTEGRATION_V1");
+  assert.equal(network.domain_adapter, null);
   assert.equal(network.corpus.considered, 120);
   assert.deepEqual(network.corpus.composition, { dfrl: 88, dh: 32 });
-  assert.deepEqual(
-    network.paradox_activations.filter((item: any) => item.activation_basis === "EXPLICIT_DOMAIN_ADAPTER").map((item: any) => item.id).sort(),
-    ["DFRL-P-018", "DFRL-P-019"],
-  );
-  assert.equal(network.corpus.activated, 2);
-  assert.ok(network.brain.activated_node_ids.includes("DN-45"));
-  assert.ok(network.brain.activated_node_ids.includes("DN-46"));
-  assert.ok(network.brain.activated_node_ids.includes("DN-47"));
-  assert.ok(network.brain.activated_node_ids.includes("DN-48"));
-  assert.ok(network.brain.activated_node_ids.includes("DN-54"));
-  assert.ok(network.tether_bubble.events.some((event: any) => event.from === "DFRL-P-018" && event.to === "DN-45" && event.activation_basis.includes("EXPLICIT_DOMAIN_ADAPTER")));
-  assert.ok(network.tether_bubble.events.some((event: any) => event.from === "DFRL-P-019" && event.to === "DN-47" && event.activation_basis.includes("EXPLICIT_DOMAIN_ADAPTER")));
+  assert.equal(network.paradox_activations.some((item: any) => item.activation_basis === "EXPLICIT_DOMAIN_ADAPTER"), false);
   assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
 
   const unrelated = runTetherNetwork({
@@ -475,28 +441,24 @@ test("SAP bidirectional integration uses an explicit, auditable domain adapter a
 });
 
 
-test("Crystal Clear proof terminal executes the SAP adapter node path before sealing", async () => {
+test("Crystal Clear proof terminal seals a universal candidate without a problem-specific node pack", async () => {
   const response = await fetch(`${baseUrl}/kinetic/proof-terminal`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       title: "SAP On-Prem to vendor SaaS bidirectional integration",
-      description: "Enterprise client is blocking a $150,000/year contract. The supplied baseline estimates $50,000 internal development cost and a six-week integration bottleneck. Deliver a serverless JIT middleware REST API connector with bidirectional schema mapping and a payload verification sandbox.",
+      description: "Enterprise client is blocking a contract. Deliver a connector design. Do not contact the live systems.",
       category: "B2B Enterprise SaaS",
     }),
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
   assert.equal(body.contract, "SOLVEX_CUSTOMER_PROOF_TERMINAL_V1");
-  assert.equal(body.adapterNodeExecution?.contract, "SOLVEX_DECLARED_NODE_EXECUTION_V1");
-  for (const nodeId of ["DN-45", "DN-46", "DN-47", "DN-48", "DN-54"]) {
-    assert.equal(body.adapterNodeExecution.executedNodeIds.includes(nodeId), true, nodeId);
-  }
-  assert.equal(body.adapterNodeExecution.verification, "NOT_VERIFIED");
-  assert.equal(body.adapterNodeExecution.releaseAuthorization, "BLOCKED");
+  assert.equal(body.adapterNodeExecution, undefined);
   assert.equal(body.independentCustomerProof, false);
   assert.equal(body.productionRelease, "BLOCKED");
   assert.equal(body.purchase, "NOT_A_SALE");
+  assert.equal(JSON.stringify(body).toLowerCase().includes("paradox"), false);
 });
 
 test("the customer workspace is the screen, and purchase does not email JIT software without a mailer", async () => {
@@ -516,7 +478,7 @@ test("the customer workspace is the screen, and purchase does not email JIT soft
   delete process.env.AUTH_EMAIL_FROM;
   delete process.env.AUTH_PUBLIC_ORIGIN;
   try {
-    const response = await fetch(`${baseUrl}/kinetic/jit-email`, {
+    const refused = await fetch(`${baseUrl}/kinetic/jit-email`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -524,6 +486,23 @@ test("the customer workspace is the screen, and purchase does not email JIT soft
         title: "Late invoice handling",
         description: "Customers pay after the invoice due date. Propose an operating procedure. Do not contact any live system.",
         category: "customer",
+      }),
+    });
+    const refusedBody = await refused.json() as Record<string, unknown>;
+    assert.equal(refused.status, 409);
+    assert.equal(refusedBody.delivery, "PROOF_REQUIRED");
+    assert.equal(refusedBody.purchase, "NOT_A_PAID_SALE");
+    assert.equal(refusedBody.paymentsEnabled, false);
+    assert.equal(JSON.stringify(refusedBody).includes("export const"), false);
+
+    const response = await fetch(`${baseUrl}/kinetic/jit-email`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "buyer@example.com",
+        title: "Achilles and the tortoise",
+        description: "Achilles and the tortoise run a race. Achilles is faster but the tortoise has a head start. Does Achilles catch the tortoise?",
+        category: "motion",
       }),
     });
     const body = await response.json() as Record<string, unknown>;

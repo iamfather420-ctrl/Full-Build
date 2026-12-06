@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 import { IsolatedExecutionSandbox } from "../../../../src/security/IsolatedExecutionSandbox";
 
 export interface SolutionSandboxVerdict {
-  scope: "SOLUTION_ONLY";
+  scope: "PROBLEM_SOLUTION_VARIABLES";
   terminal: "STAGE6_NETWORKLESS_SANDBOX" | "STAGE6_VERIFIER_IN_SERVICE";
   isolation: "DIGEST_PINNED_NETWORKLESS_CONTAINER" | "KINETIC_SERVICE_PROCESS" | "NOT_RUN";
-  status: "ACCEPTED" | "REJECTED" | "SANDBOX_NOT_CONFIGURED" | "SANDBOX_FAILED";
+  status: "ACCEPTED" | "REJECTED" | "SANDBOX_NOT_CONFIGURED" | "SANDBOX_FAILED" | "NOT_RUN";
   accepted: boolean;
   solutionSha256: string;
   sandboxInputSha256: string | null;
@@ -17,6 +17,12 @@ export interface SolutionSandboxVerdict {
   releaseAuthorization: "BLOCKED";
   independentProof: false;
   reason: string | null;
+}
+
+export interface SandboxPacket {
+  variables: Record<string, unknown>;
+  problem: { title: string; description: string; category: string };
+  solution: Record<string, unknown>;
 }
 
 function canonicalJson(value: unknown): string {
@@ -30,28 +36,50 @@ export function solutionSha256(solution: unknown): string {
   return createHash("sha256").update(canonicalJson(solution), "utf8").digest("hex");
 }
 
-/** Checker source whose only embedded payload is the solution object. */
-export function solutionOnlyVerifierSource(solution: unknown): string {
+/** Checker source whose only embedded payload is variables, the problem, and the solution. */
+export function solutionOnlyVerifierSource(packet: SandboxPacket): string {
   return [
     'import { createHash } from "node:crypto";',
-    `const solution = ${JSON.stringify(solution)};`,
+    `const packet = ${JSON.stringify(packet)};`,
     "function canonicalJson(value) {",
     '  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";',
     '  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";',
     '  return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";',
     "}",
     'function check(condition, message) { if (!condition) throw new Error("SOLUTION_SANDBOX_REJECTED: " + message); }',
+    'check(packet && typeof packet === "object" && !Array.isArray(packet), "sandbox input must be one object");',
+    'const allowed = ["problem", "solution", "variables"];',
+    'for (const key of Object.keys(packet)) check(allowed.includes(key), "sandbox input included non-packet field " + key);',
+    'check(packet.variables && typeof packet.variables === "object" && !Array.isArray(packet.variables), "variables must be one object");',
+    'check(packet.problem && typeof packet.problem.title === "string" && packet.problem.title.length > 0 && typeof packet.problem.description === "string", "problem must include title and description");',
+    'const solution = packet.solution;',
     'check(solution && typeof solution === "object" && !Array.isArray(solution), "solution must be one object");',
-    'for (const extra of ["paradoxEater", "tetherNetwork", "crystalClear", "universalEngine", "catalogExecution", "adapterNodeExecution", "problem", "input", "manifest", "run"]) {',
-    '  check(!(extra in solution), "sandbox input included non-solution field " + extra);',
+    'for (const extra of ["paradoxEater", "tetherNetwork", "crystalClear", "universalEngine", "catalogExecution", "adapterNodeExecution", "manifest", "run"]) {',
+    '  check(!(extra in solution), "solution included engine field " + extra);',
     "}",
     'if (typeof solution.releaseStatus === "string") check(/CANDIDATE|BLOCKED|NOT_|REQUIRES/.test(solution.releaseStatus) && !/^AUTHORIZED/.test(solution.releaseStatus), "release claim is not a candidate");',
     'if (typeof solution.evidenceStatus === "string") check(!/\\bVERIFIED\\b/.test(solution.evidenceStatus) || /\\bNOT\\b|NOT_/.test(solution.evidenceStatus), "evidence claim overreaches");',
     'if (Array.isArray(solution.expectedOutcomes)) for (const item of solution.expectedOutcomes) check(item && item.status === "PROPOSED_NOT_REALIZED", "outcome was marked realized");',
-    'const solution_sha256 = createHash("sha256").update(canonicalJson(solution), "utf8").digest("hex");',
-    'process.stdout.write(JSON.stringify({ scope: "SOLUTION_ONLY", solution_sha256 }));',
+    'const solution_sha256 = createHash("sha256").update(canonicalJson(packet), "utf8").digest("hex");',
+    'process.stdout.write(JSON.stringify({ scope: "PROBLEM_SOLUTION_VARIABLES", solution_sha256 }));',
     "",
   ].join("\n");
+}
+
+export function sandboxSkipped(reason: string): SolutionSandboxVerdict {
+  return {
+    scope: "PROBLEM_SOLUTION_VARIABLES",
+    terminal: "STAGE6_VERIFIER_IN_SERVICE",
+    isolation: "NOT_RUN",
+    status: "NOT_RUN",
+    accepted: false,
+    solutionSha256: "",
+    sandboxInputSha256: null,
+    factualVerification: "UNVERIFIED",
+    releaseAuthorization: "BLOCKED",
+    independentProof: false,
+    reason,
+  };
 }
 
 function closed(
@@ -63,7 +91,7 @@ function closed(
   sandboxInputSha256: string | null = null,
 ): SolutionSandboxVerdict {
   return {
-    scope: "SOLUTION_ONLY",
+    scope: "PROBLEM_SOLUTION_VARIABLES",
     terminal,
     isolation,
     status,
@@ -125,8 +153,8 @@ function fromReceipt(
   return closed("ACCEPTED", solution, null, terminal, isolation, inputSha);
 }
 
-export async function verifySolutionOnly(solution: unknown): Promise<SolutionSandboxVerdict> {
-  const source = solutionOnlyVerifierSource(solution);
+export async function verifySolutionOnly(packet: SandboxPacket): Promise<SolutionSandboxVerdict> {
+  const source = solutionOnlyVerifierSource(packet);
   const image = process.env.SOLVEX_SANDBOX_IMAGE ?? "";
   if (/@sha256:[a-f0-9]{64}$/i.test(image)) {
     let result;
@@ -135,23 +163,23 @@ export async function verifySolutionOnly(solution: unknown): Promise<SolutionSan
         timeoutMs: 30_000, memoryBytes: 256 * 1024 * 1024, cpuCount: 1, pidsLimit: 64,
       });
     } catch (error) {
-      return closed("SANDBOX_FAILED", solution, error instanceof Error ? error.message : "sandbox execution failed", "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER");
+      return closed("SANDBOX_FAILED", packet, error instanceof Error ? error.message : "sandbox execution failed", "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER");
     }
     try {
       const receipt = JSON.parse(result.output.trim()) as { accepted?: boolean; input_sha256?: string; stdout?: string };
-      return fromReceipt(solution, receipt, "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER", !result.passed && receipt.accepted !== false);
+      return fromReceipt(packet, receipt, "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER", !result.passed && receipt.accepted !== false);
     } catch {
-      return closed("SANDBOX_FAILED", solution, result.error ?? "Sandbox did not return a receipt.", "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER");
+      return closed("SANDBOX_FAILED", packet, result.error ?? "Sandbox did not return a receipt.", "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER");
     }
   }
   const script = bundledVerifierPath();
   if (!script) {
-    return closed("SANDBOX_NOT_CONFIGURED", solution, "Neither a digest-pinned sandbox image nor the in-service Stage 6 verifier is available.", "STAGE6_NETWORKLESS_SANDBOX", "NOT_RUN");
+    return closed("SANDBOX_NOT_CONFIGURED", packet, "Neither a digest-pinned sandbox image nor the in-service Stage 6 verifier is available.", "STAGE6_NETWORKLESS_SANDBOX", "NOT_RUN");
   }
   const run = await runBundledVerifier(script, source);
   try {
-    return fromReceipt(solution, JSON.parse(run.output.trim()), "STAGE6_VERIFIER_IN_SERVICE", "KINETIC_SERVICE_PROCESS", false);
+    return fromReceipt(packet, JSON.parse(run.output.trim()), "STAGE6_VERIFIER_IN_SERVICE", "KINETIC_SERVICE_PROCESS", false);
   } catch {
-    return closed("SANDBOX_FAILED", solution, run.error ?? "In-service Stage 6 verifier did not return a receipt.", "STAGE6_VERIFIER_IN_SERVICE", "KINETIC_SERVICE_PROCESS");
+    return closed("SANDBOX_FAILED", packet, run.error ?? "In-service Stage 6 verifier did not return a receipt.", "STAGE6_VERIFIER_IN_SERVICE", "KINETIC_SERVICE_PROCESS");
   }
 }
