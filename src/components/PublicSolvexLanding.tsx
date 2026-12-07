@@ -10,7 +10,7 @@ export function PublicSolvexLanding() {
       <section className="mx-auto max-w-7xl px-4 pb-12 pt-4 sm:px-6">
         <div className="overflow-hidden rounded-2xl border border-cyan-500/30 bg-slate-950 shadow-[0_0_70px_rgba(14,165,233,0.12)]">
           <img
-            src="/brand/solvex-infinite-space-engine.webp"
+            src="/brand/solvex-infinite-space-engine.jpg"
             alt="SOLVEX — Infinite Space Solution Engine. The ultimate solution. Without limits."
             className="block h-auto w-full"
             fetchPriority="high"
@@ -41,7 +41,7 @@ export function PublicSolvexLanding() {
         <details className="mx-auto max-w-4xl border-t border-slate-800 py-7">
           <summary className="cursor-pointer text-sm font-semibold text-slate-300">View separate brand-expansion concept</summary>
           <p className="mt-3 text-sm text-slate-400">This is an alternate naming concept, not the definition of the SOLVEX product.</p>
-          <img src="/brand/solvex-expansion-concept.webp" alt="Separate alternate SOLVEX brand-expansion concept" className="mt-4 h-auto w-full rounded-xl border border-slate-700" loading="lazy" />
+          <img src="/brand/solvex-expansion-concept.jpg" alt="Separate alternate SOLVEX brand-expansion concept" className="mt-4 h-auto w-full rounded-xl border border-slate-700" loading="lazy" />
         </details>
       </section>
       <footer className="border-t border-slate-800 px-5 py-6 text-center text-xs text-slate-500">SOLVEX · uarefake.com · Infinite Space Solution Engine</footer>
