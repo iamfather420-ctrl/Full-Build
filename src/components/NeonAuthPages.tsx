@@ -331,6 +331,7 @@ export function NeonAuthPages() {
                 <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Updating password…" : "Reset password"}</button>
               </form>
             ) : (
+              <>
               <label className="block text-sm text-slate-300">Business / workspace name (only needed for a first-time account)
                 <input autoComplete="organization" type="text" maxLength={120} value={organizationName} onChange={event => setOrganizationName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
               </label>
@@ -347,6 +348,7 @@ export function NeonAuthPages() {
                 </label>
                 <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Working…" : "Sign in"}</button>
               </form>
+              </>
             )}
             {!recoveryMode && <button type="button" onClick={() => { setMode(mode === "sign-in" ? "sign-up" : "sign-in"); setError(""); setNotice(""); setNeedsVerification(false); }} disabled={busy} className="mt-4 w-full text-sm text-cyan-300 underline disabled:opacity-40">
               {mode === "sign-in" ? "Create a SolveX account" : "Already have an account? Sign in"}
