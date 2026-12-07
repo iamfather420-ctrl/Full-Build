@@ -22,6 +22,8 @@ export interface EnterpriseProblemRecord {
   constraints: string[];
   status: "RECEIVED" | "QUEUED" | "IN_REVIEW" | "BLOCKED" | "CLOSED";
   created_at: string;
+  solution_job_id?: string | null;
+  solution_job_status?: string | null;
 }
 
 export class EnterprisePersistenceUnavailable extends Error {
@@ -112,9 +114,12 @@ export async function listEnterpriseProblems(
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
-    SELECT p.id, p.title, p.description, p.industry, p.constraints, p.status, p.created_at
+    SELECT p.id, p.title, p.description, p.industry, p.constraints, p.status, p.created_at,
+           j.id AS solution_job_id, j.status AS solution_job_status
       FROM solvex_enterprise.problem_submissions p
       CROSS JOIN tenant_context
+      LEFT JOIN solvex_enterprise.solution_jobs j
+        ON j.tenant_id = p.tenant_id AND j.problem_id = p.id
      WHERE p.tenant_id = tenant_context.tenant_id
      ORDER BY p.created_at DESC
      LIMIT ${safeLimit}
@@ -127,6 +132,8 @@ export async function listEnterpriseProblems(
     constraints: Array.isArray(row.constraints) ? row.constraints as string[] : [],
     status: parseEnterpriseProblemStatus(row.status),
     created_at: new Date(String(row.created_at)).toISOString(),
+    solution_job_id: row.solution_job_id ? String(row.solution_job_id) : null,
+    solution_job_status: row.solution_job_status ? String(row.solution_job_status) : null,
   }));
 }
 
