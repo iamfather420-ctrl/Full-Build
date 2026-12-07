@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import handler from "../../src/api/daisyApp.js";
+import handler from "../_daisy-app.js";
 
 export default function daisyPath(req: Request, res: Response) {
   const url = new URL(req.url ?? "/", "http://localhost");
