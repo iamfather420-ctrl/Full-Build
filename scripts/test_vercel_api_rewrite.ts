@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const exists = (path: string) => existsSync(new URL(path, import.meta.url));
 const config = JSON.parse(read('../vercel.json'));
+const countApiFunctions = (directory: URL): number => readdirSync(directory, { withFileTypes: true }).reduce((total, entry) => {
+  const path = new URL(entry.name + (entry.isDirectory() ? '/' : ''), directory);
+  if (entry.isDirectory()) return total + countApiFunctions(path);
+  return total + (/\\.(ts|js)$/.test(entry.name) ? 1 : 0);
+}, 0);
 
 test('API routes are not rewritten to the static frontend', () => {
   const rewrites = config.rewrites as Array<{ source: string; destination: string }>;
@@ -15,6 +20,8 @@ test('API routes are not rewritten to the static frontend', () => {
   assert.equal(rewrites.some((rule) => rule.source === '/api/enterprise/:path*'), false,
     'enterprise routes must reach the shared API catch-all directly');
   assert.ok(health >= 0 && spa > health, 'the index.html rewrite must not come before /healthz');
+  assert.ok(countApiFunctions(new URL('../api/', import.meta.url)) <= 12,
+    'Vercel Hobby deployments must stay within the 12-function limit');
 });
 
 test('one shared API function proxies auth and enterprise routes without swallowing Daisy', () => {
