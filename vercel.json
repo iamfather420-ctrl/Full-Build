@@ -1,19 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "app": {
-      "root": ".",
-      "framework": "vite",
-      "installCommand": "npm exec --yes --package=bun@1.4.5 -- bun install --frozen-lockfile",
-      "buildCommand": "bun run build",
-      "outputDirectory": "dist",
-      "functions": {
-        "api/**/*.ts": {
-          "maxDuration": 90
-        }
-      }
-    }
-  },
+  "installCommand": "npm exec --yes --package=bun@1.4.5 -- bun install --frozen-lockfile",
   "headers": [
     {
       "source": "/auth/(sign-in|consent)",
@@ -27,10 +14,21 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": {
-        "service": "app"
-      }
+      "source": "/healthz",
+      "destination": "/api/healthz"
+    },
+    {
+      "source": "/api/enterprise/:path*",
+      "destination": "/api/enterprise/[...path]"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/**/*.ts": {
+      "maxDuration": 90
+    }
+  }
 }
