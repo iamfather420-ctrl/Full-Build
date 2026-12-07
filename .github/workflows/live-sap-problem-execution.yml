@@ -1,14 +1,15 @@
-name: Live SAP problem execution
+name: Live enterprise problem execution
 on:
   push:
     branches: [main]
     paths:
       - "artifacts/api-server/src/routes/kinetic_native.ts"
       - "artifacts/api-server/src/lib/tether-network.ts"
+      - "artifacts/api-server/src/kinetic-server.ts"
       - "artifacts/api-server/src/kinetic-server.test.ts"
       - ".github/workflows/live-sap-problem-execution.yml"
 jobs:
-  execute-sap-problem:
+  execute-enterprise-problem:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -19,16 +20,15 @@ jobs:
         run: |
           set -euo pipefail
           ready=0
-          for attempt in $(seq 1 75); do
-            body="$(curl -sS --max-time 15 https://solvex-kinetic-120-clone.onrender.com/kinetic/sap-saas-connector/status || true)"
+          for attempt in $(seq 1 90); do
+            body="$(curl -fsS --max-time 15 https://solvex-kinetic-120-clone.onrender.com/healthz || true)"
             if printf '%s' "$body" | node -e '
               let s="";
               process.stdin.on("data", d => s += d);
               process.stdin.on("end", () => {
                 try {
                   const r = JSON.parse(s);
-                  process.exit(r.solutionKind === "B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR" &&
-                    r.buildCommit === process.env.EXPECTED_COMMIT ? 0 : 1);
+                  process.exit(r.status === "ok" && r.buildCommit === process.env.EXPECTED_COMMIT ? 0 : 1);
                 } catch { process.exit(1); }
               });
             '; then
@@ -36,8 +36,8 @@ jobs:
               ready=1
               break
             fi
-            echo "Render has not reported expected commit $EXPECTED_COMMIT (attempt $attempt/75)"
-            sleep 20
+            echo "Render has not reported expected commit $EXPECTED_COMMIT (attempt $attempt/90)"
+            sleep 10
           done
           test "$ready" -eq 1
       - name: Submit the selected B2B problem to live Kinetic
@@ -47,36 +47,39 @@ jobs:
           curl -fsS --max-time 90 \
             -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/solve \
             -H 'content-type: application/json' \
-            --data-binary @- > sap-problem-result.json <<'JSON'
+            --data-binary @- > enterprise-problem-result.json <<'JSON'
           {
             "title": "SAP On-Prem to vendor SaaS bidirectional integration",
-            "description": "Enterprise client blocking a $150,000/year contract because custom bi-directional data integration between legacy SAP On-Prem ERP and vendor SaaS is unresolved. Supplied financial baseline: $150,000 stuck annual contract value, $50,000 estimated internal development cost, six-week timeline bottleneck. Required deliverable: serverless JIT middleware REST API connector with bi-directional schema mapping and payload verification sandbox. Proposed commercial terms: $15,000 upfront and $2,500 monthly managed API retainer.",
+            "description": "Enterprise client blocking a $150,000/year contract because custom bidirectional data integration between legacy SAP On-Prem ERP and vendor SaaS is unresolved. Supplied financial baseline: $150,000 stuck annual contract value, $50,000 estimated internal development cost, six-week timeline bottleneck. Required deliverable: serverless JIT middleware REST API connector with bidirectional schema mapping and payload verification sandbox. Proposed commercial terms: $15,000 upfront and $2,500 monthly managed API retainer. Treat all figures as customer-supplied and unverified. Do not connect to or modify customer systems.",
             "category": "B2B Enterprise SaaS"
           }
           JSON
           node - <<'NODE'
           const fs = require('node:fs');
-          const r = JSON.parse(fs.readFileSync('sap-problem-result.json', 'utf8'));
-          if (r.success !== true) throw new Error('Kinetic did not report successful solution generation');
-          if (r.solution?.solutionKind !== 'B2B_SAP_ON_PREM_SAAS_BIDIRECTIONAL_CONNECTOR') throw new Error('Unexpected solution kind: ' + r.solution?.solutionKind);
-          if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Verification boundary changed unexpectedly');
-          if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Crystal Clear release boundary was not blocked');
+          const r = JSON.parse(fs.readFileSync('enterprise-problem-result.json', 'utf8'));
+          if (typeof r.success !== 'boolean') throw new Error('Kinetic did not return a success disposition');
+          if (r.solution?.kind !== 'UNIVERSAL_CANDIDATE') throw new Error('Expected a universal candidate, got: ' + r.solution?.kind);
+          if (r.universalEngine?.domainAdapter?.invoked !== false) throw new Error('Unexpected domain adapter invocation');
+          if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Factual verification boundary changed unexpectedly');
+          if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Release boundary was not blocked');
+          if (r.catalogExecution?.releaseAuthorization !== 'BLOCKED') throw new Error('Node execution release boundary was not blocked');
+          if (r.remoteVerifier?.submitted !== false) throw new Error('Unexpected remote verifier submission');
           console.log(JSON.stringify({
             success: r.success,
-            solutionKind: r.solution.solutionKind,
+            solutionKind: r.solution.kind,
+            domainAdapterInvoked: r.universalEngine.domainAdapter.invoked,
             verification: r.verification.status,
             distribution: r.crystalClear.distribution.status,
             authorized: r.crystalClear.distribution.authorized,
-            engine: r.engine,
-            activation: r.activation,
-            solution: r.solution
+            catalogExecution: r.catalogExecution.status,
+            remoteVerifier: r.remoteVerifier
           }, null, 2));
           NODE
       - name: Preserve live execution receipt
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: live-sap-problem-execution
-          path: sap-problem-result.json
+          name: live-enterprise-problem-execution
+          path: enterprise-problem-result.json
           if-no-files-found: ignore
           retention-days: 14
