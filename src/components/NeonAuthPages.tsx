@@ -43,7 +43,7 @@ export function NeonAuthPages() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [name, setName] = useState("");
-  const [organizationName, setOrganizationName] = useState("");
+  const [organizationName, setOrganizationName] = useState(() => new URLSearchParams(window.location.search).get("solvex_workspace") ?? "");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -126,11 +126,13 @@ export function NeonAuthPages() {
   const signInWithGoogle = async () => {
     setBusy(true); setError(""); setNotice("");
     try {
+      const callback = new URL(window.location.href);
+      if (organizationName.trim()) callback.searchParams.set("solvex_workspace", organizationName.trim());
       const result = await auth.signIn.social({
         provider: "google",
-        // Preserve the OAuth authorization request so Neon Auth can resume
-        // the exact SOLVEX callback after Google verifies the account.
-        callbackURL: window.location.href,
+        // Preserve the OAuth authorization request and optional first-workspace
+        // name so Neon Auth can resume the exact SOLVEX callback.
+        callbackURL: callback.toString(),
       });
       if (result.error) setError(result.error.message || "Google sign-in could not be started.");
     } catch (err) {
@@ -304,9 +306,6 @@ export function NeonAuthPages() {
                 <label className="block text-sm text-slate-300">Email
                   <input autoComplete="email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
                 </label>
-                <label className="block text-sm text-slate-300">Business / workspace name (only if creating a new workspace)
-                  <input autoComplete="organization" type="text" maxLength={120} value={organizationName} onChange={e=>setOrganizationName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
-                </label>
                 <label className="block text-sm text-slate-300">Create password
                   <input autoComplete="new-password" type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
                 </label>
@@ -332,6 +331,9 @@ export function NeonAuthPages() {
                 <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Updating password…" : "Reset password"}</button>
               </form>
             ) : (
+              <label className="block text-sm text-slate-300">Business / workspace name (only needed for a first-time account)
+                <input autoComplete="organization" type="text" maxLength={120} value={organizationName} onChange={event => setOrganizationName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
+              </label>
               <button type="button" onClick={signInWithGoogle} disabled={busy} className="mt-6 w-full rounded-lg border border-slate-600 bg-white px-4 py-3 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50">
                 {busy ? "Connecting to Google…" : "Continue with Google"}
               </button>
