@@ -27,11 +27,13 @@ export interface ParadoxEaterHypothesis {
 export function ingestWithParadoxEater(
   problem: ParadoxEaterProblem,
   hypotheses: ParadoxEaterHypothesis[] = [],
+  resolverSelectedParadoxIds: readonly string[] = [],
 ) {
   const canonicalInput = JSON.stringify({
     title: problem.title.trim(),
     description: problem.description.trim(),
     category: problem.category.trim(),
+    resolverSelectedParadoxIds: [...new Set(resolverSelectedParadoxIds)].sort(),
     hypotheses: hypotheses.map((item) => ({
       id: item.id,
       label: item.label,
@@ -43,7 +45,7 @@ export function ingestWithParadoxEater(
     })),
   });
   const inputSha256 = createHash("sha256").update(canonicalInput).digest("hex");
-  const tetherNetwork = runTetherNetwork(problem, hypotheses);
+  const tetherNetwork = runTetherNetwork(problem, hypotheses, resolverSelectedParadoxIds);
 
   if (tetherNetwork.corpus.considered !== 120 ||
       tetherNetwork.corpus.composition.dfrl !== 88 ||
@@ -58,6 +60,7 @@ export function ingestWithParadoxEater(
       status: "INGESTED_AND_ROUTED",
       inputSha256,
       hypothesisCount: hypotheses.length,
+      resolverSelectedParadoxIds: [...new Set(resolverSelectedParadoxIds)].sort(),
       paradoxCorpus: {
         considered: tetherNetwork.corpus.considered,
         composition: tetherNetwork.corpus.composition,
