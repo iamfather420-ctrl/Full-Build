@@ -9,7 +9,7 @@ on:
 # This workflow migrates a shared disposable Neon endpoint. Serialize runs per PR/ref
 # so separate commits cannot race the same migration branch.
 concurrency:
-  group: solvex-enterprise-ci-${{ github.event.pull_request.number || github.ref }}
+  group: solvex-neon-enterprise-migrations
   cancel-in-progress: false
 
 permissions:
