@@ -18,10 +18,6 @@
       "destination": "/api/healthz"
     },
     {
-      "source": "/api/enterprise/:path*",
-      "destination": "/api/enterprise/[...path]"
-    },
-    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
