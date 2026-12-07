@@ -24,6 +24,7 @@ import { SovereignRole, UserContext } from './auth/AuthService';
 import { DurableStore } from './database/DurableStore';
 import { AuthLanding } from './components/AuthLanding';
 import { NeonAuthPages } from './components/NeonAuthPages';
+import { PublicSolvexLanding } from './components/PublicSolvexLanding';
 
 type ActiveTab =
   | 'OVERVIEW'
@@ -97,6 +98,7 @@ export default function App() {
     setCurrentUser(prev => prev ? ({ ...prev, tenant_id: tenant }) : null);
   };
 
+  if (window.location.pathname === '/solvex' || window.location.pathname === '/solvex/') return <PublicSolvexLanding />;
   if (isAuthRoute) return <NeonAuthPages />;
   if (!currentUser) return <AuthLanding loading={sessionLoading} />;
 
