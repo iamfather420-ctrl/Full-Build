@@ -8,17 +8,14 @@ export function PublicSolvexLanding() {
         <a href="/api/login" className="rounded-lg border border-cyan-400/50 px-4 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-400/10">Secure workspace sign in</a>
       </header>
       <section className="mx-auto max-w-7xl px-4 pb-12 pt-4 sm:px-6">
-        <div className="overflow-hidden rounded-2xl border border-cyan-500/30 bg-slate-950 shadow-[0_0_70px_rgba(14,165,233,0.12)]">
-          <img
-            src="/brand/solvex-infinite-space-engine.jpg"
-            alt="SOLVEX — Infinite Space Solution Engine. The ultimate solution. Without limits."
-            className="block h-auto w-full"
-            fetchPriority="high"
-          />
+        <div className="overflow-hidden rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-slate-950 via-[#071b35] to-[#030817] px-6 py-16 text-center shadow-[0_0_70px_rgba(14,165,233,0.12)] sm:px-12 sm:py-24">
+          <p className="text-xs font-semibold uppercase tracking-[0.4em] text-cyan-300">SOLVEX</p>
+          <p className="mt-5 text-sm font-semibold uppercase tracking-[0.28em] text-slate-300">Infinite Space</p>
+          <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl">Solution Engine</h1>
+          <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">The ultimate solution. Without limits.</p>
         </div>
         <div className="mx-auto max-w-4xl py-12 text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.35em] text-cyan-300">Enterprise problem solving</p>
-          <h1 className="mt-4 text-3xl font-black tracking-tight sm:text-5xl">SOLVEX — Infinite Space Solution Engine</h1>
           <p className="mx-auto mt-5 max-w-3xl text-base leading-7 text-slate-300 sm:text-lg">
             Bring a real enterprise problem. SOLVEX works toward a factual solution, supported by evidence and proof, with just-in-time software tailored to the customer’s business.
           </p>
@@ -40,8 +37,7 @@ export function PublicSolvexLanding() {
         </section>
         <details className="mx-auto max-w-4xl border-t border-slate-800 py-7">
           <summary className="cursor-pointer text-sm font-semibold text-slate-300">View separate brand-expansion concept</summary>
-          <p className="mt-3 text-sm text-slate-400">This is an alternate naming concept, not the definition of the SOLVEX product.</p>
-          <img src="/brand/solvex-expansion-concept.jpg" alt="Separate alternate SOLVEX brand-expansion concept" className="mt-4 h-auto w-full rounded-xl border border-slate-700" loading="lazy" />
+          <p className="mt-3 text-sm text-slate-400">An alternate naming concept, kept separate from the definition of the SOLVEX product.</p>
         </details>
       </section>
       <footer className="border-t border-slate-800 px-5 py-6 text-center text-xs text-slate-500">SOLVEX · uarefake.com · Infinite Space Solution Engine</footer>
