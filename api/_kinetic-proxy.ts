@@ -52,7 +52,9 @@ export async function proxyKineticRequest(req: Request, res: Response): Promise<
     if (value) headers.set(name, value);
   }
 
-  const host = firstHeader(req.headers["x-forwarded-host"] ?? req.headers.host);
+  // Host is supplied by Vercel's request routing; do not trust a client-supplied
+  // x-forwarded-host header when constructing the upstream OIDC callback URL.
+  const host = firstHeader(req.headers.host);
   headers.set("x-forwarded-host", host || "uarefake.com");
   headers.set("x-forwarded-proto", "https");
   const forwardedFor = firstHeader(req.headers["x-forwarded-for"]);
@@ -60,7 +62,9 @@ export async function proxyKineticRequest(req: Request, res: Response): Promise<
   else if (req.ip) headers.set("x-forwarded-for", req.ip);
 
   const body = requestBody(req);
-  if (body !== undefined && typeof body === "string" && body.length > 1_000_000) {
+  const bodyBytes = typeof body === "string" ? Buffer.byteLength(body, "utf8")
+    : body && typeof body === "object" && "byteLength" in body ? Number((body as { byteLength: number }).byteLength) : 0;
+  if (bodyBytes > 1_000_000) {
     res.setHeader("Cache-Control", "no-store");
     res.status(413).json({ state: "REQUEST_TOO_LARGE" });
     return;
