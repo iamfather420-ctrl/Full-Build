@@ -107,6 +107,11 @@ export function EnterpriseWorkspace() {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
     const constraints = constraintsText.split("\n").map(item => item.trim()).filter(Boolean);
+    if (constraints.length > 40 || constraints.some(item => item.length > 300)) {
+      setError("Enter no more than 40 constraints, with each constraint limited to 300 characters.");
+      setBusy(false);
+      return;
+    }
     try {
       const response = await fetch("/api/enterprise/problems", {
         method: "POST",
