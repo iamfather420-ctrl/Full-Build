@@ -1,0 +1,298 @@
+import React, { useCallback, useEffect, useState } from "react";
+
+type EnterpriseSession = {
+  state: string;
+  user_id: string;
+  tenant_id: string;
+  role: "OWNER" | "ADMIN" | "VERIFIER" | "CUSTOMER" | string;
+  capabilities?: Record<string, string>;
+};
+
+type EnterpriseProblem = {
+  id: string;
+  title: string;
+  description: string;
+  industry: string;
+  constraints: string[];
+  status: "RECEIVED" | "QUEUED" | "IN_REVIEW" | "BLOCKED" | "CLOSED" | string;
+  created_at: string;
+  solution_job_id?: string | null;
+  solution_job_status?: string | null;
+};
+
+type ApiPayload = Record<string, unknown>;
+
+async function readPayload(response: Response): Promise<ApiPayload> {
+  let payload: ApiPayload = {};
+  try {
+    const value: unknown = await response.json();
+    if (value && typeof value === "object" && !Array.isArray(value)) payload = value as ApiPayload;
+  } catch {
+    // The caller receives a stable fallback message for non-JSON responses.
+  }
+  if (!response.ok) {
+    const message = typeof payload.message === "string" ? payload.message
+      : typeof payload.error === "string" ? payload.error
+      : typeof payload.state === "string" ? payload.state
+      : `Request failed with HTTP ${response.status}.`;
+    throw new Error(message);
+  }
+  return payload;
+}
+
+export function EnterpriseWorkspace() {
+  const pathname = window.location.pathname;
+  const mode: "solve" | "workspace" = pathname === "/solve" ? "solve" : "workspace";
+  const loginHref = `/api/login?returnTo=${encodeURIComponent(pathname)}`;
+  const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in">("checking");
+  const [session, setSession] = useState<EnterpriseSession | null>(null);
+  const [problems, setProblems] = useState<EnterpriseProblem[]>([]);
+  const [readiness, setReadiness] = useState<ApiPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [busyProblemId, setBusyProblemId] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [title, setTitle] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [description, setDescription] = useState("");
+  const [constraintsText, setConstraintsText] = useState("");
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
+
+  const loadWorkspace = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const sessionResponse = await fetch("/api/enterprise/session", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (sessionResponse.status === 401) {
+        setAuthState("signed-out");
+        setSession(null);
+        setProblems([]);
+        return;
+      }
+      const sessionPayload = await readPayload(sessionResponse);
+      const nextSession = sessionPayload as unknown as EnterpriseSession;
+      setSession(nextSession);
+      setAuthState("signed-in");
+
+      const [problemResponse, readinessResponse] = await Promise.all([
+        fetch("/api/enterprise/problems?limit=50", { credentials: "include", cache: "no-store" }),
+        fetch("/api/enterprise/readyz", { credentials: "include", cache: "no-store" }),
+      ]);
+      const problemPayload = await readPayload(problemResponse);
+      setProblems(Array.isArray(problemPayload.problems) ? problemPayload.problems as EnterpriseProblem[] : []);
+      if (readinessResponse.ok) {
+        const readyPayload = await readinessResponse.json() as ApiPayload;
+        setReadiness(readyPayload);
+      } else {
+        setReadiness(null);
+      }
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "The SOLVEX workspace could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadWorkspace();
+  }, [loadWorkspace]);
+
+  const isReviewer = session?.role === "OWNER" || session?.role === "ADMIN";
+
+  const submitProblem = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    const constraints = constraintsText.split("\n").map(item => item.trim()).filter(Boolean);
+    try {
+      const response = await fetch("/api/enterprise/problems", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title, industry, description, constraints }),
+      });
+      const payload = await readPayload(response);
+      setTitle(""); setIndustry(""); setDescription(""); setConstraintsText("");
+      setNotice("Problem securely recorded and awaiting authorized human review. Solution generation has not started.");
+      if (payload.state !== "PERSISTED_PENDING_REVIEW") {
+        setNotice(typeof payload.state === "string" ? payload.state : "Submission accepted.");
+      }
+      await loadWorkspace();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Problem submission was not confirmed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const acceptProblem = async (problemId: string) => {
+    setBusyProblemId(problemId); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/enterprise/problems/${encodeURIComponent(problemId)}/review`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision: "ACCEPT_FOR_ANALYSIS", notes: reviewNotes[problemId] ?? "" }),
+      });
+      await readPayload(response);
+      setNotice("Human review recorded. The problem is now eligible for an explicit solution-job queue action.");
+      await loadWorkspace();
+    } catch (reviewError) {
+      setError(reviewError instanceof Error ? reviewError.message : "The review was not confirmed.");
+    } finally {
+      setBusyProblemId("");
+    }
+  };
+
+  const queueSolution = async (problemId: string) => {
+    setBusyProblemId(problemId); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/enterprise/problems/${encodeURIComponent(problemId)}/solution-jobs`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const payload = await readPayload(response);
+      const job = payload.job as Record<string, unknown> | undefined;
+      const stages = typeof payload.pipeline_stages_initialized === "number" ? payload.pipeline_stages_initialized : 0;
+      setNotice(`Solution job ${typeof job?.id === "string" ? job.id : "created"} queued; ${stages} pipeline stage records initialized. This is not a completed or verified solution.`);
+      await loadWorkspace();
+    } catch (queueError) {
+      setError(queueError instanceof Error ? queueError.message : "The solution job was not confirmed.");
+    } finally {
+      setBusyProblemId("");
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-slate-950 text-slate-100 px-4 py-6 sm:px-8">
+      <div className="mx-auto max-w-6xl">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <a href="/" className="text-xl font-black tracking-[0.18em] text-white">SOLVEX</a>
+          <nav className="flex flex-wrap items-center gap-4 text-sm">
+            <a href="/solve" className={mode === "solve" ? "text-cyan-300 font-semibold" : "text-slate-400 hover:text-white"}>Solve</a>
+            <a href="/workspace" className={mode === "workspace" ? "text-cyan-300 font-semibold" : "text-slate-400 hover:text-white"}>Workspace</a>
+            {authState === "signed-in" && <a href="/api/logout" className="text-slate-400 hover:text-white">Sign out</a>}
+          </nav>
+        </header>
+
+        {authState === "checking" || loading ? (
+          <section className="py-16 text-center">
+            <p className="text-cyan-300">Checking your verified SOLVEX session…</p>
+          </section>
+        ) : authState === "signed-out" ? (
+          <section className="mx-auto mt-14 max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center">
+            <p className="text-xs uppercase tracking-[0.22em] text-cyan-300">Verified business access</p>
+            <h1 className="mt-3 text-3xl font-bold">Sign in to {mode === "solve" ? "solve a business problem" : "your workspace"}</h1>
+            <p className="mt-4 text-sm leading-6 text-slate-400">Continue with Google or your SOLVEX email and password. Your verified identity and active business membership are checked before access is granted.</p>
+            <a href={loginHref} className="mt-7 inline-flex rounded-lg bg-cyan-600 px-6 py-3 font-semibold text-white hover:bg-cyan-500">Continue to secure sign-in</a>
+          </section>
+        ) : (
+          <>
+            <section className="flex flex-wrap items-end justify-between gap-4 py-8">
+              <div>
+                <p className="text-xs uppercase tracking-[0.25em] text-cyan-300">Infinite Space Solution Engine</p>
+                <h1 className="mt-2 text-3xl font-bold">{mode === "solve" ? "Submit a real business problem" : "Business workspace"}</h1>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+                  {mode === "solve"
+                    ? "Describe the real enterprise problem and its constraints. SOLVEX records it for review before a solution job can be authorized."
+                    : "Review tenant-scoped problem submissions, record human decisions, and explicitly queue authorized solution jobs."}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-slate-400">
+                <div>Role: <span className="font-semibold text-cyan-200">{session?.role ?? "unknown"}</span></div>
+                <div className="mt-1">Tenant: <span className="font-mono text-slate-300">{session?.tenant_id ?? "unavailable"}</span></div>
+                <div className="mt-1">Enterprise API: <span className="text-slate-300">{typeof readiness?.state === "string" ? readiness.state : "checked"}</span></div>
+              </div>
+            </section>
+
+            {error && <p role="alert" className="mb-5 rounded-lg border border-rose-800 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</p>}
+            {notice && <p role="status" className="mb-5 rounded-lg border border-cyan-800 bg-cyan-950/40 p-3 text-sm text-cyan-200">{notice}</p>}
+
+            {mode === "solve" ? (
+              <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+                <form onSubmit={submitProblem} className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-6">
+                  <label className="block text-sm text-slate-300">Problem title
+                    <input required maxLength={160} value={title} onChange={event => setTitle(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" placeholder="What business problem needs solving?" />
+                  </label>
+                  <label className="block text-sm text-slate-300">Industry
+                    <input required maxLength={120} value={industry} onChange={event => setIndustry(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" placeholder="e.g. Manufacturing, logistics, financial services" />
+                  </label>
+                  <label className="block text-sm text-slate-300">Problem description
+                    <textarea required minLength={20} maxLength={20000} rows={7} value={description} onChange={event => setDescription(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" placeholder="Describe the current situation, desired outcome, affected systems, and what has prevented a solution so far." />
+                  </label>
+                  <label className="block text-sm text-slate-300">Constraints (one per line)
+                    <textarea maxLength={12000} rows={4} value={constraintsText} onChange={event => setConstraintsText(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" placeholder={"Budget, timeline, regulatory requirements, legacy systems, security boundaries…"} />
+                  </label>
+                  <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-5 py-3 font-semibold text-white hover:bg-cyan-500 disabled:opacity-50">{busy ? "Submitting…" : "Submit problem for review"}</button>
+                </form>
+                <aside className="h-fit rounded-2xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">
+                  <h2 className="font-semibold text-white">What happens next</h2>
+                  <ol className="mt-3 list-decimal space-y-2 pl-5 leading-6">
+                    <li>Your submission is stored under your verified business tenant.</li>
+                    <li>An authorized OWNER or ADMIN reviews it.</li>
+                    <li>Only after acceptance can a separate solution job be queued.</li>
+                    <li>Verification and release remain separate gates; a queued job is not proof of a completed solution.</li>
+                  </ol>
+                  <a href="/workspace" className="mt-5 inline-flex text-cyan-300 underline">View your workspace</a>
+                </aside>
+              </section>
+            ) : (
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-xl font-semibold">Problem submissions</h2>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs text-slate-500">{problems.length} shown</span>
+                    <button onClick={() => void loadWorkspace()} disabled={loading} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:border-cyan-600 disabled:opacity-50">Refresh</button>
+                    <a href="/solve" className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-500">New problem</a>
+                  </div>
+                </div>
+                {problems.length === 0 ? (
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center">
+                    <p className="text-slate-300">No problem submissions yet.</p>
+                    <a href="/solve" className="mt-4 inline-flex text-cyan-300 underline">Submit your first business problem</a>
+                  </div>
+                ) : problems.map(problem => (
+                  <article key={problem.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-lg font-semibold text-white">{problem.title}</h3>
+                        <p className="mt-1 text-xs text-slate-500">{problem.industry} · {new Date(problem.created_at).toLocaleString()}</p>
+                      </div>
+                      <span className="rounded-full border border-slate-700 px-3 py-1 text-xs font-semibold text-cyan-200">{problem.status}</span>
+                    </div>
+                    <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-300">{problem.description}</p>
+                    {problem.constraints?.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-400">{problem.constraints.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+                    {problem.solution_job_id && (
+                      <div className="mt-4 rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-xs text-emerald-200">
+                        Solution job: {problem.solution_job_status ?? "QUEUED"} · ID <span className="font-mono">{problem.solution_job_id}</span>
+                      </div>
+                    )}
+                    {isReviewer && !problem.solution_job_id && (problem.status === "RECEIVED" || problem.status === "IN_REVIEW") && (
+                      <div className="mt-5 border-t border-slate-800 pt-4">
+                        <label className="block text-xs text-slate-400">Review notes (optional)
+                          <textarea rows={2} maxLength={2000} value={reviewNotes[problem.id] ?? ""} onChange={event => setReviewNotes(current => ({ ...current, [problem.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white" />
+                        </label>
+                        <button onClick={() => void acceptProblem(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-50">{busyProblemId === problem.id ? "Recording review…" : "Accept for analysis"}</button>
+                      </div>
+                    )}
+                    {isReviewer && !problem.solution_job_id && problem.status === "QUEUED" && (
+                      <div className="mt-5 border-t border-slate-800 pt-4">
+                        <p className="text-xs text-slate-400">Human acceptance is recorded. Create the tenant-scoped solution job as a separate action.</p>
+                        <button onClick={() => void queueSolution(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busyProblemId === problem.id ? "Queueing…" : "Create solution job"}</button>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}
