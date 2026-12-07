@@ -57,6 +57,9 @@ export function NeonAuthPages() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   // Only continue an OAuth authorization when this page was opened with an OAuth request.
   const hasOAuthRequest = params.has("client_id") && params.has("redirect_uri");
+  // Neon's shared Google OAuth credentials are development-only. Enable the
+  // button only after a production Google OAuth client is configured in Neon.
+  const googleSignInEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === "true";
 
   const ensureOrganization = async () => {
     const listResponse = await fetch(NEON_AUTH_URL + "/organization/list", { credentials: "include" });
@@ -288,7 +291,7 @@ export function NeonAuthPages() {
         <p className="text-xs uppercase tracking-[0.22em] text-cyan-300">SolveX Paradox Box</p>
         <h1 className="mt-3 text-2xl font-semibold">{isConsent ? "Authorize SolveX API access" : mode === "sign-up" ? "Create your SolveX account" : "Sign in to SolveX"}</h1>
         <p className="mt-2 text-sm text-slate-400">
-          {isConsent ? "Review the application requesting access before continuing." : mode === "sign-up" ? "Create your SolveX login using your email address." : "Sign in with Google or your SolveX email and password. Your Neon Console login is separate."}
+          {isConsent ? "Review the application requesting access before continuing." : mode === "sign-up" ? "Create your SolveX login using your email address." : "Use your Gmail address or another email with your SolveX password or one-time email code. Your Neon Console login is separate."}
         </p>
         {error && <p role="alert" className="mt-5 rounded-lg border border-rose-800 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</p>}
         {notice && <p role="status" className="mt-5 rounded-lg border border-cyan-800 bg-cyan-950/40 p-3 text-sm text-cyan-200">{notice}</p>}
@@ -335,10 +338,14 @@ export function NeonAuthPages() {
               <label className="block text-sm text-slate-300">Business / workspace name (only needed for a first-time account)
                 <input autoComplete="organization" type="text" maxLength={120} value={organizationName} onChange={event => setOrganizationName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
               </label>
-              <button type="button" onClick={signInWithGoogle} disabled={busy} className="mt-6 w-full rounded-lg border border-slate-600 bg-white px-4 py-3 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50">
-                {busy ? "Connecting to Google…" : "Continue with Google"}
-              </button>
-              <div className="flex items-center gap-3 pt-2 text-xs text-slate-500"><span className="h-px flex-1 bg-slate-700" /><span>or use email and password</span><span className="h-px flex-1 bg-slate-700" /></div>
+              {googleSignInEnabled && (
+                <>
+                  <button type="button" onClick={signInWithGoogle} disabled={busy} className="mt-6 w-full rounded-lg border border-slate-600 bg-white px-4 py-3 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50">
+                    {busy ? "Connecting to Google…" : "Continue with Google"}
+                  </button>
+                  <div className="flex items-center gap-3 pt-2 text-xs text-slate-500"><span className="h-px flex-1 bg-slate-700" /><span>or use email and password</span><span className="h-px flex-1 bg-slate-700" /></div>
+                </>
+              )}
               <form onSubmit={signIn} className="mt-4 space-y-4">
                 <label className="block text-sm text-slate-300">Email
                   <input autoComplete="email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
