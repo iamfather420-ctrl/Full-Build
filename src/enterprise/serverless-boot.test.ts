@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
+import express, { type Express } from "express";
 import type { AddressInfo } from "node:net";
 import type { NextFunction, Request, Response } from "express";
-import { createServer, type Server } from "node:http";
-import enterprisePath from "../../api/enterprise/[...path].js";
+import type { Server } from "node:http";
+import apiPath from "../../api/[...path].js";
 import { test } from "node:test";
 import { authMiddleware } from "../../artifacts/api-server/src/middlewares/authMiddleware.js";
+import { enterpriseRouter } from "./http.js";
 
 const DB_ENV = [
   "DATABASE_URL",
   "NEON_DATABASE_URL",
   "SOLVEX_ENTERPRISE_DATABASE_URL",
   "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+  "SOLVEX_KINETIC_URL",
 ] as const;
 
 function clearDatabaseEnvironment(): Map<string, string | undefined> {
@@ -26,29 +29,48 @@ function restoreDatabaseEnvironment(previous: Map<string, string | undefined>): 
   }
 }
 
-test("enterprise serverless app boots without DB credentials and reports not-ready", async () => {
+async function startServer(app: Express): Promise<Server> {
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  return server;
+}
+
+function serverBase(server: Server): string {
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  return `http://127.0.0.1:${(address as AddressInfo).port}`;
+}
+
+async function stopServer(server: Server | undefined): Promise<void> {
+  if (server?.listening) {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+}
+
+function enterpriseApp(): Express {
+  const app = express();
+  app.use(express.json({ limit: "1mb" }));
+  app.use("/api/enterprise", enterpriseRouter);
+  return app;
+}
+
+test("enterprise router boots without DB credentials and reports not-ready", async () => {
   const previous = clearDatabaseEnvironment();
   let server: Server | undefined;
   try {
-    const { enterpriseApp } = await import("../../api/enterprise/_app.js");
-    server = enterpriseApp.listen(0, "127.0.0.1");
-    await new Promise<void>((resolve, reject) => {
-      server!.once("listening", resolve);
-      server!.once("error", reject);
-    });
-    const address = server.address();
-    assert.ok(address && typeof address !== "string");
-    const response = await fetch(`http://127.0.0.1:${(address as AddressInfo).port}/api/enterprise/readyz`);
+    server = await startServer(enterpriseApp());
+    const response = await fetch(`${serverBase(server)}/api/enterprise/readyz`);
     const body = await response.json() as { status?: string; reason?: string };
     assert.equal(response.status, 503);
     assert.equal(body.status, "not_ready");
     assert.equal(body.reason, "credential_missing");
   } finally {
-    if (server?.listening) {
-      await new Promise<void>((resolve, reject) => {
-        server!.close((error) => error ? reject(error) : resolve());
-      });
-    }
+    await stopServer(server);
     restoreDatabaseEnvironment(previous);
   }
 });
@@ -77,20 +99,34 @@ test("enterprise session middleware fails closed when shared auth storage is una
   }
 });
 
-
-test("Vercel enterprise catch-all preserves POST routing and fail-closed handler responses", async () => {
+test("Vercel shared API gateway fails closed without the Render upstream", async () => {
   const previous = clearDatabaseEnvironment();
   let server: Server | undefined;
   try {
-    server = createServer((req, res) => enterprisePath(req as Request, res as Response));
-    server.listen(0, "127.0.0.1");
-    await new Promise<void>((resolve, reject) => {
-      server!.once("listening", resolve);
-      server!.once("error", reject);
-    });
-    const address = server.address();
-    assert.ok(address && typeof address !== "string");
-    const base = `http://127.0.0.1:${(address as AddressInfo).port}`;
+    const app = express();
+    app.use(express.json({ limit: "1mb" }));
+    app.use((req, res) => apiPath(req, res));
+    server = await startServer(app);
+    const base = serverBase(server);
+    const response = await fetch(`${base}/api/enterprise/readyz`);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { state: "KINETIC_UPSTREAM_NOT_CONFIGURED" });
+
+    const unknown = await fetch(`${base}/api/unknown`);
+    assert.equal(unknown.status, 404);
+    assert.deepEqual(await unknown.json(), { state: "API_ROUTE_NOT_FOUND" });
+  } finally {
+    await stopServer(server);
+    restoreDatabaseEnvironment(previous);
+  }
+});
+
+test("enterprise router preserves POST routing and fail-closed handler responses", async () => {
+  const previous = clearDatabaseEnvironment();
+  let server: Server | undefined;
+  try {
+    server = await startServer(enterpriseApp());
+    const base = serverBase(server);
 
     const initialize = await fetch(`${base}/api/enterprise/nodes/initialize`, {
       method: "POST",
@@ -115,29 +151,17 @@ test("Vercel enterprise catch-all preserves POST routing and fail-closed handler
       reason: "A valid tenant-bound enrollment token is required.",
     });
   } finally {
-    if (server?.listening) {
-      await new Promise<void>((resolve, reject) => {
-        server!.close((error) => error ? reject(error) : resolve());
-      });
-    }
+    await stopServer(server);
     restoreDatabaseEnvironment(previous);
   }
 });
-
 
 test("public node enrollment page rejects script-breaking query tokens", async () => {
   const previous = clearDatabaseEnvironment();
   let server: Server | undefined;
   try {
-    server = createServer((req, res) => enterprisePath(req as Request, res as Response));
-    server.listen(0, "127.0.0.1");
-    await new Promise<void>((resolve, reject) => {
-      server!.once("listening", resolve);
-      server!.once("error", reject);
-    });
-    const address = server.address();
-    assert.ok(address && typeof address !== "string");
-    const base = `http://127.0.0.1:${(address as AddressInfo).port}`;
+    server = await startServer(enterpriseApp());
+    const base = serverBase(server);
     const attack = '</script><script>globalThis.__solvex_xss_probe__=1</script><script>';
     const malicious = await fetch(`${base}/api/enterprise/node-enroll?token=${encodeURIComponent(attack)}`);
     const maliciousHtml = await malicious.text();
@@ -154,11 +178,7 @@ test("public node enrollment page rejects script-breaking query tokens", async (
     assert.equal(valid.status, 200);
     assert.ok(validHtml.includes(JSON.stringify(validToken)));
   } finally {
-    if (server?.listening) {
-      await new Promise<void>((resolve, reject) => {
-        server!.close((error) => error ? reject(error) : resolve());
-      });
-    }
+    await stopServer(server);
     restoreDatabaseEnvironment(previous);
   }
 });
