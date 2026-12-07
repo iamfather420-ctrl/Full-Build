@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { proxyKineticRequest } from "../_kinetic-proxy.js";
+import { proxyKineticRequest } from "../../src/api/kineticProxy.js";
 
 export default function authPath(req: Request, res: Response) {
   const url = new URL(req.url ?? "/", "http://localhost");
