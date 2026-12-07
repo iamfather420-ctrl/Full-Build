@@ -194,6 +194,11 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   assert.equal(body.tetherNetwork?.proof_boundary?.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
   assert.equal(body.catalogExecution?.contract, "SOLVEX_CATALOG_TRACK_EXECUTION_V1");
   assert.equal(body.catalogExecution?.verification, "NOT_VERIFIED");
+  assert.equal(body.catalogExecution?.tetherNodeExecution?.contract, "SOLVEX_DECLARED_NODE_EXECUTION_V1");
+  assert.equal(body.catalogExecution?.tetherNodeExecution?.basis, "TETHER_BUBBLE_PROPAGATION");
+  for (const node of body.catalogExecution?.tetherNodeExecution?.nodes ?? []) {
+    if (node.executed) assert.ok(body.catalogExecution.executedNodeIds.includes(node.nodeId));
+  }
   assert.equal(body.catalogExecution?.releaseAuthorization, "BLOCKED");
   assert.equal(body.catalogExecution?.sixthPathway?.status, "ADMITTED");
   assert.equal(body.catalogExecution?.sixthPathway?.observedNode, "DN-25");
@@ -526,4 +531,19 @@ test("54 logical Tether nodes synchronize through one bounded physical worker", 
   assert.equal(receipt.semanticProof, false);
   assert.equal(receipt.factualVerification, "UNVERIFIED");
   assert.equal(receipt.releaseAuthorization, "BLOCKED");
+});
+
+
+test("Tether Bubble preserves Kinetic resolver-selected paradox IDs", () => {
+  const network = runTetherNetwork(
+    { title: "generic problem", description: "No lexical match is required after the resolver selected these exact corpus keys.", category: "general" },
+    [],
+    ["DH-P-027", "DFRL-P-006"],
+  );
+  const resolverActivations = network.paradox_activations
+    .filter((item: any) => item.activation_basis === "KINETIC_RESOLVER_KEY")
+    .map((item: any) => item.id)
+    .sort();
+  assert.deepEqual(resolverActivations, ["DFRL-P-006", "DH-P-027"]);
+  assert.equal(network.corpus.activated, 2);
 });

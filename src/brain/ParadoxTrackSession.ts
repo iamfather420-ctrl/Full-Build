@@ -254,11 +254,11 @@ export function refuseUnverifiedLearningAdmission(content: string): { admitted: 
 export async function runDeclaredNodeExecutions(input: {
   tenantId: string;
   nodeIds: readonly string[];
-  basis: "EXPLICIT_DOMAIN_ADAPTER";
+  basis: "EXPLICIT_DOMAIN_ADAPTER" | "TETHER_BUBBLE_PROPAGATION";
   execute: (nodeId: string) => Promise<NodeActivationResult & { executed?: boolean; evidence?: unknown }>;
 }): Promise<{
   contract: "SOLVEX_DECLARED_NODE_EXECUTION_V1";
-  basis: "EXPLICIT_DOMAIN_ADAPTER";
+  basis: "EXPLICIT_DOMAIN_ADAPTER" | "TETHER_BUBBLE_PROPAGATION";
   edgeContract: "NOT_A_NEW_TETHER_PATHWAY";
   verification: "NOT_VERIFIED";
   releaseAuthorization: "BLOCKED";

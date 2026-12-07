@@ -5,7 +5,7 @@ import { NodeRegistry } from "../../../../src/nodes/NodeRegistry";
 
 type ParadoxRecord = { id: string; name: string; domain: string; text: string; source: string; scope: string };
 type NodeRecord = { id: string; name: string; category: string; purpose: string; mode: string };
-type Activation = { id: string; score: number; matched_terms: string[]; named_matched_terms: string[]; status: "ACTIVATED" | "DORMANT"; activation_basis: "CORPUS_DERIVED_MATCH" | "NONE" };
+type Activation = { id: string; score: number; matched_terms: string[]; named_matched_terms: string[]; status: "ACTIVATED" | "DORMANT"; activation_basis: "CORPUS_DERIVED_MATCH" | "KINETIC_RESOLVER_KEY" | "NONE" };
 type EvidenceHypothesis = { id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string };
 
 const STOP = new Set([
@@ -152,8 +152,9 @@ export function runUniversalTriggers(problem: { title: string; description: stri
   };
 }
 
-export function runTetherNetwork(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = []) {
+export function runTetherNetwork(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = [], resolverSelectedParadoxIds: readonly string[] = []) {
   const paradoxes = corpus();
+  const resolverSelected = new Set(resolverSelectedParadoxIds.filter((id) => paradoxes.some((paradox) => paradox.id === id)));
   const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
   const nodes = NodeRegistry.getInstance().getAllNodes() as NodeRecord[];
   if (nodes.length !== 54 || new Set(nodes.map((n) => n.id)).size !== 54) {
@@ -179,14 +180,16 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     // not merely a generic phrase buried in its formal description.
     const namedTerms = tokens([p.id, p.name, p.domain].join(" "));
     const namedMatched = overlap(discriminatingProblemTerms, namedTerms);
-    const activated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
+    const resolverSelectedKey = resolverSelected.has(p.id);
+    const corpusActivated = matched.length >= minimumDistinctSignals && namedMatched.length >= 1;
+    const activated = corpusActivated || resolverSelectedKey;
     return {
       id: p.id,
       score: matched.length,
       matched_terms: matched,
       named_matched_terms: namedMatched,
       status: activated ? "ACTIVATED" : "DORMANT",
-      activation_basis: activated ? "CORPUS_DERIVED_MATCH" : "NONE",
+      activation_basis: resolverSelectedKey ? "KINETIC_RESOLVER_KEY" : corpusActivated ? "CORPUS_DERIVED_MATCH" : "NONE",
     };
   });
   const active = paradoxStates.filter((p) => p.status === "ACTIVATED");
@@ -226,8 +229,10 @@ export function runTetherNetwork(problem: { title: string; description: string; 
       message: { activation_score: activation.score, status: activation.status },
       state_before: { status: "DORMANT", score: 0 },
       state_after: { status: activation.status, score: activation.score },
-      response: "ACTIVATED_BY_TOKEN_OVERLAP",
-      semantics: "OBSERVED_DETERMINISTIC_ROUTING_EVENT_NOT_FREE_FORM_REASONING",
+      response: activation.activation_basis === "KINETIC_RESOLVER_KEY" ? "ACTIVATED_BY_KINETIC_RESOLVER_KEY" : "ACTIVATED_BY_TOKEN_OVERLAP",
+      semantics: activation.activation_basis === "KINETIC_RESOLVER_KEY"
+        ? "PRESERVED_EXACT_KINETIC_RESOLVER_SELECTION; ROUTING_SIGNAL_NOT_PROOF"
+        : "OBSERVED_DETERMINISTIC_ROUTING_EVENT_NOT_FREE_FORM_REASONING",
     });
   }
   const nodeStates = new Map<string, { score: number; matched_terms: Set<string>; fired_by: Set<string> }>();
@@ -287,7 +292,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     domain_adapter: null,
     status: active.length && activatedNodes.length ? "ACTIVATION_PROPAGATED" : "NO_RELEVANT_ACTIVATION",
     execution_semantics: "CONCURRENT_PROBLEM_CONDITIONED_ACTIVATION_WITH_NODE_PROPAGATION",
-    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH", maxDocumentFrequency, minimumDistinctSignals, requiresNamedOrDomainMatch: true, discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
+    corpus: { considered: paradoxes.length, activated: active.length, dormant: paradoxes.length - active.length, composition: { dfrl: 88, dh: 32 }, activationPolicy: { method: "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH", maxDocumentFrequency, minimumDistinctSignals, requiresNamedOrDomainMatch: true, resolverSelectedParadoxIds: [...resolverSelected].sort(), discriminatingInputTerms: [...discriminatingProblemTerms].sort() } },
     brain: { canonical_nodes: nodes.length, activated_nodes: activatedNodes.length, activated_node_ids: activatedNodes.map((n) => n.id) },
     tether_bubble: {
       event_links: tetherEvents.length,

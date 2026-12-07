@@ -5,12 +5,20 @@ import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuris
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater, ingestUniversalTriggers } from "../lib/paradox-eater";
 import { coerceUniversalSubmission, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
-import { refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
+import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage, deliverProvedJit } from "../lib/customer-workspace";
 
 const router = Router();
+
+function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeuristic>): string[] {
+  const ids = [assessment.primaryKey, assessment.secondaryKey].flatMap((key) => {
+    const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
+    return match ? [match[0]] : [];
+  });
+  return [...new Set(ids)].sort();
+}
 
 function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
   const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
@@ -22,15 +30,37 @@ function executionAuth(req: { header(name: string): string | undefined }): "auth
   return "authorized";
 }
 
-async function executeSelectedCatalog(tenantId: string, activatedParadoxIds: readonly string[]) {
-  return runSelectedParadoxTracks({
+async function executeSelectedCatalog(tenantId: string, activatedParadoxIds: readonly string[], activatedNodeIds: readonly string[] = []) {
+  const execute = async (nodeId: string) => {
+    const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
+    return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
+  };
+  const catalog = await runSelectedParadoxTracks({ tenantId, activatedParadoxIds, execute });
+  // Catalog tracks and Tether Bubble propagation are two views of one execution flow.
+  // Do not execute a node again if a selected catalog track already attempted it.
+  const catalogAttemptedNodeIds = new Set(catalog.tracks.flatMap((track) => track.nodes.map((node) => node.nodeId)));
+  const tetherNodeExecution = await runDeclaredNodeExecutions({
     tenantId,
-    activatedParadoxIds,
-    execute: async (nodeId) => {
-      const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
-      return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
-    },
+    nodeIds: activatedNodeIds.filter((nodeId) => !catalogAttemptedNodeIds.has(nodeId)),
+    basis: "TETHER_BUBBLE_PROPAGATION",
+    execute,
   });
+  const executedNodeIds = [...new Set([...catalog.executedNodeIds, ...tetherNodeExecution.executedNodeIds])].sort();
+  const failedNodeIds = [...new Set([
+    ...catalog.failedNodeIds,
+    ...tetherNodeExecution.nodes.filter((node) => !node.executed).map((node) => node.nodeId),
+  ])].sort();
+  return {
+    ...catalog,
+    status: catalog.status === "NO_CATALOG_TRACK_SELECTED" && executedNodeIds.length > 0
+      ? "TRACKS_EXECUTED" as const
+      : catalog.status,
+    catalogExecutedNodeIds: catalog.executedNodeIds,
+    executedNodeIds,
+    failedNodeIds,
+    executorCallCount: catalog.executorCallCount + tetherNodeExecution.nodes.length,
+    tetherNodeExecution,
+  };
 }
 
 function paradoxDidExecute(catalog: { status: string; executedNodeIds: readonly string[] }): boolean {
@@ -148,9 +178,24 @@ router.post("/kinetic/problems", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const submission = coerceUniversalSubmission(req.body);
-    const receipt = solveUniversally(submission);
+    const routingAssessment = resolveHeuristic({
+      title: `${submission.title}\n\n${submission.description}`,
+      category: submission.category ?? "unspecified",
+      entropy: 0,
+      ageMs: 0,
+    });
+    const paradoxEater = ingestWithParadoxEater(
+      { title: submission.title, description: submission.description, category: submission.category ?? "unspecified" },
+      submission.hypotheses ?? [],
+      resolverSelectedParadoxIds(routingAssessment),
+    );
+    const receipt = solveUniversally(submission, paradoxEater);
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
-    const catalogExecution = await executeSelectedCatalog(receipt.tenantId, receipt.paradoxEater.activatedParadoxIds);
+    const catalogExecution = await executeSelectedCatalog(
+      receipt.tenantId,
+      receipt.paradoxEater.activatedParadoxIds,
+      paradoxEater.tetherNetwork.node_activations.map((node: { id: string }) => node.id),
+    );
     const executed = paradoxDidExecute(catalogExecution);
     const sandboxVerification = executed
       ? await verifySolutionOnly(universalSandboxPacket(
@@ -211,9 +256,19 @@ router.get(["/", "/customer"], (_req, res) => {
 });
 
 async function runCustomerProof(problem: { title: string; description: string; category: string }) {
-  const paradoxEater = ingestWithParadoxEater(problem);
+  const routingAssessment = resolveHeuristic({
+    title: `${problem.title}\n\n${problem.description}`,
+    category: problem.category,
+    entropy: 0,
+    ageMs: 0,
+  });
+  const paradoxEater = ingestWithParadoxEater(problem, [], resolverSelectedParadoxIds(routingAssessment));
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
-  const catalogExecution = await executeSelectedCatalog(universal.tenantId, universal.paradoxEater.activatedParadoxIds);
+  const catalogExecution = await executeSelectedCatalog(
+    universal.tenantId,
+    universal.paradoxEater.activatedParadoxIds,
+    paradoxEater.tetherNetwork.node_activations.map((node: { id: string }) => node.id),
+  );
   return sealCustomerProof({
     problem,
     solution: universal.solution,
@@ -321,7 +376,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const hypotheses = (rawHypotheses ?? []) as Array<{ id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string }>;
   const input: ParadoxState = { title: `${title}\n\n${description}`, category, entropy: 0, ageMs: 0 };
   const heuristic = resolveHeuristic(input);
-  const paradoxEater = ingestWithParadoxEater(problem, hypotheses);
+  const paradoxEater = ingestWithParadoxEater(problem, hypotheses, resolverSelectedParadoxIds(heuristic));
   const tetherNetwork = paradoxEater.tetherNetwork;
   let universalEngine;
   try {
@@ -352,6 +407,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
   const catalogExecution = await executeSelectedCatalog(
     universalEngine.tenantId,
     universalEngine.paradoxEater.activatedParadoxIds,
+    tetherNetwork.node_activations.map((node: { id: string }) => node.id),
   );
   const executed = paradoxDidExecute(catalogExecution);
   const solution = universalEngine.solution;
@@ -372,6 +428,15 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
         evidenceSha256: node.evidenceSha256,
       })),
     })),
+    tetherNodeExecution: {
+      basis: catalogExecution.tetherNodeExecution.basis,
+      nodes: catalogExecution.tetherNodeExecution.nodes.map((node) => ({
+        nodeId: node.nodeId,
+        disposition: node.disposition,
+        inputSha256: node.inputSha256,
+        outputSha256: node.outputSha256,
+      })),
+    },
   })).digest("hex");
   const tetherSynchronization = await triggerConsensusProbe(tetherTraceDigest);
   const creativeSolutionProtocol = {
