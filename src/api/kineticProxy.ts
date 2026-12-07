@@ -27,7 +27,9 @@ function requestBody(req: Request): BodyInit | undefined {
   if (["GET", "HEAD"].includes(req.method.toUpperCase())) return undefined;
   if (req.body === undefined || req.body === null) return undefined;
   if (typeof req.body === "string") return req.body;
-  if (Buffer.isBuffer(req.body)) return req.body;
+  // These proxied endpoints accept JSON; normalize any raw Buffer to UTF-8
+  // rather than passing Node's Buffer generic through the Fetch BodyInit type.
+  if (Buffer.isBuffer(req.body)) return req.body.toString("utf8");
   return JSON.stringify(req.body);
 }
 
