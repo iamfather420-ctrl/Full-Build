@@ -6,6 +6,12 @@ on:
   push:
     branches: [main, fix/46-gate-baseline-lifecycle-sandbox, fix/enterprise-remote-worker-dispatch-20261202, fix/enterprise-worker-db-isolation-20261202]
 
+# This workflow migrates a shared disposable Neon endpoint. Serialize runs per PR/ref
+# so separate commits cannot race the same migration branch.
+concurrency:
+  group: solvex-enterprise-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   packages: write
