@@ -5,7 +5,7 @@ export function PublicSolvexLanding() {
     <main className="min-h-screen bg-[#030817] text-white">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
         <a href="/solvex" className="text-xl font-black tracking-[0.18em] text-white">SOLVEX</a>
-        <a href="/api/login" className="rounded-lg border border-cyan-400/50 px-4 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-400/10">Secure workspace sign in</a>
+        <a href="/workspace" className="rounded-lg border border-cyan-400/50 px-4 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-400/10">Open workspace</a>
       </header>
       <section className="mx-auto max-w-7xl px-4 pb-12 pt-4 sm:px-6">
         <div className="overflow-hidden rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-slate-950 via-[#071b35] to-[#030817] px-6 py-16 text-center shadow-[0_0_70px_rgba(14,165,233,0.12)] sm:px-12 sm:py-24">
@@ -19,7 +19,10 @@ export function PublicSolvexLanding() {
           <p className="mx-auto mt-5 max-w-3xl text-base leading-7 text-slate-300 sm:text-lg">
             Bring a real enterprise problem. SOLVEX works toward a factual solution, supported by evidence and proof, with just-in-time software tailored to the customer’s business.
           </p>
-          <a href="/api/login" className="mt-8 inline-flex rounded-xl bg-cyan-500 px-7 py-3 font-bold text-slate-950 transition hover:bg-cyan-300">Enter the SOLVEX workspace</a>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <a href="/solve" className="inline-flex rounded-xl bg-cyan-500 px-7 py-3 font-bold text-slate-950 transition hover:bg-cyan-300">Solve a business problem</a>
+            <a href="/workspace" className="inline-flex rounded-xl border border-cyan-400/50 px-7 py-3 font-bold text-cyan-100 transition hover:bg-cyan-400/10">Enter the SOLVEX workspace</a>
+          </div>
         </div>
         <section className="grid gap-5 border-t border-slate-800 py-10 sm:grid-cols-3">
           <article className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">

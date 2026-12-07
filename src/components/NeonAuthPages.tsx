@@ -21,6 +21,7 @@ type AuthExtension = {
   };
   signIn: {
     emailOtp(input: { email: string; otp: string }): Promise<{ data?: { redirect?: boolean } | null; error?: { message?: string } | null }>;
+    social(input: { provider: "google"; callbackURL: string }): Promise<{ data?: unknown; error?: { message?: string } | null }>;
   };
   signUp: {
     email(input: { email: string; password: string; name: string }): Promise<{ data?: { user?: { id: string; email: string }; token?: string | null } | null; error?: { message?: string } | null }>;
@@ -42,7 +43,7 @@ export function NeonAuthPages() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [name, setName] = useState("");
-  const [organizationName, setOrganizationName] = useState("");
+  const [organizationName, setOrganizationName] = useState(() => new URLSearchParams(window.location.search).get("solvex_workspace") ?? "");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -56,6 +57,9 @@ export function NeonAuthPages() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   // Only continue an OAuth authorization when this page was opened with an OAuth request.
   const hasOAuthRequest = params.has("client_id") && params.has("redirect_uri");
+  // Neon's shared Google OAuth credentials are development-only. Enable the
+  // button only after a production Google OAuth client is configured in Neon.
+  const googleSignInEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === "true";
 
   const ensureOrganization = async () => {
     const listResponse = await fetch(NEON_AUTH_URL + "/organization/list", { credentials: "include" });
@@ -121,6 +125,23 @@ export function NeonAuthPages() {
     }
     return () => { alive = false; };
   }, [isConsent, params, hasOAuthRequest]);
+
+  const signInWithGoogle = async () => {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const callback = new URL(window.location.href);
+      if (organizationName.trim()) callback.searchParams.set("solvex_workspace", organizationName.trim());
+      const result = await auth.signIn.social({
+        provider: "google",
+        // Preserve the OAuth authorization request and optional first-workspace
+        // name so Neon Auth can resume the exact SOLVEX callback.
+        callbackURL: callback.toString(),
+      });
+      if (result.error) setError(result.error.message || "Google sign-in could not be started.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in could not be started.");
+    } finally { setBusy(false); }
+  };
 
   const signIn = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -270,7 +291,7 @@ export function NeonAuthPages() {
         <p className="text-xs uppercase tracking-[0.22em] text-cyan-300">SolveX Paradox Box</p>
         <h1 className="mt-3 text-2xl font-semibold">{isConsent ? "Authorize SolveX API access" : mode === "sign-up" ? "Create your SolveX account" : "Sign in to SolveX"}</h1>
         <p className="mt-2 text-sm text-slate-400">
-          {isConsent ? "Review the application requesting access before continuing." : mode === "sign-up" ? "Create your SolveX login using your email address." : "Sign in with your SolveX application account. Your Neon Console login is separate."}
+          {isConsent ? "Review the application requesting access before continuing." : mode === "sign-up" ? "Create your SolveX login using your email address." : "Use your Gmail address or another email with your SolveX password or one-time email code. Your Neon Console login is separate."}
         </p>
         {error && <p role="alert" className="mt-5 rounded-lg border border-rose-800 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</p>}
         {notice && <p role="status" className="mt-5 rounded-lg border border-cyan-800 bg-cyan-950/40 p-3 text-sm text-cyan-200">{notice}</p>}
@@ -287,9 +308,6 @@ export function NeonAuthPages() {
                 </label>
                 <label className="block text-sm text-slate-300">Email
                   <input autoComplete="email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
-                </label>
-                <label className="block text-sm text-slate-300">Business / workspace name (only if creating a new workspace)
-                  <input autoComplete="organization" type="text" maxLength={120} value={organizationName} onChange={e=>setOrganizationName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
                 </label>
                 <label className="block text-sm text-slate-300">Create password
                   <input autoComplete="new-password" type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
@@ -316,7 +334,19 @@ export function NeonAuthPages() {
                 <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Updating password…" : "Reset password"}</button>
               </form>
             ) : (
-              <form onSubmit={signIn} className="mt-6 space-y-4">
+              <>
+              <label className="block text-sm text-slate-300">Business / workspace name (only needed for a first-time account)
+                <input autoComplete="organization" type="text" maxLength={120} value={organizationName} onChange={event => setOrganizationName(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
+              </label>
+              {googleSignInEnabled && (
+                <>
+                  <button type="button" onClick={signInWithGoogle} disabled={busy} className="mt-6 w-full rounded-lg border border-slate-600 bg-white px-4 py-3 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50">
+                    {busy ? "Connecting to Google…" : "Continue with Google"}
+                  </button>
+                  <div className="flex items-center gap-3 pt-2 text-xs text-slate-500"><span className="h-px flex-1 bg-slate-700" /><span>or use email and password</span><span className="h-px flex-1 bg-slate-700" /></div>
+                </>
+              )}
+              <form onSubmit={signIn} className="mt-4 space-y-4">
                 <label className="block text-sm text-slate-300">Email
                   <input autoComplete="email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
                 </label>
@@ -325,6 +355,7 @@ export function NeonAuthPages() {
                 </label>
                 <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Working…" : "Sign in"}</button>
               </form>
+              </>
             )}
             {!recoveryMode && <button type="button" onClick={() => { setMode(mode === "sign-in" ? "sign-up" : "sign-in"); setError(""); setNotice(""); setNeedsVerification(false); }} disabled={busy} className="mt-4 w-full text-sm text-cyan-300 underline disabled:opacity-40">
               {mode === "sign-in" ? "Create a SolveX account" : "Already have an account? Sign in"}

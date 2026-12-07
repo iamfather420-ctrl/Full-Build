@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "./worker.js";
+import { dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError, probeEnterpriseWorkerReadiness, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "./worker.js";
 
 const JOB = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -97,4 +97,35 @@ test("worker accepts only a request job ID matching the signed dispatch target",
   assert.equal(workerRequestJobIdMatches({}, JOB), false);
   assert.equal(workerRequestJobIdMatches(null, JOB), false);
   assert.equal(workerAuthorityBodyRejected({ tenant_id: "tenant-forged", job_id: JOB }), true);
+});
+
+test("worker readiness requires its own configured health contract", async () => {
+  await withWorker(async request => {
+    assert.equal(request.method, "GET");
+    assert.equal(new URL(request.url).pathname, "/healthz");
+    return {
+      status: 200,
+      body: { status: "configured", readiness: "NOT_LIVE_VERIFIED", worker_id: "test-worker", missing: [] },
+    };
+  }, async () => {
+    const result = await probeEnterpriseWorkerReadiness();
+    assert.equal(result.status, "CONFIGURED");
+    assert.equal(result.readiness, "NOT_LIVE_VERIFIED");
+    assert.equal(result.worker_id, "test-worker");
+  });
+});
+
+test("worker readiness fails closed when trust configuration is missing", async () => {
+  await withWorker(async request => {
+    assert.equal(new URL(request.url).pathname, "/healthz");
+    return {
+      status: 503,
+      body: { status: "blocked", reason: "WORKER_TRUST_CONFIG_MISSING", missing: ["SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS"] },
+    };
+  }, async () => {
+    const result = await probeEnterpriseWorkerReadiness();
+    assert.equal(result.status, "BLOCKED");
+    assert.equal(result.state, "WORKER_TRUST_CONFIG_MISSING");
+    assert.deepEqual(result.missing, ["SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS"]);
+  });
 });

@@ -1,3 +1,4 @@
+import "pino-http";
 import * as oidc from "openid-client";
 import { type Request, type Response, type NextFunction } from "express";
 import type { AuthUser } from "../../../../lib/api-zod/src/generated/types/authUser.js";

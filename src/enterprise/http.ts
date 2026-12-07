@@ -19,7 +19,7 @@ import {
   getEnterpriseSourceArtifactForVerifier,
   recordEnterpriseIntegrityAssessment,
 } from "./solution-jobs.js";
-import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
+import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, probeEnterpriseWorkerReadiness, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
 
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -421,6 +421,21 @@ enterpriseRouter.get("/problems", async (req, res) => {
   }
 });
 
+enterpriseRouter.get("/worker/readiness", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "WORKER_READINESS_AUTHORITY_REQUIRED" });
+    return;
+  }
+  const worker = await probeEnterpriseWorkerReadiness();
+  res.status(200).json({ state: "WORKER_READINESS", worker });
+});
+
 /** Human review is a separate, explicit authorization step; intake never auto-queues work. */
 enterpriseRouter.post("/problems/:problemId/review", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
@@ -483,6 +498,11 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
     return;
   }
   try {
+    const workerReadiness = await probeEnterpriseWorkerReadiness();
+    if (workerReadiness.status !== "CONFIGURED") {
+      res.status(503).json({ state: "WORKER_NOT_READY", worker_readiness: workerReadiness });
+      return;
+    }
     const job = await createEnterpriseSolutionJob(
       { tenantId: principal.tenantId, userId: principal.userId },
       req.params.problemId,
@@ -492,6 +512,7 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
       job,
       pipeline_stages_initialized: job.initialized_stages,
       worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
+      worker_readiness: workerReadiness,
       next_step: "SEPARATELY_AUTHENTICATED_TENANT_ISOLATED_WORKER_REQUIRED",
     });
   } catch (error) {

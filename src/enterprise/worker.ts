@@ -250,6 +250,55 @@ export function enterpriseWorkerRemoteConfigured(): boolean {
   return enterpriseWorkerUrl() !== null;
 }
 
+export type EnterpriseWorkerReadiness = {
+  status: "CONFIGURED" | "BLOCKED";
+  state: string;
+  readiness?: string;
+  worker_id?: string;
+  missing: string[];
+};
+
+/** Check the isolated worker's own health contract; a URL alone is not readiness. */
+export async function probeEnterpriseWorkerReadiness(): Promise<EnterpriseWorkerReadiness> {
+  const base = enterpriseWorkerUrl();
+  if (!base) {
+    return { status: "BLOCKED", state: "WORKER_URL_NOT_CONFIGURED", missing: ["SOLVEX_ENTERPRISE_WORKER_URL"] };
+  }
+  try {
+    const response = await fetch(new URL("/healthz", base), {
+      method: "GET",
+      headers: { accept: "application/json" },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+    const missing = Array.isArray(payload.missing)
+      ? payload.missing.filter((item): item is string => typeof item === "string")
+      : [];
+    if (response.ok && payload.status === "configured") {
+      return {
+        status: "CONFIGURED",
+        state: "WORKER_CONFIGURATION_PRESENT",
+        readiness: typeof payload.readiness === "string" ? payload.readiness : "NOT_LIVE_VERIFIED",
+        worker_id: typeof payload.worker_id === "string" ? payload.worker_id : undefined,
+        missing: [],
+      };
+    }
+    return {
+      status: "BLOCKED",
+      state: typeof payload.reason === "string" ? payload.reason
+        : typeof payload.state === "string" ? payload.state
+        : "WORKER_NOT_READY",
+      readiness: typeof payload.readiness === "string" ? payload.readiness : undefined,
+      worker_id: typeof payload.worker_id === "string" ? payload.worker_id : undefined,
+      missing,
+    };
+  } catch {
+    return { status: "BLOCKED", state: "WORKER_HEALTH_UNAVAILABLE", missing: [] };
+  }
+}
+
 /** Forward the exact one-time token to the worker; never verify or consume it in the web process. */
 export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: string) {
   const base = enterpriseWorkerUrl();

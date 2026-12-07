@@ -27,7 +27,7 @@ function setOidcCookie(res: Response, name: string, value: string) {
   res.cookie(name, value, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: OIDC_COOKIE_TTL });
 }
 function getSafeReturnTo(value: unknown): string {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/";
+  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/workspace";
 }
 
 router.get("/auth/user", (req: Request, res: Response) => {
@@ -44,24 +44,30 @@ router.get("/auth/tenant-session", (req: Request, res: Response) => {
 });
 
 router.get("/login", async (req: Request, res: Response) => {
-  const config = await getOidcConfig();
-  const callbackUrl = `${getOrigin(req)}/api/callback`;
-  const state = oidc.randomState();
-  const nonce = oidc.randomNonce();
-  const codeVerifier = oidc.randomPKCECodeVerifier();
-  const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
-  const resource = process.env.OIDC_RESOURCE_URL;
-  if (!resource) throw new Error("OIDC_RESOURCE_URL must identify the protected SolveX API resource.");
-  const redirectTo = oidc.buildAuthorizationUrl(config, {
-    redirect_uri: callbackUrl, resource, scope: "openid email profile offline_access",
-    code_challenge: codeChallenge, code_challenge_method: "S256",
-    prompt: "login", state, nonce,
-  });
-  setOidcCookie(res, "code_verifier", codeVerifier);
-  setOidcCookie(res, "nonce", nonce);
-  setOidcCookie(res, "state", state);
-  setOidcCookie(res, "return_to", getSafeReturnTo(req.query.returnTo));
-  res.redirect(redirectTo.href);
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const config = await getOidcConfig();
+    const callbackUrl = `${getOrigin(req)}/api/callback`;
+    const state = oidc.randomState();
+    const nonce = oidc.randomNonce();
+    const codeVerifier = oidc.randomPKCECodeVerifier();
+    const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
+    const resource = process.env.OIDC_RESOURCE_URL;
+    if (!resource) throw new Error("OIDC_RESOURCE_URL must identify the protected SolveX API resource.");
+    const redirectTo = oidc.buildAuthorizationUrl(config, {
+      redirect_uri: callbackUrl, resource, scope: "openid email profile offline_access",
+      code_challenge: codeChallenge, code_challenge_method: "S256",
+      prompt: "login", state, nonce,
+    });
+    setOidcCookie(res, "code_verifier", codeVerifier);
+    setOidcCookie(res, "nonce", nonce);
+    setOidcCookie(res, "state", state);
+    setOidcCookie(res, "return_to", getSafeReturnTo(req.query.returnTo));
+    res.redirect(redirectTo.href);
+  } catch (error) {
+    req.log?.error({ err: error, requestId: req.id }, "Neon OIDC login could not start");
+    if (!res.headersSent) res.status(503).json({ error: "OIDC_LOGIN_UNAVAILABLE", request_id: req.id });
+  }
 });
 router.get("/callback", async (req: Request, res: Response) => {
   try {
@@ -160,13 +166,19 @@ router.get("/callback", async (req: Request, res: Response) => {
   }
 });
 router.get("/logout", async (req: Request, res: Response) => {
-  const config = await getOidcConfig();
-  const origin = getOrigin(req);
-  await clearSession(res, getSessionId(req));
-  const endSessionUrl = oidc.buildEndSessionUrl(config, {
-    client_id: OIDC_CLIENT_ID, post_logout_redirect_uri: origin,
-  });
-  res.redirect(endSessionUrl.href);
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const config = await getOidcConfig();
+    const origin = getOrigin(req);
+    await clearSession(res, getSessionId(req));
+    const endSessionUrl = oidc.buildEndSessionUrl(config, {
+      client_id: OIDC_CLIENT_ID, post_logout_redirect_uri: origin,
+    });
+    res.redirect(endSessionUrl.href);
+  } catch (error) {
+    req.log?.error({ err: error, requestId: req.id }, "Neon OIDC logout could not complete");
+    if (!res.headersSent) res.status(503).json({ error: "OIDC_LOGOUT_UNAVAILABLE", request_id: req.id });
+  }
 });
 router.post("/mobile-auth/token-exchange", async (req: Request, res: Response) => {
   const parsed = ExchangeMobileAuthorizationCodeBody.safeParse(req.body);
