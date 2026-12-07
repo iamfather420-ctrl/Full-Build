@@ -1,12 +1,9 @@
-import type { Request, Response } from 'express';
-import handler from './_app.js';
+import type { Request, Response } from "express";
+import { proxyKineticRequest } from "../_kinetic-proxy.js";
 
-/**
- * Explicit Vercel function entry point for the authenticated enterprise
- * session boundary. Normalize the path before entering the shared Express app.
- */
+/** Explicit same-origin entry point for the authenticated enterprise session boundary. */
 export default function session(req: Request, res: Response) {
-  const url = new URL(req.url ?? '/', 'http://localhost');
+  const url = new URL(req.url ?? "/", "http://localhost");
   req.url = `/api/enterprise/session${url.search}`;
-  return handler(req, res);
+  return proxyKineticRequest(req, res);
 }
