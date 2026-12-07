@@ -77,6 +77,11 @@ test("universal intake route does not require an industry selection", async () =
     authorization: { distribution: string };
     domainAdapter: { invoked: boolean };
     catalogExecution: { status: string; executedNodeIds: string[]; verification: string };
+    verification: { structuralIntegrity: string; factualVerification: string; blockers: string[] };
+    sandboxVerification: { status: string; accepted: boolean; factualVerification: string; releaseAuthorization: string };
+    paradoxExecution: { status: string; catalogStatus: string; executedNodeIds: string[] };
+    success: boolean;
+    status: string;
     learningAdmission: { admitted: boolean };
   };
   assert.equal(body.classification.primaryDomain, "GENERAL_PURPOSE");
@@ -89,6 +94,14 @@ test("universal intake route does not require an industry selection", async () =
   assert.equal(body.catalogExecution.status, "NO_CATALOG_TRACK_SELECTED");
   assert.equal(body.catalogExecution.executedNodeIds.length, 0);
   assert.equal(body.catalogExecution.verification, "NOT_VERIFIED");
+  assert.notEqual(body.sandboxVerification.status, "NOT_RUN");
+  assert.equal(body.sandboxVerification.factualVerification, "UNVERIFIED");
+  assert.equal(body.sandboxVerification.releaseAuthorization, "BLOCKED");
+  assert.equal(body.success, body.sandboxVerification.accepted);
+  assert.equal(body.paradoxExecution.status, "NO_RELEVANT_CATALOG_TRACK_SELECTED");
+  assert.equal(body.status, body.sandboxVerification.accepted
+    ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
+    : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED");
   assert.equal(body.learningAdmission.admitted, false);
   const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`);
   assert.equal(read.status, 200);
