@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { proxyKineticRequest } from "../_kinetic-proxy.js";
+import { proxyKineticRequest } from "../../src/api/kineticProxy.js";
 
 /** Same-origin proxy to the Render enterprise API; never reimplements auth here. */
 export default function enterprisePath(req: Request, res: Response) {
