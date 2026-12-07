@@ -51,12 +51,11 @@ test('one shared API function proxies auth and enterprise routes without swallow
     '../api/enterprise/session.ts',
     '../api/_auth-app.ts',
     '../api/enterprise/_app.ts',
-    '../api/_daisy-app.ts',
   ];
   for (const path of removedRoutes) assert.equal(exists(path), false, `${path} should not consume a separate Vercel function`);
 
   const daisyCatchAll = read('../api/daisy/[...path].ts');
-  assert.ok(daisyCatchAll.includes('daisyApp.js'));
+  assert.ok(daisyCatchAll.includes('_daisy-app.js'));
   assert.ok(daisyCatchAll.includes('new URL(req.url'));
   assert.ok(daisyCatchAll.includes('/api/daisy/'));
 
@@ -67,9 +66,9 @@ test('one shared API function proxies auth and enterprise routes without swallow
   assert.ok(proxy.includes('getSetCookie'), 'multiple session cookies must be preserved');
   assert.ok(proxy.includes('req.headers.host'), 'OIDC callback host must come from the routed request host');
 
-  const daisyApp = read('../src/api/daisyApp.ts');
-  assert.ok(daisyApp.includes("import daisyVercelProxyRouter from './DaisyVercelProxyRouter.js';"));
-  assert.ok(!daisyApp.includes("from '../../src/enterprise/http.js'"), 'Daisy bundle must not load enterprise persistence dependencies');
+  const daisyApp = read('../api/_daisy-app.ts');
+  assert.ok(daisyApp.includes("import daisyVercelProxyRouter from '../src/api/DaisyVercelProxyRouter.js';"));
+  assert.ok(!daisyApp.includes("from '../src/enterprise/http.js'"), 'Daisy bundle must not load enterprise persistence dependencies');
   assert.ok(!daisyApp.includes("app.use('/api/enterprise', enterpriseRouter)"));
   assert.ok(daisyApp.includes("if (process.env.SOLVEX_DEPLOYMENT_PROFILE !== 'enterprise')"),
     'Daisy proxy routes must remain disabled in the enterprise profile');
