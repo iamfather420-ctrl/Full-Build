@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { proxyKineticRequest } from "../_kinetic-proxy.js";
+import { proxyKineticRequest } from "../../src/api/kineticProxy.js";
 
 /** Explicit same-origin entry point for the authenticated enterprise session boundary. */
 export default function session(req: Request, res: Response) {
