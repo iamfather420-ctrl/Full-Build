@@ -91,7 +91,7 @@ export function EnterpriseWorkspace() {
       } else {
         setReadiness(null);
       }
-      if (nextSession.role === "OWNER" || nextSession.role === "ADMIN") {
+      if (mode === "workspace" && (nextSession.role === "OWNER" || nextSession.role === "ADMIN")) {
         const workerResponse = await fetch("/api/enterprise/worker/readiness", {
           credentials: "include",
           cache: "no-store",
