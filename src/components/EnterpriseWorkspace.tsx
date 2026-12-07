@@ -48,6 +48,7 @@ export function EnterpriseWorkspace() {
   const [session, setSession] = useState<EnterpriseSession | null>(null);
   const [problems, setProblems] = useState<EnterpriseProblem[]>([]);
   const [readiness, setReadiness] = useState<ApiPayload | null>(null);
+  const [workerReadiness, setWorkerReadiness] = useState<ApiPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyProblemId, setBusyProblemId] = useState("");
@@ -89,6 +90,22 @@ export function EnterpriseWorkspace() {
         setReadiness(readyPayload);
       } else {
         setReadiness(null);
+      }
+      if (nextSession.role === "OWNER" || nextSession.role === "ADMIN") {
+        const workerResponse = await fetch("/api/enterprise/worker/readiness", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (workerResponse.ok) {
+          const workerPayload = await workerResponse.json() as ApiPayload;
+          setWorkerReadiness(workerPayload.worker && typeof workerPayload.worker === "object"
+            ? workerPayload.worker as ApiPayload
+            : { status: "BLOCKED", state: "WORKER_READINESS_UNAVAILABLE" });
+        } else {
+          setWorkerReadiness({ status: "BLOCKED", state: "WORKER_READINESS_UNAVAILABLE" });
+        }
+      } else {
+        setWorkerReadiness(null);
       }
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "The SOLVEX workspace could not be loaded.");
@@ -153,6 +170,10 @@ export function EnterpriseWorkspace() {
   };
 
   const queueSolution = async (problemId: string) => {
+    if (workerReadiness?.status !== "CONFIGURED") {
+      setError("Solution job not queued: the isolated worker has not reported configured dispatch trust.");
+      return;
+    }
     setBusyProblemId(problemId); setError(""); setNotice("");
     try {
       const response = await fetch(`/api/enterprise/problems/${encodeURIComponent(problemId)}/solution-jobs`, {
@@ -212,6 +233,10 @@ export function EnterpriseWorkspace() {
                 <div>Role: <span className="font-semibold text-cyan-200">{session?.role ?? "unknown"}</span></div>
                 <div className="mt-1">Tenant: <span className="font-mono text-slate-300">{session?.tenant_id ?? "unavailable"}</span></div>
                 <div className="mt-1">Enterprise API: <span className="text-slate-300">{typeof readiness?.state === "string" ? readiness.state : "checked"}</span></div>
+                {isReviewer && <div className="mt-1">Worker: <span className={workerReadiness?.status === "CONFIGURED" ? "text-emerald-300" : "text-amber-300"}>{typeof workerReadiness?.status === "string" ? workerReadiness.status : "CHECKING"}</span></div>}
+                {isReviewer && typeof workerReadiness?.readiness === "string" && <div className="mt-1">Execution: <span className="text-amber-300">{workerReadiness.readiness}</span></div>}
+                {isReviewer && Array.isArray(workerReadiness?.missing) && workerReadiness.missing.length > 0 && <div className="mt-2 max-w-xs text-[10px] leading-4 text-amber-300">Missing worker trust settings: {workerReadiness.missing.join(", ")}</div>}
+                {isReviewer && typeof workerReadiness?.state === "string" && workerReadiness.status !== "CONFIGURED" && <div className="mt-1 max-w-xs text-[10px] text-amber-300">{workerReadiness.state}</div>}
               </div>
             </section>
 
@@ -287,8 +312,12 @@ export function EnterpriseWorkspace() {
                     )}
                     {isReviewer && !problem.solution_job_id && problem.status === "QUEUED" && (
                       <div className="mt-5 border-t border-slate-800 pt-4">
-                        <p className="text-xs text-slate-400">Human acceptance is recorded. Create the tenant-scoped solution job as a separate action.</p>
-                        <button onClick={() => void queueSolution(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busyProblemId === problem.id ? "Queueing…" : "Create solution job"}</button>
+                        <p className="text-xs text-slate-400">Human acceptance is recorded. A solution job is a separate action; queueing does not mean the worker has executed or verified it.</p>
+                        {workerReadiness?.status === "CONFIGURED" ? (
+                          <button onClick={() => void queueSolution(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busyProblemId === problem.id ? "Queueing…" : "Queue solution job"}</button>
+                        ) : (
+                          <p className="mt-3 text-xs text-amber-300">Queue blocked until the isolated worker reports configured dispatch trust.</p>
+                        )}
                       </div>
                     )}
                   </article>
