@@ -1,7 +1,8 @@
-import app from "./_auth-app.js";
 import type { Request, Response } from "express";
+import { proxyKineticRequest } from "./_kinetic-proxy.js";
+
 export default function handler(req: Request, res: Response) {
   const url = new URL(req.url ?? "/", "http://localhost");
-  req.url = `/login${url.search}`;
-  return app(req, res);
+  req.url = `/api/login${url.search}`;
+  return proxyKineticRequest(req, res);
 }
