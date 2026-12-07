@@ -232,7 +232,8 @@ export function EnterpriseWorkspace() {
               <div className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-slate-400">
                 <div>Role: <span className="font-semibold text-cyan-200">{session?.role ?? "unknown"}</span></div>
                 <div className="mt-1">Tenant: <span className="font-mono text-slate-300">{session?.tenant_id ?? "unavailable"}</span></div>
-                <div className="mt-1">Enterprise API: <span className="text-slate-300">{typeof readiness?.state === "string" ? readiness.state : "checked"}</span></div>
+                <div className="mt-1">Enterprise database: <span className={readiness?.status === "ready" ? "text-emerald-300" : "text-amber-300"}>{typeof readiness?.status === "string" ? readiness.status.toUpperCase() : "CHECKING"}</span></div>
+                {readiness?.status === "not_ready" && typeof readiness.reason === "string" && <div className="mt-1 max-w-xs text-[10px] text-amber-300">{readiness.reason}</div>}
                 {isReviewer && <div className="mt-1">Worker: <span className={workerReadiness?.status === "CONFIGURED" ? "text-emerald-300" : "text-amber-300"}>{typeof workerReadiness?.status === "string" ? workerReadiness.status : "CHECKING"}</span></div>}
                 {isReviewer && typeof workerReadiness?.readiness === "string" && <div className="mt-1">Execution: <span className="text-amber-300">{workerReadiness.readiness}</span></div>}
                 {isReviewer && Array.isArray(workerReadiness?.missing) && workerReadiness.missing.length > 0 && <div className="mt-2 max-w-xs text-[10px] leading-4 text-amber-300">Missing worker trust settings: {workerReadiness.missing.join(", ")}</div>}
