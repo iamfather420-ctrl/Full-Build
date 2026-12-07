@@ -1,13 +1,9 @@
-import type { Request, Response } from 'express';
-import handler from './_app.js';
+import type { Request, Response } from "express";
+import { proxyKineticRequest } from "../_kinetic-proxy.js";
 
-/**
- * Explicit Vercel function entry point for tenant-scoped enterprise intake.
- * The shared router enforces OIDC, active membership, tenant isolation,
- * validation, and fail-closed persistence for both GET and POST.
- */
+/** Explicit same-origin entry point for tenant-scoped enterprise problem intake. */
 export default function problems(req: Request, res: Response) {
-  const url = new URL(req.url ?? '/', 'http://localhost');
+  const url = new URL(req.url ?? "/", "http://localhost");
   req.url = `/api/enterprise/problems${url.search}`;
-  return handler(req, res);
+  return proxyKineticRequest(req, res);
 }
