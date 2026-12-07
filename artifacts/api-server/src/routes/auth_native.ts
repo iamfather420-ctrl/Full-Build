@@ -27,7 +27,7 @@ function setOidcCookie(res: Response, name: string, value: string) {
   res.cookie(name, value, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: OIDC_COOKIE_TTL });
 }
 function getSafeReturnTo(value: unknown): string {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/";
+  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/workspace";
 }
 
 router.get("/auth/user", (req: Request, res: Response) => {
