@@ -19,8 +19,16 @@ export default function enterprisePath(req: Request, res: Response) {
       query.delete("path");
       path = `/api/enterprise/${segments.map((part) => encodeURIComponent(part)).join("/")}`;
       req.url = `${path}${query.size ? `?${query.toString()}` : ""}`;
+    } else if (isPlaceholder) {
+      res.status(404).json({ state: "ENTERPRISE_ROUTE_NOT_FOUND" });
+      return;
     } else {
-      path = `/api/enterprise/${path.replace(/^\/+/, "")}`;
+      const suffix = path.replace(/^\/api\/enterprise\/?/, "").replace(/^\/+/, "");
+      if (!suffix) {
+        res.status(404).json({ state: "ENTERPRISE_ROUTE_NOT_FOUND" });
+        return;
+      }
+      path = `/api/enterprise/${suffix}`;
       req.url = `${path}${url.search}`;
     }
   } else {
