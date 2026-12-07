@@ -19,7 +19,12 @@ app.use(cookieParser());
 
 app.get("/healthz", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  res.status(200).json({ status: "ok", service: "solvex-kinetic", paymentsEnabled: false });
+  res.status(200).json({
+    status: "ok",
+    service: "solvex-kinetic",
+    paymentsEnabled: false,
+    buildCommit: process.env.RENDER_GIT_COMMIT ?? null,
+  });
 });
 
 app.get("/readyz", (_req, res) => {
