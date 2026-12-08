@@ -1,4 +1,4 @@
-export const PUBLIC_APP_HOSTS = new Set(["uarefake.com", "www.uarefake.com"]);
+export const PUBLIC_APP_HOSTS = new Set(["uarefake.com", "www.uarefake.com", "uarefake.space", "www.uarefake.space"]);
 export const KINETIC_BACKEND_HOST = "solvex-kinetic-120-clone.onrender.com";
 const NEON_AUTH_HOST_SUFFIX = ".neonauth.c-4.us-east-2.aws.neon.tech";
 
@@ -24,7 +24,7 @@ export function trustedPublicOrigin(headers: {
 
 /**
  * Translate an upstream Location into a browser navigation that stays on
- * uarefake.com, or a Neon Auth URL. Render hostnames become same-origin paths.
+ * the trusted SOLVEX app domains, or a Neon Auth URL. Render hostnames become same-origin paths.
  * Anything else is rejected.
  */
 export function browserFacingLocation(value: string): string | null {
