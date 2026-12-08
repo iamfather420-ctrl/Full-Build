@@ -73,11 +73,19 @@ export async function proxyKineticRequest(req: Request, res: Response): Promise<
       const value = upstream.headers.get(name);
       if (value) res.setHeader(name, value);
     }
-    const cookies = (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie?.();
-    if (cookies?.length) res.setHeader("set-cookie", cookies);
-    else {
-      const cookie = upstream.headers.get("set-cookie");
-      if (cookie) res.setHeader("set-cookie", cookie);
+    // Preserve each Set-Cookie field independently. A callback can clear four
+    // short-lived OIDC cookies and issue the durable sid cookie in one response.
+    // Some Fetch runtimes expose getSetCookie(); older ones coalesce fields.
+    const getSetCookie = (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+    const cookies = getSetCookie?.call(upstream.headers);
+    if (cookies?.length) {
+      res.setHeader("set-cookie", cookies);
+    } else {
+      const combined = upstream.headers.get("set-cookie");
+      if (combined) {
+        const splitCookies = combined.split(/,(?=\s*[A-Za-z0-9!#$%&'*+.^_|~-]+=)/);
+        res.setHeader("set-cookie", splitCookies);
+      }
     }
     if (!upstream.headers.has("cache-control")) res.setHeader("Cache-Control", "no-store");
     if (req.method.toUpperCase() === "HEAD" || upstream.status === 204 || upstream.status === 304) {
