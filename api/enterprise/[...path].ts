@@ -24,10 +24,10 @@ export default function enterprisePath(req: Request, res: Response) {
     }
     path = `/api/enterprise/${segments.map(part => encodeURIComponent(part)).join("/")}`;
   } else if (!path.startsWith("/api/")) {
-    path = `/api/enterprise/${path.replace(/^\\/+/, "")}`;
+    path = `/api/enterprise/${path.replace(/^\/+/, "")}`;
   }
 
-  const normalized = path.replace(/\\/+$/, "");
+  const normalized = path.replace(/\/+$/, "");
   if (!normalized.startsWith("/api/enterprise/")) {
     res.setHeader("Cache-Control", "no-store");
     res.status(404).json({ state: "API_ROUTE_NOT_FOUND" });
