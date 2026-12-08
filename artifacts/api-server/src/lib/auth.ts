@@ -59,14 +59,20 @@ export async function getSession(sid: string): Promise<SessionData | null> {
   if (!/^[a-f0-9]{64}$/.test(sid)) return null;
   const sql = await getAuthSql();
   const rows = await sql`
+    -- Evaluate the RLS session context before scanning the protected table.
+    -- A plain CROSS JOIN can let PostgreSQL evaluate the table scan first,
+    -- making the policy see an empty app.session_sid and hiding a valid row.
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
     )
-    SELECT s.sess, s.expire
-      FROM solvex_auth.auth_sessions s
-      CROSS JOIN session_context
-     WHERE s.sid = ${sid}
-     LIMIT 1
+    SELECT session_row.sess, session_row.expire
+      FROM session_context
+      CROSS JOIN LATERAL (
+        SELECT s.sess, s.expire
+          FROM solvex_auth.auth_sessions s
+         WHERE s.sid = session_context.sid
+         LIMIT 1
+      ) AS session_row
   `;
   const row = rows[0] as { sess: Record<string, unknown>; expire: Date | string } | undefined;
   if (!row || new Date(row.expire) < new Date()) {
@@ -83,12 +89,22 @@ export async function updateSession(sid: string, data: SessionData): Promise<voi
   await sql`
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
+    ),
+    target_session AS MATERIALIZED (
+      SELECT session_row.sid
+        FROM session_context
+        CROSS JOIN LATERAL (
+          SELECT s.sid
+            FROM solvex_auth.auth_sessions s
+           WHERE s.sid = session_context.sid
+           LIMIT 1
+        ) AS session_row
     )
     UPDATE solvex_auth.auth_sessions
        SET sess = ${JSON.stringify(data)}::jsonb,
            expire = ${expires.toISOString()}::timestamptz
-      FROM session_context
-     WHERE solvex_auth.auth_sessions.sid = ${sid}
+      FROM target_session
+     WHERE solvex_auth.auth_sessions.sid = target_session.sid
   `;
 }
 
@@ -98,10 +114,20 @@ export async function deleteSession(sid: string): Promise<void> {
   await sql`
     WITH session_context AS MATERIALIZED (
       SELECT set_config('app.session_sid', ${sid}, true) AS sid
+    ),
+    target_session AS MATERIALIZED (
+      SELECT session_row.sid
+        FROM session_context
+        CROSS JOIN LATERAL (
+          SELECT s.sid
+            FROM solvex_auth.auth_sessions s
+           WHERE s.sid = session_context.sid
+           LIMIT 1
+        ) AS session_row
     )
     DELETE FROM solvex_auth.auth_sessions
-     USING session_context
-     WHERE solvex_auth.auth_sessions.sid = ${sid}
+     USING target_session
+     WHERE solvex_auth.auth_sessions.sid = target_session.sid
   `;
 }
 
