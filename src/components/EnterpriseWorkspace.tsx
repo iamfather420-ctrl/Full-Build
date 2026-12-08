@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { classifyEnterpriseSession, isVerifiedEnterpriseSession } from "./enterpriseSession.js";
 
 type EnterpriseSession = {
   state: string;
@@ -44,7 +45,7 @@ export function EnterpriseWorkspace() {
   const pathname = window.location.pathname;
   const mode: "solve" | "workspace" = pathname === "/solve" ? "solve" : "workspace";
   const loginHref = `/api/login?returnTo=${encodeURIComponent(pathname)}`;
-  const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in">("checking");
+  const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in" | "error">("checking");
   const [session, setSession] = useState<EnterpriseSession | null>(null);
   const [problems, setProblems] = useState<EnterpriseProblem[]>([]);
   const [readiness, setReadiness] = useState<ApiPayload | null>(null);
@@ -61,57 +62,49 @@ export function EnterpriseWorkspace() {
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
   const loadWorkspace = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    setLoading(true); setError(""); setAuthState("checking");
     try {
       const sessionResponse = await fetch("/api/enterprise/session", {
-        credentials: "include",
-        cache: "no-store",
+        credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000),
       });
-      if (sessionResponse.status === 401) {
-        setAuthState("signed-out");
-        setSession(null);
-        setProblems([]);
-        return;
+      let sessionPayload: unknown = null;
+      try { sessionPayload = await sessionResponse.json(); } catch { /* invalid body fails closed */ }
+      const classification = classifyEnterpriseSession(sessionResponse.status, sessionPayload);
+      if (classification === "signed-out") {
+        setAuthState("signed-out"); setSession(null); setProblems([]); return;
       }
-      const sessionPayload = await readPayload(sessionResponse);
-      const nextSession = sessionPayload as unknown as EnterpriseSession;
-      setSession(nextSession);
-      setAuthState("signed-in");
-
+      if (classification !== "signed-in" || !isVerifiedEnterpriseSession(sessionPayload)) {
+        throw new Error(sessionResponse.status === 404
+          ? "Enterprise session route is unavailable (HTTP 404)."
+          : sessionResponse.status >= 500
+            ? "The enterprise authentication service is unavailable. Retry shortly."
+            : "The server did not return an authoritative verified tenant session.");
+      }
+      const nextSession = sessionPayload as EnterpriseSession;
+      setSession(nextSession); setAuthState("signed-in");
       const [problemResponse, readinessResponse] = await Promise.all([
-        fetch("/api/enterprise/problems?limit=50", { credentials: "include", cache: "no-store" }),
-        fetch("/api/enterprise/readyz", { credentials: "include", cache: "no-store" }),
+        fetch("/api/enterprise/problems?limit=50", { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000) }),
+        fetch("/api/enterprise/readyz", { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000) }),
       ]);
       const problemPayload = await readPayload(problemResponse);
       setProblems(Array.isArray(problemPayload.problems) ? problemPayload.problems as EnterpriseProblem[] : []);
-      if (readinessResponse.ok) {
-        const readyPayload = await readinessResponse.json() as ApiPayload;
-        setReadiness(readyPayload);
-      } else {
-        setReadiness(null);
-      }
+      if (readinessResponse.ok) setReadiness(await readinessResponse.json() as ApiPayload);
+      else setReadiness(null);
       if (mode === "workspace" && (nextSession.role === "OWNER" || nextSession.role === "ADMIN")) {
         const workerResponse = await fetch("/api/enterprise/worker/readiness", {
-          credentials: "include",
-          cache: "no-store",
+          credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000),
         });
         if (workerResponse.ok) {
           const workerPayload = await workerResponse.json() as ApiPayload;
           setWorkerReadiness(workerPayload.worker && typeof workerPayload.worker === "object"
             ? workerPayload.worker as ApiPayload
             : { status: "BLOCKED", state: "WORKER_READINESS_UNAVAILABLE" });
-        } else {
-          setWorkerReadiness({ status: "BLOCKED", state: "WORKER_READINESS_UNAVAILABLE" });
-        }
-      } else {
-        setWorkerReadiness(null);
-      }
+        } else setWorkerReadiness({ status: "BLOCKED", state: "WORKER_READINESS_UNAVAILABLE" });
+      } else setWorkerReadiness(null);
     } catch (loadError) {
+      setAuthState("error"); setSession(null); setProblems([]);
       setError(loadError instanceof Error ? loadError.message : "The SOLVEX workspace could not be loaded.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, []);
 
   useEffect(() => {
@@ -206,9 +199,15 @@ export function EnterpriseWorkspace() {
           </nav>
         </header>
 
-        {authState === "checking" || loading ? (
+        {authState === "checking" ? (
           <section className="py-16 text-center">
             <p className="text-cyan-300">Checking your verified SOLVEX session…</p>
+          </section>
+        ) : authState === "error" ? (
+          <section className="mx-auto mt-14 max-w-xl rounded-2xl border border-amber-800 bg-slate-900 p-8 text-center">
+            <h1 className="text-2xl font-bold">Unable to verify your session</h1>
+            <p role="alert" className="mt-3 text-sm text-amber-200">{error || "The session check did not complete."}</p>
+            <button onClick={() => void loadWorkspace()} className="mt-6 rounded-lg bg-cyan-600 px-6 py-3 font-semibold text-white">Retry session check</button>
           </section>
         ) : authState === "signed-out" ? (
           <section className="mx-auto mt-14 max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center">
