@@ -46,13 +46,17 @@ test('one shared API function proxies auth and enterprise routes without swallow
     '../api/auth/tenant-session.ts',
     '../api/auth/[...path].ts',
     '../api/mobile-auth/[...path].ts',
-    '../api/enterprise/[...path].ts',
     '../api/enterprise/problems.ts',
     '../api/enterprise/session.ts',
     '../api/_auth-app.ts',
     '../api/enterprise/_app.ts',
   ];
   for (const path of removedRoutes) assert.equal(exists(path), false, `${path} should not consume a separate Vercel function`);
+
+  const nestedEnterpriseRoute = read('../api/enterprise/[...path].ts');
+  assert.ok(nestedEnterpriseRoute.includes('proxyKineticRequest'));
+  assert.ok(!nestedEnterpriseRoute.includes('AUTHENTICATED_TENANT_BOUNDARY_ACTIVE'),
+    'the Vercel route must not create or assert an authenticated tenant boundary');
 
   const daisyCatchAll = read('../api/daisy/[...path].ts');
   assert.ok(daisyCatchAll.includes('_daisy-app.js'));
