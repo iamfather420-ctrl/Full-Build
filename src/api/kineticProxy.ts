@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { browserFacingLocation } from "./publicOrigin.js";
 
 const ALLOWED_KINETIC_HOST = "solvex-kinetic-120-clone.onrender.com";
 
@@ -68,7 +69,17 @@ export async function proxyKineticRequest(req: Request, res: Response): Promise<
       signal: AbortSignal.timeout(65_000),
     });
     res.status(upstream.status);
-    for (const name of ["content-type", "cache-control", "pragma", "location", "vary",
+    const location = upstream.headers.get("location");
+    if (location) {
+      const safeLocation = browserFacingLocation(location);
+      if (!safeLocation) {
+        res.setHeader("Cache-Control", "no-store");
+        res.status(502).json({ state: "UNTRUSTED_REDIRECT" });
+        return;
+      }
+      res.setHeader("location", safeLocation);
+    }
+    for (const name of ["content-type", "cache-control", "pragma", "vary",
       "www-authenticate", "retry-after", "expires", "etag"]) {
       const value = upstream.headers.get(name);
       if (value) res.setHeader(name, value);
