@@ -108,7 +108,8 @@ export function NeonAuthPages() {
         // Signed-out visitors remain on the login form.
       }
     };
-    if (!isConsent && hasOAuthRequest) void resume();
+    // prompt=login requires an explicit credential entry; do not silently resume an existing session.
+    if (!isConsent && hasOAuthRequest && params.get("prompt") !== "login") void resume();
     if (isConsent) {
       const clientId = params.get("client_id") ?? "";
       if (!clientId) {
