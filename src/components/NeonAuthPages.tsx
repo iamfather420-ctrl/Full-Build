@@ -216,7 +216,7 @@ export function NeonAuthPages() {
   const sendVerification = async () => {
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await auth.emailOtp.sendVerificationOtp({ email: email.trim(), type: "email-verification" });
+      const result = await auth.emailOtp.sendVerificationOtp({ email: email.trim(), type: "sign-in" });
       if (result.error) setError(result.error.message || "Could not send a verification code.");
       else { setNeedsVerification(true); setOtp(""); setNotice("A new one-time sign-in code has been sent. Use the newest code from your inbox."); }
     } catch (err) { setError(err instanceof Error ? err.message : "Could not send a verification code."); }
@@ -253,27 +253,18 @@ export function NeonAuthPages() {
     finally { setBusy(false); }
   };
 
-  const verifyEmail = async (event: React.FormEvent) => {
+  const verifySignInCode = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
-      const result = await auth.emailOtp.verifyEmail({ email: email.trim(), otp: otp.trim() });
+      const result = await auth.signIn.emailOtp({ email: email.trim(), otp: otp.trim() });
       if (result.error) {
-        setError(result.error.message || "Email verification failed.");
-      } else if (password) {
-        const signInResult = await neonAuthClient.signIn.email({ email: email.trim(), password });
-        if (signInResult.error) {
-          setNeedsVerification(false);
-          setNotice("Your email is verified. Sign in with your SolveX password to continue.");
-          setError(signInResult.error.message || "Email verified, but password sign-in did not complete.");
-        } else {
-          await continueSolveXAuthorization();
-        }
+        setError(result.error.message || "One-time-code sign-in failed.");
       } else {
         setNeedsVerification(false);
         setOtp("");
-        setNotice("Your email is verified. Now sign in with your SolveX email and password.");
+        if (!result.data?.redirect) await continueSolveXAuthorization();
       }
-    } catch (err) { setError(err instanceof Error ? err.message : "Verification failed."); }
+    } catch (err) { setError(err instanceof Error ? err.message : "One-time-code sign-in failed."); }
     finally { setBusy(false); }
   };
 
@@ -367,11 +358,11 @@ export function NeonAuthPages() {
             {mode === "sign-in" && !recoveryMode && (
               <>
                 {needsVerification && (
-                  <form onSubmit={verifyEmail} className="mt-5 space-y-3 border-t border-slate-800 pt-5">
+                  <form onSubmit={verifySignInCode} className="mt-5 space-y-3 border-t border-slate-800 pt-5">
                     <label className="block text-sm text-slate-300">Email sign-in code
                       <input inputMode="numeric" autoComplete="one-time-code" required value={otp} onChange={e=>setOtp(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white" />
                     </label>
-                    <button disabled={busy} className="w-full rounded-lg border border-cyan-700 px-4 py-3 font-semibold text-cyan-200 disabled:opacity-50">Verify email</button>
+                    <button disabled={busy} className="w-full rounded-lg border border-cyan-700 px-4 py-3 font-semibold text-cyan-200 disabled:opacity-50">Sign in with code</button>
                   </form>
                 )}
                 <button type="button" onClick={sendVerification} disabled={busy || !email.trim()} className="mt-4 w-full text-sm text-cyan-300 underline disabled:opacity-40">Send or resend sign-in code</button>
