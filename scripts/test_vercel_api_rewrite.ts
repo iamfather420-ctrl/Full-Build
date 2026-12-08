@@ -46,13 +46,17 @@ test('one shared API function proxies auth and enterprise routes without swallow
     '../api/auth/tenant-session.ts',
     '../api/auth/[...path].ts',
     '../api/mobile-auth/[...path].ts',
-    '../api/enterprise/[...path].ts',
     '../api/enterprise/problems.ts',
     '../api/enterprise/session.ts',
     '../api/_auth-app.ts',
     '../api/enterprise/_app.ts',
   ];
   for (const path of removedRoutes) assert.equal(exists(path), false, `${path} should not consume a separate Vercel function`);
+
+  const nestedEnterpriseRoute = read('../api/enterprise/[...path].ts');
+  assert.ok(nestedEnterpriseRoute.includes('proxyKineticRequest'));
+  assert.ok(!nestedEnterpriseRoute.includes('AUTHENTICATED_TENANT_BOUNDARY_ACTIVE'),
+    'the Vercel route must not create or assert an authenticated tenant boundary');
 
   const daisyCatchAll = read('../api/daisy/[...path].ts');
   assert.ok(daisyCatchAll.includes('_daisy-app.js'));
@@ -64,7 +68,8 @@ test('one shared API function proxies auth and enterprise routes without swallow
   assert.ok(proxy.includes('headers.set(name, value)'), 'browser cookies and authorization must reach the same-origin upstream');
   assert.ok(proxy.includes('redirect: "manual"'), 'OIDC redirects must be returned to the browser, not followed server-side');
   assert.ok(proxy.includes('getSetCookie'), 'multiple session cookies must be preserved');
-  assert.ok(proxy.includes('req.headers.host'), 'OIDC callback host must come from the routed request host');
+  assert.ok(proxy.includes('readRequestHeader(req, "host")'), 'OIDC callback host must come from the routed request host');
+  assert.ok(proxy.includes('req.headers[name.toLowerCase()]'), 'proxy header reads must use the Vercel request headers object');
 
   const daisyApp = read('../api/_daisy-app.ts');
   assert.ok(daisyApp.includes("import daisyVercelProxyRouter from '../src/api/DaisyVercelProxyRouter.js';"));
