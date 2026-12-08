@@ -6,6 +6,7 @@ import {
   ExchangeMobileAuthorizationCodeResponse,
   LogoutMobileSessionResponse,
 } from "../../../../lib/api-zod/src/generated/api_native.js";
+import { trustedPublicOrigin } from "../../../../src/api/publicOrigin.js";
 import type { OidcTenantIdentity } from "../../../../packages/db/src/index.js";
 import {
   clearSession, getOidcConfig, getSessionId, createSession, deleteSession,
@@ -16,9 +17,10 @@ const OIDC_COOKIE_TTL = 10 * 60 * 1000;
 const router: IRouter = Router();
 
 function getOrigin(req: Request): string {
-  const proto = req.headers["x-forwarded-proto"] || "https";
-  const host = req.headers["x-forwarded-host"] || req.headers["host"] || "localhost";
-  return `${proto}://${host}`;
+  return trustedPublicOrigin({
+    host: req.headers.host,
+    "x-forwarded-host": req.headers["x-forwarded-host"],
+  });
 }
 function setSessionCookie(res: Response, sid: string) {
   res.cookie(SESSION_COOKIE, sid, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: SESSION_TTL });
