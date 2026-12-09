@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { app, shouldInitializeTetherNodes, shouldRunB2bBootExecution } from "./kinetic-server";
+import { solveUniversally } from "./lib/universal-solution-engine";
 import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/crystal-clear-gate";
 import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
 import { runTetherNetwork, runUniversalTriggers } from "./lib/tether-network";
@@ -101,6 +102,60 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   assert.equal(body.release.productionExecution, "NOT_AUTHORIZED");
   assert.equal(body.jitProofTerminal.independentCustomerProof, false);
   assert.ok(["PROOF_PASSED", "PROOF_FAILED"].includes(body.jitProofTerminal.terminalStatus));
+});
+
+test("exact JIT execution authenticates, pins the digest, and reports only validator behavior", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  const solved = solveUniversally({
+    title: "Synthetic JIT execution test",
+    description: "This synthetic test checks only the generated validator contract and does not contact customer systems.",
+    tenantId: "tenant:synthetic-jit",
+    fixtureClass: "SYNTHETIC",
+  });
+  const source = solved.jitArtifact.source;
+  const digest = solved.jitArtifact.sha256;
+  const headers = { "content-type": "application/json", authorization: "Bearer test-execution-token" };
+  const endpoint = `${baseUrl}/kinetic/jit/execute`;
+  try {
+    delete process.env.SOLVEX_EXECUTION_TOKEN;
+    const unconfigured = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: digest, record: {} }) });
+    assert.equal(unconfigured.status, 503);
+
+    process.env.SOLVEX_EXECUTION_TOKEN = "test-execution-token";
+    const mismatch = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: "0".repeat(64), record: {} }) });
+    assert.equal(mismatch.status, 409);
+    assert.equal((await mismatch.json() as Record<string, unknown>).state, "ARTIFACT_DIGEST_MISMATCH");
+
+    const rejected = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: digest, record: {} }) });
+    const rejectedBody = await rejected.json() as Record<string, any>;
+    assert.equal(rejected.status, 200);
+    assert.equal(rejectedBody.state, "EXECUTED");
+    assert.equal(rejectedBody.testOutcome, "FAIL");
+    assert.equal(rejectedBody.artifactSha256, digest);
+    assert.equal(rejectedBody.factualVerification, "UNVERIFIED");
+    assert.equal(rejectedBody.independentVerification, "UNVERIFIED");
+    assert.equal(rejectedBody.productionAuthorized, false);
+    assert.equal(rejectedBody.delivery, "BLOCKED");
+
+    const completeRecord = {
+      observation: "present",
+      constraint: "present",
+      decision: "present",
+      evidenceReference: "present",
+      outcomeMeasure: "present",
+    };
+    const accepted = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: digest, record: completeRecord }) });
+    const acceptedBody = await accepted.json() as Record<string, any>;
+    assert.equal(accepted.status, 200);
+    assert.equal(acceptedBody.testOutcome, "PASS");
+    assert.deepEqual(acceptedBody.missing, []);
+    assert.equal(acceptedBody.artifactSha256, digest);
+    assert.equal(acceptedBody.executionBoundary, "IN_PROCESS_RESTRICTED_TEMPLATE_VM");
+    assert.equal(acceptedBody.productionAuthorized, false);
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
 });
 
 test("health endpoint reports the standalone Kinetic service", async () => {
