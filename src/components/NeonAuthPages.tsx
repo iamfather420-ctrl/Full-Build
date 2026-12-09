@@ -97,8 +97,11 @@ export function NeonAuthPages() {
     const resume = async () => {
       try {
         const { data } = await neonAuthClient.getSession();
-        if (data?.user && hasOAuthRequest) {
+        if (data?.user) {
           try {
+            // Both Google and email sign-in return through this same page.
+            // Continue into the server-authoritative SOLVEX session even when
+            // the user arrived directly rather than through an OAuth client.
             await continueSolveXAuthorization();
           } catch (resumeError) {
             if (alive) setError(resumeError instanceof Error ? resumeError.message : "Could not finish SolveX organization authorization.");
@@ -108,8 +111,9 @@ export function NeonAuthPages() {
         // Signed-out visitors remain on the login form.
       }
     };
-    // prompt=login requires an explicit credential entry; do not silently resume an existing session.
-    if (!isConsent && hasOAuthRequest && params.get("prompt") !== "login") void resume();
+    // Resume every authenticated identity into the same SOLVEX authorization
+    // handoff. The API server still verifies the tenant before granting access.
+    if (!isConsent) void resume();
     if (isConsent) {
       const clientId = params.get("client_id") ?? "";
       if (!clientId) {
@@ -283,7 +287,7 @@ export function NeonAuthPages() {
         <p className="text-xs uppercase tracking-[0.22em] text-cyan-300">SolveX Paradox Box</p>
         <h1 className="mt-3 text-2xl font-semibold">{isConsent ? "Authorize SolveX API access" : mode === "sign-up" ? "Create your SolveX account" : "Sign in to SolveX"}</h1>
         <p className="mt-2 text-sm text-slate-400">
-          {isConsent ? "Review the application requesting access before continuing." : mode === "sign-up" ? "Create your SolveX login using your email address." : "Use your Gmail address or another email with your SolveX password or one-time email code. Your Neon Console login is separate."}
+          {isConsent ? "Review the application requesting access before continuing." : mode === "sign-up" ? "Create your SolveX login using your email address." : "Use one of the available sign-in methods below. SOLVEX will verify your business membership automatically before opening your workspace."}
         </p>
         {error && <p role="alert" className="mt-5 rounded-lg border border-rose-800 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</p>}
         {notice && <p role="status" className="mt-5 rounded-lg border border-cyan-800 bg-cyan-950/40 p-3 text-sm text-cyan-200">{notice}</p>}
@@ -291,6 +295,15 @@ export function NeonAuthPages() {
         {!isConsent && (
           <>
             {!recoveryMode && mode === "sign-up" ? (
+              <>
+                {googleSignInEnabled && (
+                  <>
+                    <button type="button" onClick={signInWithGoogle} disabled={busy} className="mt-6 w-full rounded-lg border border-slate-600 bg-white px-4 py-3 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50">
+                      {busy ? "Connecting to Google…" : "Continue with Google"}
+                    </button>
+                    <div className="flex items-center gap-3 pt-2 text-xs text-slate-500"><span className="h-px flex-1 bg-slate-700" /><span>or create an account with email</span><span className="h-px flex-1 bg-slate-700" /></div>
+                  </>
+                )}
               <form onSubmit={signUp} className="mt-6 space-y-4">
                 <label className="block text-sm text-slate-300">Name
                   <input autoComplete="name" type="text" required value={name} onChange={e=>setName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
@@ -309,6 +322,7 @@ export function NeonAuthPages() {
                 </label>
                 <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Creating account…" : "Create account"}</button>
               </form>
+              </>
             ) : recoveryMode ? (
               <form onSubmit={resetPassword} className="mt-6 space-y-4">
                 <label className="block text-sm text-slate-300">Email
