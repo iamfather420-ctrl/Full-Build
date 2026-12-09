@@ -291,6 +291,15 @@ export function NeonAuthPages() {
         {!isConsent && (
           <>
             {!recoveryMode && mode === "sign-up" ? (
+              <>
+                {googleSignInEnabled && (
+                  <>
+                    <button type="button" onClick={signInWithGoogle} disabled={busy} className="mt-6 w-full rounded-lg border border-slate-600 bg-white px-4 py-3 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50">
+                      {busy ? "Connecting to Google…" : "Continue with Google"}
+                    </button>
+                    <div className="flex items-center gap-3 pt-2 text-xs text-slate-500"><span className="h-px flex-1 bg-slate-700" /><span>or create an account with email</span><span className="h-px flex-1 bg-slate-700" /></div>
+                  </>
+                )}
               <form onSubmit={signUp} className="mt-6 space-y-4">
                 <label className="block text-sm text-slate-300">Name
                   <input autoComplete="name" type="text" required value={name} onChange={e=>setName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" />
@@ -309,6 +318,7 @@ export function NeonAuthPages() {
                 </label>
                 <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Creating account…" : "Create account"}</button>
               </form>
+              </>
             ) : recoveryMode ? (
               <form onSubmit={resetPassword} className="mt-6 space-y-4">
                 <label className="block text-sm text-slate-300">Email
