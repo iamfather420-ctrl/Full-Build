@@ -22,6 +22,7 @@ type EnterpriseProblem = {
 };
 
 type ApiPayload = Record<string, unknown>;
+type SubmissionReceipt = { tenant_id: string; problem: Pick<EnterpriseProblem, "id" | "title" | "status" | "created_at"> };
 
 async function readPayload(response: Response): Promise<ApiPayload> {
   let payload: ApiPayload = {};
@@ -48,6 +49,7 @@ export function EnterpriseWorkspace() {
   const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in" | "error">("checking");
   const [session, setSession] = useState<EnterpriseSession | null>(null);
   const [problems, setProblems] = useState<EnterpriseProblem[]>([]);
+  const [submissionReceipt, setSubmissionReceipt] = useState<SubmissionReceipt | null>(null);
   const [readiness, setReadiness] = useState<ApiPayload | null>(null);
   const [workerReadiness, setWorkerReadiness] = useState<ApiPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,12 +84,33 @@ export function EnterpriseWorkspace() {
       }
       const nextSession = sessionPayload as EnterpriseSession;
       setSession(nextSession); setAuthState("signed-in");
+      let cachedReceipt: SubmissionReceipt | null = null;
+      try {
+        const rawReceipt = window.sessionStorage.getItem("solvex:last-problem-receipt");
+        if (rawReceipt) {
+          const parsed = JSON.parse(rawReceipt) as SubmissionReceipt;
+          if (parsed?.tenant_id === nextSession.tenant_id && parsed.problem?.id) cachedReceipt = parsed;
+          else {
+            window.sessionStorage.removeItem("solvex:last-problem-receipt");
+            setNotice("A previous submission belongs to a different business tenant session and is intentionally hidden. Sign in to the tenant used for that submission to view it.");
+          }
+        }
+      } catch {
+        window.sessionStorage.removeItem("solvex:last-problem-receipt");
+      }
       const [problemResponse, readinessResponse] = await Promise.all([
         fetch("/api/enterprise/problems?limit=50", { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000) }),
         fetch("/api/enterprise/readyz", { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000) }),
       ]);
       const problemPayload = await readPayload(problemResponse);
-      setProblems(Array.isArray(problemPayload.problems) ? problemPayload.problems as EnterpriseProblem[] : []);
+      const listedProblems = Array.isArray(problemPayload.problems) ? problemPayload.problems as EnterpriseProblem[] : [];
+      setProblems(listedProblems);
+      if (cachedReceipt && listedProblems.some(problem => problem.id === cachedReceipt!.problem.id)) {
+        window.sessionStorage.removeItem("solvex:last-problem-receipt");
+        setSubmissionReceipt(null);
+      } else {
+        setSubmissionReceipt(cachedReceipt);
+      }
       if (readinessResponse.ok) setReadiness(await readinessResponse.json() as ApiPayload);
       else setReadiness(null);
       if (mode === "workspace" && (nextSession.role === "OWNER" || nextSession.role === "ADMIN")) {
@@ -130,6 +153,16 @@ export function EnterpriseWorkspace() {
         body: JSON.stringify({ title, industry, description, constraints }),
       });
       const payload = await readPayload(response);
+      const savedProblem = payload.problem as EnterpriseProblem | undefined;
+      if (payload.state !== "PERSISTED_PENDING_REVIEW" || !savedProblem || typeof savedProblem.id !== "string" || !session?.tenant_id) {
+        throw new Error("The server response did not include a verifiable saved-submission receipt.");
+      }
+      const receipt: SubmissionReceipt = {
+        tenant_id: session.tenant_id,
+        problem: { id: savedProblem.id, title: savedProblem.title, status: savedProblem.status, created_at: savedProblem.created_at },
+      };
+      window.sessionStorage.setItem("solvex:last-problem-receipt", JSON.stringify(receipt));
+      setSubmissionReceipt(receipt);
       setTitle(""); setIndustry(""); setDescription(""); setConstraintsText("");
       setNotice("Problem securely recorded and awaiting authorized human review. Solution generation has not started.");
       if (payload.state !== "PERSISTED_PENDING_REVIEW") {
@@ -273,6 +306,13 @@ export function EnterpriseWorkspace() {
               </section>
             ) : (
               <section className="space-y-4">
+                {submissionReceipt && !problems.some(problem => problem.id === submissionReceipt.problem.id) && (
+                  <div role="status" className="rounded-xl border border-amber-700 bg-amber-950/30 p-4">
+                    <p className="font-semibold text-amber-200">Submission saved, workspace list not reconciled</p>
+                    <p className="mt-1 text-sm text-slate-200">{submissionReceipt.problem.title}</p>
+                    <p className="mt-1 text-xs text-amber-100">The submission API returned a persisted receipt ({submissionReceipt.problem.status}), but the tenant-scoped workspace list did not return this record. Refresh or sign in to the same business tenant used to submit it. SOLVEX will not bypass tenant isolation to force it into this list.</p>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-xl font-semibold">Problem submissions</h2>
                   <div className="flex items-center gap-3">
