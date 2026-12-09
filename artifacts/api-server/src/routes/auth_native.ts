@@ -59,7 +59,9 @@ router.get("/login", async (req: Request, res: Response) => {
     const redirectTo = oidc.buildAuthorizationUrl(config, {
       redirect_uri: callbackUrl, resource, scope: "openid email profile offline_access",
       code_challenge: codeChallenge, code_challenge_method: "S256",
-      prompt: "login", state, nonce,
+      // Reuse the identity-provider session established by the SOLVEX sign-in page.
+      // Forcing prompt=login here asks for the same credentials a second time.
+      state, nonce,
     });
     setOidcCookie(res, "code_verifier", codeVerifier);
     setOidcCookie(res, "nonce", nonce);
