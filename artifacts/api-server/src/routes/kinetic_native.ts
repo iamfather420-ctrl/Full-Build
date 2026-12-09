@@ -4,7 +4,7 @@ import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater, ingestUniversalTriggers } from "../lib/paradox-eater";
-import { coerceUniversalSubmission, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { coerceUniversalSubmission, executeGeneratedValidator, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
@@ -80,6 +80,78 @@ function universalSandboxPacket(
     solution,
   };
 }
+
+router.post("/kinetic/jit/execute", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const auth = executionAuth(req);
+  if (auth !== "authorized") {
+    res.status(auth === "unconfigured" ? 503 : 401).json({
+      state: auth === "unconfigured" ? "EXECUTION_NOT_CONFIGURED" : "UNAUTHORIZED",
+      productionAuthorized: false,
+      delivery: "BLOCKED",
+    });
+    return;
+  }
+
+  const source = typeof req.body?.source === "string" ? req.body.source : "";
+  const expectedSha256 = typeof req.body?.expectedSha256 === "string" ? req.body.expectedSha256.toLowerCase() : "";
+  const record = req.body?.record;
+  if (!source || Buffer.byteLength(source, "utf8") > 64 * 1024 || !/^[a-f0-9]{64}$/.test(expectedSha256)) {
+    res.status(400).json({ state: "INVALID_ARTIFACT_REQUEST", productionAuthorized: false, delivery: "BLOCKED" });
+    return;
+  }
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    res.status(400).json({ state: "INVALID_TEST_RECORD", productionAuthorized: false, delivery: "BLOCKED" });
+    return;
+  }
+  const recordEntries = Object.entries(record as Record<string, unknown>);
+  if (recordEntries.length > 128 || recordEntries.some(([key, value]) =>
+    !key || key.length > 128 || ["__proto__", "prototype", "constructor"].includes(key)
+    || (value !== null && !["string", "number", "boolean"].includes(typeof value))
+  )) {
+    res.status(400).json({ state: "INVALID_TEST_RECORD", productionAuthorized: false, delivery: "BLOCKED" });
+    return;
+  }
+
+  const actualSha256 = createHash("sha256").update(source, "utf8").digest("hex");
+  if (actualSha256 !== expectedSha256) {
+    res.status(409).json({
+      state: "ARTIFACT_DIGEST_MISMATCH",
+      expectedSha256,
+      actualSha256,
+      productionAuthorized: false,
+      delivery: "BLOCKED",
+    });
+    return;
+  }
+
+  try {
+    const validation = executeGeneratedValidator(source, record as Record<string, unknown>);
+    res.status(200).json({
+      contract: "SOLVEX_JIT_EXECUTION_RECEIPT_V1",
+      state: "EXECUTED",
+      testType: "GENERATED_VALIDATOR_CONTRACT",
+      result: validation.ok ? "ACCEPTED" : "REJECTED",
+      testOutcome: validation.ok ? "PASS" : "FAIL",
+      missing: validation.missing,
+      artifactSha256: actualSha256,
+      executionBoundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM",
+      factualVerification: "UNVERIFIED",
+      independentVerification: "UNVERIFIED",
+      productionAuthorized: false,
+      delivery: "BLOCKED",
+    });
+  } catch (error) {
+    res.status(422).json({
+      state: "JIT_EXECUTION_REFUSED",
+      reason: error instanceof Error ? error.message : "JIT_EXECUTION_REFUSED",
+      artifactSha256: actualSha256,
+      factualVerification: "UNVERIFIED",
+      productionAuthorized: false,
+      delivery: "BLOCKED",
+    });
+  }
+});
 
 router.post("/kinetic/solve-node-free", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
