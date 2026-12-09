@@ -10,6 +10,7 @@ import {
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
+  loadEnterpriseWorkItem,
   getEnterpriseCustomerEvidence,
   isEnterpriseSolutionReviewer,
   reviewEnterpriseProblem,
@@ -20,6 +21,7 @@ import {
   recordEnterpriseIntegrityAssessment,
 } from "./solution-jobs.js";
 import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, probeEnterpriseWorkerReadiness, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
+import { createEnterpriseWorkerDispatchToken } from "./worker-dispatch-issuer.js";
 
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -507,13 +509,30 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
       { tenantId: principal.tenantId, userId: principal.userId },
       req.params.problemId,
     );
-    res.status(201).json({
-      state: "SOLUTION_JOB_QUEUED",
-      job,
+    const workItem = await loadEnterpriseWorkItem(
+      { tenantId: principal.tenantId },
+      String(job.id),
+      "runtime",
+    );
+    if (!workItem) {
+      res.status(503).json({ state: "WORKER_DISPATCH_BLOCKED", reason: "TENANT_SCOPED_WORK_ITEM_UNAVAILABLE" });
+      return;
+    }
+    const dispatch = createEnterpriseWorkerDispatchToken({
+      tenantId: principal.tenantId,
+      jobId: String(job.id),
+      workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
+    });
+    const execution = await dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id));
+    res.status(200).json({
+      state: "SOLUTION_JOB_DISPATCHED",
+      job_id: job.id,
+      execution,
       pipeline_stages_initialized: job.initialized_stages,
-      worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       worker_readiness: workerReadiness,
-      next_step: "SEPARATELY_AUTHENTICATED_TENANT_ISOLATED_WORKER_REQUIRED",
+      publication_authorized: false,
+      delivery_authorized: false,
+      payments_enabled: false,
     });
   } catch (error) {
     if (error instanceof EnterpriseSolutionJobConflict) {
