@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import test from "node:test";
+import { createEnterpriseWorkerDispatchToken } from "./worker-dispatch-issuer.js";
+import { verifyEnterpriseWorkerDispatch } from "./worker-boundary.js";
+
+const JOB = "123e4567-e89b-42d3-a456-426614174000";
+
+test("trusted control plane signs a short-lived dispatch bound to exact tenant, job, source and worker image", async () => {
+  const pair = generateKeyPairSync("ed25519");
+  const privatePem = pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const publicPem = pair.publicKey.export({ type: "spki", format: "pem" }).toString();
+  const keys = {
+    SOLVEX_ENTERPRISE_WORKER_ID: "worker-test",
+    SOLVEX_ENTERPRISE_WORKER_PROFILE: `registry.example/solvex/worker@sha256:${"a".repeat(64)}`,
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER: "https://kinetic.example/dispatch",
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE: "solvex-enterprise-worker",
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_KEY_ID: "test-key",
+    SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256: "c".repeat(64),
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_PRIVATE_KEY: privatePem,
+  } as const;
+  const previous = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(keys)) {
+    previous.set(key, process.env[key]);
+    process.env[key] = value;
+  }
+  try {
+    const issued = createEnterpriseWorkerDispatchToken({
+      tenantId: "tenant-test",
+      jobId: JOB,
+      workItem: {
+        job_id: JOB,
+        job_status: "QUEUED",
+        title: "Test problem",
+        description: "Verify signed dispatch",
+        industry: "software",
+        constraints: ["no external side effects"],
+      },
+    });
+    const verified = await verifyEnterpriseWorkerDispatch(issued.token, {
+      issuer: keys.SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER,
+      audience: keys.SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE,
+      publicKeys: { "test-key": publicPem },
+      allowedWorkerProfiles: [keys.SOLVEX_ENTERPRISE_WORKER_PROFILE],
+      sandboxPolicySha256: keys.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256,
+      replayStore: { async consume() { return true; } },
+    });
+    assert.equal(verified.claims.tenant_id, "tenant-test");
+    assert.equal(verified.claims.job_id, JOB);
+    assert.equal(verified.claims.worker_id, "worker-test");
+    assert.equal(verified.claims.worker_profile, keys.SOLVEX_ENTERPRISE_WORKER_PROFILE);
+    assert.match(verified.claims.source_sha256, /^[a-f0-9]{64}$/);
+    assert.equal(verified.claims.exp - verified.claims.iat, 120);
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("issuer refuses a job outside the exact queued tenant/job binding", () => {
+  assert.throws(() => createEnterpriseWorkerDispatchToken({
+    tenantId: "tenant-test",
+    jobId: JOB,
+    workItem: {
+      job_id: JOB,
+      job_status: "RUNNING",
+      title: "Test problem",
+      description: "No dispatch",
+      industry: "software",
+      constraints: [],
+    },
+  }), /exact queued tenant-scoped job/);
+});
