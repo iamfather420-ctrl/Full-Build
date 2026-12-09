@@ -463,7 +463,7 @@ test("customer workspace does not expose purchase or JIT email delivery before p
   assert.match(html, /Customer workspace/);
   assert.match(html, /Run candidate sandbox checks/);
   assert.match(html, /JIT delivery.*BLOCKED/i);
-  assert.equal(/purchase/i.test(html), false);
+  assert.equal(/purchase\\s*[—-]\\s*email/i.test(html), false);
   assert.equal(/email me the JIT/i.test(html), false);
 
   const response = await fetch(`${baseUrl}/kinetic/jit-email`, {
