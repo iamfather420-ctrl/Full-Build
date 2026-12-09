@@ -97,8 +97,11 @@ export function NeonAuthPages() {
     const resume = async () => {
       try {
         const { data } = await neonAuthClient.getSession();
-        if (data?.user && hasOAuthRequest) {
+        if (data?.user) {
           try {
+            // Both Google and email sign-in return through this same page.
+            // Continue into the server-authoritative SOLVEX session even when
+            // the user arrived directly rather than through an OAuth client.
             await continueSolveXAuthorization();
           } catch (resumeError) {
             if (alive) setError(resumeError instanceof Error ? resumeError.message : "Could not finish SolveX organization authorization.");
@@ -108,8 +111,9 @@ export function NeonAuthPages() {
         // Signed-out visitors remain on the login form.
       }
     };
-    // prompt=login requires an explicit credential entry; do not silently resume an existing session.
-    if (!isConsent && hasOAuthRequest && params.get("prompt") !== "login") void resume();
+    // Resume every authenticated identity into the same SOLVEX authorization
+    // handoff. The API server still verifies the tenant before granting access.
+    if (!isConsent) void resume();
     if (isConsent) {
       const clientId = params.get("client_id") ?? "";
       if (!clientId) {
