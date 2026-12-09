@@ -8,7 +8,7 @@ import { coerceUniversalSubmission, readBackUniversalReceipt, solveUniversally, 
 import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
-import { customerWorkspacePage, deliverProvedJit } from "../lib/customer-workspace";
+import { customerWorkspacePage } from "../lib/customer-workspace";
 
 const router = Router();
 
@@ -307,36 +307,16 @@ router.post("/kinetic/proof-terminal", async (req, res) => {
   }
 });
 
-router.post("/kinetic/jit-email", async (req, res) => {
+router.post("/kinetic/jit-email", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
-  const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
-  const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
-  const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
-    res.status(400).json({ error: "a valid email is required", purchase: "NOT_A_PAID_SALE", paymentsEnabled: false });
-    return;
-  }
-  if (!title || !description) {
-    res.status(400).json({ error: "title and description are required", purchase: "NOT_A_PAID_SALE", paymentsEnabled: false });
-    return;
-  }
-  try {
-    const sealed = await runCustomerProof({ title, description, category });
-    const delivery = await deliverProvedJit({
-      email,
-      proofPassed: sealed.terminalStatus === "PROOF_PASSED",
-      jit: sealed.jit ? { sha256: sealed.jit.sha256, source: sealed.jit.source } : null,
-    });
-    const status = delivery.delivery === "SENT" ? 200 : delivery.delivery === "EMAIL_NOT_CONFIGURED" ? 503 : 409;
-    res.status(status).json(delivery);
-  } catch (error) {
-    if (error instanceof UniversalSubmissionError) {
-      res.status(400).json({ error: error.message, purchase: "NOT_A_PAID_SALE", paymentsEnabled: false });
-      return;
-    }
-    throw error;
-  }
+  res.status(409).json({
+    purchase: "NOT_A_PAID_SALE",
+    paymentsEnabled: false,
+    productionAuthorized: false,
+    delivery: "PROOF_REQUIRED",
+    jitSha256: null,
+    reason: "JIT delivery is blocked until tenant-bound evidence is independently assessed and an authorized human approves delivery.",
+  });
 });
 
 router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
