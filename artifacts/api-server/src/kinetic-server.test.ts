@@ -455,66 +455,36 @@ test("Crystal Clear proof terminal seals a universal candidate without a problem
   assert.equal(JSON.stringify(body).toLowerCase().includes("paradox"), false);
 });
 
-test("the customer workspace is the screen, and purchase does not email JIT software without a mailer", async () => {
+test("customer workspace does not expose purchase or JIT email delivery before proof approval", async () => {
   const page = await fetch(`${baseUrl}/customer`);
   const html = await page.text();
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("content-type")?.includes("html"), true);
   assert.match(html, /Customer workspace/);
-  assert.match(html, /Run the proof terminal/);
-  assert.equal(html.includes("88-paradox"), false);
-  assert.equal(html.includes("how the brain"), false);
+  assert.match(html, /Run candidate sandbox checks/);
+  assert.match(html, /JIT delivery.*BLOCKED/i);
+  assert.equal(/purchase/i.test(html), false);
+  assert.equal(/email me the JIT/i.test(html), false);
 
-  const previousKey = process.env.AUTH_EMAIL_API_KEY;
-  const previousFrom = process.env.AUTH_EMAIL_FROM;
-  const previousOrigin = process.env.AUTH_PUBLIC_ORIGIN;
-  delete process.env.AUTH_EMAIL_API_KEY;
-  delete process.env.AUTH_EMAIL_FROM;
-  delete process.env.AUTH_PUBLIC_ORIGIN;
-  try {
-    const refused = await fetch(`${baseUrl}/kinetic/jit-email`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email: "buyer@example.com",
-        title: "Late invoice handling",
-        description: "Customers pay after the invoice due date. Propose an operating procedure. Do not contact any live system.",
-        category: "customer",
-      }),
-    });
-    const refusedBody = await refused.json() as Record<string, unknown>;
-    assert.equal(refused.status, 409);
-    assert.equal(refusedBody.delivery, "PROOF_REQUIRED");
-    assert.equal(refusedBody.purchase, "NOT_A_PAID_SALE");
-    assert.equal(refusedBody.paymentsEnabled, false);
-    assert.equal(JSON.stringify(refusedBody).includes("export const"), false);
-
-    const response = await fetch(`${baseUrl}/kinetic/jit-email`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email: "buyer@example.com",
-        title: "Achilles and the tortoise",
-        description: "Achilles and the tortoise run a race. Achilles is faster but the tortoise has a head start. Does Achilles catch the tortoise?",
-        category: "motion",
-      }),
-    });
-    const body = await response.json() as Record<string, unknown>;
-    assert.equal(response.status, 503);
-    assert.equal(body.delivery, "EMAIL_NOT_CONFIGURED");
-    assert.equal(body.purchase, "NOT_A_PAID_SALE");
-    assert.equal(body.paymentsEnabled, false);
-    assert.equal(JSON.stringify(body).includes("export const"), false);
-  } finally {
-    if (previousKey === undefined) delete process.env.AUTH_EMAIL_API_KEY;
-    else process.env.AUTH_EMAIL_API_KEY = previousKey;
-    if (previousFrom === undefined) delete process.env.AUTH_EMAIL_FROM;
-    else process.env.AUTH_EMAIL_FROM = previousFrom;
-    if (previousOrigin === undefined) delete process.env.AUTH_PUBLIC_ORIGIN;
-    else process.env.AUTH_PUBLIC_ORIGIN = previousOrigin;
-  }
+  const response = await fetch(`${baseUrl}/kinetic/jit-email`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      email: "buyer@example.com",
+      title: "Late invoice handling",
+      description: "Customers pay after the invoice due date. Propose an operating procedure. Do not contact any live system.",
+      category: "customer",
+    }),
+  });
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(response.status, 409);
+  assert.equal(body.delivery, "PROOF_REQUIRED");
+  assert.equal(body.purchase, "NOT_A_PAID_SALE");
+  assert.equal(body.paymentsEnabled, false);
+  assert.equal(body.productionAuthorized, false);
+  assert.equal(body.jitSha256, null);
+  assert.match(String(body.reason), /independently assessed/i);
 });
-
 
 test("54 logical Tether nodes synchronize through one bounded physical worker", async () => {
   initializeWorkerPool();
