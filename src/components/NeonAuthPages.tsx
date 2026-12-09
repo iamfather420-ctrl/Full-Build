@@ -283,7 +283,7 @@ export function NeonAuthPages() {
         <p className="text-xs uppercase tracking-[0.22em] text-cyan-300">SolveX Paradox Box</p>
         <h1 className="mt-3 text-2xl font-semibold">{isConsent ? "Authorize SolveX API access" : mode === "sign-up" ? "Create your SolveX account" : "Sign in to SolveX"}</h1>
         <p className="mt-2 text-sm text-slate-400">
-          {isConsent ? "Review the application requesting access before continuing." : mode === "sign-up" ? "Create your SolveX login using your email address." : "Use your Gmail address or another email with your SolveX password or one-time email code. Your Neon Console login is separate."}
+          {isConsent ? "Review the application requesting access before continuing." : mode === "sign-up" ? "Create your SolveX login using your email address." : "Use one of the available sign-in methods below. SOLVEX will verify your business membership automatically before opening your workspace."}
         </p>
         {error && <p role="alert" className="mt-5 rounded-lg border border-rose-800 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</p>}
         {notice && <p role="status" className="mt-5 rounded-lg border border-cyan-800 bg-cyan-950/40 p-3 text-sm text-cyan-200">{notice}</p>}
