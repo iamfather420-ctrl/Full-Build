@@ -42,16 +42,21 @@ jobs:
           test "$ready" -eq 1
       - name: Submit the selected B2B problem to live Kinetic
         shell: bash
+        env:
+          SOLVEX_EXECUTION_TOKEN: ${{ secrets.SOLVEX_EXECUTION_TOKEN }}
         run: |
           set -euo pipefail
+          test -n "${SOLVEX_EXECUTION_TOKEN:-}" || { echo "SOLVEX_EXECUTION_TOKEN secret is required for service-to-service execution."; exit 2; }
           curl -fsS --max-time 90 \
-            -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/solve \
+            -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/execute \
             -H 'content-type: application/json' \
+            -H "Authorization: Bearer ${SOLVEX_EXECUTION_TOKEN}" \
             --data-binary @- > enterprise-problem-result.json <<'JSON'
           {
             "title": "SAP On-Prem to vendor SaaS bidirectional integration",
             "description": "Enterprise client blocking a $150,000/year contract because custom bidirectional data integration between legacy SAP On-Prem ERP and vendor SaaS is unresolved. Supplied financial baseline: $150,000 stuck annual contract value, $50,000 estimated internal development cost, six-week timeline bottleneck. Required deliverable: serverless JIT middleware REST API connector with bidirectional schema mapping and payload verification sandbox. Proposed commercial terms: $15,000 upfront and $2,500 monthly managed API retainer. Treat all figures as customer-supplied and unverified. Do not connect to or modify customer systems.",
-            "category": "B2B Enterprise SaaS"
+            "category": "B2B Enterprise SaaS",
+            "tenantId": "tenant:live-enterprise-acceptance"
           }
           JSON
           node - <<'NODE'
@@ -59,6 +64,7 @@ jobs:
           const r = JSON.parse(fs.readFileSync('enterprise-problem-result.json', 'utf8'));
           if (typeof r.success !== 'boolean') throw new Error('Kinetic did not return a success disposition');
           if (r.solution?.kind !== 'UNIVERSAL_CANDIDATE') throw new Error('Expected a universal candidate, got: ' + r.solution?.kind);
+          if (r.universalEngine?.tenantId !== 'tenant:live-enterprise-acceptance') throw new Error('Service execution tenant scope was not preserved');
           if (r.universalEngine?.domainAdapter?.invoked !== false) throw new Error('Unexpected domain adapter invocation');
           if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Factual verification boundary changed unexpectedly');
           if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Release boundary was not blocked');
