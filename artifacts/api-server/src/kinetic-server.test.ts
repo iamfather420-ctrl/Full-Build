@@ -429,6 +429,53 @@ test("JIT source readback requires service authentication and exact tenant owner
   }
 });
 
+test("dedicated enterprise worker token authorizes execute and tenant-bound artifact readback", async () => {
+  const previousExecution = process.env.SOLVEX_EXECUTION_TOKEN;
+  const previousWorker = process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+  delete process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = "worker-service-test-token-at-least-32-bytes";
+  try {
+    const headers = {
+      authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+      "content-type": "application/json",
+      "x-solvex-tenant-id": "tenant:worker-route-test",
+    };
+    const response = await fetch(`${baseUrl}/kinetic/execute`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        title: "Synthetic enterprise worker execution",
+        description: "Synthetic route test; no customer system or production side effect is contacted.",
+        category: "business",
+        tenantId: "tenant:worker-route-test",
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.success, true);
+    assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+    assert.equal(body.release?.status, "BLOCKED");
+    assert.equal(body.productionAuthorized, false);
+    const artifact = await fetch(`${baseUrl}/kinetic/jit/artifacts/${body.universalEngine.problemId}`, {
+      headers: {
+        authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+        "x-solvex-tenant-id": "tenant:worker-route-test",
+      },
+    });
+    const artifactBody = await artifact.json() as Record<string, any>;
+    assert.equal(artifact.status, 200);
+    assert.equal(artifactBody.tenantId, "tenant:worker-route-test");
+    assert.equal(artifactBody.artifactSha256, body.universalEngine.jitArtifactSha256);
+    assert.equal(artifactBody.delivery, "SANDBOX_REVIEW_ONLY");
+    assert.equal(artifactBody.productionAuthorized, false);
+  } finally {
+    if (previousExecution === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousExecution;
+    if (previousWorker === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousWorker;
+  }
+});
+
 test("health endpoint reports the standalone Kinetic service", async () => {
   const response = await fetch(`${baseUrl}/healthz`);
   assert.equal(response.status, 200);
