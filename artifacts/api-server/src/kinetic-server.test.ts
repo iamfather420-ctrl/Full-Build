@@ -94,6 +94,8 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   assert.equal(body.executionMode, "NODE_FREE_UNIVERSAL_TRIGGER_MODE");
   assert.equal(body.triggerEvaluation.corpus.considered, 120);
   assert.deepEqual(body.triggerEvaluation.corpus.composition, { dfrl: 88, dh: 32 });
+  assert.equal(body.paradoxEngineExecution.executed, body.triggerEvaluation.status === "UNIVERSAL_TRIGGERS_ACTIVATED" && body.triggerEvaluation.corpus.activated > 0);
+  assert.equal(body.jitProofTerminal.checks.find((check: { command: string }) => check.command === "confirm engine execution")?.passed, body.paradoxEngineExecution.executed);
   assert.equal(body.nodeExecution.nodesInvoked, 0);
   assert.equal(body.nodeExecution.nodeTopologyConsulted, false);
   assert.equal(body.universalEngine.paradoxEater.canonicalNodes, 0);
@@ -102,6 +104,24 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   assert.equal(body.release.productionExecution, "NOT_AUTHORIZED");
   assert.equal(body.jitProofTerminal.independentCustomerProof, false);
   assert.ok(["PROOF_PASSED", "PROOF_FAILED"].includes(body.jitProofTerminal.terminalStatus));
+});
+
+test("node-free Kinetic proof refuses a candidate when zero paradox triggers activate", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "xqzvplm-8472", description: "qzxvplm vkjhtr 9381 bcfwqz nmlkpt yxrvjd", category: "qzxvplm" }),
+  });
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.triggerEvaluation.status, "NO_UNIVERSAL_TRIGGER_ACTIVATED");
+  assert.equal(body.triggerEvaluation.corpus.activated, 0);
+  assert.equal(body.paradoxEngineExecution.executed, false);
+  assert.equal(body.paradoxEngineExecution.status, "PARADOX_ENGINE_NOT_EXECUTED");
+  assert.equal(body.jitProofTerminal.checks.find((check: { command: string }) => check.command === "confirm engine execution")?.passed, false);
+  assert.equal(body.jitProofTerminal.terminalStatus, "PROOF_FAILED");
+  assert.equal(body.success, false);
+  assert.equal(body.release.status, "BLOCKED");
 });
 
 test("exact JIT execution authenticates, pins the digest, and reports only validator behavior", async () => {
