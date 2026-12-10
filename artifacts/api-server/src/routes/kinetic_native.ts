@@ -40,15 +40,23 @@ function requireTenantSession(req: Request, res: Response, next: NextFunction): 
 }
 
 function requireExecutionTokenTenant(req: Request, res: Response, next: NextFunction): void {
-  const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
+  const expectedTokens = [
+    process.env.SOLVEX_EXECUTION_TOKEN,
+    process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN,
+  ].map(value => value?.trim() ?? "").filter(Boolean);
   const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const expectedBytes = Buffer.from(expected, "utf8");
   const suppliedBytes = Buffer.from(supplied, "utf8");
-  if (!expected) {
+  if (expectedTokens.length === 0) {
     res.status(503).json({ state: "SERVICE_AUTHENTICATION_NOT_CONFIGURED", releaseAuthorized: false });
     return;
   }
-  if (!supplied || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
+  let matched = false;
+  for (const expected of expectedTokens) {
+    const expectedBytes = Buffer.from(expected, "utf8");
+    const equal = expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
+    matched = equal || matched;
+  }
+  if (!supplied || !matched) {
     res.status(401).json({ state: "SERVICE_AUTHENTICATION_REQUIRED", releaseAuthorized: false });
     return;
   }
@@ -80,14 +88,22 @@ function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeurist
   return [...new Set(ids)].sort();
 }
 
-function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
-  const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
-  if (!expected) return "unconfigured";
+function executionAuth(req: { header(name: string): string | undefined }, allowEnterpriseWorker = false): "authorized" | "unconfigured" | "unauthorized" {
+  const expectedTokens = [
+    process.env.SOLVEX_EXECUTION_TOKEN,
+    ...(allowEnterpriseWorker ? [process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN] : []),
+  ].map(value => value?.trim() ?? "").filter(Boolean);
+  if (expectedTokens.length === 0) return "unconfigured";
   const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const expectedBytes = Buffer.from(expected);
   const suppliedBytes = Buffer.from(supplied);
-  if (expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) return "unauthorized";
-  return "authorized";
+  let matched = false;
+  for (const expected of expectedTokens) {
+    const expectedBytes = Buffer.from(expected);
+    const equal = expectedBytes.length === suppliedBytes.length &&
+      timingSafeEqual(expectedBytes, suppliedBytes);
+    matched = equal || matched;
+  }
+  return matched ? "authorized" : "unauthorized";
 }
 
 router.post("/kinetic/universal-connector/preview", (req, res) => {
@@ -141,7 +157,7 @@ router.post("/kinetic/universal-connector/preview", (req, res) => {
 
 router.get("/kinetic/jit/artifacts/:problemId", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const auth = executionAuth(req);
+  const auth = executionAuth(req, true);
   if (auth !== "authorized") {
     res.status(auth === "unconfigured" ? 503 : 401).json({
       state: auth === "unconfigured" ? "DELIVERABLE_READBACK_NOT_CONFIGURED" : "UNAUTHORIZED",
@@ -592,12 +608,11 @@ router.post("/kinetic/jit-email", (_req, res) => {
 
 const handleKineticExecution = async (req: Request, res: Response) => {
   if (req.path === "/kinetic/execute" || req.path === "/kinetic/internal/execute") {
-    const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
-    const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-    const expectedBytes = Buffer.from(expected);
-    const suppliedBytes = Buffer.from(supplied);
-    if (!expected || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
-      res.status(expected ? 401 : 503).json({ error: expected ? "unauthorized" : "authenticated execution is not configured" });
+    const auth = executionAuth(req, req.originalUrl.split("?")[0].endsWith("/kinetic/internal/execute"));
+    if (auth !== "authorized") {
+      res.status(auth === "unconfigured" ? 503 : 401).json({
+        error: auth === "unconfigured" ? "authenticated execution is not configured" : "unauthorized",
+      });
       return;
     }
   }
