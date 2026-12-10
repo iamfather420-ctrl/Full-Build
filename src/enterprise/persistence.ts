@@ -17,6 +17,7 @@ export function parseEnterpriseProblemStatus(value: unknown): EnterpriseProblemS
 
 export interface EnterpriseProblemRecord {
   id: string;
+  submitted_by: string;
   title: string;
   description: string;
   industry: string;
@@ -90,12 +91,13 @@ export async function createEnterpriseProblem(
       ${input.title}, ${input.description}, ${input.industry},
       ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
     FROM tenant_context
-    RETURNING id, title, description, industry, constraints, status, created_at
+    RETURNING id, submitted_by, title, description, industry, constraints, status, created_at
   `);
   if (rows.length !== 1) throw new EnterprisePersistenceUnavailable("Problem submission was not durably acknowledged.");
   const row = rows[0] as Record<string, unknown>;
   return {
     id: String(row.id),
+    submitted_by: String(row.submitted_by),
     title: String(row.title),
     description: String(row.description),
     industry: String(row.industry),
@@ -115,7 +117,7 @@ export async function listEnterpriseProblems(
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
-    SELECT p.id, p.title, p.description, p.industry, p.constraints, p.status, p.created_at,
+    SELECT p.id, p.submitted_by, p.title, p.description, p.industry, p.constraints, p.status, p.created_at,
            j.id AS solution_job_id, j.status AS solution_job_status
       FROM solvex_enterprise.problem_submissions p
       CROSS JOIN tenant_context
@@ -127,6 +129,7 @@ export async function listEnterpriseProblems(
   `);
   return rows.map((row: Record<string, unknown>) => ({
     id: String(row.id),
+    submitted_by: String(row.submitted_by),
     title: String(row.title),
     description: String(row.description),
     industry: String(row.industry),
@@ -136,6 +139,32 @@ export async function listEnterpriseProblems(
     solution_job_id: row.solution_job_id ? String(row.solution_job_id) : null,
     solution_job_status: row.solution_job_status ? String(row.solution_job_status) : null,
   }));
+}
+
+
+export async function getEnterpriseProblemSubmission(
+  principal: { tenantId: string },
+  problemId: string,
+): Promise<{ id: string; submitted_by: string; status: EnterpriseProblemStatus } | null> {
+  const sql = await database();
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT p.id, p.submitted_by, p.status
+      FROM solvex_enterprise.problem_submissions p
+      CROSS JOIN tenant_context
+     WHERE p.tenant_id = tenant_context.tenant_id
+       AND p.id = ${problemId}::uuid
+     LIMIT 1
+  `);
+  if (rows.length !== 1) return null;
+  const row = rows[0] as Record<string, unknown>;
+  return {
+    id: String(row.id),
+    submitted_by: String(row.submitted_by),
+    status: parseEnterpriseProblemStatus(row.status),
+  };
 }
 
 export async function probeEnterpriseDatabase(): Promise<{ ready: boolean; reason: "ready" | "credential_missing" | "schema_missing" | "probe_failed" }> {
