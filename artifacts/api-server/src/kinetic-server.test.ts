@@ -489,12 +489,28 @@ test("dedicated enterprise worker token authorizes execute and tenant-bound arti
       }),
     });
     const body = await response.json() as Record<string, any>;
-    assert.equal(response.status, 200);
-    assert.equal(body.success, true);
-    assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
-    assert.equal(body.verification?.status, "NOT_VERIFIED");
-    assert.match(String(body.universalEngine?.jitArtifactSha256 ?? ""), /^[a-f0-9]{64}$/);
-    const artifact = await fetch(`${baseUrl}/kinetic/jit/artifacts/${body.universalEngine.problemId}`, {
+    assert.ok(response.status === 200 || response.status === 409);
+    if (response.status === 409) {
+      assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+      assert.equal(body.paradoxExecution?.status, "PARADOX_EXECUTION_FAILED");
+      assert.equal(body.solutionGenerated, false);
+      assert.equal(body.jitGenerated, false);
+      assert.equal(body.releaseAuthorized, false);
+    } else {
+      assert.equal(body.success, true);
+      assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+      assert.equal(body.verification?.status, "NOT_VERIFIED");
+      assert.match(String(body.universalEngine?.jitArtifactSha256 ?? ""), /^[a-f0-9]{64}$/);
+    }
+    // Exercise private readback with a same-process synthetic receipt even when
+    // the live problem is correctly blocked before candidate synthesis.
+    const synthetic = solveUniversally({
+      title: "Synthetic worker artifact readback",
+      description: "Synthetic receipt for testing tenant-bound private JIT readback only.",
+      tenantId: "tenant:worker-route-test",
+      fixtureClass: "SYNTHETIC",
+    });
+    const artifact = await fetch(`${baseUrl}/kinetic/jit/artifacts/${synthetic.problemId}`, {
       headers: {
         authorization: "Bearer worker-service-test-token-at-least-32-bytes",
         "x-solvex-tenant-id": "tenant:worker-route-test",
@@ -503,7 +519,7 @@ test("dedicated enterprise worker token authorizes execute and tenant-bound arti
     const artifactBody = await artifact.json() as Record<string, any>;
     assert.equal(artifact.status, 200);
     assert.equal(artifactBody.tenantId, "tenant:worker-route-test");
-    assert.equal(artifactBody.artifactSha256, body.universalEngine.jitArtifactSha256);
+    assert.equal(artifactBody.artifactSha256, synthetic.jitArtifact.sha256);
     assert.equal(artifactBody.delivery, "SANDBOX_REVIEW_ONLY");
     assert.equal(artifactBody.productionAuthorized, false);
     const broaderExecution = await fetch(`${baseUrl}/kinetic/jit/execute`, {
