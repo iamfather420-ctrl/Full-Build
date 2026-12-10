@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, createSign, createVerify, randomBytes, timingSafeEqual } from "node:crypto";
+import { withTenantContext } from "./tenant-context.js";
 
 export class BusinessNodeMeshUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "BusinessNodeMeshUnavailable"; }
@@ -36,18 +37,18 @@ function mapNode(row: Record<string, unknown>): BusinessNode {
 }
 export async function listBusinessNodes(principal: {tenantId:string;role:string}) {
   admin(principal.role); const sql = await database();
-  const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
     SELECT n.* FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
-    WHERE n.tenant_id=ctx.tenant_id ORDER BY n.node_number`;
+    WHERE n.tenant_id=ctx.tenant_id ORDER BY n.node_number`);
   return rows.map((r:Record<string,unknown>)=>mapNode(r));
 }
 export async function ensureFiveBusinessNodes(principal: {tenantId:string;userId:string;role:string}) {
   admin(principal.role); const sql=await database();
-  await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
+  await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
     INSERT INTO solvex_enterprise.business_nodes(id,tenant_id,node_number,state,created_by)
     SELECT gen_random_uuid(),ctx.tenant_id,n,'AVAILABLE',${principal.userId}
     FROM ctx CROSS JOIN generate_series(1,5) n
-    ON CONFLICT (tenant_id,node_number) DO NOTHING`;
+    ON CONFLICT (tenant_id,node_number) DO NOTHING`);
   return listBusinessNodes(principal);
 }
 export async function inviteBusinessNode(principal:{tenantId:string;userId:string;role:string}, nodeNumber:number, recipient:unknown) {
@@ -55,14 +56,14 @@ export async function inviteBusinessNode(principal:{tenantId:string;userId:strin
   if (!Number.isInteger(nodeNumber)||nodeNumber<1||nodeNumber>5) throw new TypeError("Node number must be between 1 and 5.");
   const to=email(recipient); const token=`${principal.tenantId}.${randomBytes(32).toString("base64url")}`; const tokenHash=digest(token);
   const sql=await database();
-  const rows=await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
+  const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
     UPDATE solvex_enterprise.business_nodes n SET state='INVITED',assigned_email=${to},
       invite_token_hash=${tokenHash},invite_expires_at=now()+interval '24 hours',
       invited_at=now(),device_id=NULL,device_label=NULL,public_key_sha256=NULL,activated_at=NULL,
       updated_at=now()
     FROM ctx WHERE n.tenant_id=ctx.tenant_id AND n.node_number=${nodeNumber}
       AND n.state IN ('AVAILABLE','INVITED','REVOKED')
-    RETURNING n.id,n.node_number,n.state,n.assigned_email,n.invited_at`;
+    RETURNING n.id,n.node_number,n.state,n.assigned_email,n.invited_at`);
   if(rows.length!==1) throw new BusinessNodeMeshUnavailable("Node entitlement is missing, unavailable, or already active.");
   const origin=(process.env.AUTH_PUBLIC_ORIGIN||process.env.PUBLIC_ORIGIN||"").replace(/\/$/,"");
   if(!origin.startsWith("https://")) throw new BusinessNodeMeshUnavailable("HTTPS public origin is not configured.");
@@ -82,24 +83,24 @@ export async function activateBusinessNode(input:{token:unknown;deviceId:unknown
     if (parsed.asymmetricKeyType !== "ec" || parsed.asymmetricKeyDetails?.namedCurve !== "prime256v1") throw new Error("unsupported key");
   } catch { throw new TypeError("A valid P-256 public key in PEM format is required."); }
   const sql=await database();
-  const rows=await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id)
+  const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id)
     UPDATE solvex_enterprise.business_nodes n SET state='ACTIVE',
       device_id=${deviceId},device_label=${deviceLabel},public_key_sha256=${digest(publicKey)},
       public_key_pem=${publicKey},activated_at=now(),last_seen_at=now(),
       invite_token_hash=NULL,invite_expires_at=NULL,updated_at=now()
     FROM ctx WHERE n.tenant_id=ctx.tenant_id::uuid AND n.invite_token_hash=${digest(token)}
       AND n.state='INVITED' AND n.invite_expires_at>now()
-    RETURNING n.id,n.node_number`;
+    RETURNING n.id,n.node_number`);
   if(rows.length!==1) throw new BusinessNodeMeshUnavailable("Enrollment token is invalid, expired, or already consumed.");
   return {state:"NODE_ACTIVATED",tenant_id:tenantId,node_id:String(rows[0].id),node_number:Number(rows[0].node_number),key_fingerprint_sha256:digest(publicKey)};
 }
 export async function revokeBusinessNode(principal:{tenantId:string;userId:string;role:string},nodeNumber:number) {
   admin(principal.role); if(!Number.isInteger(nodeNumber)||nodeNumber<1||nodeNumber>5) throw new TypeError("Node number must be between 1 and 5.");
-  const sql=await database(); const rows=await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id',${principal.tenantId},true))
+  const sql=await database(); const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id',${principal.tenantId},true))
     UPDATE solvex_enterprise.business_nodes n SET state='REVOKED',invite_token_hash=NULL,invite_expires_at=NULL,
       device_id=NULL,device_label=NULL,public_key_sha256=NULL,public_key_pem=NULL,revoked_at=now(),updated_at=now()
     FROM ctx WHERE n.tenant_id=ctx.tenant_id AND n.node_number=${nodeNumber}
-      AND n.state IN ('ACTIVE','INVITED') RETURNING n.id,n.node_number,n.state`;
+      AND n.state IN ('ACTIVE','INVITED') RETURNING n.id,n.node_number,n.state`);
   if(rows.length!==1) throw new BusinessNodeMeshUnavailable("Node is not active or invited.");
   return {node_id:String(rows[0].id),node_number:nodeNumber,state:"REVOKED"};
 }
@@ -189,10 +190,10 @@ export async function recordVerifiedSoftwarePurchase(input: {
   const sql = await database();
   const event = { purchaseId, verificationSource, evidenceSha256, verifiedBy, nodesAllowed: 5 };
   const eventSha256 = digest(`PURCHASE_ENTITLEMENT_VERIFIED\n${JSON.stringify(event)}`);
-  const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id)
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id)
     SELECT solvex_enterprise.record_verified_software_purchase(
       ctx.tenant_id::uuid, ${purchaseId}, ${verificationSource}, ${evidenceSha256}, ${verifiedBy}, ${eventSha256}
-    ) AS recorded FROM ctx`;
+    ) AS recorded FROM ctx`);
   if (rows[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("PURCHASE_ENTITLEMENT_ALREADY_EXISTS_OR_NOT_RECORDED");
   return { state: "VERIFIED_PURCHASE_ENTITLEMENT_RECORDED", purchase_id: purchaseId, nodes_allowed: 5, nodes_issued: false };
 }
@@ -200,19 +201,19 @@ export async function recordVerifiedSoftwarePurchase(input: {
 export async function issueNodePack(principal: { tenantId: string; userId: string; role: string }) {
   admin(principal.role);
   const sql = await database();
-  const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT e.purchase_id, e.status, e.nodes_allowed, e.nodes_issued
     FROM solvex_enterprise.software_purchase_entitlements e CROSS JOIN ctx
     WHERE e.tenant_id::text = ctx.tenant_id AND e.status = 'VERIFIED' AND e.nodes_issued = false
-    ORDER BY e.verified_at LIMIT 1`;
+    ORDER BY e.verified_at LIMIT 1`);
   const row = rows[0] as { purchase_id?: string; status?: string; nodes_allowed?: number; nodes_issued?: boolean } | undefined;
   const decision = decideNodeIssuance(row ? { status: String(row.status), nodesAllowed: Number(row.nodes_allowed), alreadyIssued: row.nodes_issued === true } : null);
   if (!decision.issue || !row?.purchase_id) throw new BusinessNodeMeshUnavailable(decision.reason);
   const nodes = await ensureFiveBusinessNodes(principal);
   const event = { purchaseId: String(row.purchase_id), nodes: 5 };
   const eventSha256 = digest(`NODE_PACK_ISSUED\n${JSON.stringify(event)}`);
-  const claimed = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
-    SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS claimed FROM ctx`;
+  const claimed = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
+    SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS claimed FROM ctx`);
   if (claimed[0]?.claimed !== true) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
   return { state: "NODE_PACK_ISSUED", purchase_id: String(row.purchase_id), nodes_issued: nodes.length, payments_enabled: false };
 }
@@ -223,15 +224,15 @@ export async function acceptNodeHeartbeat(input: { tenantId: string; nodeId: str
   if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 60_000) throw new BusinessNodeMeshUnavailable("HEARTBEAT_STALE");
   const payload = heartbeatPayload(input.tenantId, input.nodeId, input.issuedAt);
   const sql = await database();
-  const found = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
+  const found = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
     SELECT n.tenant_id, n.public_key_pem FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
-    WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id = ${input.nodeId}::uuid AND n.state = 'ACTIVE'`;
+    WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id = ${input.nodeId}::uuid AND n.state = 'ACTIVE'`);
   const publicKey = found[0] ? String((found[0] as { public_key_pem?: string }).public_key_pem ?? "") : "";
   if (!publicKey || !verifyNodeSignature(publicKey, payload, input.signature)) throw new BusinessNodeMeshUnavailable("HEARTBEAT_SIGNATURE_REJECTED");
   const heartbeatSha = digest(payload);
-  await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${(found[0] as { tenant_id: string }).tenant_id}::text, true) AS tenant_id)
+  await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${(found[0] as { tenant_id: string }).tenant_id}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${(found[0] as { tenant_id: string }).tenant_id}::text, true) AS tenant_id)
     UPDATE solvex_enterprise.business_nodes n SET last_seen_at = now(), last_heartbeat_sha256 = ${heartbeatSha}, updated_at = now()
-    FROM ctx WHERE n.tenant_id::text = ctx.tenant_id AND n.id = ${input.nodeId}::uuid AND n.state = 'ACTIVE'`;
+    FROM ctx WHERE n.tenant_id::text = ctx.tenant_id AND n.id = ${input.nodeId}::uuid AND n.state = 'ACTIVE'`);
   return { state: "HEARTBEAT_ACCEPTED", node_id: input.nodeId, mesh_executed: false };
 }
 
@@ -241,25 +242,25 @@ export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: s
   if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 60_000) throw new BusinessNodeMeshUnavailable("MESSAGE_REQUEST_STALE");
   if (input.body.length < 1 || input.body.length > 4000) throw new TypeError("Message body must be 1 to 4000 characters.");
   const sql = await database();
-  const found = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
+  const found = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
     SELECT n.tenant_id, n.node_number, n.public_key_pem FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
-    WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id = ${input.fromNodeId}::uuid AND n.state = 'ACTIVE'`;
+    WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id = ${input.fromNodeId}::uuid AND n.state = 'ACTIVE'`);
   const sender = found[0] as { tenant_id: string; node_number: number; public_key_pem: string } | undefined;
   if (!sender) throw new BusinessNodeMeshUnavailable("SENDER_NODE_NOT_ACTIVE");
   const fromNode = Number(sender.node_number);
   const payload = messagePayload(input.tenantId, input.messageId, input.issuedAt, fromNode, input.toNodeNumber, input.body);
   if (fromNode === input.toNodeNumber || !verifyNodeSignature(String(sender.public_key_pem), payload, input.signature)) throw new BusinessNodeMeshUnavailable("MESSAGE_SIGNATURE_REJECTED");
-  const destination = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
+  const destination = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${sender.tenant_id}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
     SELECT n.node_number FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
-    WHERE n.tenant_id::text = ctx.tenant_id AND n.node_number = ${input.toNodeNumber} AND n.state = 'ACTIVE'`;
+    WHERE n.tenant_id::text = ctx.tenant_id AND n.node_number = ${input.toNodeNumber} AND n.state = 'ACTIVE'`);
   if (destination.length !== 1) throw new BusinessNodeMeshUnavailable("DESTINATION_NODE_NOT_ACTIVE");
   const bodySha = digest(input.body);
   const event = { messageId: input.messageId, issuedAt: input.issuedAt, from: fromNode, to: input.toNodeNumber, bodySha256: bodySha };
   const eventSha256 = digest(`NODE_MESSAGE_ACCEPTED\n${JSON.stringify(event)}`);
-  const stored = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
+  const stored = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${sender.tenant_id}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
     SELECT solvex_enterprise.record_business_node_message(
       ctx.tenant_id::uuid, ${input.messageId}::uuid, ${input.issuedAt}::timestamptz, ${fromNode}, ${input.toNodeNumber}, ${input.body}, ${bodySha}, ${input.signature}, ${eventSha256}
-    ) AS recorded FROM ctx`;
+    ) AS recorded FROM ctx`);
   if (stored[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("NODE_MESSAGE_REPLAY_OR_NOT_RECORDED");
   return { state: "NODE_MESSAGE_ACCEPTED", message_id: input.messageId, from_node: fromNode, to_node: input.toNodeNumber, body_sha256: bodySha, mesh_executed: false };
 }
@@ -269,15 +270,15 @@ export async function readNodeInbox(input: { tenantId: string; nodeId: string; i
   const issuedMs = Date.parse(input.issuedAt);
   if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 60_000) throw new BusinessNodeMeshUnavailable("INBOX_REQUEST_STALE");
   const sql = await database();
-  const found = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
+  const found = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
     SELECT n.node_number, n.public_key_pem FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
-    WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id=${input.nodeId}::uuid AND n.state='ACTIVE'`;
+    WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id=${input.nodeId}::uuid AND n.state='ACTIVE'`);
   const node = found[0] as { node_number: number; public_key_pem: string } | undefined;
   if (!node || !verifyNodeSignature(String(node.public_key_pem), inboxPayload(input.tenantId, input.nodeId, input.issuedAt), input.signature)) {
     throw new BusinessNodeMeshUnavailable("INBOX_SIGNATURE_REJECTED");
   }
-  const rows = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
-    SELECT d.* FROM ctx CROSS JOIN LATERAL solvex_enterprise.deliver_business_node_inbox(ctx.tenant_id::uuid, ${Number(node.node_number)}) d`;
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
+    SELECT d.* FROM ctx CROSS JOIN LATERAL solvex_enterprise.deliver_business_node_inbox(ctx.tenant_id::uuid, ${Number(node.node_number)}) d`);
   return {
     state: "NODE_INBOX_DELIVERED",
     node_id: input.nodeId,
@@ -298,10 +299,10 @@ export async function readMeshControl(principal: { tenantId: string; role: strin
   admin(principal.role);
   const nodes = await listBusinessNodes(principal);
   const sql = await database();
-  const counts = await sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
+  const counts = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT COUNT(DISTINCT CASE WHEN m.from_node=1 THEN m.to_node WHEN m.to_node=1 THEN m.from_node END)::int AS messages
     FROM solvex_enterprise.business_node_messages m CROSS JOIN ctx
-    WHERE m.tenant_id::text = ctx.tenant_id AND m.accepted_at >= now()-interval '60 seconds' AND m.delivered_at IS NOT NULL`;
+    WHERE m.tenant_id::text = ctx.tenant_id AND m.accepted_at >= now()-interval '60 seconds' AND m.delivered_at IS NOT NULL`);
   const messages = Number((counts[0] as { messages?: number } | undefined)?.messages ?? 0);
   return { nodes, control: assessMesh(nodes, Date.now(), messages), migration: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_PROVEN_BY_THIS_CALL" : "NOT_CONFIGURED" };
 }
