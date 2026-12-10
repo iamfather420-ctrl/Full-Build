@@ -124,11 +124,13 @@ test("universal intake requires an authenticated tenant and ignores caller-suppl
     headers: { "x-solvex-test-tenant-id": "tenant:other" },
   });
   assert.equal(crossTenantRead.status, 404);
-  const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`);
+  const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`, {
+    headers: { "x-solvex-test-tenant-id": "tenant:http" },
+  });
   assert.equal(missing.status, 404);
   const rejected = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:http" },
     body: JSON.stringify({ title: "only title" }),
   });
   assert.equal(rejected.status, 400);
