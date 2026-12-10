@@ -91,6 +91,7 @@ export async function runSourceBackedParadoxExecutions(input: {
       // The paradox-to-node event is emitted by the router, not a DN graph edge.
       // TetherSession executes the event's DN target as a one-node activation;
       // it must not try to execute the paradox identifier as though it were a DN.
+      let expectedFailClosedAccepted = false;
       const session = await runTetherSession({
         edges: [],
         start: event.to,
@@ -102,6 +103,7 @@ export async function runSourceBackedParadoxExecutions(input: {
             const result = await input.execute(nodeId);
             if (result.executed === false) return { ...result, status: "FAIL" };
             if (isExpectedFailClosedPolicyOutcome(nodeId, result)) {
+              expectedFailClosedAccepted = true;
               return {
                 ...result,
                 status: "SUCCESS",
@@ -131,9 +133,9 @@ export async function runSourceBackedParadoxExecutions(input: {
         to: event.to,
         status: executed ? "SUCCESS" : goal?.status ?? "NO_GOAL_ACTIVATION",
         evidenceSha256: goal?.evidenceSha256 ?? sha256(JSON.stringify({ eventId: event.event_id, isolated: session.isolated })),
-        executionDisposition: goal?.evidenceSha256 && session.reachedGoal ? (
-          activation.events.length > 0 && event.to === "DN-28" ? "EXPECTED_FAIL_CLOSED" : "EXECUTED"
-        ) : undefined,
+        executionDisposition: session.reachedGoal
+          ? expectedFailClosedAccepted ? "EXPECTED_FAIL_CLOSED" : "EXECUTED"
+          : undefined,
       });
       if (executed) executedNodeIds.push(event.to);
       else failedNodeIds.push(event.to);
