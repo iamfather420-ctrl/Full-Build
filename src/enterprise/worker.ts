@@ -84,6 +84,7 @@ export function enterpriseWorkerTrustGaps(): string[] {
       gaps.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS_INVALID");
     }
   }
+  if ((process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN ?? "").trim().length < 32) gaps.push("SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN");
   if (!process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) gaps.push("SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL");
   if (!process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL) gaps.push("SOLVEX_ENTERPRISE_WORKER_DATABASE_URL");
   return gaps;
@@ -92,7 +93,8 @@ export function enterpriseWorkerTrustGaps(): string[] {
 export function enterpriseWorkerConfigured(): boolean {
   return trustConfig() !== null &&
     Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) &&
-    Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL);
+    Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL) &&
+    (process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN?.trim().length ?? 0) >= 32;
 }
 
 /** Persist only the passing prefix and the first non-passing stage. Later stages are not recorded. */
@@ -194,6 +196,9 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
       kinetic_problem_id: kinetic.kineticProblemId,
       kinetic_job_id: kinetic.kineticJobId,
       kinetic_jit_artifact_sha256: kinetic.jitArtifactSha256,
+      jit_artifact_readback_verified: kinetic.jitArtifactReadbackVerified,
+      jit_artifact_source_bytes: kinetic.jitArtifactSourceBytes,
+      jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
       paradox_eater_receipt: kinetic.paradoxEaterReceipt,
       tether_summary: kinetic.tetherSummary,
       verification_status: "NOT_VERIFIED",
