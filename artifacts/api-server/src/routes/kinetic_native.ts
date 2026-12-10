@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { previewUniversalConnector, UniversalConnectorError } from "../lib/universal-system-connector";
 import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
@@ -29,6 +30,32 @@ function executionAuth(req: { header(name: string): string | undefined }): "auth
   if (expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) return "unauthorized";
   return "authorized";
 }
+
+router.post("/kinetic/universal-connector/preview", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const auth = executionAuth(req);
+  if (auth !== "authorized") {
+    res.status(auth === "unconfigured" ? 503 : 401).json({
+      state: auth === "unconfigured" ? "EXECUTION_AUTH_NOT_CONFIGURED" : "AUTHENTICATION_REQUIRED",
+      externalSystemsContacted: false,
+    });
+    return;
+  }
+  try {
+    const result = previewUniversalConnector(req.body);
+    res.status(200).json(result);
+  } catch (error) {
+    res.status(400).json({
+      contract: "SOLVEX_UNIVERSAL_CONNECTOR_PREVIEW_V1",
+      state: "MAPPING_REJECTED",
+      error: error instanceof UniversalConnectorError ? error.message : "INVALID_CONNECTOR_REQUEST",
+      externalSystemsContacted: false,
+      persisted: false,
+      productionWriteAuthorized: false,
+      releaseAuthorized: false,
+    });
+  }
+});
 
 router.get("/kinetic/jit/artifacts/:problemId", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
