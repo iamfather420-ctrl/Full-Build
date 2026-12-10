@@ -14,7 +14,6 @@ import {
   loadEnterpriseWorkItem,
   getEnterpriseCustomerEvidence,
   isEnterpriseSolutionReviewer,
-  isEnterpriseCustomerTrialSubmitter,
   reviewEnterpriseProblem,
   reviewEnterpriseSolutionJob,
   validateEnterpriseReview,
@@ -407,10 +406,6 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
   res.setHeader("Cache-Control", "no-store");
   if (!principal) {
     res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
-    return;
-  }
-  if (!isEnterpriseCustomerTrialSubmitter(principal.role)) {
-    res.status(403).json({ state: "CUSTOMER_TRIAL_ROLE_REQUIRED" });
     return;
   }
   if (!RESOURCE_ID.test(req.params.problemId)) {
