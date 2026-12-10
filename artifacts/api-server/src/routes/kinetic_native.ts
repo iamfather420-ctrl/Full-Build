@@ -39,6 +39,25 @@ function requireTenantSession(req: Request, res: Response, next: NextFunction): 
   });
 }
 
+function requireExecutionTokenTenant(req: Request, res: Response, next: NextFunction): void {
+  const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
+  const supplied = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const expectedBytes = Buffer.from(expected, "utf8");
+  const suppliedBytes = Buffer.from(supplied, "utf8");
+  if (!expected || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
+    res.status(401).json({ state: "SERVICE_AUTHENTICATION_REQUIRED", releaseAuthorized: false });
+    return;
+  }
+  const tenantId = String(req.body?.tenantId ?? req.header("x-solvex-tenant-id") ?? "").trim();
+  if (!/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId)) {
+    res.status(400).json({ state: "TENANT_CONTEXT_REQUIRED", releaseAuthorized: false });
+    return;
+  }
+  // The terminal server must derive tenantId from its verified OIDC session.
+  req.tenantClaims = { tenant_id: tenantId, user_id: "kinetic-service", role: "SERVICE" };
+  next();
+}
+
 function requireTenantSessionForPublicSolve(req: Request, res: Response, next: NextFunction): void {
   // /kinetic/execute is a service-to-service route protected by the execution token.
   // The customer-facing /kinetic/solve route must use the signed OIDC tenant session.
@@ -284,7 +303,7 @@ router.post("/kinetic/jit/execute", (req, res) => {
   }
 });
 
-router.post("/kinetic/solve-node-free", requireTenantSession, async (req, res) => {
+const handleNodeFreeSolve = async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const tenantId = String(req.tenantClaims?.tenant_id ?? "");
@@ -383,7 +402,9 @@ router.post("/kinetic/solve-node-free", requireTenantSession, async (req, res) =
     }
     throw error;
   }
-});
+};
+router.post("/kinetic/solve-node-free", requireTenantSession, handleNodeFreeSolve);
+router.post("/kinetic/internal/solve-node-free", requireExecutionTokenTenant, handleNodeFreeSolve);
 
 router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -454,6 +475,27 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
 });
 
 router.get("/kinetic/problems/:problemId", requireTenantSession, (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const tenantId = String(req.tenantClaims?.tenant_id ?? "");
+  const problemId = String(req.params.problemId ?? "");
+  if (!/^PRB-[a-f0-9]{24}$/.test(problemId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_ID" });
+    return;
+  }
+  const receipt = readBackUniversalReceipt(problemId);
+  if (!receipt || receipt.tenantId !== tenantId) {
+    res.status(404).json({
+      state: "NOT_FOUND_OR_NOT_AUTHORIZED",
+      persistence: receipt ? receipt.persistence.backend : "PROCESS_MEMORY_NOT_NEON",
+      neon: "NOT_CONFIGURED",
+      problemId,
+    });
+    return;
+  }
+  res.status(200).json(receipt);
+});
+
+router.get("/kinetic/internal/problems/:problemId", requireExecutionTokenTenant, (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const tenantId = String(req.tenantClaims?.tenant_id ?? "");
   const problemId = String(req.params.problemId ?? "");
