@@ -24,6 +24,7 @@ export function customerWorkspacePage(): string {
 <main>
   <h1>Customer workspace</h1>
   <p>Submit a real business problem and inspect the candidate sandbox result. A passing candidate check is not independent factual verification or delivery approval.</p>
+  <p><a href="/api/login?returnTo=/customer">Sign in to your SOLVEX tenant</a></p>
   <label for="title">Problem title</label>
   <input id="title" maxlength="300">
   <label for="description">Problem</label>
