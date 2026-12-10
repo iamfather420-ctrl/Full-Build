@@ -354,10 +354,24 @@ test("Render Kinetic service mounts the enterprise control plane and fails close
   }
 });
 
-test("Kinetic rejects incomplete problem intake", async () => {
+test("public Kinetic solve rejects anonymous callers before running the engine", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "Anonymous problem",
+      description: "This request must not execute without a signed tenant identity.",
+      tenantId: "tenant:attacker",
+    }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
+});
+
+test("Kinetic rejects incomplete problem intake", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({ title: "Late deliveries" }),
   });
   assert.equal(response.status, 400);
@@ -384,15 +398,17 @@ test("Crystal Clear manifest is deterministic and detects content tampering", ()
 test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distribution", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({
       title: "Enterprise late-invoice cash-flow pressure",
+      tenantId: "tenant:attacker",
       description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
       category: "b2b-cash-flow",
     }),
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
+  assert.equal(body.universalEngine?.tenantId, "tenant:kinetic-solve-test");
   assert.equal(body.tetherNetwork?.corpus?.considered, 120);
   assert.deepEqual(body.tetherNetwork?.corpus?.composition, { dfrl: 88, dh: 32 });
   assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
@@ -467,7 +483,7 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
 test("customer-provided problem remains on the universal candidate without a domain adapter", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({
       title: "Customer-provided operational dependency problem",
       description: "The customer reports an operational dependency problem with incomplete evidence, uncertain impacts and unresolved recovery options. Preserve unknowns, identify evidence gaps and propose a reversible test. Do not invent facts or execute production changes.",
@@ -543,7 +559,7 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
 test("Paradox Eater intake is connected to Kinetic and emits a topology-bound receipt", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({
       title: "Russell self-reference set theory contradiction",
       description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction.",
@@ -590,7 +606,7 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
 test("a enterprise system-worded problem stays on the universal candidate and keeps release blocked", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({
       title: "Customer enterprise system integration",
       description: "Enterprise client is blocking a $150,000/year contract. The supplied baseline estimates $50,000 internal development cost and a six-week integration bottleneck. Deliver a serverless JIT middleware REST API connector with bidirectional schema mapping and a payload verification sandbox.",
