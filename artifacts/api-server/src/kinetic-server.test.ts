@@ -217,7 +217,7 @@ test("public node-free solve does not accept the internal service token as custo
   }
 });
 
-test("internal full solve requires service authentication and preserves tenant context", async () => {
+test("internal full solve requires service authentication and preserves tenant context when pathway execution blocks synthesis", async () => {
   const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
   process.env.SOLVEX_EXECUTION_TOKEN = "internal-full-solve-test-token";
   const endpoint = `${baseUrl}/kinetic/internal/execute`;
@@ -241,10 +241,14 @@ test("internal full solve requires service authentication and preserves tenant c
       body: JSON.stringify(payload),
     });
     const body = await accepted.json() as Record<string, any>;
-    assert.equal(accepted.status, 200);
-    assert.equal(body.universalEngine.tenantId, "tenant:internal-full-solve");
-    assert.equal(body.crystalClear.distribution.authorized, false);
-    assert.equal(body.verification.independentProof, false);
+    assert.equal(accepted.status, 409);
+    assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+    assert.equal(body.paradoxExecution.tenantId, "tenant:internal-full-solve");
+    assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+    assert.equal(body.solutionGenerated, false);
+    assert.equal(body.jitGenerated, false);
+    assert.equal(body.releaseAuthorized, false);
+    assert.equal(body.catalogExecution.releaseAuthorization, "BLOCKED");
   } finally {
     if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
     else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
@@ -709,7 +713,7 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
 });
 
 // Uses a universal paradox as test input; no customer-specific problem fixture is embedded.
-test("Paradox Eater intake is connected to Kinetic and emits a topology-bound receipt", async () => {
+test("Paradox Eater intake preserves topology receipts and blocks unsupported pathways before synthesis", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -720,7 +724,15 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 409);
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.status, "PARADOX_ENGINE_NOT_EXECUTED");
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+  assert.equal(body.releaseAuthorized, false);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+  assert.ok(body.paradoxExecution.unsupportedParadoxIds.length > 0);
+  assert.equal(body.paradoxExecution.releaseAuthorization, "BLOCKED");
   assert.equal(body.paradoxEater?.schemaVersion, "SOLVEX_PARADOX_EATER_INTAKE_V1");
   assert.equal(body.paradoxEater?.status, "INGESTED_AND_ROUTED");
   assert.match(body.paradoxEater?.inputSha256, /^[a-f0-9]{64}$/);
@@ -730,8 +742,7 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
   assert.ok(body.paradoxEater?.tetherBubble?.eventLinks > 0);
   assert.match(body.paradoxEater?.semantics, /NOT FACTUAL_EVIDENCE_OR_PROOF/);
   assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
-  assert.equal(body.verification?.status, "NOT_VERIFIED");
-  assert.equal(body.crystalClear?.distribution?.authorized, false);
+  assert.equal(body.solution, undefined);
 });
 
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
