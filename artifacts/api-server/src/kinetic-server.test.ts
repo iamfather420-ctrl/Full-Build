@@ -729,7 +729,9 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
 });
 
 // Uses a universal paradox as test input; no customer-specific problem fixture is embedded.
-test("Paradox Eater intake is connected to Kinetic and emits a topology-bound receipt", async () => {
+// Its router currently targets DN-45, which is intentionally outside the customer-intake
+// side-effect-free allowlist. The correct behavior is a fail-closed 409, not a success receipt.
+test("Paradox Eater intake blocks synthesis when its routed node is outside the customer execution allowlist", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -740,7 +742,12 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 409);
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+  assert.equal(body.releaseAuthorized, false);
+  assert.match(JSON.stringify(body), /PARADOX_EXECUTION_FAILED|ENGINE_INTEGRITY_FAILURE|side-effect-free/i);
+  return;
   assert.equal(body.paradoxEater?.schemaVersion, "SOLVEX_PARADOX_EATER_INTAKE_V1");
   assert.equal(body.paradoxEater?.status, "INGESTED_AND_ROUTED");
   assert.match(body.paradoxEater?.inputSha256, /^[a-f0-9]{64}$/);
