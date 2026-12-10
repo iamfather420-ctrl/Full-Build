@@ -63,7 +63,10 @@ jobs:
           if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Factual verification boundary changed unexpectedly');
           if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Release boundary was not blocked');
           if (r.catalogExecution?.releaseAuthorization !== 'BLOCKED') throw new Error('Node execution release boundary was not blocked');
-          if (r.remoteVerifier?.submitted !== false) throw new Error('Unexpected remote verifier submission');
+          if (r.remoteVerifier?.submitted !== true || r.remoteVerifier?.accepted !== true) throw new Error('Independent verifier did not accept the assessment request');
+          if (r.remoteVerifier?.assessment?.integrity !== 'VERIFIED') throw new Error('Independent verifier did not verify structural integrity');
+          if (r.remoteVerifier?.assessment?.factual_verdict !== 'UNVERIFIED') throw new Error('Factual claims must remain unverified without external evidence');
+          if (r.remoteVerifier?.assessment?.release_authorization !== 'BLOCKED' || r.remoteVerifier?.assessment?.attestation !== 'NOT_ISSUED') throw new Error('Independent verifier release boundary was not fail-closed');
           console.log(JSON.stringify({
             success: r.success,
             solutionKind: r.solution.kind,
