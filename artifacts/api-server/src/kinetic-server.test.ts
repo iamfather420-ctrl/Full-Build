@@ -463,6 +463,77 @@ test("JIT source readback requires service authentication and exact tenant owner
   }
 });
 
+test("dedicated enterprise worker token authorizes execute and tenant-bound artifact readback", async () => {
+  const previousExecution = process.env.SOLVEX_EXECUTION_TOKEN;
+  const previousWorker = process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+  delete process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = "worker-service-test-token-at-least-32-bytes";
+  try {
+    const headers = {
+      authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+      "content-type": "application/json",
+      "x-solvex-tenant-id": "tenant:worker-route-test",
+    };
+    const response = await fetch(`${baseUrl}/kinetic/internal/execute`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        title: "Enterprise late-invoice cash-flow pressure",
+        description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
+        category: "b2b-cash-flow",
+        tenantId: "tenant:worker-route-test",
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.success, true);
+    assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+    assert.equal(body.verification?.status, "NOT_VERIFIED");
+    assert.match(String(body.universalEngine?.jitArtifactSha256 ?? ""), /^[a-f0-9]{64}$/);
+    const artifact = await fetch(`${baseUrl}/kinetic/jit/artifacts/${body.universalEngine.problemId}`, {
+      headers: {
+        authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+        "x-solvex-tenant-id": "tenant:worker-route-test",
+      },
+    });
+    const artifactBody = await artifact.json() as Record<string, any>;
+    assert.equal(artifact.status, 200);
+    assert.equal(artifactBody.tenantId, "tenant:worker-route-test");
+    assert.equal(artifactBody.artifactSha256, body.universalEngine.jitArtifactSha256);
+    assert.equal(artifactBody.delivery, "SANDBOX_REVIEW_ONLY");
+    assert.equal(artifactBody.productionAuthorized, false);
+    const broaderExecution = await fetch(`${baseUrl}/kinetic/jit/execute`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        source: artifactBody.source,
+        expectedSha256: artifactBody.artifactSha256,
+        record: {},
+      }),
+    });
+    assert.equal(broaderExecution.status, 503, "worker token must not authorize the general JIT validator execution endpoint");
+    const publicExecution = await fetch(`${baseUrl}/kinetic/execute`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        title: "Enterprise late-invoice cash-flow pressure",
+        description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
+        category: "b2b-cash-flow",
+        tenantId: "tenant:worker-route-test",
+      }),
+    });
+    assert.equal(publicExecution.status, 503, "worker token must be scoped to the internal service endpoint, not public execution");
+  } finally {
+    if (previousExecution === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousExecution;
+    if (previousWorker === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousWorker;
+  }
+});
+
 test("health endpoint reports the standalone Kinetic service", async () => {
   const response = await fetch(`${baseUrl}/healthz`);
   assert.equal(response.status, 200);
