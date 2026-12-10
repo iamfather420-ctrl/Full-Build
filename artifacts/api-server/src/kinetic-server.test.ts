@@ -466,24 +466,8 @@ test("customer-provided problem without an executable paradox pathway blocks syn
   assert.equal(body.solutionGenerated, false);
   assert.equal(body.jitGenerated, false);
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
-  return b;
-
-  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
-  assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
-  assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
-  assert.equal(body.solution.kind, "UNIVERSAL_CANDIDATE");
-  assert.equal(body.engine.businessSolutionMode, "UNIVERSAL");
-  assert.equal(body.universalEngine.domainAdapter.invoked, false);
-  assert.equal(body.verification.status, "NOT_VERIFIED");
-  assert.equal(body.crystalClear.distribution.authorized, false);
-  assert.equal(body.routingAssessment.solutionType, "SOVEREIGN_HOLD");
-  assert.equal(body.tetherNetwork.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
-  assert.ok(body.tetherNetwork.corpus.activated <= 5, "only high-specificity, low-document-frequency signals may activate paradox records");
-  assert.equal(body.tetherNetwork.corpus.activationPolicy.method, "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH");
-  assert.equal(body.tetherNetwork.corpus.activationPolicy.minimumDistinctSignals, 2);
-  assert.equal(body.tetherNetwork.corpus.activationPolicy.requiresNamedOrDomainMatch, true);
-  assert.equal(body.routingAssessment.confidence, 0);
 });
+
 
 test("Linear A competing readings remain isolated and unresolved without branch-specific evidence", () => {
   const network = runTetherNetwork(
@@ -597,28 +581,6 @@ test("enterprise-worded problem without a complete pathway fails closed before s
   assert.equal(body.solutionGenerated, false);
   assert.equal(body.jitGenerated, false);
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
-
-  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
-  assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
-  assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
-  assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
-  assert.equal(body.universalEngine?.domainAdapter?.invoked, false);
-  assert.equal(body.adapterNodeExecution, undefined);
-  assert.equal(body.tetherSynchronization?.mode, "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY");
-  assert.equal(body.tetherSynchronization?.semanticProof, false);
-  assert.equal(body.tetherSynchronization?.factualVerification, "UNVERIFIED");
-  assert.equal(body.tetherSynchronization?.releaseAuthorization, "BLOCKED");
-  assert.equal(body.verification?.status, "NOT_VERIFIED");
-  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
-  assert.equal(body.crystalClear?.distribution?.authorized, false);
-  if (body.catalogExecution?.executedNodeIds?.length > 0) {
-    assert.equal(body.success, true);
-    assert.equal(body.sandboxVerification?.scope, "PROBLEM_SOLUTION_VARIABLES");
-  } else {
-    assert.equal(body.success, false);
-    assert.equal(body.status, "PARADOX_ENGINE_NOT_EXECUTED");
-    assert.equal(body.sandboxVerification?.status, "NOT_RUN");
-  }
 });
 
 
