@@ -7,6 +7,7 @@ import {
   executeGeneratedValidator,
   readBackUniversalReceipt,
   solveUniversally,
+  smokeTestGeneratedJitArtifact,
   submitConfiguredVerifier,
   UniversalSubmissionError,
   writeEligibleProblemSubmission,
@@ -216,4 +217,33 @@ test("candidate intake verifies its own artifact digest without pretending the e
 
 test("generated validator refuses source that is not the engine template", () => {
   assert.throws(() => executeGeneratedValidator("export function validateRecord(){ return { ok: true, missing: [] }; }", {}), /JIT_EXECUTION_REFUSED/);
+});
+
+test("universal processor generates and executes a tenant-bound JIT validator in the sandbox harness", () => {
+  const solved = solveUniversally({
+    title: "Warehouse receiving discrepancy",
+    description: "Receiving records and supplier notices disagree on delivered quantities; the discrepancy must be detected before inventory is updated.",
+    tenantId: "tenant:jit-smoke",
+    fixtureClass: "SYNTHETIC",
+  });
+  assert.equal(solved.jitArtifact.tenantId, "tenant:jit-smoke");
+  assert.equal(solved.jitArtifact.deployed, false);
+  assert.equal(solved.jitArtifact.productionAuthorized, false);
+  assert.match(solved.jitArtifact.sha256, /^[a-f0-9]{64}$/);
+  const jitSmoke = smokeTestGeneratedJitArtifact(solved.jitArtifact, solved.decomposition.capabilitiesRequired);
+  assert.equal(jitSmoke.state, "LOCAL_JIT_SMOKE_TEST_PASSED");
+  assert.equal(jitSmoke.independentProof, false);
+  assert.equal(jitSmoke.productionExecutionAuthorized, false);
+  const required = Object.fromEntries(
+    solved.decomposition.capabilitiesRequired.map((key) => [key, "sandbox-probe"]),
+  );
+  const validResult = executeGeneratedValidator(solved.jitArtifact.source, required);
+  assert.equal(validResult.ok, true);
+  assert.deepEqual(Array.from(validResult.missing), []);
+  const missingKey = solved.decomposition.capabilitiesRequired[0];
+  const incomplete = { ...required };
+  delete (incomplete as Record<string, unknown>)[missingKey];
+  const invalidResult = executeGeneratedValidator(solved.jitArtifact.source, incomplete);
+  assert.equal(invalidResult.ok, false);
+  assert.deepEqual(Array.from(invalidResult.missing), [missingKey]);
 });
