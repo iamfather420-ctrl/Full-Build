@@ -171,17 +171,36 @@ router.get("/callback", async (req: Request, res: Response) => {
 });
 router.get("/logout", async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
+  const origin = getOrigin(req);
+
+  // Revoke the SOLVEX session before contacting the identity provider. If
+  // provider discovery is temporarily unavailable, the local session must
+  // still be invalidated and its browser cookie cleared.
+  try {
+    await clearSession(res, getSessionId(req));
+  } catch (error) {
+    // Never leave the browser holding a usable SOLVEX session cookie just
+    // because the shared session store could not be reached.
+    res.clearCookie(SESSION_COOKIE, { path: "/" });
+    req.log?.error({ err: error, requestId: req.id }, "SOLVEX session revocation failed during logout");
+  }
+
+  // Discard any abandoned authorization transaction as part of sign-out.
+  for (const name of ["code_verifier", "nonce", "state", "return_to"]) {
+    res.clearCookie(name, { path: "/" });
+  }
+
   try {
     const config = await getOidcConfig();
-    const origin = getOrigin(req);
-    await clearSession(res, getSessionId(req));
     const endSessionUrl = oidc.buildEndSessionUrl(config, {
       client_id: OIDC_CLIENT_ID, post_logout_redirect_uri: origin,
     });
     res.redirect(endSessionUrl.href);
   } catch (error) {
     req.log?.error({ err: error, requestId: req.id }, "Neon OIDC logout could not complete");
-    if (!res.headersSent) res.status(503).json({ error: "OIDC_LOGOUT_UNAVAILABLE", request_id: req.id });
+    // The local SOLVEX cookie has already been cleared. Return to the explicit
+    // sign-in screen rather than leaving the user on a broken logout endpoint.
+    if (!res.headersSent) res.redirect(303, new URL("/auth/sign-in?logged_out=1", origin).href);
   }
 });
 router.post("/mobile-auth/token-exchange", async (req: Request, res: Response) => {
