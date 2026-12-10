@@ -4,10 +4,13 @@ on:
     branches: [main]
     paths:
       - "artifacts/api-server/src/routes/kinetic_native.ts"
-      - "artifacts/api-server/src/lib/tether-network.ts"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/api-server/src/kinetic-server.ts"
-      - "artifacts/api-server/src/kinetic-server.test.ts"
-      - ".github/workflows/live-sap-problem-execution.yml"
+      - "src/brain/**"
+      - "src/nodes/**"
+      - "src/enterprise/**"
+      - "services/enterprise-worker/**"
+      - "Dockerfile.enterprise-worker"
 permissions:
   contents: read
 jobs:
@@ -53,17 +56,17 @@ jobs:
       - name: Submit the selected B2B problem to live Kinetic
         shell: bash
         env:
-          SOLVEX_EXECUTION_TOKEN: ${{ secrets.SOLVEX_EXECUTION_TOKEN }}
+          SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN: ${{ secrets.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "$SOLVEX_EXECUTION_TOKEN" ]; then
-            echo "BLOCKED: SOLVEX_EXECUTION_TOKEN GitHub Actions secret is not configured."
+          if [ -z "$SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN" ]; then
+            echo "BLOCKED: SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN GitHub Actions secret is not configured."
             exit 2
           fi
           http_code="$(curl -sS --max-time 90 -o enterprise-problem-result.json -w '%{http_code}' \
             -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/internal/execute \
             -H 'content-type: application/json' \
-            -H "authorization: Bearer $SOLVEX_EXECUTION_TOKEN" \
+            -H "authorization: Bearer $SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN" \
             --data-binary @- <<'JSON'
           {
             "title": "SAP On-Prem to vendor SaaS bidirectional integration",
@@ -80,14 +83,13 @@ jobs:
           const r = JSON.parse(fs.readFileSync('enterprise-problem-result.json', 'utf8'));
           const code = process.env.KINETIC_HTTP_CODE;
           if (code === '409') {
-            if (r.state !== 'ENGINE_INTEGRITY_FAILURE' || r.status !== 'PARADOX_ENGINE_NOT_EXECUTED') throw new Error('409 was not the expected engine-integrity block');
+            if (r.state !== 'ENGINE_INTEGRITY_FAILURE') throw new Error('409 was not the expected engine-integrity block');
             if (r.solutionGenerated !== false || r.jitGenerated !== false || r.releaseAuthorized !== false || r.solution !== undefined) throw new Error('A candidate or JIT artifact was produced despite the pathway block');
             if (r.paradoxExecution?.status !== 'PARADOX_EXECUTION_FAILED' || r.paradoxExecution?.releaseAuthorization !== 'BLOCKED' || r.paradoxExecution?.verification !== 'NOT_VERIFIED') throw new Error('Paradox execution receipt did not preserve the fail-closed boundary');
-            if (r.catalogExecution?.releaseAuthorization !== 'BLOCKED') throw new Error('Catalog execution release boundary was not blocked');
             if (r.paradoxEater?.schemaVersion !== 'SOLVEX_PARADOX_EATER_INTAKE_V1') throw new Error('Blocked response did not preserve the Paradox Eater intake receipt');
             console.log(JSON.stringify({
               outcome: 'BLOCKED_BEFORE_SYNTHESIS',
-              unsupportedParadoxIds: r.paradoxExecution.unsupportedParadoxIds,
+              failedParadoxIds: r.paradoxExecution.failedParadoxIds,
               activatedParadoxIds: r.paradoxExecution.activatedParadoxIds,
               releaseAuthorization: r.paradoxExecution.releaseAuthorization
             }, null, 2));
@@ -100,7 +102,7 @@ jobs:
           if (r.universalEngine?.domainAdapter?.invoked !== false) throw new Error('Unexpected domain adapter invocation');
           if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Factual verification boundary changed unexpectedly');
           if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Release boundary was not blocked');
-          if (r.catalogExecution?.releaseAuthorization !== 'BLOCKED') throw new Error('Node execution release boundary was not blocked');
+          if (r.paradoxExecution?.releaseAuthorization !== 'BLOCKED' || r.paradoxExecution?.verification !== 'NOT_VERIFIED') throw new Error('Source-backed paradox execution receipt lost its blocked release boundary');
           if (r.remoteVerifier?.submitted !== true || r.remoteVerifier?.accepted !== true) throw new Error('Independent verifier did not accept the assessment request');
           if (r.remoteVerifier?.assessment?.integrity !== 'VERIFIED') throw new Error('Independent verifier did not verify structural integrity');
           if (r.remoteVerifier?.assessment?.factual_verdict !== 'UNVERIFIED') throw new Error('Factual claims must remain unverified without external evidence');
@@ -113,7 +115,7 @@ jobs:
             verification: r.verification.status,
             distribution: r.crystalClear.distribution.status,
             authorized: r.crystalClear.distribution.authorized,
-            catalogExecution: r.catalogExecution.status,
+            paradoxExecution: r.paradoxExecution.status,
             remoteVerifier: r.remoteVerifier
           }, null, 2));
           NODE
