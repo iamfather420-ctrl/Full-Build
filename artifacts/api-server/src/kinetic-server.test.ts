@@ -23,6 +23,73 @@ after(async () => {
   await shutdownWorkerPool();
 });
 
+test("universal connector preview route refuses unauthenticated requests without contacting external systems", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/universal-connector/preview`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  const body = await response.json() as Record<string, unknown>;
+  assert.ok(response.status === 401 || response.status === 503);
+  assert.equal(body.externalSystemsContacted, false);
+});
+
+test("universal connector preview requires a matching authenticated tenant context", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "connector-preview-test-token";
+  const headers = {
+    "content-type": "application/json",
+    authorization: "Bearer connector-preview-test-token",
+    "x-solvex-tenant-id": "tenant-a",
+  };
+  const payload = {
+    tenantId: "tenant-b",
+    connectorId: "orders-v1",
+    sourceSystem: "orders-api",
+    targetSystem: "fulfillment-api",
+    sourceSchema: { type: "object", required: ["orderId"], properties: { orderId: { type: "string" } } },
+    targetSchema: { type: "object", required: ["externalId"], properties: { externalId: { type: "string" } } },
+    mapping: [{ from: "orderId", to: "externalId", required: true }],
+    payload: { orderId: "O-17" },
+    idempotencyKey: "O-17-v1",
+  };
+  try {
+    const mismatch = await fetch(`${baseUrl}/kinetic/universal-connector/preview`, {
+      method: "POST", headers, body: JSON.stringify(payload),
+    });
+    const mismatchBody = await mismatch.json() as Record<string, unknown>;
+    assert.equal(mismatch.status, 403);
+    assert.equal(mismatchBody.state, "TENANT_CONTEXT_MISMATCH");
+    assert.equal(mismatchBody.externalSystemsContacted, false);
+
+    const missingContext = await fetch(`${baseUrl}/kinetic/universal-connector/preview`, {
+      method: "POST",
+      headers: { ...headers, "x-solvex-tenant-id": "" },
+      body: JSON.stringify({ ...payload, tenantId: "tenant-a" }),
+    });
+    const missingBody = await missingContext.json() as Record<string, unknown>;
+    assert.equal(missingContext.status, 400);
+    assert.equal(missingBody.state, "TENANT_CONTEXT_REQUIRED");
+
+    const accepted = await fetch(`${baseUrl}/kinetic/universal-connector/preview`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...payload, tenantId: "tenant-a" }),
+    });
+    const acceptedBody = await accepted.json() as Record<string, any>;
+    assert.equal(accepted.status, 200);
+    assert.equal(acceptedBody.tenantId, "tenant-a");
+    assert.equal(acceptedBody.state, "MAPPED_PREVIEW_ONLY");
+    assert.equal(acceptedBody.externalSystemsContacted, false);
+    assert.equal(acceptedBody.persisted, false);
+    assert.equal(acceptedBody.productionWriteAuthorized, false);
+    assert.equal(acceptedBody.releaseAuthorized, false);
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
 test("Tether node grid is disabled unless explicitly enabled", () => {
   assert.equal(shouldInitializeTetherNodes({}), false);
   assert.equal(shouldInitializeTetherNodes({ SOLVEX_TETHER_NODES_ENABLED: "false" }), false);
