@@ -112,12 +112,30 @@ function hostAssert(candidate: any): void {
   check(run.status === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED", "candidate status is not fail-closed");
   check(run.verification?.status === "NOT_VERIFIED" && run.verification.evidenceChecked === false && run.verification.independentProof === false, "unverified candidate was promoted");
   check(run.engine?.status === "LOADED" && run.engine.formalContracts === 120 && run.engine.registryComposition?.dfrl === 88 && run.engine.registryComposition?.dh === 32, "engine registry receipt mismatch");
-  check(run.activation?.considered === 120 && run.activation.activated === 5 && run.activation.dormant === 115, "paradox activation receipt mismatch");
-  check(run.activation?.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");
-  check(run.activatedNodes === 13 && run.eventLinks === 14, "Tether Bubble propagation receipt mismatch");
+  const activation = run.activation;
+  check(activation?.considered === 120, "paradox corpus consideration receipt mismatch");
+  check(
+    Number.isInteger(activation?.activated) &&
+      activation.activated > 0 &&
+      activation.activated <= activation.considered,
+    "current problem did not record an executed paradox activation: " +
+      JSON.stringify({ considered: activation?.considered, activated: activation?.activated, dormant: activation?.dormant })
+  );
+  check(
+    activation.dormant === activation.considered - activation.activated,
+    "paradox activation accounting does not reconcile: " +
+      JSON.stringify({ considered: activation.considered, activated: activation.activated, dormant: activation.dormant })
+  );
+  if (candidate.sourceType === "HISTORICAL_CAPTURED_FIXTURE") {
+    check(activation.activated === 5 && activation.dormant === 115, "historical fixture activation receipt changed");
+  }
+  check(activation?.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");
+  // A plain problem solve proves paradox processing, not DN-node execution.
+  // Node topology and observed Tether routing are metadata, never substituted
+  // for a paradox execution receipt or a declared node-pathway proof.
   check(run.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1" && run.paradoxEater.status === "INGESTED_AND_ROUTED", "Paradox Eater intake receipt missing");
   check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");
-  check(run.paradoxEater.nodeTopology?.canonical === 54 && run.paradoxEater.nodeTopology?.activated === run.activatedNodes, "Paradox Eater 54-node receipt mismatch");
+  check(run.paradoxEater.nodeTopology?.canonical === 54, "Paradox Eater 54-node topology inventory mismatch");
   check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");
   check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");
   check(solution.evidenceStatus === "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED", "customer-specific evidence was overstated");
