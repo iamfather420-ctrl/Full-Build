@@ -12,7 +12,7 @@ export interface LearningBubbleInput {
   license_status: BubbleLicenseStatus;
   paradox_ids: string[];
   node_ids: string[];
-  synapse_ids: string[];
+  tether_ids: string[];
   context?: Record<string, unknown>;
   contradiction_refs?: string[];
   parent_bubble_ids?: string[];
@@ -116,8 +116,8 @@ export class LearningBubbleRegistry {
     if (!/^[a-f0-9]{64}$/i.test(input.source.source_sha256 ?? '')) throw new Error('Original source SHA-256 is required.');
     if (!/^[a-f0-9]{64}$/i.test(input.source.captured_content_sha256 ?? '')) throw new Error('Captured content SHA-256 is required.');
     if (!Number.isFinite(Date.parse(input.source.captured_at))) throw new Error('Source capture timestamp must be valid.');
-    if (!Array.isArray(input.evidence_refs) || !Array.isArray(input.paradox_ids) || !Array.isArray(input.node_ids) || !Array.isArray(input.synapse_ids)) {
-      throw new Error('Evidence, paradox, node, and synapse references must be arrays.');
+    if (!Array.isArray(input.evidence_refs) || !Array.isArray(input.paradox_ids) || !Array.isArray(input.node_ids) || !Array.isArray(input.tether_ids)) {
+      throw new Error('Evidence, paradox, node, and tether references must be arrays.');
     }
     if (input.source.captured_content_sha256 !== createHash('sha256').update(input.content).digest('hex') && input.verification === 'VERIFIED') {
       throw new Error('Verified Bubble content must match the source content hash.');
