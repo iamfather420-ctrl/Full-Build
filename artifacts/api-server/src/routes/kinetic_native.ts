@@ -346,6 +346,7 @@ router.post("/kinetic/solve-node-free", requireTenantSession, async (req, res) =
         contract: receipt.contract,
         problemId: receipt.problemId,
         jobId: receipt.jobId,
+        tenantId: receipt.tenantId,
         classification: receipt.classification,
         paradoxEater: receipt.paradoxEater,
         verification: receipt.verification,
