@@ -728,10 +728,9 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
   assert.equal(network.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
 });
 
-// Uses a universal paradox as test input; no customer-specific problem fixture is embedded.
-// Its router currently targets DN-45, which is intentionally outside the customer-intake
-// side-effect-free allowlist. The correct behavior is a fail-closed 409, not a success receipt.
-test("Paradox Eater intake fails closed when its routed node is outside the customer execution allowlist", async () => {
+// Customer intake executes one explicit DN-48 bounded model-check event per activated paradox.
+// Lexical node activations remain observations only; they never reach the unrestricted executor.
+test("Paradox Eater intake executes the bounded customer path and keeps verification and release blocked", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -741,7 +740,17 @@ test("Paradox Eater intake fails closed when its routed node is outside the cust
       category: "SET_THEORY",
     }),
   });
-  assert.equal(response.status, 409);
+  const body = await response.json() as Record<string, any>;
+  assert.equal(response.status, 200);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
+  assert.deepEqual(body.paradoxExecution.executedNodeIds, ["DN-48"]);
+  assert.equal(body.paradoxExecution.executorCallCount, body.paradoxExecution.activatedParadoxIds.length);
+  assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
+  assert.equal(body.verification?.status, "NOT_VERIFIED");
+  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
+  assert.equal(body.crystalClear?.distribution?.authorized, false);
+  assert.equal(body.paradoxExecution.releaseAuthorization, "BLOCKED");
 });
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
   const network = runTetherNetwork({
@@ -755,6 +764,9 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
   assert.ok(network.corpus.activated > 0);
   assert.ok(network.brain.activated_nodes > 0);
   assert.ok(network.tether_bubble.event_links > 0);
+  const safeIntakeEvents = network.tether_bubble.events.filter((event: any) => event.relation === "customer-intake bounded deterministic execution");
+  assert.equal(safeIntakeEvents.length, network.corpus.activated);
+  assert.ok(safeIntakeEvents.every((event: any) => event.to === "DN-48" && event.activation_basis === "CUSTOMER_INTAKE_SAFE_EXECUTION_PATH"));
   assert.equal(network.tether_bubble.topology, "RUNTIME_DERIVED_ACTIVATION_EVENTS_NOT_CANONICAL_MANIFEST");
   assert.equal(network.execution_trace.schema_version, "SOLVEX_TETHER_TRACE_V1");
   assert.ok(network.execution_trace.event_count > network.tether_bubble.event_links);
