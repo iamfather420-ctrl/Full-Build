@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
+import { withTenantContext } from "./tenant-context.js";
 
 export interface EnterpriseWorkerDispatchClaims {
   v: 1;
@@ -212,7 +213,7 @@ export async function createNeonEnterpriseWorkerReplayStore(): Promise<Enterpris
   const sql = neon(url);
   return {
     async consume(input) {
-      const rows = await sql`
+      const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`
         WITH tenant_context AS MATERIALIZED (
           SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
         )
@@ -224,7 +225,7 @@ export async function createNeonEnterpriseWorkerReplayStore(): Promise<Enterpris
          WHERE ${input.expiresAt.toISOString()}::timestamptz > NOW()
         ON CONFLICT (tenant_id, nonce_sha256) DO NOTHING
         RETURNING nonce_sha256
-      `;
+      `);
       return rows.length === 1;
     },
   };
