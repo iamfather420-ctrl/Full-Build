@@ -859,7 +859,7 @@ test("private JIT readback hides cross-tenant artifacts behind the same not-foun
         "x-solvex-tenant-id": "tenant:other-tenant",
       },
     });
-    const missing = await fetch(`${baseUrl}/kinetic/jit/artifacts/${synthetic.problemId}-absent`, {
+    const missing = await fetch(`${baseUrl}/kinetic/jit/artifacts/PRB-000000000000000000000000`, {
       headers: {
         authorization: "Bearer worker-service-test-token-at-least-32-bytes",
         "x-solvex-tenant-id": "tenant:other-tenant",
