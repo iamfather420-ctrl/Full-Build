@@ -149,9 +149,10 @@ test("universal trigger evaluation runs all 120 contracts without consulting nod
 test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stages without node calls", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:node-free-test" },
     body: JSON.stringify({
       title: "Conflicting measurements",
+      tenantId: "tenant:attacker",
       description: "Two independent observations report incompatible values for the same measurement. Preserve uncertainty and identify the evidence needed to distinguish them.",
       category: "customer-provided",
     }),
@@ -159,6 +160,7 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
   assert.equal(body.executionMode, "NODE_FREE_UNIVERSAL_TRIGGER_MODE");
+  assert.equal(body.universalEngine.tenantId, "tenant:node-free-test");
   assert.equal(body.triggerEvaluation.corpus.considered, 120);
   assert.deepEqual(body.triggerEvaluation.corpus.composition, { dfrl: 88, dh: 32 });
   assert.equal(body.paradoxEngineExecution.executed, body.triggerEvaluation.status === "UNIVERSAL_TRIGGERS_ACTIVATED" && body.triggerEvaluation.corpus.activated > 0);
@@ -173,10 +175,24 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   assert.ok(["PROOF_PASSED", "PROOF_FAILED"].includes(body.jitProofTerminal.terminalStatus));
 });
 
-test("node-free Kinetic proof refuses a candidate when zero paradox triggers activate", async () => {
+test("node-free Kinetic solve rejects anonymous callers before running the paradox engine", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "Anonymous solver call",
+      description: "This request must be rejected before the engine executes.",
+      tenantId: "tenant:attacker",
+    }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
+});
+
+test("node-free Kinetic proof refuses a candidate when zero paradox triggers activate", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:zero-trigger-test" },
     body: JSON.stringify({ title: "xqzvplm-8472", description: "qzxvplm vkjhtr 9381 bcfwqz nmlkpt yxrvjd", category: "qzxvplm" }),
   });
   const body = await response.json() as Record<string, any>;
