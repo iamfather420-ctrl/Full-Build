@@ -64,9 +64,12 @@ export async function runSourceBackedParadoxExecutions(input: {
     const failedNodeIds: string[] = [];
 
     for (const event of activation.events) {
+      // The paradox-to-node event is emitted by the router, not a DN graph edge.
+      // TetherSession executes the event's DN target as a one-node activation;
+      // it must not try to execute the paradox identifier as though it were a DN.
       const session = await runTetherSession({
-        edges: [{ from: event.from, to: event.to, relation: event.relation }],
-        start: event.from,
+        edges: [],
+        start: event.to,
         goal: event.to,
         maxActivations: 4,
         execute: async (nodeId) => {
