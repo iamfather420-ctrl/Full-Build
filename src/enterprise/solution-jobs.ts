@@ -182,6 +182,44 @@ export async function reviewEnterpriseProblem(
   return { ...rows[0], problem_status: nextStatus };
 }
 
+/** Records the submitting customer's explicit consent to run a bounded pre-purchase candidate trial. */
+export async function authorizeEnterpriseCustomerTrial(
+  principal: { tenantId: string; userId: string },
+  problemId: string,
+) {
+  const sql = await database();
+  const reviewId = randomUUID();
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    changed AS (
+      UPDATE solvex_enterprise.problem_submissions p
+         SET status = 'QUEUED', updated_at = NOW()
+        FROM tenant_context
+       WHERE p.tenant_id = tenant_context.tenant_id
+         AND p.id = ${problemId}::uuid
+         AND p.submitted_by = ${principal.userId}
+         AND p.status IN ('RECEIVED','IN_REVIEW')
+      RETURNING p.id, p.tenant_id
+    ),
+    trial_consent AS (
+      INSERT INTO solvex_enterprise.problem_reviews
+        (id, tenant_id, problem_id, reviewed_by, decision, notes)
+      SELECT ${reviewId}::uuid, changed.tenant_id, changed.id,
+             ${principal.userId}, 'CUSTOMER_ACCEPTED_FOR_TRIAL',
+             'Submitting customer explicitly accepted bounded pre-purchase candidate testing.'
+        FROM changed
+      RETURNING id, tenant_id, problem_id, decision, created_at
+    )
+    SELECT id, tenant_id, problem_id, decision, created_at FROM trial_consent
+  `);
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("This customer cannot start a trial for that problem, or a trial was already authorized.");
+  }
+  return rows[0];
+}
+
 /** Creates a queued job only when an ACCEPT_FOR_ANALYSIS review exists for this tenant/problem. */
 export async function createEnterpriseSolutionJob(
   principal: { tenantId: string; userId: string },
@@ -203,7 +241,7 @@ export async function createEnterpriseSolutionJob(
        WHERE p.tenant_id = tenant_context.tenant_id
          AND p.id = ${problemId}::uuid
          AND p.status = 'QUEUED'
-         AND r.decision = 'ACCEPT_FOR_ANALYSIS'
+         AND r.decision IN ('ACCEPT_FOR_ANALYSIS','CUSTOMER_ACCEPTED_FOR_TRIAL')
        ORDER BY r.created_at DESC
        LIMIT 1
     ),
