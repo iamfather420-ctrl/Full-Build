@@ -59,7 +59,9 @@ run.addEventListener("click", async () => {
     });
     const body = await response.json();
     if (!response.ok) {
-      screen.textContent = body.error || "The proof terminal rejected the problem.";
+      screen.textContent = response.status === 401
+        ? "Sign in to your SOLVEX tenant before submitting a problem."
+        : body.error || body.state || "The proof terminal rejected the problem.";
       return;
     }
     await typeLines(body.transcript || []);
