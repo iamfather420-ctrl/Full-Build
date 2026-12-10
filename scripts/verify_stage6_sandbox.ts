@@ -80,6 +80,17 @@ try {
 } finally {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
+if (candidateSource === "HISTORICAL_CAPTURED_FIXTURE") {
+  if (!currentEngineRun ||
+      currentEngineRun.state !== "ENGINE_INTEGRITY_FAILURE" ||
+      currentEngineRun.synthesis !== "BLOCKED" ||
+      currentEngineRun.solutionGenerated !== false ||
+      currentEngineRun.jitGenerated !== false ||
+      currentEngineRun.releaseAuthorized !== false ||
+      !currentEngineRun.paradoxExecution) {
+    throw new Error("Historical sandbox fallback is forbidden unless the current engine's blocked pathway receipt is preserved separately.");
+  }
+}
 const tether = generated.tetherNetwork;
 const candidate = {
   schema: fixture.schema,
@@ -253,6 +264,9 @@ console.log(JSON.stringify({
     title: fixture.run.title,
     source_commit: candidate.sourceCommit,
     source_type: candidate.sourceType,
+    current_engine_acceptance: candidateSource === "CURRENT_KINETIC_RUN"
+      ? "CURRENT_RUN_USED_FOR_SANDBOX_VALIDATION"
+      : "BLOCKED_CURRENT_ENGINE_PATHWAY; HISTORICAL_FIXTURE_USED_FOR_SANDBOX_ONLY",
     current_engine_run: currentEngineRun,
     problem_sha256: fixture.manifest.problemDigest,
     solution_sha256: fixture.manifest.solutionDigest,
