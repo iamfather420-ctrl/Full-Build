@@ -3,8 +3,8 @@
   "testOnly": true,
   "evidenceStatus": "SYNTHETIC_TEST_INPUT_NOT_CUSTOMER_EVIDENCE",
   "problem": {
-    "title": "Supplier Invoice Reconciliation: Achilles, Tortoise, Zeno Dichotomy",
+    "title": "Supplier Payment Reconciliation: Achilles-Zeno Runway",
     "category": "B2B Enterprise SaaS",
-    "description": "Synthetic supplier-invoice workflow: the remaining reconciliation gap is halved at each review cycle. Treat the payment queue as the runner and the outstanding balance as the tortoise. Model how the continuous process reaches its target over a finite interval using a geometric series, then propose a tenant-isolated reconciliation service with an auditable sequence of status updates. This is a synthetic test input, not customer evidence. No live ERP, vendor API, payment rail, customer account, or production system may be contacted or modified. Commercial figures remain unknown. Do not claim factual validation, realized savings, customer acceptance, or recovered revenue."
+    "description": "A supplier's payment reconciliation queue has a recurring backlog. Produce a tenant-isolated workflow to record status changes and reconcile the open balance. Synthetic test input only. Do not contact or modify live ERP systems, vendor APIs, payment rails, customer accounts, or production systems. Commercial figures are not provided."
   }
 }
