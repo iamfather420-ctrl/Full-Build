@@ -87,7 +87,6 @@ export async function runSourceBackedParadoxExecutions(input: {
         goal: event.to,
         maxActivations: 4,
         execute: async (nodeId) => {
-          executorCallCount += 1;
           if (!CUSTOMER_INTAKE_NODE_ALLOWLIST.includes(nodeId as (typeof CUSTOMER_INTAKE_NODE_ALLOWLIST)[number])) {
             return {
               node_id: nodeId,
@@ -100,6 +99,7 @@ export async function runSourceBackedParadoxExecutions(input: {
               },
             };
           }
+          executorCallCount += 1;
           try {
             const result = await input.execute(nodeId);
             if (result.executed === false) return { ...result, status: "FAIL" };
@@ -122,7 +122,7 @@ export async function runSourceBackedParadoxExecutions(input: {
         to: event.to,
         status: executed ? "SUCCESS" : goal?.status ?? "NO_GOAL_ACTIVATION",
         evidenceSha256: goal?.evidenceSha256 ?? sha256(JSON.stringify({ eventId: event.event_id, isolated: session.isolated })),
-        executionDisposition: session.reachedGoal ? "EXECUTED" : undefined,
+        executionDisposition: executed ? "EXECUTED" : undefined,
       });
       if (executed) executedNodeIds.push(event.to);
       else failedNodeIds.push(event.to);
