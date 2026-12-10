@@ -66,7 +66,10 @@ export function EnterpriseWorkspace() {
     setLoading(true); setError(""); setAuthState("checking");
     try {
       const sessionResponse = await fetch("/api/enterprise/session", {
-        credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000),
+        // Kinetic is a Render free service and may need to wake from sleep.
+        // Keep the browser from aborting the first authenticated-session probe
+        // before the upstream service has had time to become available.
+        credentials: "include", cache: "no-store", signal: AbortSignal.timeout(70_000),
       });
       let sessionPayload: unknown = null;
       try { sessionPayload = await sessionResponse.json(); } catch { /* invalid body fails closed */ }
