@@ -8,6 +8,13 @@
 - Worker-side functions require a digest-pinned worker image, explicit tenant-isolation and side-effect-disabled assertions, and persist bounded, source-hash-bound stage receipts. A stage receipt can be recorded only once.
 - A fully passed 21-stage run moves to `REVIEW_REQUIRED`. An OWNER/ADMIN must make a separate final decision (`ACCEPT_FOR_CUSTOMER_REVIEW` or `REJECT`); acceptance records `HUMAN_REVIEW_ACCEPTED` but grants no marketplace, purchase, deployment, or execution authority.
 
+## Customer-controlled pre-purchase trial
+
+- A verified `CUSTOMER` who submitted a problem may explicitly accept the bounded trial terms for that same problem.
+- This records `CUSTOMER_ACCEPTED_FOR_TRIAL` as a tenant-scoped consent event and permits the isolated candidate pipeline to start without an OWNER/ADMIN queue decision.
+- The trial remains non-production: no customer-system contact, payment, marketplace publication, JIT delivery, or production release is authorized.
+- OWNER/ADMIN review remains separate and is still required for final evidence acceptance and any later release decision.
+
 ## Security boundary
 - Migration `0006_enterprise_solution_jobs.sql` adds forced RLS to reviews, jobs, and stage evidence. Every repository statement establishes transaction-local `app.tenant_id` and also filters by the verified tenant.
 - Runtime grants are least-privilege: problem and solution review events are SELECT/INSERT; jobs and stage evidence are SELECT/INSERT plus column-scoped UPDATE only for lifecycle/evidence fields; problem intake receives column-level UPDATE on `status` and `updated_at` only. No DELETE/TRUNCATE grant is added.
