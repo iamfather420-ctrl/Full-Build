@@ -7,7 +7,8 @@ import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuris
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater, ingestUniversalTriggers } from "../lib/paradox-eater";
 import { coerceUniversalSubmission, executeGeneratedValidator, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
-import { refuseUnverifiedLearningAdmission, runDeclaredNodeExecutions, runSelectedParadoxTracks } from "../../../../src/brain/ParadoxTrackSession";
+import { refuseUnverifiedLearningAdmission } from "../../../../src/brain/ParadoxTrackSession";
+import { runSourceBackedParadoxExecutions, type ActivatedParadoxExecutionReceipt } from "../../../../src/brain/ActivatedParadoxExecution";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage } from "../lib/customer-workspace";
@@ -78,6 +79,34 @@ function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeurist
     return match ? [match[0]] : [];
   });
   return [...new Set(ids)].sort();
+}
+
+async function executeActivatedParadoxes(tenantId: string, tetherNetwork: {
+  paradox_activations?: Array<{ id: string; status: string }>;
+  tether_bubble?: { events?: Array<{ event_id: string; from: string; to: string; relation: string }> };
+}): Promise<ActivatedParadoxExecutionReceipt> {
+  const events = tetherNetwork.tether_bubble?.events ?? [];
+  const activatedParadoxIds = (tetherNetwork.paradox_activations ?? [])
+    .filter((item) => item.status === "ACTIVATED")
+    .map((item) => item.id);
+  return runSourceBackedParadoxExecutions({
+    tenantId,
+    activations: activatedParadoxIds.map((paradoxCode) => ({
+      paradoxCode,
+      events: events.filter((event) => event.from === paradoxCode),
+    })),
+    execute: async (nodeId) => {
+      const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
+      return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
+    },
+  });
+}
+
+class ParadoxExecutionRequiredError extends Error {
+  constructor(readonly receipt: ActivatedParadoxExecutionReceipt) {
+    super("ENGINE_INTEGRITY_FAILURE: every activated paradox must execute through its source-backed Tether event pathway");
+    this.name = "ParadoxExecutionRequiredError";
+  }
 }
 
 function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
@@ -183,44 +212,6 @@ router.get("/kinetic/jit/artifacts/:problemId", (req, res) => {
     persistence: receipt.persistence.backend,
   });
 });
-
-async function executeSelectedCatalog(tenantId: string, activatedParadoxIds: readonly string[], activatedNodeIds: readonly string[] = []) {
-  const execute = async (nodeId: string) => {
-    const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
-    return DaisySubsystemExecutors.getInstance().executeNode(nodeId);
-  };
-  const catalog = await runSelectedParadoxTracks({ tenantId, activatedParadoxIds, execute });
-  // Catalog tracks and Tether Bubble propagation are two views of one execution flow.
-  // Do not execute a node again if a selected catalog track already attempted it.
-  const catalogAttemptedNodeIds = new Set(catalog.tracks.flatMap((track) => track.nodes.map((node) => node.nodeId)));
-  const tetherNodeExecution = await runDeclaredNodeExecutions({
-    tenantId,
-    nodeIds: activatedNodeIds.filter((nodeId) => !catalogAttemptedNodeIds.has(nodeId)),
-    basis: "TETHER_BUBBLE_PROPAGATION",
-    execute,
-  });
-  const executedNodeIds = [...new Set([...catalog.executedNodeIds, ...tetherNodeExecution.executedNodeIds])].sort();
-  const failedNodeIds = [...new Set([
-    ...catalog.failedNodeIds,
-    ...tetherNodeExecution.nodes.filter((node) => !node.executed).map((node) => node.nodeId),
-  ])].sort();
-  return {
-    ...catalog,
-    status: catalog.status === "NO_CATALOG_TRACK_SELECTED" && executedNodeIds.length > 0
-      ? "TRACKS_EXECUTED" as const
-      : catalog.status,
-    catalogExecutedNodeIds: catalog.executedNodeIds,
-    executedNodeIds,
-    failedNodeIds,
-    executorCallCount: catalog.executorCallCount + tetherNodeExecution.nodes.length,
-    tetherNodeExecution,
-  };
-}
-
-function paradoxDidExecute(catalog: { status: string; executedNodeIds: readonly string[] }): boolean {
-  return catalog.executedNodeIds.length > 0
-    && (catalog.status === "TRACKS_EXECUTED" || catalog.status === "TRACKS_EXECUTED_WITH_ISOLATED_FAILURES");
-}
 
 function universalSandboxPacket(
   problem: { title: string; description: string; category?: string },
@@ -426,14 +417,21 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
       submission.hypotheses ?? [],
       resolverSelectedParadoxIds(routingAssessment),
     );
+    const paradoxExecution = await executeActivatedParadoxes(tenantId, paradoxEater.tetherNetwork);
+    if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
+      res.status(409).json({
+        state: "ENGINE_INTEGRITY_FAILURE",
+        reason: "Solution synthesis is blocked until every activated paradox executes through its source-backed Tether events.",
+        paradoxEater: paradoxEater.receipt,
+        paradoxExecution,
+        solutionGenerated: false,
+        jitGenerated: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
     const receipt = solveUniversally(submission, paradoxEater);
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
-    const catalogExecution = await executeSelectedCatalog(
-      receipt.tenantId,
-      receipt.paradoxEater.activatedParadoxIds,
-      paradoxEater.tetherNetwork.node_activations.map((node: { id: string }) => node.id),
-    );
-    const paradoxExecuted = paradoxDidExecute(catalogExecution);
     // Universal candidate generation is its own execution path. Validate the
     // candidate in Stage 6 even when no problem-specific catalog track matched;
     // a missing lexical match must not suppress candidate validation.
@@ -450,16 +448,9 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
       status: candidateAccepted
         ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
         : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED",
-      engineRun: paradoxExecuted
-        ? "PARADOX_TRACK_EXECUTED_THEN_SANDBOX_REPORTED"
-        : "UNIVERSAL_CANDIDATE_SANDBOXED_CATALOG_TRACK_NOT_SELECTED",
-      paradoxExecution: {
-        status: paradoxExecuted ? "CATALOG_TRACK_EXECUTED" : "NO_RELEVANT_CATALOG_TRACK_SELECTED",
-        catalogStatus: catalogExecution.status,
-        executedNodeIds: catalogExecution.executedNodeIds,
-      },
+      engineRun: "SOURCE_BACKED_PARADOX_PATHWAYS_EXECUTED_THEN_SANDBOX_REPORTED",
+      paradoxExecution,
       remoteVerifier,
-      catalogExecution,
       sandboxVerification,
       learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
     });
@@ -527,30 +518,30 @@ router.get(["/", "/customer"], (_req, res) => {
 
 async function runCustomerProof(problem: { title: string; description: string; category: string }, tenantId: string) {
   const routingAssessment = resolveHeuristic({
-    title: `${problem.title}\n\n${problem.description}`,
+    title: `${problem.title}\\n\\n${problem.description}`,
     category: problem.category,
     entropy: 0,
     ageMs: 0,
   });
   const paradoxEater = ingestWithParadoxEater(problem, [], resolverSelectedParadoxIds(routingAssessment));
+  const paradoxExecution = await executeActivatedParadoxes(tenantId, paradoxEater.tetherNetwork);
+  if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
+    throw new ParadoxExecutionRequiredError(paradoxExecution);
+  }
   const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category, tenantId }, paradoxEater);
-  const catalogExecution = await executeSelectedCatalog(
-    universal.tenantId,
-    universal.paradoxEater.activatedParadoxIds,
-    paradoxEater.tetherNetwork.node_activations.map((node: { id: string }) => node.id),
-  );
-  return sealCustomerProof({
+  const sealed = await sealCustomerProof({
     problem,
     solution: universal.solution,
     solutionKind: "UNIVERSAL_CANDIDATE",
     jitSource: universal.jitArtifact.source,
     jitSha256: universal.jitArtifact.sha256,
-    engineExecuted: paradoxDidExecute(catalogExecution),
+    engineExecuted: true,
     variables: {
       unknowns: universal.decomposition.unknowns,
       requiredObservations: universal.decomposition.capabilitiesRequired,
     },
   });
+  return { ...sealed, paradoxExecution };
 }
 
 router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) => {
@@ -570,6 +561,16 @@ router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) =>
   try {
     res.status(200).json({ ...(await runCustomerProof({ title, description, category }, tenantId)), tenantId });
   } catch (error) {
+    if (error instanceof ParadoxExecutionRequiredError) {
+      res.status(409).json({
+        state: "ENGINE_INTEGRITY_FAILURE",
+        paradoxExecution: error.receipt,
+        solutionGenerated: false,
+        jitGenerated: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
     if (error instanceof UniversalSubmissionError) {
       res.status(400).json({ error: error.message });
       return;
@@ -629,15 +630,29 @@ router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPubli
   const heuristic = resolveHeuristic(input);
   const paradoxEater = ingestWithParadoxEater(problem, hypotheses, resolverSelectedParadoxIds(heuristic));
   const tetherNetwork = paradoxEater.tetherNetwork;
+  const tenantId = req.path === "/kinetic/solve"
+    ? String(req.tenantClaims?.tenant_id ?? "")
+    : typeof req.body?.tenantId === "string" ? req.body.tenantId : "";
+  const paradoxExecution = await executeActivatedParadoxes(tenantId, tetherNetwork);
+  if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
+    res.status(409).json({
+      state: "ENGINE_INTEGRITY_FAILURE",
+      reason: "Solution synthesis is blocked until every activated paradox executes through its source-backed Tether events.",
+      paradoxEater: paradoxEater.receipt,
+      paradoxExecution,
+      solutionGenerated: false,
+      jitGenerated: false,
+      releaseAuthorized: false,
+    });
+    return;
+  }
   let universalEngine;
   try {
     universalEngine = solveUniversally({
       title,
       description,
       category,
-      tenantId: req.path === "/kinetic/solve"
-        ? String(req.tenantClaims?.tenant_id ?? "")
-        : typeof req.body?.tenantId === "string" ? req.body.tenantId : undefined,
+      tenantId,
       objectives: Array.isArray(req.body?.objectives) ? req.body.objectives : undefined,
       constraints: Array.isArray(req.body?.constraints) ? req.body.constraints : undefined,
       stakeholders: Array.isArray(req.body?.stakeholders) ? req.body.stakeholders : undefined,
@@ -657,39 +672,24 @@ router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPubli
     }
     throw error;
   }
-  const catalogExecution = await executeSelectedCatalog(
-    universalEngine.tenantId,
-    universalEngine.paradoxEater.activatedParadoxIds,
-    tetherNetwork.node_activations.map((node: { id: string }) => node.id),
-  );
-  const executed = paradoxDidExecute(catalogExecution);
+  const executed = paradoxExecution.status === "PARADOX_EXECUTION_COMPLETE";
   const solution = universalEngine.solution;
+
   const tetherTraceDigest = createHash("sha256").update(JSON.stringify({
     contract: "SOLVEX_KINETIC_EXECUTION_TETHER_SYNC_V1",
     tenantIdSha256: createHash("sha256").update(universalEngine.tenantId).digest("hex"),
     problemId: universalEngine.problemId,
-    selectedParadoxIds: catalogExecution.selectedParadoxIds,
-    executedNodeIds: [...catalogExecution.executedNodeIds].sort(),
-    failedNodeIds: [...catalogExecution.failedNodeIds].sort(),
-    catalogTracks: catalogExecution.tracks.map((track) => ({
+    activatedParadoxIds: paradoxExecution.activatedParadoxIds,
+    executedParadoxIds: paradoxExecution.executedParadoxIds,
+    failedParadoxIds: paradoxExecution.failedParadoxIds,
+    executedNodeIds: paradoxExecution.executedNodeIds,
+    failedNodeIds: paradoxExecution.failedNodeIds,
+    sourceBackedTracks: paradoxExecution.tracks.map((track) => ({
       paradoxCode: track.paradoxCode,
       disposition: track.disposition,
-      nodes: track.nodes.map((node) => ({
-        nodeId: node.nodeId,
-        inputSha256: node.inputSha256,
-        outputSha256: node.outputSha256,
-        evidenceSha256: node.evidenceSha256,
-      })),
+      sourceEventIds: track.sourceEventIds,
+      pathExecutionTrace: track.pathExecutionTrace,
     })),
-    tetherNodeExecution: {
-      basis: catalogExecution.tetherNodeExecution.basis,
-      nodes: catalogExecution.tetherNodeExecution.nodes.map((node) => ({
-        nodeId: node.nodeId,
-        disposition: node.disposition,
-        inputSha256: node.inputSha256,
-        outputSha256: node.outputSha256,
-      })),
-    },
   })).digest("hex");
   const tetherSynchronization = await triggerConsensusProbe(tetherTraceDigest);
   const creativeSolutionProtocol = {
@@ -799,7 +799,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPubli
       integrity: universalEngine.integrity,
       persistence: universalEngine.persistence,
     },
-    catalogExecution,
+    paradoxExecution,
     tetherSynchronization,
     tetherNetwork,
     routingAssessment: heuristic,
