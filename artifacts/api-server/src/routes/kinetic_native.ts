@@ -219,7 +219,7 @@ router.post("/kinetic/solve-node-free", async (req, res) => {
       solutionKind: "UNIVERSAL_CANDIDATE",
       jitSource: receipt.jitArtifact.source,
       jitSha256: receipt.jitArtifact.sha256,
-      engineExecuted: true,
+      engineExecuted: triggerBundle.tetherNetwork.status === "UNIVERSAL_TRIGGERS_ACTIVATED" && triggerBundle.tetherNetwork.corpus.activated > 0,
       variables: {
         unknowns: receipt.decomposition.unknowns,
         requiredObservations: receipt.decomposition.capabilitiesRequired,
@@ -233,6 +233,12 @@ router.post("/kinetic/solve-node-free", async (req, res) => {
         : "NODE_FREE_CANDIDATE_PROOF_FAILED_DISTRIBUTION_BLOCKED",
       executionMode: "NODE_FREE_UNIVERSAL_TRIGGER_MODE",
       input: problem,
+      paradoxEngineExecution: {
+        executed: triggerBundle.tetherNetwork.status === "UNIVERSAL_TRIGGERS_ACTIVATED" && triggerBundle.tetherNetwork.corpus.activated > 0,
+        status: triggerBundle.tetherNetwork.status === "UNIVERSAL_TRIGGERS_ACTIVATED" && triggerBundle.tetherNetwork.corpus.activated > 0 ? "PARADOX_TRIGGERS_ACTIVATED" : "PARADOX_ENGINE_NOT_EXECUTED",
+        activatedParadoxCount: triggerBundle.tetherNetwork.corpus.activated,
+        executionSemantics: triggerBundle.tetherNetwork.execution_semantics,
+      },
       triggerEvaluation: {
         model: triggerBundle.tetherNetwork.model,
         status: triggerBundle.tetherNetwork.status,
