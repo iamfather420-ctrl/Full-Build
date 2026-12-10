@@ -1,4 +1,4 @@
-name: Live enterprise problem execution
+name: Live Kinetic tenant-auth boundary
 on:
   push:
     branches: [main]
@@ -9,7 +9,7 @@ on:
       - "artifacts/api-server/src/kinetic-server.test.ts"
       - ".github/workflows/live-sap-problem-execution.yml"
 jobs:
-  execute-enterprise-problem:
+  verify-customer-auth-boundary:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -40,43 +40,27 @@ jobs:
             sleep 10
           done
           test "$ready" -eq 1
-      - name: Submit the selected B2B problem to live Kinetic
+      - name: Verify anonymous customer solve is rejected by the live tenant boundary
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsS --max-time 90 \
+          code="$(curl -sS --max-time 30 -o enterprise-problem-result.json -w '%{http_code}' \
             -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/solve \
             -H 'content-type: application/json' \
-            --data-binary @- > enterprise-problem-result.json <<'JSON'
-          {
-            "title": "SAP On-Prem to vendor SaaS bidirectional integration",
-            "description": "Enterprise client blocking a $150,000/year contract because custom bidirectional data integration between legacy SAP On-Prem ERP and vendor SaaS is unresolved. Supplied financial baseline: $150,000 stuck annual contract value, $50,000 estimated internal development cost, six-week timeline bottleneck. Required deliverable: serverless JIT middleware REST API connector with bidirectional schema mapping and payload verification sandbox. Proposed commercial terms: $15,000 upfront and $2,500 monthly managed API retainer. Treat all figures as customer-supplied and unverified. Do not connect to or modify customer systems.",
-            "category": "B2B Enterprise SaaS"
-          }
-          JSON
+            --data '{"title":"Synthetic enterprise auth-boundary check","description":"CI must not submit an anonymous customer problem as an authenticated tenant.","category":"CI_SECURITY_TEST"}')"
+          echo "customer_solve_http=${code}"
+          if [ "$code" != "401" ]; then
+            echo "Expected unauthenticated customer solve to return 401."
+            cat enterprise-problem-result.json
+            exit 1
+          fi
           node - <<'NODE'
           const fs = require('node:fs');
           const r = JSON.parse(fs.readFileSync('enterprise-problem-result.json', 'utf8'));
-          if (typeof r.success !== 'boolean') throw new Error('Kinetic did not return a success disposition');
-          if (r.solution?.kind !== 'UNIVERSAL_CANDIDATE') throw new Error('Expected a universal candidate, got: ' + r.solution?.kind);
-          if (r.universalEngine?.domainAdapter?.invoked !== false) throw new Error('Unexpected domain adapter invocation');
-          if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Factual verification boundary changed unexpectedly');
-          if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Release boundary was not blocked');
-          if (r.catalogExecution?.releaseAuthorization !== 'BLOCKED') throw new Error('Node execution release boundary was not blocked');
-          if (r.remoteVerifier?.submitted !== true || r.remoteVerifier?.accepted !== true) throw new Error('Independent verifier did not accept the assessment request');
-          if (r.remoteVerifier?.assessment?.integrity !== 'VERIFIED') throw new Error('Independent verifier did not verify structural integrity');
-          if (r.remoteVerifier?.assessment?.factual_verdict !== 'UNVERIFIED') throw new Error('Factual claims must remain unverified without external evidence');
-          if (r.remoteVerifier?.assessment?.release_authorization !== 'BLOCKED' || r.remoteVerifier?.assessment?.attestation !== 'NOT_ISSUED') throw new Error('Independent verifier release boundary was not fail-closed');
-          console.log(JSON.stringify({
-            success: r.success,
-            solutionKind: r.solution.kind,
-            domainAdapterInvoked: r.universalEngine.domainAdapter.invoked,
-            verification: r.verification.status,
-            distribution: r.crystalClear.distribution.status,
-            authorized: r.crystalClear.distribution.authorized,
-            catalogExecution: r.catalogExecution.status,
-            remoteVerifier: r.remoteVerifier
-          }, null, 2));
+          if (r.state !== 'AUTHENTICATED_TENANT_REQUIRED' || r.releaseAuthorized !== false) {
+            throw new Error('Live customer solve did not fail closed at the tenant boundary: ' + JSON.stringify(r));
+          }
+          console.log(JSON.stringify({ state: r.state, releaseAuthorized: r.releaseAuthorized, anonymousSolve: 'BLOCKED' }, null, 2));
           NODE
       - name: Preserve live execution receipt
         if: always()
