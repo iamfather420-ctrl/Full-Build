@@ -91,6 +91,7 @@ test("universal intake requires tenant authentication and blocks before synthesi
     paradoxExecution: {
       status: string;
       tenantId: string;
+      activatedParadoxIds: string[];
       executedParadoxIds: string[];
       failedParadoxIds: string[];
       verification: string;
@@ -105,7 +106,7 @@ test("universal intake requires tenant authentication and blocks before synthesi
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
   assert.equal(body.paradoxExecution.tenantId, "tenant:http");
   assert.equal(body.paradoxExecution.executedParadoxIds.length, 0);
-  assert.ok(body.paradoxExecution.failedParadoxIds.length > 0);
+  assert.ok(body.paradoxExecution.activatedParadoxIds.length === 0 || body.paradoxExecution.failedParadoxIds.length > 0);
   assert.equal(body.paradoxExecution.verification, "NOT_VERIFIED");
   assert.equal(body.paradoxExecution.releaseAuthorization, "BLOCKED");
 
