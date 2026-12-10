@@ -547,6 +547,31 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
   }
 });
 
+/** Tenant-scoped readback for the exact solution job attached to a customer problem. */
+enterpriseRouter.get("/problems/:problemId/solution-jobs/:jobId", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  if (!RESOURCE_ID.test(req.params.problemId) || !RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_OR_JOB_ID" }); return;
+  }
+  try {
+    const job = await getEnterpriseSolutionJob({ tenantId: principal.tenantId }, req.params.jobId);
+    if (!job || String(job.problem_id) !== req.params.problemId) {
+      res.status(404).json({ state: "SOLUTION_JOB_NOT_FOUND" }); return;
+    }
+    res.status(200).json({
+      state: "TENANT_SCOPED_SOLUTION_JOB_READBACK",
+      job,
+      publication_authorized: false,
+      delivery_authorized: false,
+      production_deployment_authorized: false,
+    });
+  } catch (error) {
+    res.status(503).json({ state: "SOLUTION_JOB_READBACK_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+
 /** Final human decision is allowed only after all 21 stages passed; it grants no publish/deploy authority. */
 enterpriseRouter.post("/solution-jobs/:jobId/review", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
