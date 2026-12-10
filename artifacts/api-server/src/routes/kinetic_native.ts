@@ -590,8 +590,8 @@ router.post("/kinetic/jit-email", (_req, res) => {
   });
 });
 
-router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPublicSolve, async (req, res) => {
-  if (req.path === "/kinetic/execute") {
+const handleKineticExecution = async (req: Request, res: Response) => {
+  if (req.path === "/kinetic/execute" || req.path === "/kinetic/internal/execute") {
     const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
     const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
     const expectedBytes = Buffer.from(expected);
@@ -807,7 +807,11 @@ router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPubli
     solution,
     crystalClear: manifest
   });
-});
+};
+
+router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPublicSolve, handleKineticExecution);
+router.post("/kinetic/internal/execute", requireExecutionTokenTenant, handleKineticExecution);
 
 export default router;
+
 

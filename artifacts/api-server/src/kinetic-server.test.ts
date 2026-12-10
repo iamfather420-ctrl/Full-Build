@@ -217,6 +217,40 @@ test("public node-free solve does not accept the internal service token as custo
   }
 });
 
+test("internal full solve requires service authentication and preserves tenant context", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-full-solve-test-token";
+  const endpoint = `${baseUrl}/kinetic/internal/execute`;
+  const payload = {
+    title: "Synthetic service execution",
+    description: "Validate the service-authenticated full solve route without contacting external systems or modifying production systems.",
+    category: "synthetic",
+    tenantId: "tenant:internal-full-solve",
+  };
+  try {
+    const anonymous = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(anonymous.status, 401);
+
+    const accepted = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer internal-full-solve-test-token" },
+      body: JSON.stringify(payload),
+    });
+    const body = await accepted.json() as Record<string, any>;
+    assert.equal(accepted.status, 200);
+    assert.equal(body.universalEngine.tenantId, "tenant:internal-full-solve");
+    assert.equal(body.crystalClear.distribution.authorized, false);
+    assert.equal(body.verification.independentProof, false);
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
 test("internal node-free solve requires service authentication and binds the tenant", async () => {
   const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
   process.env.SOLVEX_EXECUTION_TOKEN = "internal-solve-test-token";

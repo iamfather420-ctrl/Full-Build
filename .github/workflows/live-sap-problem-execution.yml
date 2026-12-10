@@ -61,7 +61,7 @@ jobs:
             exit 2
           fi
           curl -fsS --max-time 90 \
-            -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/execute \
+            -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/internal/execute \
             -H 'content-type: application/json' \
             -H "authorization: Bearer $SOLVEX_EXECUTION_TOKEN" \
             --data-binary @- > enterprise-problem-result.json <<'JSON'
