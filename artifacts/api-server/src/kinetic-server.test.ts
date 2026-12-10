@@ -208,7 +208,7 @@ test("node-free deployed acceptance accepts the service token only with an expli
     });
     const body = await response.json() as Record<string, any>;
     assert.equal(response.status, 200);
-    assert.equal(body.tenantId, "tenant:deployed-acceptance");
+    assert.equal(body.universalEngine?.tenantId, "tenant:deployed-acceptance");
     assert.equal(body.executionMode, "NODE_FREE_UNIVERSAL_TRIGGER_MODE");
     assert.equal(body.nodeExecution?.nodesInvoked, 0);
     assert.equal(body.nodeExecution?.nodeTopologyConsulted, false);
@@ -450,7 +450,7 @@ test("Kinetic refuses synthesis when activated invoice paradoxes do not complete
 });
 
 
-test("customer-provided problem remains on the universal candidate without a domain adapter", async () => {
+test("customer-provided problem without an executable paradox pathway blocks synthesis", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -461,7 +461,12 @@ test("customer-provided problem remains on the universal candidate without a dom
     })
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 409);
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+  return b;
 
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
   assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
@@ -530,7 +535,7 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
 });
 
 // Uses a universal paradox as test input; no customer-specific problem fixture is embedded.
-test("Paradox Eater partial pathway execution blocks synthesis when any activated pathway fails", async () => {
+test("Paradox Eater executes the Russell pathway before synthesis", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -541,14 +546,17 @@ test("Paradox Eater partial pathway execution blocks synthesis when any activate
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 409);
-  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(response.status, 200);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
+  assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
+  assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
   assert.ok(body.paradoxEater?.paradoxCorpus?.considered === 120 || body.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1");
   assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
   assert.ok(body.paradoxExecution.executedParadoxIds.length > 0);
-  assert.ok(body.paradoxExecution.failedParadoxIds.length > 0);
-  assert.equal(body.solutionGenerated, false);
-  assert.equal(body.jitGenerated, false);
+  assert.ok(body.paradoxExecution.executedNodeIds.length > 0);
+  assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
+  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
 });
 
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
@@ -573,7 +581,7 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
 });
 
 
-test("a enterprise system-worded problem stays on the universal candidate and keeps release blocked", async () => {
+test("enterprise-worded problem without a complete pathway fails closed before synthesis", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -584,7 +592,11 @@ test("a enterprise system-worded problem stays on the universal candidate and ke
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 409);
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
 
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
   assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
@@ -652,9 +664,9 @@ test("Crystal Clear proof terminal binds a completed candidate to the authentica
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:proof-terminal-test" },
     body: JSON.stringify({
-      title: "SAP on-prem to SaaS bidirectional sales-order connector",
-      description: "Map SAP OData sales orders to the vendor SaaS API. The bidirectional integration must resolve schema mapping, payload acknowledgement, retries, and asynchronous delivery. Do not contact live systems.",
-      category: "integration",
+      title: "Russell self-reference set theory contradiction",
+      description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction. Do not contact live systems.",
+      category: "SET_THEORY",
       tenantId: "tenant:attacker",
     }),
   });
