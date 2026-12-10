@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ENTERPRISE_PIPELINE_STAGES,
+  canStartEnterpriseSandboxTest,
   isEnterpriseSolutionReviewer,
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
@@ -21,6 +22,15 @@ test("only owner and admin roles can authorize enterprise solution analysis", ()
   assert.equal(isEnterpriseSolutionReviewer("admin"), true);
   assert.equal(isEnterpriseSolutionReviewer("VERIFIER"), false);
   assert.equal(isEnterpriseSolutionReviewer("CUSTOMER"), false);
+});
+
+
+test("a verified customer submitter can start a sandbox test without human review", () => {
+  assert.equal(canStartEnterpriseSandboxTest({ userId: "customer-a", role: "CUSTOMER" }, "customer-a"), true);
+  assert.equal(canStartEnterpriseSandboxTest({ userId: "customer-a", role: "CUSTOMER" }, "customer-b"), false);
+  assert.equal(canStartEnterpriseSandboxTest({ userId: "owner-a", role: "OWNER" }, "customer-b"), true);
+  assert.equal(canStartEnterpriseSandboxTest({ userId: "admin-a", role: "ADMIN" }, "customer-b"), true);
+  assert.equal(canStartEnterpriseSandboxTest({ userId: "verifier-a", role: "VERIFIER" }, "verifier-a"), false);
 });
 
 test("review decisions are explicit and bounded", () => {
