@@ -39,6 +39,16 @@ function requireTenantSession(req: Request, res: Response, next: NextFunction): 
   });
 }
 
+function requireTenantSessionForPublicSolve(req: Request, res: Response, next: NextFunction): void {
+  // /kinetic/execute is a service-to-service route protected by the execution token.
+  // The customer-facing /kinetic/solve route must use the signed OIDC tenant session.
+  if (req.path === "/kinetic/solve") {
+    requireTenantSession(req, res, next);
+    return;
+  }
+  next();
+}
+
 function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeuristic>): string[] {
   const ids = [assessment.primaryKey, assessment.secondaryKey].flatMap((key) => {
     const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
@@ -534,7 +544,7 @@ router.post("/kinetic/jit-email", (_req, res) => {
   });
 });
 
-router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
+router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPublicSolve, async (req, res) => {
   if (req.path === "/kinetic/execute") {
     const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
     const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
@@ -579,7 +589,9 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       title,
       description,
       category,
-      tenantId: typeof req.body?.tenantId === "string" ? req.body.tenantId : undefined,
+      tenantId: req.path === "/kinetic/solve"
+        ? String(req.tenantClaims?.tenant_id ?? "")
+        : typeof req.body?.tenantId === "string" ? req.body.tenantId : undefined,
       objectives: Array.isArray(req.body?.objectives) ? req.body.objectives : undefined,
       constraints: Array.isArray(req.body?.constraints) ? req.body.constraints : undefined,
       stakeholders: Array.isArray(req.body?.stakeholders) ? req.body.stakeholders : undefined,
@@ -731,6 +743,7 @@ router.post(["/kinetic/solve", "/kinetic/execute"], async (req, res) => {
       contract: universalEngine.contract,
       problemId: universalEngine.problemId,
       jobId: universalEngine.jobId,
+      tenantId: universalEngine.tenantId,
       classification: universalEngine.classification,
       domainAdapter: universalEngine.domainAdapter,
       paradoxesActivated: universalEngine.paradoxEater.activatedParadoxIds,
