@@ -417,21 +417,21 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
     return;
   }
   try {
-    await authorizeEnterpriseCustomerTrial(
-      { tenantId: principal.tenantId, userId: principal.userId },
-      req.params.problemId,
-    );
     const workerReadiness = await probeEnterpriseWorkerReadiness();
     if (workerReadiness.status !== "CONFIGURED") {
       res.status(503).json({
-        state: "CUSTOMER_TRIAL_AUTHORIZED_WORKER_NOT_READY",
-        trial_authorized: true,
+        state: "CUSTOMER_TRIAL_WORKER_NOT_READY",
+        trial_authorized: false,
         worker_state: "NOT_CONFIGURED",
         production_release_authorized: false,
         delivery_authorized: false,
       });
       return;
     }
+    await authorizeEnterpriseCustomerTrial(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.problemId,
+    );
     const job = await createEnterpriseSolutionJob(
       { tenantId: principal.tenantId, userId: principal.userId },
       req.params.problemId,
