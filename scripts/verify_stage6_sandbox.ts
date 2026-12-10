@@ -250,7 +250,7 @@ async function execute(source: string, label: string, expectPass: boolean) {
   return { sourceSha256, receipt };
 }
 
-function jitExecutionSource(artifact: { source: string; artifactId: string; problemId: string; tenantId: string; sha256: string }, entities: string[]): string {
+function jitExecutionSource(artifact: { source: string; artifactId: string; tenantId: string; sha256: string }, entities: string[]): string {
   return [
     artifact.source,
     "const requiredEntities = " + JSON.stringify(entities) + ";",
@@ -336,7 +336,7 @@ console.log(JSON.stringify({
       status: candidate.run.status,
       paradoxes_considered: candidate.run.activation.considered,
       paradoxes_activated: candidate.run.activation.activated,
-      problem_id: candidate.jitArtifact.problemId,
+      problem_id: candidate.problemId,
     },
     problem_sha256: candidate.manifest.problemDigest,
     solution_sha256: candidate.manifest.solutionDigest,
