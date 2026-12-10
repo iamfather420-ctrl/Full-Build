@@ -608,7 +608,7 @@ router.post("/kinetic/jit-email", (_req, res) => {
 
 const handleKineticExecution = async (req: Request, res: Response) => {
   if (req.path === "/kinetic/execute" || req.path === "/kinetic/internal/execute") {
-    const auth = executionAuth(req, req.path === "/kinetic/internal/execute");
+    const auth = executionAuth(req, req.originalUrl.split("?")[0].endsWith("/kinetic/internal/execute"));
     if (auth !== "authorized") {
       res.status(auth === "unconfigured" ? 503 : 401).json({
         error: auth === "unconfigured" ? "authenticated execution is not configured" : "unauthorized",
