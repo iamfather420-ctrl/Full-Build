@@ -23,6 +23,24 @@ after(async () => {
   await shutdownWorkerPool();
 });
 
+test("healthz prefers the active Render deployment SHA over a static fallback", async () => {
+  const previousRenderCommit = process.env.RENDER_GIT_COMMIT;
+  const previousStaticCommit = process.env.SOLVEX_BUILD_COMMIT;
+  process.env.RENDER_GIT_COMMIT = "render-deployment-sha";
+  process.env.SOLVEX_BUILD_COMMIT = "stale-static-sha";
+  try {
+    const response = await fetch(`${baseUrl}/healthz`);
+    const body = await response.json() as Record<string, unknown>;
+    assert.equal(response.status, 200);
+    assert.equal(body.buildCommit, "render-deployment-sha");
+  } finally {
+    if (previousRenderCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+    else process.env.RENDER_GIT_COMMIT = previousRenderCommit;
+    if (previousStaticCommit === undefined) delete process.env.SOLVEX_BUILD_COMMIT;
+    else process.env.SOLVEX_BUILD_COMMIT = previousStaticCommit;
+  }
+});
+
 test("universal connector preview route refuses unauthenticated requests without contacting external systems", async () => {
   const response = await fetch(`${baseUrl}/kinetic/universal-connector/preview`, {
     method: "POST",
