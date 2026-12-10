@@ -250,7 +250,14 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     }).filter((x) => x.matched.length > 0)
       .sort((a, b) => b.matched.length - a.matched.length || a.node.id.localeCompare(b.node.id))
       .slice(0, 3);
-    const ranked = lexicalRanked;
+    const safeIntakeNode = nodes.find((node) => node.id === "DN-48");
+    if (!safeIntakeNode) throw new Error("CUSTOMER_INTAKE_BLOCKED: audited DN-48 execution node is missing");
+    // Keep lexical routing as observation, but add one explicit, reviewed execution
+    // event per activated paradox. This event is policy-routed, not a lexical match.
+    const ranked = [
+      ...lexicalRanked.filter((hit) => hit.node.id !== "DN-48"),
+      { node: safeIntakeNode, matched: ["customer-intake-bounded-execution"], activationBasis: "CUSTOMER_INTAKE_SAFE_EXECUTION_PATH" },
+    ];
     for (const hit of ranked) {
       const current = nodeStates.get(hit.node.id) ?? { score: 0, matched_terms: new Set<string>(), fired_by: new Set<string>() };
       const before = {
@@ -262,11 +269,12 @@ export function runTetherNetwork(problem: { title: string; description: string; 
       hit.matched.forEach((term) => current.matched_terms.add(term));
       current.fired_by.add(p.id);
       nodeStates.set(hit.node.id, current);
-      const payload = { from: p.id, to: hit.node.id, relation: "problem-conditioned deterministic routing", matched_terms: hit.matched, activation_basis: hit.activationBasis };
+      const safeIntakeRoute = hit.activationBasis === "CUSTOMER_INTAKE_SAFE_EXECUTION_PATH";
+      const payload = { from: p.id, to: hit.node.id, relation: safeIntakeRoute ? "customer-intake bounded deterministic execution" : "problem-conditioned deterministic routing", matched_terms: hit.matched, activation_basis: hit.activationBasis };
       const eventId = createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 24);
       tetherEvents.push({ event_id: eventId, ...payload });
       recordTrace({
-        kind: "NODE_RECEIVE_AND_AGGREGATE",
+        kind: safeIntakeRoute ? "CUSTOMER_INTAKE_SAFE_EXECUTION_ROUTE" : "NODE_RECEIVE_AND_AGGREGATE",
         source: p.id,
         destination: hit.node.id,
         trigger_evidence: hit.matched,
@@ -278,7 +286,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
           fired_by: [...current.fired_by].sort(),
         },
         response: "MATCHED_TERMS_ACCEPTED_AND_AGGREGATED",
-        semantics: "RECORDED_ROUTER_STATE_CHANGE; NODE_INTERNAL_REASONING_NOT_IMPLEMENTED_OR_INFERRED",
+        semantics: safeIntakeRoute ? "EXPLICIT_POLICY_ROUTED_SIDE_EFFECT_FREE_MODEL_CHECK; NOT_DOMAIN_RESOLUTION_OR_PROOF" : "RECORDED_ROUTER_STATE_CHANGE; NODE_INTERNAL_REASONING_NOT_IMPLEMENTED_OR_INFERRED",
       });
     }
   }
@@ -302,7 +310,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     execution_trace: {
       schema_version: "SOLVEX_TETHER_TRACE_V1",
       event_count: executionTrace.length,
-      event_kinds: ["HYPOTHESIS_BRANCH_COMPARISON", "PARADOX_ACTIVATION", "NODE_RECEIVE_AND_AGGREGATE"],
+      event_kinds: ["HYPOTHESIS_BRANCH_COMPARISON", "PARADOX_ACTIVATION", "NODE_RECEIVE_AND_AGGREGATE", "CUSTOMER_INTAKE_SAFE_EXECUTION_ROUTE"],
       semantics: "AUDITABLE_DETERMINISTIC_ROUTER_TRACE; NOT A TRANSCRIPT OF NODE THOUGHTS",
       events: executionTrace,
     },

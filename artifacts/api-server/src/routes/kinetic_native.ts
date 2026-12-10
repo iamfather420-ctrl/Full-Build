@@ -213,7 +213,9 @@ async function executeActivatedParadoxes(tenantId: string, tetherNetwork: {
     tenantId,
     activations: activatedParadoxIds.map((paradoxCode) => ({
       paradoxCode,
-      events: events.filter((event) => event.from === paradoxCode),
+      // Only the explicitly policy-routed DN-48 model-check event reaches the executor.
+      // Lexical node activations remain recorded but are not treated as execution authority.
+      events: events.filter((event) => event.from === paradoxCode && event.relation === "customer-intake bounded deterministic execution"),
     })),
     execute: async (nodeId) => {
       const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");

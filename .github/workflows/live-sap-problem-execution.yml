@@ -58,17 +58,19 @@ jobs:
       - name: Submit the selected B2B problem to live Kinetic
         shell: bash
         env:
+          SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN: ${{ secrets.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN }}
           SOLVEX_EXECUTION_TOKEN: ${{ secrets.SOLVEX_EXECUTION_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "$SOLVEX_EXECUTION_TOKEN" ]; then
-            echo "BLOCKED: SOLVEX_EXECUTION_TOKEN GitHub Actions secret is not configured."
+          execution_token="${SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN:-$SOLVEX_EXECUTION_TOKEN}"
+          if [ -z "$execution_token" ]; then
+            echo "BLOCKED: neither SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN nor SOLVEX_EXECUTION_TOKEN is configured."
             exit 2
           fi
           http_code="$(curl -sS --max-time 90 -o enterprise-problem-result.json -w '%{http_code}' \
             -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/internal/execute \
             -H 'content-type: application/json' \
-            -H "authorization: Bearer $SOLVEX_EXECUTION_TOKEN" \
+            -H "authorization: Bearer $execution_token" \
             --data-binary @- <<'JSON'
           {
             "title": "SAP On-Prem to vendor SaaS bidirectional integration",
