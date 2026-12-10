@@ -66,6 +66,48 @@ export function executeGeneratedValidator(source: string, record: Record<string,
   return { ok: sandbox.result.ok, missing: sandbox.result.missing.map((item) => String(item)) };
 }
 
+
+export function smokeTestGeneratedJitArtifact(
+  artifact: UniversalSolutionReceipt["jitArtifact"],
+  requiredEntities: readonly string[],
+) {
+  const integrityOk = sha256(artifact.source) === artifact.sha256;
+  if (!integrityOk || artifact.productionAuthorized || artifact.deployed || requiredEntities.length === 0) {
+    return {
+      contract: "SOLVEX_UNIVERSAL_JIT_SANDBOX_V1",
+      state: "LOCAL_JIT_SMOKE_TEST_BLOCKED" as const,
+      artifactSha256: artifact.sha256,
+      tenantId: artifact.tenantId,
+      testCases: [],
+      executionEnvironment: "RESTRICTED_NODE_VM",
+      externalSystemsContacted: false,
+      productionExecutionAuthorized: false,
+      independentProof: false,
+    };
+  }
+  const completeRecord = Object.fromEntries(requiredEntities.map((key) => [key, "SOLVEX_SANDBOX_PROBE"]));
+  const valid = executeGeneratedValidator(artifact.source, completeRecord);
+  const missingKey = requiredEntities[0];
+  const incompleteRecord = { ...completeRecord };
+  delete (incompleteRecord as Record<string, unknown>)[missingKey];
+  const invalid = executeGeneratedValidator(artifact.source, incompleteRecord);
+  const testCases = [
+    { id: "ALL_REQUIRED_FIELDS_ACCEPTED", passed: valid.ok && valid.missing.length === 0 },
+    { id: "MISSING_REQUIRED_FIELD_REJECTED", passed: !invalid.ok && invalid.missing.includes(missingKey) },
+  ];
+  return {
+    contract: "SOLVEX_UNIVERSAL_JIT_SANDBOX_V1",
+    state: testCases.every((item) => item.passed) ? "LOCAL_JIT_SMOKE_TEST_PASSED" as const : "LOCAL_JIT_SMOKE_TEST_FAILED" as const,
+    artifactSha256: artifact.sha256,
+    tenantId: artifact.tenantId,
+    testCases,
+    executionEnvironment: "RESTRICTED_NODE_VM",
+    externalSystemsContacted: false,
+    productionExecutionAuthorized: false,
+    independentProof: false,
+  };
+}
+
 export interface StructuralAssessment {
   state: "ASSESSMENT_BLOCKED" | "ASSESSMENT_COMPLETE";
   integrity: "FAILED" | "VERIFIED";
