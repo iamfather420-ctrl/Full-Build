@@ -44,7 +44,11 @@ function requireExecutionTokenTenant(req: Request, res: Response, next: NextFunc
   const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const expectedBytes = Buffer.from(expected, "utf8");
   const suppliedBytes = Buffer.from(supplied, "utf8");
-  if (!expected || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
+  if (!expected) {
+    res.status(503).json({ state: "SERVICE_AUTHENTICATION_NOT_CONFIGURED", releaseAuthorized: false });
+    return;
+  }
+  if (!supplied || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
     res.status(401).json({ state: "SERVICE_AUTHENTICATION_REQUIRED", releaseAuthorized: false });
     return;
   }
