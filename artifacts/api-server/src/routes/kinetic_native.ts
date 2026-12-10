@@ -49,6 +49,23 @@ function requireTenantSessionForPublicSolve(req: Request, res: Response, next: N
   next();
 }
 
+function requireTenantSessionOrExecutionToken(req: Request, res: Response, next: NextFunction): void {
+  // Customer calls must carry the signed OIDC tenant session. Deployed acceptance
+  // jobs may use the existing service execution token, but must provide an
+  // explicit tenant scope; a caller-supplied tenant ID alone is never trusted.
+  if (executionAuth(req) === "authorized") {
+    const tenantId = typeof req.body?.tenantId === "string" ? req.body.tenantId.trim() : "";
+    if (!/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId)) {
+      res.status(400).json({ state: "SERVICE_TENANT_REQUIRED", releaseAuthorized: false });
+      return;
+    }
+    (req as Request & { solvexServiceTenantId?: string }).solvexServiceTenantId = tenantId;
+    next();
+    return;
+  }
+  requireTenantSession(req, res, next);
+}
+
 function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeuristic>): string[] {
   const ids = [assessment.primaryKey, assessment.secondaryKey].flatMap((key) => {
     const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
@@ -346,10 +363,10 @@ router.post("/kinetic/jit/execute", (req, res) => {
   }
 });
 
-router.post("/kinetic/solve-node-free", requireTenantSession, async (req, res) => {
+router.post("/kinetic/solve-node-free", requireTenantSessionOrExecutionToken, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    const tenantId = String(req.tenantClaims?.tenant_id ?? "");
+    const tenantId = String(req.tenantClaims?.tenant_id ?? (req as Request & { solvexServiceTenantId?: string }).solvexServiceTenantId ?? "");
     const submission = coerceUniversalSubmission({ ...(req.body ?? {}), tenantId });
     const triggerBundle = ingestUniversalTriggers({
       title: submission.title,
