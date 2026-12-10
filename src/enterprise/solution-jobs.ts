@@ -67,9 +67,6 @@ export function isEnterpriseSolutionReviewer(role: string): boolean {
   return ["OWNER", "ADMIN"].includes(role.toUpperCase());
 }
 
-export function isEnterpriseCustomerTrialSubmitter(role: string): boolean {
-  return role.toUpperCase() === "CUSTOMER";
-}
 
 export function validateEnterpriseReview(input: unknown): { decision: EnterpriseReviewDecision; notes: string } {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Review must be a JSON object.");
