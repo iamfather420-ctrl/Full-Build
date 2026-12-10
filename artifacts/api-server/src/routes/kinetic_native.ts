@@ -41,7 +41,7 @@ function requireTenantSession(req: Request, res: Response, next: NextFunction): 
 
 function requireExecutionTokenTenant(req: Request, res: Response, next: NextFunction): void {
   const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
-  const supplied = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const expectedBytes = Buffer.from(expected, "utf8");
   const suppliedBytes = Buffer.from(supplied, "utf8");
   if (!expected || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
