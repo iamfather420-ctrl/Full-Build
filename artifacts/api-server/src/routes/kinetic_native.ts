@@ -633,6 +633,10 @@ router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPubli
   const tenantId = req.path === "/kinetic/solve"
     ? String(req.tenantClaims?.tenant_id ?? "")
     : typeof req.body?.tenantId === "string" ? req.body.tenantId : "";
+  if (!/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId)) {
+    res.status(400).json({ state: "TENANT_CONTEXT_REQUIRED", solutionGenerated: false, jitGenerated: false, releaseAuthorized: false });
+    return;
+  }
   const paradoxExecution = await executeActivatedParadoxes(tenantId, tetherNetwork);
   if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
     res.status(409).json({
