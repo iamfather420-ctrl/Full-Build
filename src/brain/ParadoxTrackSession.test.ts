@@ -4,7 +4,7 @@ import { DaisySubsystemExecutors } from "../nodes/DaisySubsystemExecutors";
 import { EXECUTABLE_PARADOXES } from "./ParadoxPathway";
 import { catalogTopologyManifest, catalogTrackSelection, refuseUnverifiedLearningAdmission, runSelectedParadoxTracks } from "./ParadoxTrackSession";
 
-test("topology manifest keeps 54 nodes, six declared edges, and admits the existing Burali-Forti pathway", () => {
+test("topology manifest keeps 54 nodes and six canonical DH-P-001..006 edges with Curry on DN-23", () => {
   const manifest = catalogTopologyManifest();
   assert.equal(manifest.nodeCount, 54);
   assert.equal(manifest.nodes.length, 54);
@@ -12,17 +12,19 @@ test("topology manifest keeps 54 nodes, six declared edges, and admits the exist
   assert.equal(manifest.declaredExecutableEdgeCount, 6);
   assert.equal(manifest.synapseCountAssumed, false);
   assert.equal(manifest.sixthPathway.status, "ADMITTED");
+  assert.equal(manifest.sixthPathway.observedNode, "DN-23");
+  assert.equal(manifest.sixthPathway.observedContract, "DH-P-006");
   assert.deepEqual(manifest.edges.map((edge) => `${edge.from}->${edge.to}`).sort(), [
     "DN-20->DN-21",
     "DN-20->DN-22",
     "DN-20->DN-23",
+    "DN-20->DN-23",
     "DN-20->DN-24",
-    "DN-20->DN-25",
     "DN-20->DN-26",
   ]);
   const resolution = manifest.nodes.find((node) => node.nodeId === "DN-20");
   assert.equal(resolution?.outgoing.length, 6);
-  assert.equal(manifest.nodes.filter((node) => node.incoming.length === 0 && node.outgoing.length === 0).length, 47);
+  assert.equal(manifest.nodes.filter((node) => node.incoming.length === 0 && node.outgoing.length === 0).length, 48);
   assert.equal(manifest.nodes.every((node) => node.verification === "NOT_VERIFIED_BY_MANIFEST"), true);
 });
 
@@ -57,7 +59,7 @@ test("six selected tracks execute independently and a failed track does not rewr
   });
   assert.equal(receipt.status, "TRACKS_EXECUTED_WITH_ISOLATED_FAILURES");
   assert.equal(calls.filter((nodeId) => nodeId === "DN-20").length, 1);
-  assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-23", "DN-24", "DN-25", "DN-26"]);
+  assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-23", "DN-24", "DN-26"]);
   assert.deepEqual(receipt.failedNodeIds, ["DN-22"]);
   const barber = receipt.tracks.find((track) => track.paradoxCode === "DH-P-003");
   const russell = receipt.tracks.find((track) => track.paradoxCode === "DH-P-002");
@@ -87,22 +89,28 @@ test("unverified contradiction text is not admitted to learning", () => {
   assert.equal(admission.trainingEligibility, "INELIGIBLE");
 });
 
-test("all six real catalog executors, including Burali-Forti, run through TetherSession when selected", async () => {
+test("all six canonical DH pathways run through TetherSession; Burali-Forti remains a separate node verifier", async () => {
   const executors = new DaisySubsystemExecutors();
   const outputs = new Map<string, Awaited<ReturnType<typeof executors.executeNode>>>();
   const receipt = await runSelectedParadoxTracks({
     tenantId: "tenant:real-executors",
-    activatedParadoxIds: ["DH-P-001", "DH-P-002", "DH-P-003", "DH-P-004", "DH-P-005", "DH-P-009"],
+    activatedParadoxIds: ["DH-P-001", "DH-P-002", "DH-P-003", "DH-P-004", "DH-P-005", "DH-P-006"],
     execute: async (nodeId) => {
       const result = await executors.executeNode(nodeId);
       outputs.set(nodeId, result);
       return result;
     },
   });
-  assert.equal(receipt.executorCallCount, 7);
+  assert.equal(receipt.executorCallCount, 6);
   assert.equal(receipt.failedNodeIds.length, 0);
-  assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-22", "DN-23", "DN-24", "DN-25", "DN-26"]);
-  const buraliForti = outputs.get("DN-25");
+  assert.deepEqual(receipt.executedNodeIds, ["DN-20", "DN-21", "DN-22", "DN-23", "DN-24", "DN-26"]);
+  const grellingCurry = outputs.get("DN-23");
+  assert.equal(grellingCurry?.status, "SUCCESS");
+  assert.deepEqual(grellingCurry?.evidence.paradox_ids, ["DH-P-005", "DH-P-006"]);
+  assert.equal(grellingCurry?.evidence.grelling_result, "unsat");
+  assert.equal(grellingCurry?.evidence.curry_result, "unsat");
+  assert.equal(grellingCurry?.evidence.independent_verification, true);
+  const buraliForti = await executors.executeNode("DN-25");
   assert.equal(buraliForti?.status, "SUCCESS");
   assert.equal(buraliForti?.evidence.paradox_id, "DH-P-009");
   assert.equal(buraliForti?.evidence.expected_solver_result, "unsat");
@@ -113,7 +121,6 @@ test("all six real catalog executors, including Burali-Forti, run through Tether
     assert.equal(track.reachedGoal, true, track.paradoxCode);
     assert.equal(track.nodes.find((node) => node.nodeId === track.edge.to)?.executed, true);
   }
-  const sixth = catalogTrackSelection(["DH-P-009"]);
-  assert.equal(sixth.find((item) => item.paradoxCode === "DH-P-009")?.disposition, "SELECTED");
-  assert.equal(sixth.filter((item) => item.disposition === "SELECTED").length, 1);
+  const nonCanonical = catalogTrackSelection(["DH-P-009"]);
+  assert.equal(nonCanonical.filter((item) => item.disposition === "SELECTED").length, 0);
 });
