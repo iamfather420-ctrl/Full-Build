@@ -102,6 +102,7 @@ const candidate = {
     activatedNodes: tether.brain.activated_nodes,
     eventLinks: tether.tether_bubble.event_links,
     paradoxEater: generated.paradoxEater,
+    domainAdapter: generated.universalEngine?.domainAdapter ?? null,
   },
 };
 
@@ -136,15 +137,29 @@ function hostAssert(candidate: any): void {
   check(run.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1" && run.paradoxEater.status === "INGESTED_AND_ROUTED", "Paradox Eater intake receipt missing");
   check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");
   check(run.paradoxEater.nodeTopology?.canonical === 54, "Paradox Eater 54-node topology inventory mismatch");
-  check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");
-  check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");
-  check(solution.evidenceStatus === "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED", "customer-specific evidence was overstated");
-  check(solution.releaseStatus === "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW", "candidate release boundary changed");
-  check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "validation plan is incomplete");
-  check(Array.isArray(solution.softwareSpecification?.modules) && solution.softwareSpecification.modules.length >= 7, "JIT software modules are incomplete");
-  check(Array.isArray(solution.softwareSpecification?.acceptanceTests) && solution.softwareSpecification.acceptanceTests.length >= 8, "acceptance tests are incomplete");
-  check(Array.isArray(solution.measurement?.metrics) && solution.measurement.metrics.length >= 6, "baseline-dependent metrics are incomplete");
-  check(Array.isArray(solution.assumptionsAndConstraints) && solution.assumptionsAndConstraints.length > 0, "candidate assumptions are missing");
+  if (candidate.sourceType === "HISTORICAL_CAPTURED_FIXTURE") {
+    check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "historical fixture solution kind changed");
+    check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "historical fixture operating plan changed");
+    check(solution.evidenceStatus === "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED", "historical fixture evidence boundary changed");
+    check(solution.releaseStatus === "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW", "historical fixture release boundary changed");
+    check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "historical fixture validation plan is incomplete");
+    check(Array.isArray(solution.softwareSpecification?.modules) && solution.softwareSpecification.modules.length >= 7, "historical fixture software modules are incomplete");
+    check(Array.isArray(solution.softwareSpecification?.acceptanceTests) && solution.softwareSpecification.acceptanceTests.length >= 8, "historical fixture acceptance tests are incomplete");
+    check(Array.isArray(solution.measurement?.metrics) && solution.measurement.metrics.length >= 6, "historical fixture measurement metrics are incomplete");
+    check(Array.isArray(solution.assumptionsAndConstraints) && solution.assumptionsAndConstraints.length > 0, "historical fixture assumptions are missing");
+  } else {
+    check(solution.kind === "UNIVERSAL_CANDIDATE", "current solution is not the domain-neutral universal candidate");
+    check(typeof solution.solutionId === "string" && /^SOL-[a-f0-9]{24}$/.test(solution.solutionId), "current universal solution identifier is invalid");
+    check(typeof solution.rootCauseAnalysis === "string" && solution.rootCauseAnalysis.length > 0, "current candidate root-cause hypothesis boundary is missing");
+    check(Array.isArray(solution.architecture) && solution.architecture.length >= 4 && solution.architecture.includes("No problem-specific adapter is part of this candidate."), "current candidate architecture is not domain-neutral");
+    check(Array.isArray(solution.implementationSequence) && solution.implementationSequence.length === 4, "current candidate implementation sequence is incomplete");
+    check(Array.isArray(solution.expectedOutcomes) && solution.expectedOutcomes.length > 0 && solution.expectedOutcomes.every((item: any) => item.status === "PROPOSED_NOT_REALIZED"), "current candidate outcomes were overstated");
+    check(Array.isArray(solution.risks) && solution.risks.length >= 3, "current candidate risk register is incomplete");
+    check(Array.isArray(solution.verificationCriteria) && solution.verificationCriteria.length >= 4, "current candidate verification criteria are incomplete");
+    check(Array.isArray(solution.unknowns) && solution.unknowns.length > 0, "current candidate unknowns are missing");
+    check(["UNVERIFIED_CUSTOMER_STATEMENT", "NOT_PROVIDED"].includes(solution.financialImpact?.status), "current candidate financial impact was overstated");
+    check(run.domainAdapter?.invoked === false && run.domainAdapter.id === null && run.domainAdapter.solutionKind === null, "current universal route unexpectedly invoked a problem-specific adapter");
+  }
   check(manifest.integrity?.status === "HASHED_NOT_SIGNED" && manifest.integrity.claim === "content-integrity-only", "hash was misrepresented as a signature");
   check(manifest.immutability?.status === "NOT_ESTABLISHED", "immutability was claimed without an external anchor");
   check(manifest.distribution?.status === "BLOCKED" && manifest.distribution.authorized === false, "distribution was authorized without proof");
