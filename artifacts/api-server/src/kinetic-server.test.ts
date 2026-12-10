@@ -149,7 +149,7 @@ test("universal trigger evaluation runs all 120 contracts without consulting nod
 test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stages without node calls", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:node-free-test" },
     body: JSON.stringify({
       title: "Conflicting measurements",
       description: "Two independent observations report incompatible values for the same measurement. Preserve uncertainty and identify the evidence needed to distinguish them.",
@@ -176,7 +176,7 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
 test("node-free Kinetic proof refuses a candidate when zero paradox triggers activate", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:node-free-proof-test" },
     body: JSON.stringify({ title: "xqzvplm-8472", description: "qzxvplm vkjhtr 9381 bcfwqz nmlkpt yxrvjd", category: "qzxvplm" }),
   });
   const body = await response.json() as Record<string, any>;
