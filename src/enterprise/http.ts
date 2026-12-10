@@ -6,6 +6,7 @@ import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
 import {
+  authorizeEnterpriseCustomerTrial,
   createEnterpriseSolutionJob,
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
@@ -367,6 +368,81 @@ enterpriseRouter.get("/session", (req, res) => {
   });
 });
 
+enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.problemId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_ID" });
+    return;
+  }
+  try {
+    const workerReadiness = await probeEnterpriseWorkerReadiness();
+    if (workerReadiness.status !== "CONFIGURED") {
+      res.status(503).json({
+        state: "CUSTOMER_TRIAL_WORKER_NOT_READY",
+        trial_authorized: false,
+        worker_state: "NOT_CONFIGURED",
+        production_release_authorized: false,
+        delivery_authorized: false,
+      });
+      return;
+    }
+    await authorizeEnterpriseCustomerTrial(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.problemId,
+    );
+    const job = await createEnterpriseSolutionJob(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.problemId,
+    );
+    const workItem = await loadEnterpriseWorkItem(
+      { tenantId: principal.tenantId },
+      String(job.id),
+      "runtime",
+    );
+    if (!workItem) {
+      res.status(503).json({
+        state: "CUSTOMER_TRIAL_QUEUED_WORK_ITEM_UNAVAILABLE",
+        job_id: job.id,
+        production_release_authorized: false,
+        delivery_authorized: false,
+      });
+      return;
+    }
+    const dispatch = createEnterpriseWorkerDispatchToken({
+      tenantId: principal.tenantId,
+      jobId: String(job.id),
+      workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
+    });
+    const execution = await dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id));
+    res.status(200).json({
+      state: "CUSTOMER_TRIAL_DISPATCHED",
+      job_id: job.id,
+      execution,
+      pipeline_stages_initialized: job.initialized_stages,
+      trial_scope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+      production_release_authorized: false,
+      publication_authorized: false,
+      delivery_authorized: false,
+      payments_enabled: false,
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "CUSTOMER_TRIAL_NOT_STARTED", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "CUSTOMER_TRIAL_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "CUSTOMER_TRIAL_NOT_CONFIRMED" });
+  }
+});
+
 enterpriseRouter.post("/problems", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");
@@ -381,9 +457,9 @@ enterpriseRouter.post("/problems", async (req, res) => {
       input,
     );
     res.status(201).json({
-      state: "PERSISTED_PENDING_REVIEW",
+      state: "PERSISTED_CUSTOMER_TRIAL_AVAILABLE",
       problem,
-      next_step: "HUMAN_REVIEW_REQUIRED",
+      next_step: "CUSTOMER_CONTROLLED_TRIAL",
       solution_generation: "NOT_STARTED",
     });
   } catch (error) {
