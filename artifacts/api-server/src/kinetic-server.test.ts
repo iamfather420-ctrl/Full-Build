@@ -643,18 +643,34 @@ test("a named enterprise integration is not given a hardcoded adapter", () => {
 });
 
 
-test("Crystal Clear proof terminal seals a universal candidate without a problem-specific node pack", async () => {
+test("customer proof terminal rejects anonymous submissions before running the engine", async () => {
   const response = await fetch(`${baseUrl}/kinetic/proof-terminal`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
+      title: "Anonymous problem",
+      description: "This must not execute under an unverified tenant identity.",
+      tenantId: "tenant:attacker",
+    }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
+});
+
+test("Crystal Clear proof terminal binds a universal candidate to the authenticated tenant", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/proof-terminal`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:proof-terminal-test" },
+    body: JSON.stringify({
       title: "Customer enterprise system integration",
       description: "Enterprise client is blocking a contract. Deliver a connector design. Do not contact the live systems.",
       category: "B2B enterprise integration",
+      tenantId: "tenant:attacker",
     }),
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
+  assert.equal(body.tenantId, "tenant:proof-terminal-test");
   assert.equal(body.contract, "SOLVEX_CUSTOMER_PROOF_TERMINAL_V1");
   assert.equal(body.adapterNodeExecution, undefined);
   assert.equal(body.independentCustomerProof, false);
