@@ -10,7 +10,9 @@ function isRecord(value: unknown): value is JsonRecord {
 }
 
 function digest(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) throw new UniversalConnectorError("CONNECTOR_INPUT_NOT_SERIALIZABLE");
+  return createHash("sha256").update(serialized).digest("hex");
 }
 
 function safePath(path: unknown, label: string): string[] {
