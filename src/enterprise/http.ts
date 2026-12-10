@@ -4,9 +4,10 @@ import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery.js";
 import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase, readNodeInbox } from "./business-node-mesh.js";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
-import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
+import { createEnterpriseProblem, EnterprisePersistenceUnavailable, getEnterpriseProblemSubmission, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
 import {
   createEnterpriseSolutionJob,
+  canStartEnterpriseSandboxTest,
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
@@ -438,7 +439,7 @@ enterpriseRouter.get("/worker/readiness", async (req, res) => {
   res.status(200).json({ state: "WORKER_READINESS", worker });
 });
 
-/** Human review is a separate, explicit authorization step; intake never auto-queues work. */
+/** Optional review records advisory feedback; it never gates customer sandbox testing. */
 enterpriseRouter.post("/problems/:problemId/review", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");
@@ -462,9 +463,12 @@ enterpriseRouter.post("/problems/:problemId/review", async (req, res) => {
       review,
     );
     res.status(200).json({
-      state: "HUMAN_REVIEW_RECORDED",
+      state: "OPTIONAL_HUMAN_REVIEW_RECORDED",
       review: result,
-      solution_job: review.decision === "ACCEPT_FOR_ANALYSIS" ? "ELIGIBLE_FOR_EXPLICIT_QUEUE_CREATION" : "NOT_AUTHORIZED",
+      solution_job: "SANDBOX_TESTING_REMAINS_CUSTOMER_CONTROLLED",
+      purchase_authorized: false,
+      delivery_authorized: false,
+      production_deployment_authorized: false,
     });
   } catch (error) {
     if (error instanceof TypeError) {
@@ -483,7 +487,7 @@ enterpriseRouter.post("/problems/:problemId/review", async (req, res) => {
   }
 });
 
-/** Queue creation is a second explicit action and requires a persisted ACCEPT_FOR_ANALYSIS review. */
+/** A verified submitter may start a controlled sandbox test without human approval. */
 enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");
@@ -491,8 +495,8 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
     res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
     return;
   }
-  if (!isEnterpriseSolutionReviewer(principal.role)) {
-    res.status(403).json({ state: "SOLUTION_JOB_AUTHORITY_REQUIRED" });
+  if (!["OWNER", "ADMIN", "CUSTOMER"].includes(principal.role)) {
+    res.status(403).json({ state: "SELF_SERVICE_SANDBOX_AUTHORITY_REQUIRED" });
     return;
   }
   if (!RESOURCE_ID.test(req.params.problemId)) {
@@ -500,15 +504,50 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
     return;
   }
   try {
-    const workerReadiness = await probeEnterpriseWorkerReadiness();
-    if (workerReadiness.status !== "CONFIGURED") {
-      res.status(503).json({ state: "WORKER_NOT_READY", worker_readiness: workerReadiness });
-      return;
-    }
-    const job = await createEnterpriseSolutionJob(
-      { tenantId: principal.tenantId, userId: principal.userId },
+    const submission = await getEnterpriseProblemSubmission(
+      { tenantId: principal.tenantId },
       req.params.problemId,
     );
+    if (!submission || !canStartEnterpriseSandboxTest(principal, submission.submitted_by)) {
+      res.status(403).json({ state: "SUBMISSION_OWNER_AUTHORITY_REQUIRED" });
+      return;
+    }
+
+    const job = await createEnterpriseSolutionJob(
+      { tenantId: principal.tenantId, userId: principal.userId, role: principal.role },
+      req.params.problemId,
+    );
+    if (job.status !== "QUEUED") {
+      res.status(200).json({
+        state: "SOLUTION_JOB_ALREADY_EXISTS",
+        job_id: job.id,
+        job_status: job.status,
+        creation_mode: job.creation_mode,
+        pipeline_stages_initialized: job.initialized_stages,
+        purchase_authorized: false,
+        delivery_authorized: false,
+        production_deployment_authorized: false,
+      });
+      return;
+    }
+
+    const workerReadiness = await probeEnterpriseWorkerReadiness();
+    if (workerReadiness.status !== "CONFIGURED") {
+      res.status(202).json({
+        state: "SANDBOX_QUEUED_WAITING_FOR_WORKER",
+        job_id: job.id,
+        job_status: job.status,
+        creation_mode: job.creation_mode,
+        pipeline_stages_initialized: job.initialized_stages,
+        worker_readiness: { status: "BLOCKED", state: "SANDBOX_WORKER_NOT_READY" },
+        purchase_authorized: false,
+        delivery_authorized: false,
+        production_deployment_authorized: false,
+        payments_enabled: false,
+      });
+      return;
+    }
+
     const workItem = await loadEnterpriseWorkItem(
       { tenantId: principal.tenantId },
       String(job.id),
@@ -527,11 +566,14 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
     res.status(200).json({
       state: "SOLUTION_JOB_DISPATCHED",
       job_id: job.id,
+      job_status: job.status,
+      creation_mode: job.creation_mode,
       execution,
       pipeline_stages_initialized: job.initialized_stages,
-      worker_readiness: workerReadiness,
-      publication_authorized: false,
+      worker_readiness: { status: "CONFIGURED" },
+      purchase_authorized: false,
       delivery_authorized: false,
+      production_deployment_authorized: false,
       payments_enabled: false,
     });
   } catch (error) {
