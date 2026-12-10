@@ -11,10 +11,6 @@ if [[ -n "${DATABASE_URL:-}" && "$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL" 
   echo "Refusing to apply enterprise migrations to DATABASE_URL." >&2
   exit 1
 fi
-if [[ "${SOLVEX_NEON_ISOLATION_TEST_CONFIRM:-}" != "DISPOSABLE_NEON_BRANCH_ONLY" ]]; then
-  echo "Refusing to apply enterprise migrations without DISPOSABLE_NEON_BRANCH_ONLY." >&2
-  exit 2
-fi
 if [[ ! "$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL" =~ ^postgres(ql)?://[^/@:]+(:[^/@]*)?@([^/:?]+)(:[0-9]+)?/[^?]+ ]]; then
   echo "BLOCKED: expected a Neon PostgreSQL connection URL." >&2
   exit 2
@@ -50,6 +46,11 @@ if [[ "${1:-}" == "--attest-endpoint-only" ]]; then
   exit 0
 elif [[ -n "${1:-}" ]]; then
   echo "Unknown argument." >&2
+  exit 2
+fi
+
+if [[ "${SOLVEX_NEON_ISOLATION_TEST_CONFIRM:-}" != "DISPOSABLE_NEON_BRANCH_ONLY" ]]; then
+  echo "Refusing to apply enterprise migrations without DISPOSABLE_NEON_BRANCH_ONLY." >&2
   exit 2
 fi
 
