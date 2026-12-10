@@ -83,3 +83,43 @@ test("a failed Tether node blocks its activated paradox", async () => {
   assert.deepEqual(receipt.failedParadoxIds, ["DFRL-P-018"]);
   assert.deepEqual(receipt.failedNodeIds, ["DN-45"]);
 });
+
+test("DN-28's evidence-backed fail-closed refusal completes its safety-gate pathway", async () => {
+  const receipt = await runSourceBackedParadoxExecutions({
+    tenantId: "tenant:dn28-safety",
+    activations: [{ paradoxCode: "DFRL-P-006", events: [event({ to: "DN-28" })] }],
+    execute: async (nodeId) => ({
+      node_id: nodeId,
+      status: "FAIL_CLOSED",
+      executed: true,
+      evidence: {
+        unauthenticated_transition_rejected: true,
+        order_state_unchanged: true,
+        persisted_order_status: "OFFER",
+        authorization_reason: "BLOCKED: role authorization is absent",
+        payment_processing: "DISABLED",
+      },
+    }),
+  });
+  assert.equal(receipt.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.deepEqual(receipt.executedNodeIds, ["DN-28"]);
+  assert.deepEqual(receipt.failedNodeIds, []);
+  assert.deepEqual(receipt.executedParadoxIds, ["DFRL-P-006"]);
+  assert.equal(receipt.tracks[0].pathExecutionTrace[0].executionDisposition, "EXPECTED_FAIL_CLOSED");
+});
+
+test("generic FAIL_CLOSED nodes remain blocked and are not promoted to success", async () => {
+  const receipt = await runSourceBackedParadoxExecutions({
+    tenantId: "tenant:generic-fail-closed",
+    activations: [{ paradoxCode: "DFRL-P-018", events: [event()] }],
+    execute: async (nodeId) => ({
+      node_id: nodeId,
+      status: "FAIL_CLOSED",
+      executed: true,
+      evidence: { reason: "provider or capability unavailable" },
+    }),
+  });
+  assert.equal(receipt.status, "PARADOX_EXECUTION_FAILED");
+  assert.deepEqual(receipt.failedParadoxIds, ["DFRL-P-018"]);
+  assert.deepEqual(receipt.failedNodeIds, ["DN-45"]);
+});
