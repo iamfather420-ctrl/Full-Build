@@ -60,7 +60,7 @@ test("malformed intake is rejected and secrets are redacted", () => {
   assert.equal(readBackUniversalReceipt(solved.problemId)?.integrity.manifestSha256, solved.integrity.manifestSha256);
 });
 
-test("universal intake requires tenant authentication and blocks before synthesis without a complete declared pathway", async () => {
+test("universal intake requires tenant authentication and blocks before synthesis without complete source-backed pathways", async () => {
   const anonymous = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -91,6 +91,7 @@ test("universal intake requires tenant authentication and blocks before synthesi
     paradoxExecution: {
       status: string;
       tenantId: string;
+      executedParadoxIds: string[];
       failedParadoxIds: string[];
       verification: string;
       releaseAuthorization: string;
@@ -104,6 +105,7 @@ test("universal intake requires tenant authentication and blocks before synthesi
   assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
   assert.equal(body.paradoxExecution.tenantId, "tenant:http");
   assert.equal(body.paradoxExecution.executedParadoxIds.length, 0);
+  assert.ok(body.paradoxExecution.failedParadoxIds.length > 0);
   assert.equal(body.paradoxExecution.verification, "NOT_VERIFIED");
   assert.equal(body.paradoxExecution.releaseAuthorization, "BLOCKED");
 
