@@ -643,8 +643,10 @@ const handleKineticExecution = async (req: Request, res: Response) => {
   if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
     res.status(409).json({
       state: "ENGINE_INTEGRITY_FAILURE",
+      status: "PARADOX_ENGINE_NOT_EXECUTED",
       reason: "Solution synthesis is blocked until every activated paradox executes through its source-backed Tether events.",
       paradoxEater: paradoxEater.receipt,
+      tetherNetwork,
       paradoxExecution,
       solutionGenerated: false,
       jitGenerated: false,
