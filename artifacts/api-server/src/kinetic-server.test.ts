@@ -193,6 +193,13 @@ test("internal node-free solve requires service authentication and binds the ten
     });
     assert.equal(anonymous.status, 401);
 
+    const invalidToken = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer wrong-token" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(invalidToken.status, 401);
+
     const missingTenant = await fetch(endpoint, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: "Bearer internal-solve-test-token" },
