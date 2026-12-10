@@ -432,9 +432,8 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
     }
     const receipt = solveUniversally(submission, paradoxEater);
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
-    // Universal candidate generation is its own execution path. Validate the
-    // candidate in Stage 6 even when no problem-specific catalog track matched;
-    // a missing lexical match must not suppress candidate validation.
+    // The source-backed paradox paths completed before synthesis. Stage 6
+    // now validates the resulting candidate without treating sandbox acceptance as proof.
     const sandboxVerification = await verifySolutionOnly(universalSandboxPacket(
       { title: submission.title, description: submission.description, category: submission.category },
       receipt.solution,
@@ -518,7 +517,7 @@ router.get(["/", "/customer"], (_req, res) => {
 
 async function runCustomerProof(problem: { title: string; description: string; category: string }, tenantId: string) {
   const routingAssessment = resolveHeuristic({
-    title: `${problem.title}\\n\\n${problem.description}`,
+    title: `${problem.title}\n\n${problem.description}`,
     category: problem.category,
     entropy: 0,
     ageMs: 0,
