@@ -16,6 +16,7 @@ test("standalone worker remains blocked without dedicated identity and dispatch 
     "SOLVEX_KINETIC_URL",
     "SOLVEX_ENTERPRISE_WORKER_ID",
     "SOLVEX_ENTERPRISE_WORKER_PROFILE",
+    "SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN",
   ]) delete env[key];
   const child = spawn("./node_modules/.bin/tsx", ["services/enterprise-worker.ts"], {
     env,
@@ -41,6 +42,7 @@ test("standalone worker remains blocked without dedicated identity and dispatch 
       "SOLVEX_KINETIC_URL",
       "SOLVEX_ENTERPRISE_WORKER_ID",
       "SOLVEX_ENTERPRISE_WORKER_PROFILE",
+      "SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN",
     ]) assert.ok(blocked.missing.includes(name), name);
     const execute = await fetch(`http://127.0.0.1:${port}/execute`, { method: "POST", headers: { authorization: "Bearer invalid" } });
     assert.equal(execute.status, 503);
