@@ -189,6 +189,38 @@ test("node-free Kinetic solve rejects anonymous callers before running the parad
   assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
 });
 
+test("node-free deployed acceptance accepts the service token only with an explicit tenant scope", async () => {
+  const previous = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "test-only-execution-token";
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer test-only-execution-token",
+      },
+      body: JSON.stringify({
+        title: "Conflicting enterprise measurements",
+        description: "Two independent observations report incompatible values for the same operating measurement. Preserve uncertainty, identify the evidence needed to distinguish the readings, and propose a reversible test. Do not contact external systems or execute production changes.",
+        category: "customer-provided",
+        tenantId: "tenant:deployed-acceptance",
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.tenantId, "tenant:deployed-acceptance");
+    assert.equal(body.executionMode, "NODE_FREE_UNIVERSAL_TRIGGER_MODE");
+    assert.equal(body.nodeExecution?.nodesInvoked, 0);
+    assert.equal(body.nodeExecution?.nodeTopologyConsulted, false);
+    assert.equal(body.release?.status, "BLOCKED");
+    assert.equal(body.release?.factualVerification, "UNVERIFIED");
+    assert.equal(body.release?.productionExecution, "NOT_AUTHORIZED");
+  } finally {
+    if (previous === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previous;
+  }
+});
+
 test("node-free Kinetic proof refuses a candidate when zero paradox triggers activate", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
     method: "POST",
