@@ -40,15 +40,23 @@ function requireTenantSession(req: Request, res: Response, next: NextFunction): 
 }
 
 function requireExecutionTokenTenant(req: Request, res: Response, next: NextFunction): void {
-  const expected = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
+  const expectedTokens = [
+    process.env.SOLVEX_EXECUTION_TOKEN,
+    process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN,
+  ].map(value => value?.trim() ?? "").filter(Boolean);
   const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const expectedBytes = Buffer.from(expected, "utf8");
   const suppliedBytes = Buffer.from(supplied, "utf8");
-  if (!expected) {
+  if (expectedTokens.length === 0) {
     res.status(503).json({ state: "SERVICE_AUTHENTICATION_NOT_CONFIGURED", releaseAuthorized: false });
     return;
   }
-  if (!supplied || expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
+  let matched = false;
+  for (const expected of expectedTokens) {
+    const expectedBytes = Buffer.from(expected, "utf8");
+    const equal = expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
+    matched = equal || matched;
+  }
+  if (!supplied || !matched) {
     res.status(401).json({ state: "SERVICE_AUTHENTICATION_REQUIRED", releaseAuthorized: false });
     return;
   }
