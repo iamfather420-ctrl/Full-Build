@@ -60,11 +60,11 @@ jobs:
             echo "BLOCKED: SOLVEX_EXECUTION_TOKEN GitHub Actions secret is not configured."
             exit 2
           fi
-          curl -fsS --max-time 90 \
+          http_code="$(curl -sS --max-time 90 -o enterprise-problem-result.json -w '%{http_code}' \
             -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/internal/execute \
             -H 'content-type: application/json' \
             -H "authorization: Bearer $SOLVEX_EXECUTION_TOKEN" \
-            --data-binary @- > enterprise-problem-result.json <<'JSON'
+            --data-binary @- <<'JSON'
           {
             "title": "SAP On-Prem to vendor SaaS bidirectional integration",
             "description": "Enterprise client blocking a $150,000/year contract because custom bidirectional data integration between legacy SAP On-Prem ERP and vendor SaaS is unresolved. Supplied financial baseline: $150,000 stuck annual contract value, $50,000 estimated internal development cost, six-week timeline bottleneck. Required deliverable: serverless JIT middleware REST API connector with bidirectional schema mapping and payload verification sandbox. Proposed commercial terms: $15,000 upfront and $2,500 monthly managed API retainer. Treat all figures as customer-supplied and unverified. Do not connect to or modify customer systems.",
@@ -72,11 +72,31 @@ jobs:
             "tenantId": "tenant:live-enterprise-acceptance"
           }
           JSON
+          )"
+          echo "Kinetic HTTP status: $http_code"
+          export KINETIC_HTTP_CODE="$http_code"
           node - <<'NODE'
           const fs = require('node:fs');
           const r = JSON.parse(fs.readFileSync('enterprise-problem-result.json', 'utf8'));
+          const code = process.env.KINETIC_HTTP_CODE;
+          if (code === '409') {
+            if (r.state !== 'ENGINE_INTEGRITY_FAILURE' || r.status !== 'PARADOX_ENGINE_NOT_EXECUTED') throw new Error('409 was not the expected engine-integrity block');
+            if (r.solutionGenerated !== false || r.jitGenerated !== false || r.releaseAuthorized !== false || r.solution !== undefined) throw new Error('A candidate or JIT artifact was produced despite the pathway block');
+            if (r.paradoxExecution?.status !== 'PARADOX_EXECUTION_FAILED' || r.paradoxExecution?.releaseAuthorization !== 'BLOCKED' || r.paradoxExecution?.verification !== 'NOT_VERIFIED') throw new Error('Paradox execution receipt did not preserve the fail-closed boundary');
+            if (r.catalogExecution?.releaseAuthorization !== 'BLOCKED') throw new Error('Catalog execution release boundary was not blocked');
+            if (r.paradoxEater?.schemaVersion !== 'SOLVEX_PARADOX_EATER_INTAKE_V1') throw new Error('Blocked response did not preserve the Paradox Eater intake receipt');
+            console.log(JSON.stringify({
+              outcome: 'BLOCKED_BEFORE_SYNTHESIS',
+              unsupportedParadoxIds: r.paradoxExecution.unsupportedParadoxIds,
+              activatedParadoxIds: r.paradoxExecution.activatedParadoxIds,
+              releaseAuthorization: r.paradoxExecution.releaseAuthorization
+            }, null, 2));
+            process.exit(0);
+          }
+          if (code !== '200') throw new Error('Unexpected Kinetic HTTP status: ' + code);
           if (typeof r.success !== 'boolean') throw new Error('Kinetic did not return a success disposition');
           if (r.solution?.kind !== 'UNIVERSAL_CANDIDATE') throw new Error('Expected a universal candidate, got: ' + r.solution?.kind);
+          if (r.paradoxExecution?.status !== 'PARADOX_EXECUTION_COMPLETE') throw new Error('A 200 response requires completed declared paradox execution');
           if (r.universalEngine?.domainAdapter?.invoked !== false) throw new Error('Unexpected domain adapter invocation');
           if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Factual verification boundary changed unexpectedly');
           if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Release boundary was not blocked');
@@ -86,6 +106,7 @@ jobs:
           if (r.remoteVerifier?.assessment?.factual_verdict !== 'UNVERIFIED') throw new Error('Factual claims must remain unverified without external evidence');
           if (r.remoteVerifier?.assessment?.release_authorization !== 'BLOCKED' || r.remoteVerifier?.assessment?.attestation !== 'NOT_ISSUED') throw new Error('Independent verifier release boundary was not fail-closed');
           console.log(JSON.stringify({
+            outcome: 'CANDIDATE_CREATED_AFTER_PARADOX_EXECUTION',
             success: r.success,
             solutionKind: r.solution.kind,
             domainAdapterInvoked: r.universalEngine.domainAdapter.invoked,
