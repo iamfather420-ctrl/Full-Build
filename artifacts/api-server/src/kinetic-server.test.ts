@@ -688,6 +688,7 @@ test("customer workspace does not expose purchase or JIT email delivery before p
   assert.match(html, /Run candidate sandbox checks/);
   assert.match(html, /JIT delivery.*BLOCKED/i);
   assert.match(html, /Sign in to your SOLVEX tenant before submitting a problem/);
+  assert.match(html, /Sign in to your SOLVEX tenant before submitting a problem/);
   assert.equal(/purchase\\s*[—-]\\s*email/i.test(html), false);
   assert.equal(/email me the JIT/i.test(html), false);
 
