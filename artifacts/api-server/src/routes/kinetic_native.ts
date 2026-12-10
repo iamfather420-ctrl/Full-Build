@@ -472,7 +472,7 @@ router.get(["/", "/customer"], (_req, res) => {
   res.type("html").send(customerWorkspacePage());
 });
 
-async function runCustomerProof(problem: { title: string; description: string; category: string }) {
+async function runCustomerProof(problem: { title: string; description: string; category: string }, tenantId: string) {
   const routingAssessment = resolveHeuristic({
     title: `${problem.title}\n\n${problem.description}`,
     category: problem.category,
@@ -480,7 +480,7 @@ async function runCustomerProof(problem: { title: string; description: string; c
     ageMs: 0,
   });
   const paradoxEater = ingestWithParadoxEater(problem, [], resolverSelectedParadoxIds(routingAssessment));
-  const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category }, paradoxEater);
+  const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category, tenantId }, paradoxEater);
   const catalogExecution = await executeSelectedCatalog(
     universal.tenantId,
     universal.paradoxEater.activatedParadoxIds,
@@ -500,8 +500,9 @@ async function runCustomerProof(problem: { title: string; description: string; c
   });
 }
 
-router.post("/kinetic/proof-terminal", async (req, res) => {
+router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  const tenantId = String(req.tenantClaims?.tenant_id ?? "");
   const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
   const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
   const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
@@ -514,7 +515,7 @@ router.post("/kinetic/proof-terminal", async (req, res) => {
     return;
   }
   try {
-    res.status(200).json(await runCustomerProof({ title, description, category }));
+    res.status(200).json({ ...(await runCustomerProof({ title, description, category }, tenantId)), tenantId });
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
       res.status(400).json({ error: error.message });
