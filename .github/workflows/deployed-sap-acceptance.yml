@@ -29,9 +29,14 @@ jobs:
           git fetch origin main --quiet
           for attempt in $(seq 1 90); do
             body="$(curl -fsS --max-time 20 "$base/healthz" 2>/dev/null || true)"
-            live_commit="$(printf '%s' "$body" | python3 -c 'import json,sys; 
-try: print(json.load(sys.stdin).get("buildCommit") or "")
-except Exception: print("")')"
+            live_commit="$(printf '%s' "$body" | node -e '
+              let s="";
+              process.stdin.on("data", d => s += d);
+              process.stdin.on("end", () => {
+                try { process.stdout.write(String(JSON.parse(s).buildCommit || "")); }
+                catch { process.stdout.write(""); }
+              });
+            ')"
             if [ -n "$live_commit" ] && git cat-file -e "$live_commit^{commit}" 2>/dev/null \
               && git merge-base --is-ancestor "$EXPECTED_COMMIT" "$live_commit" \
               && git merge-base --is-ancestor "$live_commit" origin/main; then
