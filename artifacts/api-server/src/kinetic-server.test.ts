@@ -468,6 +468,19 @@ test("dedicated enterprise worker token authorizes execute and tenant-bound arti
     assert.equal(artifactBody.artifactSha256, body.universalEngine.jitArtifactSha256);
     assert.equal(artifactBody.delivery, "SANDBOX_REVIEW_ONLY");
     assert.equal(artifactBody.productionAuthorized, false);
+    const broaderExecution = await fetch(`${baseUrl}/kinetic/jit/execute`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        source: artifactBody.source,
+        expectedSha256: artifactBody.artifactSha256,
+        record: {},
+      }),
+    });
+    assert.equal(broaderExecution.status, 503, "worker token must not authorize the general JIT validator execution endpoint");
   } finally {
     if (previousExecution === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
     else process.env.SOLVEX_EXECUTION_TOKEN = previousExecution;
