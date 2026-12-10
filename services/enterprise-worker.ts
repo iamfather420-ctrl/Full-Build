@@ -23,7 +23,6 @@ function trustGaps(): string[] {
   if (!process.env.SOLVEX_KINETIC_URL?.trim()) gaps.push("SOLVEX_KINETIC_URL");
   if (workerId.length === 0) gaps.push("SOLVEX_ENTERPRISE_WORKER_ID");
   if (!/^\S+@sha256:[a-f0-9]{64}$/i.test(workerProfile)) gaps.push("SOLVEX_ENTERPRISE_WORKER_PROFILE");
-  if ((process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN?.trim().length ?? 0) < 32) gaps.push("SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN");
   return gaps;
 }
 
