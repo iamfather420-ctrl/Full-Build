@@ -130,6 +130,7 @@ export function EnterpriseWorkspace() {
   }, [loadWorkspace]);
 
   const isReviewer = session?.role === "OWNER" || session?.role === "ADMIN";
+  const isCustomer = session?.role === "CUSTOMER";
 
   const submitProblem = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -175,6 +176,26 @@ export function EnterpriseWorkspace() {
       await loadWorkspace();
     } catch (reviewError) {
       setError(reviewError instanceof Error ? reviewError.message : "The review was not confirmed.");
+    } finally {
+      setBusyProblemId("");
+    }
+  };
+
+  const startCustomerTrial = async (problemId: string) => {
+    setBusyProblemId(problemId); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/enterprise/problems/${encodeURIComponent(problemId)}/customer-trial`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const payload = await readPayload(response);
+      const stages = typeof payload.pipeline_stages_initialized === "number" ? payload.pipeline_stages_initialized : 0;
+      setNotice(`Customer trial started. ${stages} bounded pipeline stages initialized. This does not authorize purchase, delivery, publication, or production release.`);
+      await loadWorkspace();
+    } catch (trialError) {
+      setError(trialError instanceof Error ? trialError.message : "The customer trial could not be started.");
     } finally {
       setBusyProblemId("");
     }
@@ -242,8 +263,8 @@ export function EnterpriseWorkspace() {
                 <h1 className="mt-2 text-3xl font-bold">{mode === "solve" ? "Submit a real business problem" : "Business workspace"}</h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
                   {mode === "solve"
-                    ? "Describe the real enterprise problem and its constraints. SOLVEX records it for review before a solution job can be authorized."
-                    : "Review tenant-scoped problem submissions, record human decisions, and explicitly queue authorized solution jobs."}
+                    ? "Describe the real enterprise problem and its constraints. You can start a bounded candidate trial from your workspace; production release remains separately controlled."
+                    : "Review your tenant-scoped submissions and start customer-authorized candidate trials. Production approval remains a separate control."}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-slate-400">
@@ -276,15 +297,15 @@ export function EnterpriseWorkspace() {
                   <label className="block text-sm text-slate-300">Constraints (one per line)
                     <textarea maxLength={12000} rows={4} value={constraintsText} onChange={event => setConstraintsText(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" placeholder={"Budget, timeline, regulatory requirements, legacy systems, security boundaries…"} />
                   </label>
-                  <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-5 py-3 font-semibold text-white hover:bg-cyan-500 disabled:opacity-50">{busy ? "Submitting…" : "Submit problem for review"}</button>
+                  <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-5 py-3 font-semibold text-white hover:bg-cyan-500 disabled:opacity-50">{busy ? "Submitting…" : "Submit problem"}</button>
                 </form>
                 <aside className="h-fit rounded-2xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">
                   <h2 className="font-semibold text-white">What happens next</h2>
                   <ol className="mt-3 list-decimal space-y-2 pl-5 leading-6">
                     <li>Your submission is stored under your verified business tenant.</li>
-                    <li>An authorized OWNER or ADMIN reviews it.</li>
-                    <li>Only after acceptance can a separate solution job be queued.</li>
-                    <li>Verification and release remain separate gates; a queued job is not proof of a completed solution.</li>
+                    <li>You review the problem and acceptance criteria in your own workspace.</li>
+                    <li>You start the bounded pre-purchase candidate trial when ready.</li>
+                    <li>Independent verification, purchase, delivery, and production release remain separate gates.</li>
                   </ol>
                   <a href="/workspace" className="mt-5 inline-flex text-cyan-300 underline">View your workspace</a>
                 </aside>
@@ -315,6 +336,12 @@ export function EnterpriseWorkspace() {
                     </div>
                     <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-300">{problem.description}</p>
                     {problem.constraints?.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-400">{problem.constraints.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+                    {isCustomer && !problem.solution_job_id && (problem.status === "RECEIVED" || problem.status === "IN_REVIEW") && (
+                      <div className="mt-5 border-t border-slate-800 pt-4">
+                        <p className="text-xs leading-5 text-slate-400">You control the pre-purchase trial for this submission. Starting it runs bounded candidate analysis only; it does not approve delivery, purchase, publication, or production execution.</p>
+                        <button onClick={() => void startCustomerTrial(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-50">{busyProblemId === problem.id ? "Starting trial…" : "Start customer trial"}</button>
+                      </div>
+                    )}
                     {problem.solution_job_id && (() => {
                       const detail = jobDetails[problem.solution_job_id] ?? {};
                       const stages = Array.isArray(detail.stages) ? detail.stages as Array<Record<string, unknown>> : [];
