@@ -78,7 +78,7 @@ export async function runKineticEnterpriseCandidate(input: {
   };
   let response: Response;
   try {
-    response = await fetch(new URL("/kinetic/execute", base), {
+    response = await fetch(new URL("/kinetic/internal/execute", base), {
       method: "POST",
       headers,
       body: JSON.stringify(input),
