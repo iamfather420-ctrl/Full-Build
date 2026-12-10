@@ -9,7 +9,7 @@ import {
 import { trustedPublicOrigin } from "../../../../src/api/publicOrigin.js";
 import type { OidcTenantIdentity } from "../../../../packages/db/src/index.js";
 import {
-  clearSession, getOidcConfig, getSessionId, createSession, deleteSession,
+  clearSession, getOidcConfig, getSessionId, getSession, createSession, deleteSession,
   SESSION_COOKIE, SESSION_TTL, ISSUER_URL, OIDC_CLIENT_ID, type SessionData,
 } from "../lib/auth.js";
 
@@ -151,7 +151,7 @@ router.get("/callback", async (req: Request, res: Response) => {
   const now = Math.floor(Date.now() / 1000);
   const sessionData: SessionData = {
     user: { id: identity.user_id, email: identity.email, firstName: identity.display_name, lastName: null, profileImageUrl: null },
-    access_token: tokens.access_token, refresh_token: tokens.refresh_token,
+    access_token: tokens.access_token, id_token: tokens.id_token, refresh_token: tokens.refresh_token,
     expires_at: tokens.expiresIn() ? now + tokens.expiresIn()! : claims.exp,
     tenant_claims: { user_id: identity.user_id, tenant_id: identity.tenant_id, email: identity.email, role: identity.role },
     tenant_token: identity.signed_token,
@@ -176,11 +176,19 @@ router.get("/logout", async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   const origin = getOrigin(req);
 
-  // Revoke the SOLVEX session before contacting the identity provider. If
-  // provider discovery is temporarily unavailable, the local session must
-  // still be invalidated and its browser cookie cleared.
+  // Retain the ID token long enough to authenticate the RP-initiated
+  // logout request. The token is never sent to the browser or written to logs.
+  const sid = getSessionId(req);
+  let idTokenHint: string | undefined;
   try {
-    await clearSession(res, getSessionId(req));
+    idTokenHint = sid ? (await getSession(sid))?.id_token : undefined;
+  } catch (error) {
+    req.log?.warn({ err: error, requestId: req.id }, "Could not load OIDC ID token for provider logout");
+  }
+
+  // Revoke the SOLVEX session before contacting the identity provider.
+  try {
+    await clearSession(res, sid);
   } catch (error) {
     // Never leave the browser holding a usable SOLVEX session cookie just
     // because the shared session store could not be reached.
@@ -196,7 +204,9 @@ router.get("/logout", async (req: Request, res: Response) => {
   try {
     const config = await getOidcConfig();
     const endSessionUrl = oidc.buildEndSessionUrl(config, {
-      client_id: OIDC_CLIENT_ID, post_logout_redirect_uri: origin,
+      client_id: OIDC_CLIENT_ID,
+      ...(idTokenHint ? { id_token_hint: idTokenHint } : {}),
+      post_logout_redirect_uri: origin,
     });
     res.redirect(endSessionUrl.href);
   } catch (error) {
@@ -243,7 +253,7 @@ router.post("/mobile-auth/token-exchange", async (req: Request, res: Response) =
     const now = Math.floor(Date.now() / 1000);
     const sessionData: SessionData = {
       user: { id: identity.user_id, email: identity.email, firstName: identity.display_name, lastName: null, profileImageUrl: null },
-      access_token: tokens.access_token, refresh_token: tokens.refresh_token,
+      access_token: tokens.access_token, id_token: tokens.id_token, refresh_token: tokens.refresh_token,
       expires_at: tokens.expiresIn() ? now + tokens.expiresIn()! : claims.exp,
       tenant_claims: { user_id: identity.user_id, tenant_id: identity.tenant_id, email: identity.email, role: identity.role },
       tenant_token: identity.signed_token,
