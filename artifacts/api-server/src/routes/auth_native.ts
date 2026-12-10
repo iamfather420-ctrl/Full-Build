@@ -203,7 +203,7 @@ router.get("/logout", async (req: Request, res: Response) => {
     req.log?.error({ err: error, requestId: req.id }, "Neon OIDC logout could not complete");
     // The local SOLVEX cookie has already been cleared. Return to the explicit
     // sign-in screen rather than leaving the user on a broken logout endpoint.
-    if (!res.headersSent) res.redirect(303, new URL("/auth/sign-in?logged_out=1", origin).href);
+    if (!res.headersSent) res.redirect(303, new URL("/?logged_out=1", origin).href);
   }
 });
 router.post("/mobile-auth/token-exchange", async (req: Request, res: Response) => {
