@@ -39,22 +39,12 @@ function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function isExpectedFailClosedPolicyOutcome(
-  nodeId: string,
-  result: NodeActivationResult & { executed?: boolean; evidence?: unknown },
-): boolean {
-  if (nodeId !== "DN-28" || result.node_id !== "DN-28" || result.executed !== true || result.status !== "FAIL_CLOSED") {
-    return false;
-  }
-  if (!result.evidence || typeof result.evidence !== "object" || Array.isArray(result.evidence)) return false;
-  const evidence = result.evidence as Record<string, unknown>;
-  return evidence.unauthenticated_transition_rejected === true &&
-    evidence.order_state_unchanged === true &&
-    evidence.persisted_order_status === "OFFER" &&
-    typeof evidence.authorization_reason === "string" &&
-    /^BLOCKED:/i.test(evidence.authorization_reason) &&
-    evidence.payment_processing === "DISABLED";
-}
+/**
+ * Customer-originated problem intake may invoke only this audited deterministic,
+ * in-memory node. All other nodes are denied before the unrestricted executor
+ * callback can be reached. Expand only after a complete side-effect review.
+ */
+export const CUSTOMER_INTAKE_NODE_ALLOWLIST: ReadonlySet<string> = new Set(["DN-48"]);
 
 /**
  * Executes only router-emitted Tether Bubble events. It never fabricates a
@@ -91,7 +81,6 @@ export async function runSourceBackedParadoxExecutions(input: {
       // The paradox-to-node event is emitted by the router, not a DN graph edge.
       // TetherSession executes the event's DN target as a one-node activation;
       // it must not try to execute the paradox identifier as though it were a DN.
-      let expectedFailClosedAccepted = false;
       const session = await runTetherSession({
         edges: [],
         start: event.to,
@@ -99,21 +88,21 @@ export async function runSourceBackedParadoxExecutions(input: {
         maxActivations: 4,
         execute: async (nodeId) => {
           executorCallCount += 1;
+          if (!CUSTOMER_INTAKE_NODE_ALLOWLIST.has(nodeId)) {
+            return {
+              node_id: nodeId,
+              status: "FAIL",
+              executed: false,
+              evidence: {
+                execution_policy: "CUSTOMER_INTAKE_SIDE_EFFECT_FREE_ALLOWLIST_V1",
+                disposition: "DENIED_BEFORE_EXECUTOR",
+                reason: "Node is not approved for customer-originated side-effect-free execution.",
+              },
+            };
+          }
           try {
             const result = await input.execute(nodeId);
             if (result.executed === false) return { ...result, status: "FAIL" };
-            if (isExpectedFailClosedPolicyOutcome(nodeId, result)) {
-              expectedFailClosedAccepted = true;
-              return {
-                ...result,
-                status: "SUCCESS",
-                evidence: {
-                  ...(result.evidence as Record<string, unknown>),
-                  nodeReportedStatus: "FAIL_CLOSED",
-                  policyOutcome: "EXPECTED_FAIL_CLOSED",
-                },
-              };
-            }
             return result;
           } catch (error) {
             return {
@@ -133,9 +122,7 @@ export async function runSourceBackedParadoxExecutions(input: {
         to: event.to,
         status: executed ? "SUCCESS" : goal?.status ?? "NO_GOAL_ACTIVATION",
         evidenceSha256: goal?.evidenceSha256 ?? sha256(JSON.stringify({ eventId: event.event_id, isolated: session.isolated })),
-        executionDisposition: session.reachedGoal
-          ? expectedFailClosedAccepted ? "EXPECTED_FAIL_CLOSED" : "EXECUTED"
-          : undefined,
+        executionDisposition: session.reachedGoal ? "EXECUTED" : undefined,
       });
       if (executed) executedNodeIds.push(event.to);
       else failedNodeIds.push(event.to);
