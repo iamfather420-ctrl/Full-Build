@@ -321,6 +321,24 @@ test("health endpoint reports the standalone Kinetic service", async () => {
   });
 });
 
+test("health endpoint prefers Render's authoritative commit over a configured fallback", async () => {
+  const previousRender = process.env.RENDER_GIT_COMMIT;
+  const previousSolvex = process.env.SOLVEX_BUILD_COMMIT;
+  process.env.RENDER_GIT_COMMIT = "render-authoritative-commit";
+  process.env.SOLVEX_BUILD_COMMIT = "stale-configured-fallback";
+  try {
+    const response = await fetch(`${baseUrl}/healthz`);
+    assert.equal(response.status, 200);
+    const body = await response.json() as Record<string, unknown>;
+    assert.equal(body.buildCommit, "render-authoritative-commit");
+  } finally {
+    if (previousRender === undefined) delete process.env.RENDER_GIT_COMMIT;
+    else process.env.RENDER_GIT_COMMIT = previousRender;
+    if (previousSolvex === undefined) delete process.env.SOLVEX_BUILD_COMMIT;
+    else process.env.SOLVEX_BUILD_COMMIT = previousSolvex;
+  }
+});
+
 test("readiness does not claim disconnected proof or evidence engines", async () => {
   const response = await fetch(`${baseUrl}/readyz`);
   const body = await response.json() as Record<string, unknown>;
