@@ -1,19 +1,14 @@
-name: Deployed SAP acceptance
-
+name: Deployed Kinetic node-free acceptance
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "artifacts/api-server/src/routes/kinetic_native.ts"
-      - "artifacts/api-server/src/lib/sap-saas-sandbox-runtime.ts"
-      - "artifacts/api-server/src/lib/sap-saas-connector.ts"
+      - "artifacts/api-server/src/kinetic-server.ts"
       - ".github/workflows/deployed-sap-acceptance.yml"
-
 permissions:
   contents: read
-
 jobs:
   deployed-acceptance:
     if: "${{ github.ref == 'refs/heads/main' }}"
@@ -28,7 +23,7 @@ jobs:
           base="https://solvex-kinetic-120-clone.onrender.com"
           live_commit=""
           for attempt in $(seq 1 90); do
-            if status="$(curl -fsS --max-time 20 "$base/kinetic/sap-saas-connector/status" 2>/dev/null)"; then
+            if status="$(curl -fsS --max-time 20 "$base/healthz" 2>/dev/null)"; then
               live_commit="$(printf '%s' "$status" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("buildCommit") or "")')"
               if [ "$live_commit" = "$EXPECTED_COMMIT" ]; then
                 echo "Kinetic is serving expected commit $EXPECTED_COMMIT"
@@ -42,36 +37,38 @@ jobs:
             echo "BLOCKED: Kinetic did not report the expected commit within 15 minutes."
             exit 2
           fi
-      - name: Execute fixed in-memory SAP sandbox acceptance cases
+      - name: Execute networkless node-free acceptance
         run: |
           set -euo pipefail
           base="https://solvex-kinetic-120-clone.onrender.com"
-          code="$(curl -sS --max-time 60 -o acceptance.json -w '%{http_code}' -X POST "$base/kinetic/sap-saas-connector/acceptance" -H 'content-type: application/json' --data '{}')"
+          code="$(curl -sS --max-time 60 -o acceptance.json -w '%{http_code}' -X POST "$base/kinetic/solve-node-free" -H 'content-type: application/json' --data '{"title":"Conflicting enterprise measurements","description":"Two independent observations report incompatible values for the same operating measurement. Preserve uncertainty, identify the evidence needed to distinguish the readings, and propose a reversible test. Do not contact external systems or execute production changes.","category":"customer-provided"}')"
           echo "acceptance_http=${code}"
           if [ "$code" != "200" ]; then
-            echo "BLOCKED: deployed sandbox acceptance did not return 200."
+            echo "BLOCKED: deployed node-free acceptance did not return 200."
             python3 -c 'import pathlib; print(pathlib.Path("acceptance.json").read_text()[:500])'
             exit 2
           fi
           python3 - <<'PY'
           import json
           body=json.load(open("acceptance.json"))
-          cases=body.get("cases") or []
           print(json.dumps({
-            "contract": body.get("contract"),
-            "executedAt": body.get("executedAt"),
-            "executionEnvironment": body.get("executionEnvironment"),
-            "externalSystemsContacted": body.get("externalSystemsContacted"),
-            "persisted": body.get("persisted"),
-            "productionWriteAuthorized": body.get("productionWriteAuthorized"),
-            "releaseAuthorized": body.get("releaseAuthorized"),
-            "passed": [item.get("id") for item in cases if item.get("passed") is True],
-            "failed": [item.get("id") for item in cases if item.get("passed") is not True],
+            "executionMode": body.get("executionMode"),
+            "nodesInvoked": (body.get("nodeExecution") or {}).get("nodesInvoked"),
+            "nodeTopologyConsulted": (body.get("nodeExecution") or {}).get("nodeTopologyConsulted"),
+            "release": body.get("release"),
+            "jitProofTerminal": body.get("jitProofTerminal"),
           }, indent=2))
-          if body.get("externalSystemsContacted") is not False or body.get("persisted") is not False:
-            raise SystemExit("sandbox side-effect boundary changed")
-          if body.get("productionWriteAuthorized") is not False or body.get("releaseAuthorized") is not False:
-            raise SystemExit("release boundary changed")
-          if [item.get("id") for item in cases if item.get("passed") is True] != [str(i) for i in range(1,11)]:
-            raise SystemExit("not all ten deployed cases passed")
+          if body.get("executionMode") != "NODE_FREE_UNIVERSAL_TRIGGER_MODE":
+            raise SystemExit("unexpected execution mode")
+          if (body.get("nodeExecution") or {}).get("nodesInvoked") != 0:
+            raise SystemExit("node-free boundary changed")
+          if (body.get("nodeExecution") or {}).get("nodeTopologyConsulted") is not False:
+            raise SystemExit("node topology was consulted")
+          release=body.get("release") or {}
+          if release.get("status") != "BLOCKED" or release.get("factualVerification") != "UNVERIFIED":
+            raise SystemExit("factual verification or release boundary changed")
+          if release.get("productionExecution") != "NOT_AUTHORIZED":
+            raise SystemExit("production execution boundary changed")
+          if (body.get("jitProofTerminal") or {}).get("independentCustomerProof") is not False:
+            raise SystemExit("independent proof boundary changed")
           PY

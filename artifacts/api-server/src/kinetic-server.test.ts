@@ -214,6 +214,7 @@ test("health endpoint reports the standalone Kinetic service", async () => {
     status: "ok",
     service: "solvex-kinetic",
     paymentsEnabled: false,
+    buildCommit: process.env.RENDER_GIT_COMMIT ?? null,
   });
 });
 
