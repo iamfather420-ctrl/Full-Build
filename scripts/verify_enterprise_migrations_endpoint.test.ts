@@ -33,7 +33,8 @@ test("endpoint attestation reports only the parsed endpoint and never connects",
     cwd: root, encoding: "utf8", timeout: 3000,
     env: { PATH: process.env.PATH,
       SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL: "postgresql://migration_owner:not-a-real-secret@" + authEndpoint + "-pooler.c-6.us-east-2.aws.neon.tech/neondb",
-      SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID: authEndpoint },
+      SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID: authEndpoint,
+      SOLVEX_NEON_ISOLATION_TEST_CONFIRM: "DISPOSABLE_NEON_BRANCH_ONLY" },
   });
   const output = (result.stdout ?? "") + (result.stderr ?? "");
   assert.equal(result.status, 0);
