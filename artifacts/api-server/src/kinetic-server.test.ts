@@ -193,6 +193,30 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   assert.ok(["PROOF_PASSED", "PROOF_FAILED"].includes(body.jitProofTerminal.terminalStatus));
 });
 
+test("public node-free solve does not accept the internal service token as customer authentication", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-only-test-token";
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer internal-only-test-token",
+      },
+      body: JSON.stringify({
+        title: "Public route must remain OIDC-only",
+        description: "A service token must not be accepted as a browser tenant session.",
+        tenantId: "tenant:attacker",
+      }),
+    });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
 test("internal node-free solve requires service authentication and binds the tenant", async () => {
   const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
   process.env.SOLVEX_EXECUTION_TOKEN = "internal-solve-test-token";
