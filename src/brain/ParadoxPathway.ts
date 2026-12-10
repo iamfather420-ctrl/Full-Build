@@ -1,6 +1,6 @@
 import type { TetherEdge } from './DaisyReasoningKernel';
 
-/** Paradoxes whose existing nodes have explicit DN-20 catalog edges and executable formal handlers. */
+/** Six canonical DH pathways mapped to the existing DN-20 catalog edges and 54-node executor topology. */
 export const EXECUTABLE_PARADOXES = [
   { paradoxCode: 'DH-P-001', theorem: 'THM-ZENO-ARCHIMEDEAN-06', nodeId: 'DN-24' },
   { paradoxCode: 'DH-P-002', theorem: 'THM-RUSSELL-01', nodeId: 'DN-21' },
