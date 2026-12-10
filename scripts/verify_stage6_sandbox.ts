@@ -27,7 +27,12 @@ let generated: any;
 try {
   const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      // This synthetic candidate runs only in KINETIC_TEST_MODE; the header is
+      // rejected by the server unless that non-listening test mode is enabled.
+      "x-solvex-test-tenant-id": "stage6-sandbox-test-tenant",
+    },
     body: JSON.stringify(fixture.problem),
     signal: AbortSignal.timeout(120_000),
   });
