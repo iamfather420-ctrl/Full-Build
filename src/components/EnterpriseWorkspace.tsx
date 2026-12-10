@@ -11,6 +11,7 @@ type EnterpriseSession = {
 
 type EnterpriseProblem = {
   id: string;
+  submitted_by: string;
   title: string;
   description: string;
   industry: string;
@@ -146,7 +147,7 @@ export function EnterpriseWorkspace() {
       });
       const payload = await readPayload(response);
       setTitle(""); setIndustry(""); setDescription(""); setConstraintsText("");
-      setNotice("Problem securely recorded and awaiting authorized human review. Solution generation has not started.");
+      setNotice("Problem securely recorded. The submitter can start a self-service sandbox test; purchase and production actions remain unauthorized.");
       if (payload.state !== "PERSISTED_PENDING_REVIEW") {
         setNotice(typeof payload.state === "string" ? payload.state : "Submission accepted.");
       }
@@ -168,7 +169,7 @@ export function EnterpriseWorkspace() {
         body: JSON.stringify({ decision: "ACCEPT_FOR_ANALYSIS", notes: reviewNotes[problemId] ?? "" }),
       });
       await readPayload(response);
-      setNotice("Human review recorded. The problem is now eligible for an explicit solution-job queue action.");
+      setNotice("Optional review recorded. The submitter can still start a self-service sandbox test; purchase and release remain separately gated.");
       await loadWorkspace();
     } catch (reviewError) {
       setError(reviewError instanceof Error ? reviewError.message : "The review was not confirmed.");
@@ -178,10 +179,6 @@ export function EnterpriseWorkspace() {
   };
 
   const queueSolution = async (problemId: string) => {
-    if (workerReadiness?.status !== "CONFIGURED") {
-      setError("Solution job not queued: the isolated worker has not reported configured dispatch trust.");
-      return;
-    }
     setBusyProblemId(problemId); setError(""); setNotice("");
     try {
       const response = await fetch(`/api/enterprise/problems/${encodeURIComponent(problemId)}/solution-jobs`, {
@@ -191,12 +188,18 @@ export function EnterpriseWorkspace() {
         body: JSON.stringify({}),
       });
       const payload = await readPayload(response);
-      const job = payload.job as Record<string, unknown> | undefined;
+      const jobId = typeof payload.job_id === "string" ? payload.job_id : "created";
       const stages = typeof payload.pipeline_stages_initialized === "number" ? payload.pipeline_stages_initialized : 0;
-      setNotice(`Solution job ${typeof job?.id === "string" ? job.id : "created"} queued; ${stages} pipeline stage records initialized. This is not a completed or verified solution.`);
+      if (payload.state === "SANDBOX_QUEUED_WAITING_FOR_WORKER") {
+        setNotice(`Sandbox test ${jobId} queued with ${stages} stage records. The isolated worker is not ready yet; no execution, purchase, or production action has occurred.`);
+      } else if (payload.state === "SOLUTION_JOB_DISPATCHED") {
+        setNotice(`Sandbox test ${jobId} dispatched. Test receipts will appear here; this does not authorize purchase or production deployment.`);
+      } else {
+        setNotice(`Sandbox job ${jobId} already exists. Refresh to inspect its current test receipts.`);
+      }
       await loadWorkspace();
     } catch (queueError) {
-      setError(queueError instanceof Error ? queueError.message : "The solution job was not confirmed.");
+      setError(queueError instanceof Error ? queueError.message : "The sandbox test request was not confirmed.");
     } finally {
       setBusyProblemId("");
     }
@@ -239,8 +242,8 @@ export function EnterpriseWorkspace() {
                 <h1 className="mt-2 text-3xl font-bold">{mode === "solve" ? "Submit a real business problem" : "Business workspace"}</h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
                   {mode === "solve"
-                    ? "Describe the real enterprise problem and its constraints. SOLVEX records it for review before a solution job can be authorized."
-                    : "Review tenant-scoped problem submissions, record human decisions, and explicitly queue authorized solution jobs."}
+                    ? "Describe the real enterprise problem and its constraints. The submitter can start a controlled sandbox test after submission without waiting for human approval."
+                    : "Review tenant-scoped submissions, start self-service sandbox tests, and record optional review feedback. Purchase and release remain separate gates."}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-xs text-slate-400">
@@ -273,15 +276,15 @@ export function EnterpriseWorkspace() {
                   <label className="block text-sm text-slate-300">Constraints (one per line)
                     <textarea maxLength={12000} rows={4} value={constraintsText} onChange={event => setConstraintsText(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500" placeholder={"Budget, timeline, regulatory requirements, legacy systems, security boundaries…"} />
                   </label>
-                  <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-5 py-3 font-semibold text-white hover:bg-cyan-500 disabled:opacity-50">{busy ? "Submitting…" : "Submit problem for review"}</button>
+                  <button disabled={busy} className="w-full rounded-lg bg-cyan-600 px-5 py-3 font-semibold text-white hover:bg-cyan-500 disabled:opacity-50">{busy ? "Submitting…" : "Submit problem"}</button>
                 </form>
                 <aside className="h-fit rounded-2xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">
                   <h2 className="font-semibold text-white">What happens next</h2>
                   <ol className="mt-3 list-decimal space-y-2 pl-5 leading-6">
                     <li>Your submission is stored under your verified business tenant.</li>
-                    <li>An authorized OWNER or ADMIN reviews it.</li>
-                    <li>Only after acceptance can a separate solution job be queued.</li>
-                    <li>Verification and release remain separate gates; a queued job is not proof of a completed solution.</li>
+                    <li>The submitter can start a controlled sandbox test without waiting for human approval.</li>
+                    <li>Generated JIT software stays sealed; the protected terminal displays test receipts without exposing source.</li>
+                    <li>Independent verification, final review, purchase, and production deployment remain separate gates.</li>
                   </ol>
                   <a href="/workspace" className="mt-5 inline-flex text-cyan-300 underline">View your workspace</a>
                 </aside>
@@ -348,17 +351,15 @@ export function EnterpriseWorkspace() {
                         <label className="block text-xs text-slate-400">Review notes (optional)
                           <textarea rows={2} maxLength={2000} value={reviewNotes[problem.id] ?? ""} onChange={event => setReviewNotes(current => ({ ...current, [problem.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white" />
                         </label>
-                        <button onClick={() => void acceptProblem(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-50">{busyProblemId === problem.id ? "Recording review…" : "Accept for analysis"}</button>
+                        <button onClick={() => void acceptProblem(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-50">{busyProblemId === problem.id ? "Recording review…" : "Record optional review"}</button>
                       </div>
                     )}
-                    {isReviewer && !problem.solution_job_id && problem.status === "QUEUED" && (
+                    {!problem.solution_job_id &&
+                      (isReviewer || problem.submitted_by === session?.user_id) &&
+                      ["RECEIVED", "IN_REVIEW", "QUEUED"].includes(problem.status) && (
                       <div className="mt-5 border-t border-slate-800 pt-4">
-                        <p className="text-xs text-slate-400">Human acceptance is recorded. A solution job is a separate action; queueing does not mean the worker has executed or verified it.</p>
-                        {workerReadiness?.status === "CONFIGURED" ? (
-                          <button onClick={() => void queueSolution(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busyProblemId === problem.id ? "Queueing…" : "Queue solution job"}</button>
-                        ) : (
-                          <p className="mt-3 text-xs text-amber-300">Queue blocked until the isolated worker reports configured dispatch trust.</p>
-                        )}
+                        <p className="text-xs text-slate-400">The submitter can start a sandbox test directly. If the isolated worker is unavailable, the job remains queued; no purchase, publication, delivery, or production authority is granted.</p>
+                        <button onClick={() => void queueSolution(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busyProblemId === problem.id ? "Starting test…" : "Start self-service sandbox test"}</button>
                       </div>
                     )}
                   </article>
