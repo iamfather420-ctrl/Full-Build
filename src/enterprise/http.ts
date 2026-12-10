@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Router, type Request } from "express";
 import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery.js";
 import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase, readNodeInbox } from "./business-node-mesh.js";
@@ -420,6 +420,41 @@ enterpriseRouter.get("/problems", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "READ_NOT_CONFIRMED" });
+  }
+});
+
+/** Authenticated terminal bridge. The caller must be the trusted terminal service;
+ * tenant identity is supplied only from its independently verified OIDC session. */
+enterpriseRouter.post("/terminal/problems", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const expected = process.env.SOLVEX_EXECUTION_TOKEN?.trim() ?? "";
+  const authorization = req.get("authorization") ?? "";
+  const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  const authorized = expected.length >= 32 && supplied.length === expected.length &&
+    timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+  const tenantId = typeof req.body?.tenant_id === "string" ? req.body.tenant_id : "";
+  if (!authorized) {
+    res.status(401).json({ state: "TERMINAL_SERVICE_AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId)) {
+    res.status(400).json({ state: "INVALID_TENANT_CONTEXT" });
+    return;
+  }
+  try {
+    const problems = await listEnterpriseProblems({ tenantId }, 100);
+    res.status(200).json({
+      state: "TENANT_SCOPED_TERMINAL_HANDOFF",
+      tenant_id: tenantId,
+      count: problems.length,
+      problems,
+      next_step: "CUSTOMER_AGREES_ACCEPTANCE_CRITERIA_IN_TERMINAL",
+    });
+  } catch (error) {
+    res.status(503).json({
+      state: "TERMINAL_HANDOFF_UNAVAILABLE",
+      reason: error instanceof EnterprisePersistenceUnavailable ? error.message : "Problem handoff could not be confirmed.",
+    });
   }
 });
 
