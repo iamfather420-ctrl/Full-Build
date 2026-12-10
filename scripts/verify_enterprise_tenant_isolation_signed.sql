@@ -39,11 +39,11 @@ BEGIN
   INSERT INTO solvex_enterprise.problem_reviews
     (id,tenant_id,problem_id,reviewed_by,decision,notes)
   VALUES ('00000000-0000-4000-8000-0000000000a2','tenant-enterprise-demo',
-    '00000000-0000-4000-8000-0000000000a1','fixture-a','ACCEPT_FOR_ANALYSIS','test');
+    '00000000-0000-4000-8000-0000000000a1','fixture-a','REJECT','optional review does not block self-service sandbox test');
   INSERT INTO solvex_enterprise.solution_jobs
-    (id,tenant_id,problem_id,authorization_review_id,created_by,status)
+    (id,tenant_id,problem_id,authorization_review_id,creation_mode,created_by,status)
   VALUES ('00000000-0000-4000-8000-0000000000a3','tenant-enterprise-demo',
-    '00000000-0000-4000-8000-0000000000a1','00000000-0000-4000-8000-0000000000a2','fixture-a','QUEUED');
+    '00000000-0000-4000-8000-0000000000a1',NULL,'CUSTOMER_SELF_SERVICE_SANDBOX','fixture-a','QUEUED');
   INSERT INTO solvex_enterprise.solution_job_reviews
     (id,tenant_id,solution_job_id,reviewed_by,decision,notes)
   VALUES ('00000000-0000-4000-8000-0000000000a4','tenant-enterprise-demo',
@@ -81,11 +81,11 @@ BEGIN
   INSERT INTO solvex_enterprise.problem_reviews
     (id,tenant_id,problem_id,reviewed_by,decision,notes)
   VALUES ('00000000-0000-4000-8000-0000000000b2','tenant-isolation-test-b',
-    '00000000-0000-4000-8000-0000000000b1','fixture-b','ACCEPT_FOR_ANALYSIS','test');
+    '00000000-0000-4000-8000-0000000000b1','fixture-b','RETURN_FOR_REVISION','optional review does not block self-service sandbox test');
   INSERT INTO solvex_enterprise.solution_jobs
-    (id,tenant_id,problem_id,authorization_review_id,created_by,status)
+    (id,tenant_id,problem_id,authorization_review_id,creation_mode,created_by,status)
   VALUES ('00000000-0000-4000-8000-0000000000b3','tenant-isolation-test-b',
-    '00000000-0000-4000-8000-0000000000b1','00000000-0000-4000-8000-0000000000b2','fixture-b','QUEUED');
+    '00000000-0000-4000-8000-0000000000b1',NULL,'CUSTOMER_SELF_SERVICE_SANDBOX','fixture-b','QUEUED');
   INSERT INTO solvex_enterprise.solution_job_reviews
     (id,tenant_id,solution_job_id,reviewed_by,decision,notes)
   VALUES ('00000000-0000-4000-8000-0000000000b4','tenant-isolation-test-b',
