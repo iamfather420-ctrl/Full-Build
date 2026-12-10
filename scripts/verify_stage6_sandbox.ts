@@ -18,10 +18,10 @@ if (fixture.schema !== "solvex.kinetic-b2b-candidate-fixture.v1" || fixture.test
   throw new Error("Captured Kinetic B2B candidate fixture schema is not recognized.");
 }
 
-// Query the current PR's actual Kinetic HTTP route first. If paradox
-// execution is blocked, record that current failure and use only the clearly
-// labelled historical fixture to exercise the isolated sandbox boundary.
-// A historical candidate is never presented as current engine output.
+// Query the current Kinetic HTTP route first. If source-backed paradox
+// execution is blocked, preserve that exact failure receipt and generate a
+// separate synthetic-only sandbox candidate from the low-level generator.
+// The synthetic fixture is never presented as a customer or current-route result.
 process.env.KINETIC_TEST_MODE = "true";
 const { app } = await import("../artifacts/api-server/src/kinetic-server");
 const server = app.listen(0, "127.0.0.1");
