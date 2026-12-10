@@ -59,7 +59,7 @@ export function NeonAuthPages() {
   // Google sign-in. A pre-existing Neon session must not silently sign a visitor
   // into the SOLVEX workspace merely because they opened the sign-in page.
   const hasOAuthRequest = params.has("client_id") && params.has("redirect_uri");
-  const isAuthCallback = params.get("solvex_auth_callback") === "1";
+  // A stale callback marker can survive in the address bar after Google sign-in.\n  // Only resume when Neon actually returned OAuth callback parameters; a marker\n  // by itself must never authorize a pre-existing session to enter the workspace.\n  const isAuthCallback = params.get("solvex_auth_callback") === "1" && (params.has("code") || params.has("state"));
   // Neon's shared Google OAuth credentials are development-only. Enable the
   // button only after a production Google OAuth client is configured in Neon.
   const googleSignInEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === "true";
