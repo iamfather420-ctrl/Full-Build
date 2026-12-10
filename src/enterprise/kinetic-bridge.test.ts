@@ -4,28 +4,51 @@ import { createHash } from "node:crypto";
 import { runKineticEnterpriseCandidate } from "./kinetic-bridge";
 import { validateEnterpriseStageReceipt } from "./solution-jobs";
 
-test("Kinetic bridge attaches the full solution and hashes its exact canonical JSON", async () => {
+test("Kinetic bridge uses service auth and verifies exact private JIT source readback", async () => {
   const previousUrl = process.env.SOLVEX_KINETIC_URL;
+  const previousToken = process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
   const previousFetch = globalThis.fetch;
   process.env.SOLVEX_KINETIC_URL = "https://kinetic.example";
+  process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = "worker-service-token-at-least-32-bytes";
   const solution = { solutionKind: "B2B_TEST", recommendation: "Test candidate", evidenceStatus: "NOT_VERIFIED" };
+  const source = "export function validate(input) { return input !== null; }";
+  const artifactSha = createHash("sha256").update(source).digest("hex");
+  let calls = 0;
   globalThis.fetch = (async (input, init) => {
-    assert.equal(String(input), "https://kinetic.example/kinetic/solve");
-    assert.equal(init?.method, "POST");
-    const request = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    assert.equal(request.tenantId, "tenant:verified-business");
+    calls += 1;
+    assert.equal((init?.headers as Record<string,string>).authorization, "Bearer worker-service-token-at-least-32-bytes");
+    assert.equal((init?.headers as Record<string,string>)["x-solvex-tenant-id"], "tenant:verified-business");
+    if (calls === 1) {
+      assert.equal(String(input), "https://kinetic.example/kinetic/internal/execute");
+      assert.equal(init?.method, "POST");
+      const request = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      assert.equal(request.tenantId, "tenant:verified-business");
+      return new Response(JSON.stringify({
+        success: true,
+        status: "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED",
+        engine: { status: "LOADED" },
+        universalEngine: {
+          problemId: "PRB-0123456789abcdef01234567",
+          jobId: "JOB-0123456789abcdef01234567",
+          jitArtifactSha256: artifactSha,
+        },
+        solution,
+        paradoxEater: { schema: "SOLVEX_PARADOX_EATER_INTAKE_V1", status: "INGESTED_AND_ROUTED" },
+        tetherNetwork: { paradoxesConsidered: 120, paradoxesActivated: 5, canonicalNodeCount: 54, activatedNodeCount: 13, eventLinks: [{ id: "e1" }] },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    assert.equal(String(input), "https://kinetic.example/kinetic/jit/artifacts/PRB-0123456789abcdef01234567");
+    assert.equal(init?.method, "GET");
+    assert.equal(init?.body, undefined);
     return new Response(JSON.stringify({
-      success: true,
-      status: "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED",
-      engine: { status: "LOADED" },
-      universalEngine: {
-        problemId: "PRB-0123456789abcdef01234567",
-        jobId: "JOB-0123456789abcdef01234567",
-        jitArtifactSha256: "b".repeat(64),
-      },
-      solution,
-      paradoxEater: { schema: "SOLVEX_PARADOX_EATER_INTAKE_V1", status: "INGESTED_AND_ROUTED" },
-      tetherNetwork: { paradoxesConsidered: 120, paradoxesActivated: 5, canonicalNodeCount: 54, activatedNodeCount: 13, eventLinks: [{ id: "e1" }] },
+      contract: "SOLVEX_JIT_SOURCE_READBACK_V1",
+      problemId: "PRB-0123456789abcdef01234567",
+      tenantId: "tenant:verified-business",
+      contentType: "text/javascript",
+      source,
+      artifactSha256: artifactSha,
+      productionAuthorized: false,
+      delivery: "SANDBOX_REVIEW_ONLY",
     }), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   try {
@@ -40,10 +63,14 @@ test("Kinetic bridge attaches the full solution and hashes its exact canonical J
     assert.equal(result.engineStatus, "LOADED");
     assert.equal(result.kineticProblemId, "PRB-0123456789abcdef01234567");
     assert.equal(result.kineticJobId, "JOB-0123456789abcdef01234567");
-    assert.equal(result.jitArtifactSha256, "b".repeat(64));
+    assert.equal(result.jitArtifactSha256, artifactSha);
+    assert.equal(result.jitArtifactReadbackVerified, true);
+    assert.equal(result.jitArtifactSourceBytes, Buffer.byteLength(source));
+    assert.equal(result.jitArtifactSourceSha256, artifactSha);
     assert.equal(result.paradoxEaterReceipt?.status, "INGESTED_AND_ROUTED");
     assert.equal(result.tetherSummary?.canonicalNodeCount, 54);
     assert.equal(result.tetherSummary?.eventLinkCount, 1);
+    assert.equal(calls, 2);
     assert.doesNotThrow(() => validateEnterpriseStageReceipt({
       stageNumber: 1, status: "PASSED", durationMs: 1, sourceSha256: "a".repeat(64),
       customerEvidence: {
@@ -54,6 +81,9 @@ test("Kinetic bridge attaches the full solution and hashes its exact canonical J
         kinetic_problem_id: result.kineticProblemId,
         kinetic_job_id: result.kineticJobId,
         kinetic_jit_artifact_sha256: result.jitArtifactSha256,
+        jit_artifact_readback_verified: result.jitArtifactReadbackVerified,
+        jit_artifact_source_bytes: result.jitArtifactSourceBytes,
+        jit_artifact_source_sha256: result.jitArtifactSourceSha256,
         paradox_eater_receipt: result.paradoxEaterReceipt,
         tether_summary: result.tetherSummary,
         verification_status: "NOT_VERIFIED",
@@ -63,6 +93,8 @@ test("Kinetic bridge attaches the full solution and hashes its exact canonical J
     globalThis.fetch = previousFetch;
     if (previousUrl === undefined) delete process.env.SOLVEX_KINETIC_URL;
     else process.env.SOLVEX_KINETIC_URL = previousUrl;
+    if (previousToken === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousToken;
   }
 });
 
@@ -76,5 +108,32 @@ test("Kinetic bridge fails closed when the endpoint is not configured", async ()
     );
   } finally {
     if (previousUrl !== undefined) process.env.SOLVEX_KINETIC_URL = previousUrl;
+  }
+});
+
+
+test("Kinetic bridge refuses service execution when the dedicated worker token is missing", async () => {
+  const previousUrl = process.env.SOLVEX_KINETIC_URL;
+  const previousToken = process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+  const previousFetch = globalThis.fetch;
+  process.env.SOLVEX_KINETIC_URL = "https://kinetic.example";
+  delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+  globalThis.fetch = (() => { throw new Error("network must not be called"); }) as typeof fetch;
+  try {
+    await assert.rejects(
+      runKineticEnterpriseCandidate({
+        title: "Problem",
+        description: "Description",
+        category: "business",
+        tenantId: "tenant:verified-business",
+      }),
+      /SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN is not configured/,
+    );
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.SOLVEX_KINETIC_URL;
+    else process.env.SOLVEX_KINETIC_URL = previousUrl;
+    if (previousToken === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousToken;
   }
 });
