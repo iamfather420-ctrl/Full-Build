@@ -96,6 +96,7 @@ test("DN-28 is denied before the unrestricted executor can perform persistent wr
   });
   assert.equal(receipt.status, "PARADOX_EXECUTION_FAILED");
   assert.equal(calls, 0);
+  assert.equal(receipt.executorCallCount, 0);
   assert.deepEqual(receipt.executedNodeIds, []);
   assert.deepEqual(receipt.failedNodeIds, ["DN-28"]);
   assert.deepEqual(receipt.failedParadoxIds, ["DFRL-P-006"]);
@@ -113,6 +114,7 @@ test("external signer nodes are denied before executor invocation", async () => 
   });
   assert.equal(receipt.status, "PARADOX_EXECUTION_FAILED");
   assert.equal(calls, 0);
+  assert.equal(receipt.executorCallCount, 0);
   assert.deepEqual(receipt.failedNodeIds, ["DN-52"]);
 });
 test("generic FAIL_CLOSED nodes remain blocked and are not promoted to success", async () => {
