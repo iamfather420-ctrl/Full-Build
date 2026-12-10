@@ -218,8 +218,8 @@ test("public node-free solve does not accept the internal service token as custo
 });
 
 test("internal full solve requires service authentication and preserves tenant context when pathway execution blocks synthesis", async () => {
-  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
-  process.env.SOLVEX_EXECUTION_TOKEN = "internal-full-solve-test-token";
+  const previousToken = process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+  process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = "internal-full-solve-test-token";
   const endpoint = `${baseUrl}/kinetic/internal/execute`;
   const payload = {
     title: "Synthetic service execution",
@@ -250,8 +250,8 @@ test("internal full solve requires service authentication and preserves tenant c
     assert.equal(body.releaseAuthorized, false);
     assert.equal(body.catalogExecution.releaseAuthorization, "BLOCKED");
   } finally {
-    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
-    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+    if (previousToken === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousToken;
   }
 });
 
