@@ -20,6 +20,8 @@ async function getAuthSql() {
 export interface SessionData {
   user: AuthUser;
   access_token: string;
+  /** OIDC ID token retained only to authenticate RP-initiated logout. */
+  id_token?: string;
   refresh_token?: string;
   expires_at?: number;
   tenant_claims: Record<string, unknown>;
