@@ -4,10 +4,13 @@ on:
     branches: [main]
     paths:
       - "artifacts/api-server/src/routes/kinetic_native.ts"
-      - "artifacts/api-server/src/lib/tether-network.ts"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/api-server/src/kinetic-server.ts"
-      - "artifacts/api-server/src/kinetic-server.test.ts"
-      - ".github/workflows/live-sap-problem-execution.yml"
+      - "src/brain/**"
+      - "src/nodes/**"
+      - "src/enterprise/**"
+      - "services/enterprise-worker/**"
+      - "Dockerfile.enterprise-worker"
 permissions:
   contents: read
 jobs:
