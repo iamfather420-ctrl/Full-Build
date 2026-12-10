@@ -67,14 +67,16 @@ try {
       note: "Customer intake remains fail-closed because activated nodes are not in the side-effect-free allowlist. This is not a candidate or JIT verification pass."
     }, null, 2));
     generated = null;
-  } else if (responseBody.success !== true || responseBody.status !== "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED") {
-    throw new Error("Current Kinetic route did not execute the paradox engine; Stage 6 refuses to test a non-executed candidate: " + JSON.stringify({
-      success: responseBody.success,
-      status: responseBody.status,
-      catalogExecution: responseBody.catalogExecution,
-    }));
+  } else {
+    if (responseBody.success !== true || responseBody.status !== "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED") {
+      throw new Error("Current Kinetic route did not execute the paradox engine; Stage 6 refuses to test a non-executed candidate: " + JSON.stringify({
+        success: responseBody.success,
+        status: responseBody.status,
+        catalogExecution: responseBody.catalogExecution,
+      }));
+    }
+    generated = responseBody;
   }
-  generated = responseBody;
 } finally {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
