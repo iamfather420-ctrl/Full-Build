@@ -22,7 +22,14 @@ export interface ActivatedParadoxExecutionReceipt {
     sourceEventIds: string[];
     executedNodeIds: string[];
     failedNodeIds: string[];
-    pathExecutionTrace: Array<{ eventId: string; from: string; to: string; status: string; evidenceSha256: string }>;
+    pathExecutionTrace: Array<{
+      eventId: string;
+      from: string;
+      to: string;
+      status: string;
+      evidenceSha256: string;
+      executionDisposition?: "EXECUTED" | "EXPECTED_FAIL_CLOSED";
+    }>;
   }>;
   verification: "NOT_VERIFIED";
   releaseAuthorization: "BLOCKED";
@@ -30,6 +37,23 @@ export interface ActivatedParadoxExecutionReceipt {
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+function isExpectedFailClosedPolicyOutcome(
+  nodeId: string,
+  result: NodeActivationResult & { executed?: boolean; evidence?: unknown },
+): boolean {
+  if (nodeId !== "DN-28" || result.node_id !== "DN-28" || result.executed !== true || result.status !== "FAIL_CLOSED") {
+    return false;
+  }
+  if (!result.evidence || typeof result.evidence !== "object" || Array.isArray(result.evidence)) return false;
+  const evidence = result.evidence as Record<string, unknown>;
+  return evidence.unauthenticated_transition_rejected === true &&
+    evidence.order_state_unchanged === true &&
+    evidence.persisted_order_status === "OFFER" &&
+    typeof evidence.authorization_reason === "string" &&
+    /^BLOCKED:/i.test(evidence.authorization_reason) &&
+    evidence.payment_processing === "DISABLED";
 }
 
 /**
@@ -76,7 +100,19 @@ export async function runSourceBackedParadoxExecutions(input: {
           executorCallCount += 1;
           try {
             const result = await input.execute(nodeId);
-            return result.executed === false ? { ...result, status: "FAIL" } : result;
+            if (result.executed === false) return { ...result, status: "FAIL" };
+            if (isExpectedFailClosedPolicyOutcome(nodeId, result)) {
+              return {
+                ...result,
+                status: "SUCCESS",
+                evidence: {
+                  ...(result.evidence as Record<string, unknown>),
+                  nodeReportedStatus: "FAIL_CLOSED",
+                  policyOutcome: "EXPECTED_FAIL_CLOSED",
+                },
+              };
+            }
+            return result;
           } catch (error) {
             return {
               node_id: nodeId,
@@ -95,6 +131,9 @@ export async function runSourceBackedParadoxExecutions(input: {
         to: event.to,
         status: executed ? "SUCCESS" : goal?.status ?? "NO_GOAL_ACTIVATION",
         evidenceSha256: goal?.evidenceSha256 ?? sha256(JSON.stringify({ eventId: event.event_id, isolated: session.isolated })),
+        executionDisposition: goal?.evidenceSha256 && session.reachedGoal ? (
+          activation.events.length > 0 && event.to === "DN-28" ? "EXPECTED_FAIL_CLOSED" : "EXECUTED"
+        ) : undefined,
       });
       if (executed) executedNodeIds.push(event.to);
       else failedNodeIds.push(event.to);
