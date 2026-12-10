@@ -39,7 +39,7 @@ jobs:
           fi
       - name: Execute networkless node-free acceptance
         env:
-          SOLVEX_EXECUTION_TOKEN: \${{ secrets.SOLVEX_EXECUTION_TOKEN }}
+          SOLVEX_EXECUTION_TOKEN: ${{ secrets.SOLVEX_EXECUTION_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "$SOLVEX_EXECUTION_TOKEN" ]; then
