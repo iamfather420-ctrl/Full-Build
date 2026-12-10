@@ -48,8 +48,8 @@ export interface CatalogExecutionReceipt {
   tracks: CatalogTrackResult[];
   sixthPathway: {
     status: "ADMITTED";
-    observedNode: "DN-25";
-    observedContract: "DH-P-009";
+    observedNode: "DN-23";
+    observedContract: "DH-P-006";
     reason: string;
   };
   contradictions: string[];
@@ -131,9 +131,9 @@ export function catalogTopologyManifest(): {
 function sixthPathway(): CatalogExecutionReceipt["sixthPathway"] {
   return {
     status: "ADMITTED",
-    observedNode: "DN-25",
-    observedContract: "DH-P-009",
-    reason: "The existing DN-25 executor invokes the authoritative DH-P-009 Z3 contract, and the DN-20 to DN-25 edge is declared. Admission does not imply selection, execution, factual verification, or release authorization.",
+    observedNode: "DN-23",
+    observedContract: "DH-P-006",
+    reason: "The existing DN-23 executor independently verifies the authoritative DH-P-005 Grelling-Nelson and DH-P-006 Curry contracts. Admission does not imply selection, execution, factual verification, or release authorization.",
   };
 }
 
