@@ -59,20 +59,32 @@ test("malformed intake is rejected and secrets are redacted", () => {
   assert.equal(readBackUniversalReceipt(solved.problemId)?.integrity.manifestSha256, solved.integrity.manifestSha256);
 });
 
-test("universal intake route does not require an industry selection", async () => {
-  const created = await fetch(`${baseUrl}/kinetic/problems`, {
+test("universal intake requires an authenticated tenant and ignores caller-supplied tenant IDs", async () => {
+  const anonymous = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
+      title: "Anonymous problem",
+      description: "This request must not create a problem without an authenticated tenant.",
+      tenantId: "tenant:attacker",
+    }),
+  });
+  assert.equal(anonymous.status, 401);
+
+  const created = await fetch(`${baseUrl}/kinetic/problems`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:http" },
+    body: JSON.stringify({
       title: "Customer-provided operating problem",
       description: "The customer provided an operating problem statement without selecting an industry or solution adapter.",
-      tenantId: "tenant:http",
+      tenantId: "tenant:attacker",
       fixtureClass: "SYNTHETIC",
     }),
   });
   assert.equal(created.status, 200);
   const body = await created.json() as {
     problemId: string;
+    tenantId: string;
     classification: { primaryDomain: string };
     authorization: { distribution: string };
     domainAdapter: { invoked: boolean };
@@ -84,6 +96,7 @@ test("universal intake route does not require an industry selection", async () =
     status: string;
     learningAdmission: { admitted: boolean };
   };
+  assert.equal(body.tenantId, "tenant:http");
   assert.equal(body.classification.primaryDomain, "GENERAL_PURPOSE");
   assert.equal(body.domainAdapter.invoked, false);
   assert.equal(body.authorization.distribution, "BLOCKED");
@@ -103,13 +116,21 @@ test("universal intake route does not require an industry selection", async () =
     ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
     : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED");
   assert.equal(body.learningAdmission.admitted, false);
-  const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`);
+  const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`, {
+    headers: { "x-solvex-test-tenant-id": "tenant:http" },
+  });
   assert.equal(read.status, 200);
-  const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`);
+  const crossTenantRead = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`, {
+    headers: { "x-solvex-test-tenant-id": "tenant:other" },
+  });
+  assert.equal(crossTenantRead.status, 404);
+  const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`, {
+    headers: { "x-solvex-test-tenant-id": "tenant:http" },
+  });
   assert.equal(missing.status, 404);
   const rejected = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:http" },
     body: JSON.stringify({ title: "only title" }),
   });
   assert.equal(rejected.status, 400);
