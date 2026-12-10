@@ -74,7 +74,7 @@ Absence from this snapshot does not prove these files are unnecessary. Their act
 - `server.ts` mounts `src/server/apiRouter.ts`; the latter applies the shared OIDC/auth middleware. Any Daisy backend endpoint must be mounted within this authenticated routing boundary, not by replacing the server bootstrap or bypassing middleware.
 - Preserve the existing SolveX UI exactly: no `src/App.tsx` replacement, no new dashboard, no new navigation item, and no Daisy console insertion. Backend-only integration is the current scope.
 - The repository already has brain, node registry, orchestration, inference, discovery, learning/tether, and weight-engine subsystems. New files should adapt these rather than create parallel sources of truth.
-- User-defined architecture: Daisy Tether is the synaptic connection system for 54 cognitive nodes; 120 is the paradox count, not a synapse count. The current repository's `src/brain/DaisyBrainGraph.ts` independently hard-codes `expected_synapse_count: 120` and requires 120 synapse definitions. This is a documented architecture conflict, not authority to redefine the user's architecture. Do not feed a 120-paradox count into the graph's synapse validator or modify the existing graph/UI until the authoritative Tether edge manifest and intended schema are reconciled.
+- User-defined architecture: Daisy Tether is the connection system for 54 cognitive nodes; 120 is the paradox count, not an edge count. The graph validator must accept a non-empty, variable-length set of source-backed tethers and must never infer 120 edges from the paradox corpus. Missing authoritative tether manifests remain BLOCKED; no relationships are invented.
 - Capability, authority, authorization, and execution must remain distinct. External model/provider access must be explicit and opt-in; unverified claims remain withheld.
 - The 45-gate verification inventory and its separate subsequent 46th gate must not be conflated with the 67 activation-gate checks.
 
@@ -95,3 +95,8 @@ Absence from this snapshot does not prove these files are unnecessary. Their act
 ## Required next input for full source integration
 
 Provide the complete original 22-file archive or all 22 complete file bodies. Then perform an exact source diff, resolve API and runtime contracts against the existing server/auth/inference architecture, add only non-duplicative files, and run the repository's relevant tests and verification gates before considering merge.
+
+
+## Correction — 2026-12-10
+
+`DaisyTetherGraph` validates the 54-node logical graph independently from the 120-record paradox/operator corpus. It accepts a non-empty variable-length list of source-backed tether relationships, rejects unknown nodes, self-links, duplicate IDs, invalid weights, and missing source references, and reports the actual tether count. `DAISY_TETHER_MANIFEST` is the runtime input. If no authoritative manifest is configured, the ecosystem reports `tether-graph: BLOCKED`; it does not fabricate or assume a complete graph. Learning Bubble references use `tether_ids`; legacy local records with `synapse_ids` are normalized on read.
