@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { withTenantContext } from "./tenant-context.js";
 import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVerifierAttestation } from "./verifier-boundary.js";
 import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store.js";
 import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
@@ -154,7 +155,7 @@ export async function reviewEnterpriseProblem(
   const reviewId = randomUUID();
   const nextStatus = review.decision === "ACCEPT_FOR_ANALYSIS" ? "QUEUED"
     : review.decision === "RETURN_FOR_REVISION" ? "IN_REVIEW" : "CLOSED";
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
@@ -176,7 +177,7 @@ export async function reviewEnterpriseProblem(
       RETURNING id, tenant_id, problem_id, decision, created_at
     )
     SELECT id, tenant_id, problem_id, decision, created_at FROM review_event
-  `;
+  `);
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Problem is not available for this review decision in the verified tenant.");
   return { ...rows[0], problem_status: nextStatus };
 }
@@ -189,7 +190,7 @@ export async function createEnterpriseSolutionJob(
   const sql = await database();
   const jobId = randomUUID();
   const stages = ENTERPRISE_PIPELINE_STAGES.map((stageName, index) => ({ stage_number: index + 1, stage_name: `Stage ${index + 1}: ${stageName}` }));
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
@@ -228,7 +229,7 @@ export async function createEnterpriseSolutionJob(
     SELECT new_job.id, new_job.tenant_id, new_job.problem_id, new_job.status,
            new_job.created_at, (SELECT count(*) FROM stage_rows)::integer AS initialized_stages
       FROM new_job
-  `;
+  `);
   if (rows.length !== 1) {
     throw new EnterpriseSolutionJobConflict("No accepted problem authorization exists, or a solution job already exists for this problem.");
   }
@@ -241,7 +242,7 @@ export async function getEnterpriseSolutionJob(
   scope: "runtime" | "worker" = "runtime",
 ) {
   const sql = await database(scope);
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
@@ -260,7 +261,7 @@ export async function getEnterpriseSolutionJob(
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
      WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${jobId}::uuid
      GROUP BY j.id
-  `;
+  `);
   return rows[0] ?? null;
 }
 
@@ -271,7 +272,7 @@ export function serializeEnterpriseSourceArtifact(input: { title: string; descri
 
 export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string, scope: "runtime" | "worker" = "worker") {
   const sql = await database(scope);
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
@@ -290,7 +291,7 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${jobId}::uuid
      GROUP BY j.id, p.id
-  `;
+  `);
   return rows[0] ?? null;
 }
 
@@ -300,7 +301,7 @@ export async function createEnterpriseCompletedJobDispatchConfirmationStore(): P
   return {
     async consume(input) {
       if (input.expiresAt.getTime() <= Date.now()) return false;
-      const rows = await sql`
+      const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`
         WITH tenant_context AS MATERIALIZED (
           SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
         )
@@ -321,7 +322,7 @@ export async function createEnterpriseCompletedJobDispatchConfirmationStore(): P
                 AND s.status <> 'PASSED'
            )
          LIMIT 1
-      `;
+      `);
       return rows.length === 1;
     },
   };
@@ -362,7 +363,7 @@ export async function getEnterpriseEvidenceBundleForVerifier(
   jobId: string,
 ) {
   const sql = await verifierControlDatabase();
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
@@ -387,7 +388,7 @@ export async function getEnterpriseEvidenceBundleForVerifier(
        AND j.id = ${jobId}::uuid
        AND j.status = 'REVIEW_REQUIRED'
      ORDER BY s.stage_number
-  `;
+  `);
   if (rows.length !== 21 || rows.some((row: Record<string, unknown>, index: number) =>
     Number(row.stage_number) !== index + 1 || row.status !== "PASSED" ||
     row.stage_source_sha256 !== rows[0]?.source_sha256)) {
@@ -458,7 +459,7 @@ export async function recordEnterpriseIntegrityAssessment(input: {
     throw new EnterpriseSolutionJobConflict("Integrity assessment is malformed or attempts to cross the factual-verification/release boundary.");
   }
   const sql = await database();
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id
     )
@@ -491,7 +492,7 @@ export async function recordEnterpriseIntegrityAssessment(input: {
     RETURNING id, tenant_id, solution_job_id, verifier_id, assessment_state,
               integrity_verdict, factual_verdict, release_authorization,
               attestation, source_sha256, evidence_bundle_sha256, created_at
-  `;
+  `);
   if (rows.length !== 1) {
     throw new EnterpriseSolutionJobConflict("Integrity assessment was not durably recorded: tenant/job/source/evidence binding, 21-stage receipt, job state, or idempotency check failed.");
   }
@@ -514,7 +515,7 @@ export async function recordEnterpriseVerifierAttestation(
     throw new EnterpriseSolutionJobConflict("Independent verifier attestation does not match the current tenant/job/worker/source/evidence bundle.");
   }
   const sql = await verifierControlDatabase();
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     ),
@@ -557,7 +558,7 @@ export async function recordEnterpriseVerifierAttestation(
     )
     SELECT recorded.*, (SELECT count(*) FROM rejected)::integer AS job_blocked
       FROM recorded
-  `;
+  `);
   if (rows.length !== 1) {
     throw new EnterpriseSolutionJobConflict("Verifier attestation was not recorded: job state, source digest, evidence digest, or uniqueness check failed.");
   }
@@ -570,7 +571,7 @@ export async function getEnterpriseCustomerEvidence(
   jobId: string,
 ) {
   const sql = await database();
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
@@ -591,7 +592,7 @@ export async function getEnterpriseCustomerEvidence(
        AND j.status = 'HUMAN_REVIEW_ACCEPTED'
        AND s.status = 'PASSED'
      ORDER BY s.stage_number
-  `;
+  `);
   if (rows.length !== 21) return null;
   return {
     job_id: String(rows[0].job_id),
@@ -616,7 +617,7 @@ export async function reviewEnterpriseSolutionJob(
   const reviewId = randomUUID();
   const nextStatus = review.decision === "ACCEPT_FOR_CUSTOMER_REVIEW"
     ? "HUMAN_REVIEW_ACCEPTED" : "HUMAN_REVIEW_REJECTED";
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
@@ -652,7 +653,7 @@ export async function reviewEnterpriseSolutionJob(
       RETURNING id, tenant_id, solution_job_id, decision, created_at
     )
     SELECT id, tenant_id, solution_job_id, decision, created_at FROM review_event
-  `;
+  `);
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Solution job is not eligible for final human review in this tenant; all 21 stages must be PASSED.");
   return { ...rows[0], job_status: nextStatus };
 }
@@ -673,7 +674,7 @@ import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDi
 export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const sql = await database("worker");
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     )
@@ -685,7 +686,7 @@ export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWor
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${claims.job_id}::uuid AND j.status = 'QUEUED'
     RETURNING j.id, j.status, j.worker_id, j.worker_profile, j.started_at
-  `;
+  `);
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Job is not queued in this verified tenant.");
   return rows[0];
 }
@@ -702,7 +703,7 @@ export async function recordEnterpriseStageEvidence(
   }
   const sql = await database("worker");
   const stageName = `Stage ${receiptInput.stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[receiptInput.stageNumber - 1]}`;
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     ),
@@ -769,7 +770,7 @@ export async function recordEnterpriseStageEvidence(
     )
     SELECT receipt.stage_number, receipt.status AS stage_status, job_state.status AS job_status
       FROM receipt CROSS JOIN job_state
-  `;
+  `);
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Stage receipt rejected: job is not running, stage is already recorded, or tenant context does not match.");
   return { ...rows[0], stage_name: stageName };
 }
@@ -788,7 +789,7 @@ export async function storeEnterpriseJobArtifact(
 ) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const sql = await database();
-  const eligible = await sql`
+  const eligible = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     )
@@ -805,7 +806,7 @@ export async function storeEnterpriseJobArtifact(
          SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
           WHERE a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
        )
-  `;
+  `);
   if (eligible.length !== 1) {
     throw new EnterpriseSolutionJobConflict(
       "Artifact cannot be stored: the signed worker dispatch does not own an active job without an existing artifact.",
@@ -818,7 +819,7 @@ export async function storeEnterpriseJobArtifact(
     contentType,
     store: createS3EnterpriseArtifactStore(),
     persistMetadata: async (metadata: EnterpriseArtifactMetadata) => {
-      const rows = await sql`
+      const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${metadata.tenantId}, true)`, sql`
         WITH tenant_context AS MATERIALIZED (
           SELECT set_config('app.tenant_id', ${metadata.tenantId}, true) AS tenant_id
         )
@@ -837,7 +838,7 @@ export async function storeEnterpriseJobArtifact(
            AND j.source_sha256 = ${metadata.sourceSha256}
         ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
         RETURNING id
-      `;
+      `);
       return rows.length === 1;
     },
   });
