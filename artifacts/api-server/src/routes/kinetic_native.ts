@@ -80,10 +80,10 @@ function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeurist
   return [...new Set(ids)].sort();
 }
 
-function executionAuth(req: { header(name: string): string | undefined }): "authorized" | "unconfigured" | "unauthorized" {
+function executionAuth(req: { header(name: string): string | undefined }, allowEnterpriseWorker = false): "authorized" | "unconfigured" | "unauthorized" {
   const expectedTokens = [
     process.env.SOLVEX_EXECUTION_TOKEN,
-    process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN,
+    ...(allowEnterpriseWorker ? [process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN] : []),
   ].map(value => value?.trim() ?? "").filter(Boolean);
   if (expectedTokens.length === 0) return "unconfigured";
   const supplied = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
@@ -149,7 +149,7 @@ router.post("/kinetic/universal-connector/preview", (req, res) => {
 
 router.get("/kinetic/jit/artifacts/:problemId", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const auth = executionAuth(req);
+  const auth = executionAuth(req, true);
   if (auth !== "authorized") {
     res.status(auth === "unconfigured" ? 503 : 401).json({
       state: auth === "unconfigured" ? "DELIVERABLE_READBACK_NOT_CONFIGURED" : "UNAUTHORIZED",
@@ -600,7 +600,7 @@ router.post("/kinetic/jit-email", (_req, res) => {
 
 router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPublicSolve, async (req, res) => {
   if (req.path === "/kinetic/execute") {
-    const auth = executionAuth(req);
+    const auth = executionAuth(req, true);
     if (auth !== "authorized") {
       res.status(auth === "unconfigured" ? 503 : 401).json({
         error: auth === "unconfigured" ? "authenticated execution is not configured" : "unauthorized",
