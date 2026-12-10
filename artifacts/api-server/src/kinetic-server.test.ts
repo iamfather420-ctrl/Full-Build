@@ -454,8 +454,8 @@ test("dedicated enterprise worker token authorizes execute and tenant-bound arti
     assert.equal(response.status, 200);
     assert.equal(body.success, true);
     assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
-    assert.equal(body.release?.status, "BLOCKED");
-    assert.equal(body.productionAuthorized, false);
+    assert.equal(body.verification?.status, "NOT_VERIFIED");
+    assert.match(String(body.universalEngine?.jitArtifactSha256 ?? ""), /^[a-f0-9]{64}$/);
     const artifact = await fetch(`${baseUrl}/kinetic/jit/artifacts/${body.universalEngine.problemId}`, {
       headers: {
         authorization: "Bearer worker-service-test-token-at-least-32-bytes",
