@@ -150,7 +150,7 @@ export function EnterpriseWorkspace() {
       });
       const payload = await readPayload(response);
       setTitle(""); setIndustry(""); setDescription(""); setConstraintsText("");
-      setNotice("Problem securely recorded and awaiting authorized human review. Solution generation has not started.");
+      setNotice("Problem securely recorded. Open your workspace to review it and start your customer-controlled trial when ready.");
       if (payload.state !== "PERSISTED_PENDING_REVIEW") {
         setNotice(typeof payload.state === "string" ? payload.state : "Submission accepted.");
       }
