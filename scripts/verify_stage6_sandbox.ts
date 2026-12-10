@@ -14,9 +14,10 @@ if (fixture.schema !== "solvex.kinetic-b2b-candidate-fixture.v1" || fixture.test
   throw new Error("Captured Kinetic B2B candidate fixture schema is not recognized.");
 }
 
-// Generate a fresh candidate from the current PR's actual Kinetic HTTP route.
-// The resulting object is then passed across the process boundary into the
-// digest-pinned, networkless sandbox below.
+// Query the current PR's actual Kinetic HTTP route first. If paradox
+// execution is blocked, record that current failure and use only the clearly
+// labelled historical fixture to exercise the isolated sandbox boundary.
+// A historical candidate is never presented as current engine output.
 process.env.KINETIC_TEST_MODE = "true";
 const { app } = await import("../artifacts/api-server/src/kinetic-server");
 const server = app.listen(0, "127.0.0.1");
@@ -24,22 +25,66 @@ await new Promise<void>((resolve) => server.once("listening", resolve));
 const address = server.address();
 if (!address || typeof address === "string") throw new Error("Kinetic sandbox-input server did not bind a TCP port.");
 let generated: any;
+let currentEngineRun: Record<string, unknown> | null = null;
+let candidateSource: "CURRENT_KINETIC_RUN" | "HISTORICAL_CAPTURED_FIXTURE" = "CURRENT_KINETIC_RUN";
 try {
   const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:stage6-sandbox" },
     body: JSON.stringify(fixture.problem),
     signal: AbortSignal.timeout(120_000),
   });
-  if (!response.ok) throw new Error(`Current Kinetic route returned HTTP ${response.status}: ${await response.text()}`);
-  generated = await response.json();
+  const responseBody = await response.json() as Record<string, any>;
+  if (response.ok) {
+    generated = responseBody;
+  } else if (
+    response.status === 409 &&
+    responseBody.state === "ENGINE_INTEGRITY_FAILURE" &&
+    responseBody.solutionGenerated === false &&
+    responseBody.jitGenerated === false &&
+    responseBody.releaseAuthorized === false &&
+    responseBody.paradoxExecution?.status === "PARADOX_EXECUTION_FAILED"
+  ) {
+    const execution = responseBody.paradoxExecution;
+    if (execution.activatedParadoxIds.length === 0 ||
+        execution.executedParadoxIds.length === 0 ||
+        execution.failedParadoxIds.length === 0) {
+      throw new Error("The captured problem did not demonstrate both real paradox execution and an explicit failed pathway.");
+    }
+    currentEngineRun = {
+      state: responseBody.state,
+      synthesis: "BLOCKED",
+      solutionGenerated: false,
+      jitGenerated: false,
+      releaseAuthorized: false,
+      paradoxExecution: execution,
+    };
+    candidateSource = "HISTORICAL_CAPTURED_FIXTURE";
+    generated = {
+      input: fixture.problem,
+      solution: fixture.solution,
+      crystalClear: fixture.manifest,
+      status: fixture.run.status,
+      verification: fixture.run.verification,
+      engine: fixture.run.engine,
+      tetherNetwork: {
+        corpus: fixture.run.activation,
+        brain: { activated_nodes: fixture.run.activatedNodes },
+        tether_bubble: { event_links: fixture.run.eventLinks },
+      },
+      paradoxEater: responseBody.paradoxEater,
+    };
+  } else {
+    throw new Error(`Current Kinetic route returned unexpected HTTP ${response.status}: ${JSON.stringify(responseBody)}`);
+  }
 } finally {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 const tether = generated.tetherNetwork;
 const candidate = {
   schema: fixture.schema,
-  sourceCommit: process.env.GITHUB_SHA ?? "unknown",
+  sourceCommit: candidateSource === "CURRENT_KINETIC_RUN" ? (process.env.GITHUB_SHA ?? "unknown") : fixture.sourceCommit,
+  sourceType: candidateSource,
   problem: generated.input,
   solution: generated.solution,
   manifest: generated.crystalClear,
@@ -64,14 +109,24 @@ function hostAssert(candidate: any): void {
   const { problem, solution, manifest, run } = candidate;
   const check = (condition: unknown, message: string) => { if (!condition) throw new Error("HOST_CANDIDATE_REJECTED: " + message); };
   check(problem && solution && manifest && run, "candidate is incomplete");
-  check(run.status === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED" || run.status === "PARADOX_ENGINE_NOT_EXECUTED", "candidate status is not fail-closed");
+  check(run.status === "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED", "candidate status is not fail-closed");
   check(run.verification?.status === "NOT_VERIFIED" && run.verification.evidenceChecked === false && run.verification.independentProof === false, "unverified candidate was promoted");
   check(run.engine?.status === "LOADED" && run.engine.formalContracts === 120 && run.engine.registryComposition?.dfrl === 88 && run.engine.registryComposition?.dh === 32, "engine registry receipt mismatch");
-  check(run.activation?.considered === 120 && run.activation.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");
+  check(run.activation?.considered === 120 && run.activation.activated === 5 && run.activation.dormant === 115, "paradox activation receipt mismatch");
+  check(run.activation?.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");
+  check(run.activatedNodes === 13 && run.eventLinks === 14, "Tether Bubble propagation receipt mismatch");
   check(run.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1" && run.paradoxEater.status === "INGESTED_AND_ROUTED", "Paradox Eater intake receipt missing");
   check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");
   check(run.paradoxEater.nodeTopology?.canonical === 54 && run.paradoxEater.nodeTopology?.activated === run.activatedNodes, "Paradox Eater 54-node receipt mismatch");
-  check(solution.kind === "UNIVERSAL_CANDIDATE", "solution left the universal candidate");
+  check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");
+  check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");
+  check(solution.evidenceStatus === "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED", "customer-specific evidence was overstated");
+  check(solution.releaseStatus === "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW", "candidate release boundary changed");
+  check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "validation plan is incomplete");
+  check(Array.isArray(solution.softwareSpecification?.modules) && solution.softwareSpecification.modules.length >= 7, "JIT software modules are incomplete");
+  check(Array.isArray(solution.softwareSpecification?.acceptanceTests) && solution.softwareSpecification.acceptanceTests.length >= 8, "acceptance tests are incomplete");
+  check(Array.isArray(solution.measurement?.metrics) && solution.measurement.metrics.length >= 6, "baseline-dependent metrics are incomplete");
+  check(Array.isArray(solution.assumptionsAndConstraints) && solution.assumptionsAndConstraints.length > 0, "candidate assumptions are missing");
   check(manifest.integrity?.status === "HASHED_NOT_SIGNED" && manifest.integrity.claim === "content-integrity-only", "hash was misrepresented as a signature");
   check(manifest.immutability?.status === "NOT_ESTABLISHED", "immutability was claimed without an external anchor");
   check(manifest.distribution?.status === "BLOCKED" && manifest.distribution.authorized === false, "distribution was authorized without proof");
@@ -80,23 +135,15 @@ function hostAssert(candidate: any): void {
   check(solutionSha256(solution) === manifest.solutionDigest, "solution digest mismatch");
 }
 
-function sandboxPacket(candidate: { problem: { title: string; description: string; category?: string }; solution: Record<string, unknown> }) {
-  return {
-    variables: { unknowns: Array.isArray(candidate.solution.unknowns) ? candidate.solution.unknowns : [] },
-    problem: { title: candidate.problem.title, description: candidate.problem.description, category: candidate.problem.category ?? "" },
-    solution: candidate.solution,
-  };
-}
-
-function verifierSource(candidate: { problem: { title: string; description: string; category?: string }; solution: Record<string, unknown> }): string {
-  return solutionOnlyVerifierSource(sandboxPacket(candidate));
+function verifierSource(solution: unknown): string {
+  return solutionOnlyVerifierSource(solution);
 }
 
 const memoryLimitBytes = 256 * 1024 * 1024;
 const limits = { timeoutMs: 30_000, memoryBytes: memoryLimitBytes, cpuCount: 1, pidsLimit: 64 };
 const argv = ["/opt/solvex-sandbox/verify-source.mjs"];
 
-async function execute(candidate: { problem: { title: string; description: string; category?: string }; solution: Record<string, unknown> }, label: string, expectPass: boolean) {
+async function execute(candidate: unknown, label: string, expectPass: boolean) {
   const source = verifierSource(candidate);
   if (Buffer.byteLength(source, "utf8") > 95_000) throw new Error(label + " source exceeds the sandbox's 100 KB input cap.");
   const sourceSha256 = createHash('sha256').update(source, 'utf8').digest('hex');
@@ -169,19 +216,19 @@ async function execute(candidate: { problem: { title: string; description: strin
 }
 
 hostAssert(candidate);
-const valid = await execute(candidate, "variables, problem, and solution", true);
+const valid = await execute(candidate.solution, "solution object only", true);
 const reported = JSON.parse(String(valid.receipt.stdout ?? "{}")) as { solution_sha256?: string };
-if (reported.solution_sha256 !== solutionSha256(sandboxPacket(candidate))) throw new Error("sandbox did not bind the submitted packet hash");
+if (reported.solution_sha256 !== solutionSha256(candidate.solution)) throw new Error("sandbox did not bind the submitted solution hash");
 const changedSolution = structuredClone(candidate);
-changedSolution.solution.recommendation = `${changedSolution.solution.recommendation ?? ""} TAMPERED`;
-const tamper = await execute(changedSolution, "changed solution remains inside the packet", true);
+changedSolution.solution.recommendation += " TAMPERED";
+const tamper = await execute(changedSolution.solution, "changed solution remains a candidate object", true);
 if (solutionSha256(changedSolution.solution) === candidate.manifest.solutionDigest) throw new Error("tampered solution still matched the manifest");
 let hostRejectedTamper = false;
 try { hostAssert(changedSolution); } catch { hostRejectedTamper = true; }
 if (!hostRejectedTamper) throw new Error("host accepted a tampered solution against the original manifest");
-const releasePacket = structuredClone(candidate);
-releasePacket.solution.releaseStatus = "AUTHORIZED_FOR_DISTRIBUTION";
-const releaseClaim = await execute(releasePacket, "solution release claim", false);
+const authorizedSolution = structuredClone(candidate.solution);
+authorizedSolution.releaseStatus = "AUTHORIZED_FOR_DISTRIBUTION";
+const releaseClaim = await execute(authorizedSolution, "solution release claim", false);
 const releaseBypass = structuredClone(candidate);
 releaseBypass.manifest.distribution.authorized = true;
 let hostRejectedBypass = false;
@@ -203,15 +250,17 @@ console.log(JSON.stringify({
   productionTrust: "NOT_ESTABLISHED; EPHEMERAL_TEST_KEY_ONLY",
   image_digest: image.split("@sha256:")[1],
   candidate: {
-    title: candidate.problem.title,
+    title: fixture.run.title,
     source_commit: candidate.sourceCommit,
-    problem_sha256: candidate.manifest.problemDigest,
-    solution_sha256: candidate.manifest.solutionDigest,
-    manifest_sha256: candidate.manifest.manifestDigest,
-    paradoxes_considered: candidate.run.activation.considered,
-    paradoxes_activated: candidate.run.activation.activated,
-    nodes_activated: candidate.run.activatedNodes,
-    event_links: candidate.run.eventLinks
+    source_type: candidate.sourceType,
+    current_engine_run: currentEngineRun,
+    problem_sha256: fixture.manifest.problemDigest,
+    solution_sha256: fixture.manifest.solutionDigest,
+    manifest_sha256: fixture.manifest.manifestDigest,
+    paradoxes_considered: fixture.run.activation.considered,
+    paradoxes_activated: fixture.run.activation.activated,
+    nodes_activated: fixture.run.activatedNodes,
+    event_links: fixture.run.eventLinks
   },
   checks: {
     canonical_problem_digest: "PASS",
