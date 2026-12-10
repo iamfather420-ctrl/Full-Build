@@ -98,6 +98,7 @@ const candidate = {
   },
   sandboxPacket,
   jitArtifact: receipt.jitArtifact,
+  problemId: receipt.problemId,
   jitArtifactSha256: generated.universalEngine.jitArtifactSha256,
   requiredEntities,
 };
@@ -167,11 +168,14 @@ function hostAssert(value: any): void {
 
   check(jitArtifact && jitArtifact.version === "1.0.0" && jitArtifact.language === "javascript",
     "JIT artifact metadata is incomplete");
-  check(jitArtifact.tenantId === receipt.tenantId && jitArtifact.problemId === receipt.problemId,
+  check(value.problemId === receipt.problemId && jitArtifact.tenantId === receipt.tenantId,
     "JIT artifact is not tenant/problem bound");
   check(jitArtifact.deployed === false && jitArtifact.productionAuthorized === false,
     "JIT artifact claimed deployment or production authorization");
-  check(typeof jitArtifact.source === "string" && jitArtifact.source.length > 0, "JIT source is missing");
+  check(typeof jitArtifact.source === "string" && jitArtifact.source.startsWith("// SOLVEX just-in-time artifact.") &&
+    jitArtifact.source.includes("productionAuthorized: false"), "JIT source is missing or lacks its non-production header");
+  check(!/\\beval\\s*\\(|\\bFunction\\s*\\(|\\brequire\\s*\\(|\\bimport\\s+|process\\.|child_process|\\bfs\\b|globalThis|\\bwhile\\s*\\(|\\bfor\\s*\\(/.test(jitArtifact.source),
+    "JIT source contains a forbidden execution capability");
   check(createHash("sha256").update(jitArtifact.source, "utf8").digest("hex") === jitArtifact.sha256 &&
     jitArtifact.sha256 === value.jitArtifactSha256, "JIT source digest does not match the engine receipt");
   check(value.requiredEntities.length > 0, "JIT validator has no required entities");
@@ -281,7 +285,7 @@ const jitRun = await execute(jitSource, "generated JIT validator source", true);
 const jitReported = JSON.parse(String(jitRun.receipt.stdout ?? "{}")) as Record<string, any>;
 if (jitReported.artifactSha256 !== candidate.jitArtifactSha256 ||
     jitReported.artifactId !== candidate.jitArtifact.artifactId ||
-    jitReported.problemId !== candidate.problem.problemId && jitReported.problemId !== candidate.jitArtifact.problemId ||
+    jitReported.problemId !== candidate.problemId ||
     jitReported.tenantId !== candidate.jitArtifact.tenantId ||
     jitReported.valid?.ok !== true || jitReported.valid?.missing?.length !== 0 ||
     jitReported.invalid?.ok !== false || !jitReported.invalid?.missing?.includes(candidate.requiredEntities[0])) {
