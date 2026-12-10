@@ -104,14 +104,14 @@ test("universal intake requires a signed tenant and blocks synthesis when no par
   assert.equal(rejected.status, 400);
 });
 
-test("universal intake executes every activated SAP pathway before creating the tenant-bound solution receipt", async () => {
+test("universal intake executes the Russell pathway before creating the tenant-bound solution receipt", async () => {
   const created = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:http" },
     body: JSON.stringify({
-      title: "SAP on-prem to SaaS bidirectional sales-order connector",
-      description: "Map SAP OData sales orders to the vendor SaaS API. The bidirectional integration must resolve schema mapping, payload acknowledgement, retries, and asynchronous delivery.",
-      category: "integration",
+      title: "Russell self-reference set theory contradiction",
+      description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction.",
+      category: "SET_THEORY",
       tenantId: "tenant:attacker",
       fixtureClass: "SYNTHETIC",
     }),
