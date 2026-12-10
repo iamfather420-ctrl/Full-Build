@@ -220,7 +220,18 @@ async function execute(candidate: unknown, label: string, expectPass: boolean) {
       typeof attestedClaims.nonce !== "string" ||
       typeof attestedClaims.iat !== "number" ||
       attestation.key_scope !== "TEST_ONLY_EPHEMERAL; NOT_A_PRODUCTION_TRUST_ROOT") {
-    throw new Error(label + " sandbox Ed25519 attestation claims do not bind the execution receipt.");
+    throw new Error(label + " sandbox Ed25519 attestation claims do not bind the execution receipt: " + JSON.stringify({
+      claims: attestedClaims,
+      receipt: {
+        accepted: receipt.accepted,
+        exit_code: receipt.exit_code,
+        timed_out: receipt.timed_out,
+        cgroup_oom_events: receipt.cgroup_oom_events,
+        input_sha256: receipt.input_sha256,
+      },
+      expectedVerdict,
+      attestationKeyScope: attestation.key_scope,
+    }));
   }
   if (expectPass) {
     const telemetryPresent = Number.isFinite(receipt.cgroup_memory_peak_bytes) &&
