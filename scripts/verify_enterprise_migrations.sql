@@ -378,3 +378,45 @@ WHERE n.nspname = 'solvex_enterprise'
   )
   AND c.relrowsecurity
   AND c.relforcerowsecurity;
+
+
+DO $self_service$
+DECLARE
+  review_nullable text;
+  creation_mode_exists boolean;
+  creation_mode_not_null boolean;
+BEGIN
+  SELECT is_nullable INTO review_nullable
+    FROM information_schema.columns
+   WHERE table_schema = 'solvex_enterprise'
+     AND table_name = 'solution_jobs'
+     AND column_name = 'authorization_review_id';
+  IF review_nullable IS DISTINCT FROM 'YES' THEN
+    RAISE EXCEPTION 'solution_jobs.authorization_review_id must be nullable for customer self-service sandbox jobs.';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'solvex_enterprise'
+       AND table_name = 'solution_jobs'
+       AND column_name = 'creation_mode'
+  ) INTO creation_mode_exists;
+  IF NOT creation_mode_exists THEN
+    RAISE EXCEPTION 'solution_jobs.creation_mode is missing.';
+  END IF;
+
+  SELECT is_nullable = 'NO' INTO creation_mode_not_null
+    FROM information_schema.columns
+   WHERE table_schema = 'solvex_enterprise'
+     AND table_name = 'solution_jobs'
+     AND column_name = 'creation_mode';
+  IF creation_mode_not_null IS DISTINCT FROM TRUE THEN
+    RAISE EXCEPTION 'solution_jobs.creation_mode must be NOT NULL.';
+  END IF;
+
+  IF has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_jobs','creation_mode','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_jobs','authorization_review_id','UPDATE') THEN
+    RAISE EXCEPTION 'Runtime must not mutate job creation provenance or optional review linkage.';
+  END IF;
+END
+$self_service$;
