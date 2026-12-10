@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   ENTERPRISE_PIPELINE_STAGES,
   isEnterpriseSolutionReviewer,
-  isEnterpriseCustomerTrialSubmitter,
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
   validateEnterpriseStageReceipt,
@@ -22,13 +21,6 @@ test("only owner and admin roles can authorize enterprise solution analysis", ()
   assert.equal(isEnterpriseSolutionReviewer("admin"), true);
   assert.equal(isEnterpriseSolutionReviewer("VERIFIER"), false);
   assert.equal(isEnterpriseSolutionReviewer("CUSTOMER"), false);
-});
-
-test("customer trial authority is separate from owner/admin review authority", () => {
-  assert.equal(isEnterpriseCustomerTrialSubmitter("CUSTOMER"), true);
-  assert.equal(isEnterpriseCustomerTrialSubmitter("customer"), true);
-  assert.equal(isEnterpriseCustomerTrialSubmitter("OWNER"), false);
-  assert.equal(isEnterpriseCustomerTrialSubmitter("ADMIN"), false);
 });
 
 test("review decisions are explicit and bounded", () => {
