@@ -150,6 +150,7 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
       title: String(work.title),
       description: String(work.description),
       category: String(work.industry || "business"),
+      tenantId: dispatch.claims.tenant_id,
     });
   } catch (error) {
     const reason = error instanceof KineticEnterpriseBridgeUnavailable
@@ -190,6 +191,9 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
       kinetic_engine_status: kinetic.engineStatus,
       kinetic_solution_sha256: kinetic.solutionSha256,
       kinetic_solution: kinetic.solution,
+      kinetic_problem_id: kinetic.kineticProblemId,
+      kinetic_job_id: kinetic.kineticJobId,
+      kinetic_jit_artifact_sha256: kinetic.jitArtifactSha256,
       paradox_eater_receipt: kinetic.paradoxEaterReceipt,
       tether_summary: kinetic.tetherSummary,
       verification_status: "NOT_VERIFIED",
@@ -209,6 +213,9 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
   return {
     state: "SOLUTION_JOB_SCORED",
     kinetic_solution_sha256: kinetic.solutionSha256,
+    kinetic_problem_id: kinetic.kineticProblemId,
+    kinetic_job_id: kinetic.kineticJobId,
+    kinetic_jit_artifact_sha256: kinetic.jitArtifactSha256,
     kinetic_candidate_attached_to_evidence: true,
     publication_authorized: false,
     marketplace_authorized: false,
