@@ -158,6 +158,55 @@ test("exact JIT execution authenticates, pins the digest, and reports only valid
   }
 });
 
+test("JIT source readback requires service authentication and exact tenant ownership", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  const solved = solveUniversally({
+    title: "Synthetic tenant-scoped JIT readback",
+    description: "Synthetic test only; verify the restricted validator source can be retrieved only by an authenticated service for its owning tenant.",
+    tenantId: "tenant:readback-owner",
+    fixtureClass: "SYNTHETIC",
+  });
+  const endpoint = `${baseUrl}/kinetic/jit/artifacts/${solved.problemId}`;
+  const headers = { "x-solvex-tenant-id": "tenant:readback-owner" };
+  try {
+    delete process.env.SOLVEX_EXECUTION_TOKEN;
+    const unconfigured = await fetch(endpoint, { headers });
+    assert.equal(unconfigured.status, 503);
+
+    process.env.SOLVEX_EXECUTION_TOKEN = "test-readback-token";
+    const unauthorized = await fetch(endpoint, { headers });
+    assert.equal(unauthorized.status, 401);
+
+    const crossTenant = await fetch(endpoint, {
+      headers: { ...headers, authorization: "Bearer test-readback-token", "x-solvex-tenant-id": "tenant:other-customer" },
+    });
+    assert.equal(crossTenant.status, 404);
+
+    const response = await fetch(endpoint, {
+      headers: { ...headers, authorization: "Bearer test-readback-token" },
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(body.contract, "SOLVEX_JIT_SOURCE_READBACK_V1");
+    assert.equal(body.problemId, solved.problemId);
+    assert.equal(body.jobId, solved.jobId);
+    assert.equal(body.tenantId, "tenant:readback-owner");
+    assert.equal(body.artifactKind, "JIT_VALIDATOR_SOURCE");
+    assert.equal(body.contentType, "text/javascript");
+    assert.equal(body.source, solved.jitArtifact.source);
+    assert.equal(body.artifactSha256, solved.jitArtifact.sha256);
+    assert.equal(body.executionScope, "RESTRICTED_VALIDATOR_ONLY");
+    assert.equal(body.factualVerification, "UNVERIFIED");
+    assert.equal(body.productionAuthorized, false);
+    assert.equal(body.delivery, "SANDBOX_REVIEW_ONLY");
+    assert.equal(body.persistence, "PROCESS_MEMORY_NOT_NEON");
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
 test("health endpoint reports the standalone Kinetic service", async () => {
   const response = await fetch(`${baseUrl}/healthz`);
   assert.equal(response.status, 200);
