@@ -46,6 +46,8 @@ jobs:
         run: bun run test:independent-verifier
       - name: Standalone Kinetic intake and synthesis workflow tests
         run: bun run test:kinetic
+      - name: Universal problem intake and restricted JIT smoke tests
+        run: bun run test:universal-engine
       - name: Universal connector schema and mapping preview tests
         run: bun run test:universal-system-connector
       - name: Build and publish digest-pinned Stage 6 sandbox
