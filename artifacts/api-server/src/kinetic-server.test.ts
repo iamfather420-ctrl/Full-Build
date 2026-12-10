@@ -792,8 +792,8 @@ test("customer proof terminal rejects anonymous submissions before running the e
   assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
 });
 
-test("Crystal Clear proof terminal binds a universal candidate to the authenticated tenant", async () => {
-  const response = await fetch(`${baseUrl}/kinetic/proof-terminal`, {
+test("Crystal Clear proof terminal binds customer proof to completed source-backed paradox execution", async () => {
+  const response = await fetch(baseUrl + "/kinetic/proof-terminal", {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:proof-terminal-test" },
     body: JSON.stringify({
@@ -808,10 +808,14 @@ test("Crystal Clear proof terminal binds a universal candidate to the authentica
   assert.equal(body.tenantId, "tenant:proof-terminal-test");
   assert.equal(body.contract, "SOLVEX_CUSTOMER_PROOF_TERMINAL_V1");
   assert.equal(body.adapterNodeExecution, undefined);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
+  assert.deepEqual(body.paradoxExecution.activatedParadoxIds, body.paradoxExecution.executedParadoxIds);
+  assert.equal(body.paradoxExecution.verification, "NOT_VERIFIED");
+  assert.equal(body.paradoxExecution.releaseAuthorization, "BLOCKED");
   assert.equal(body.independentCustomerProof, false);
   assert.equal(body.productionRelease, "BLOCKED");
   assert.equal(body.purchase, "NOT_A_SALE");
-  assert.equal(JSON.stringify(body).toLowerCase().includes("paradox"), false);
 });
 
 test("customer workspace does not expose purchase or JIT email delivery before proof approval", async () => {
