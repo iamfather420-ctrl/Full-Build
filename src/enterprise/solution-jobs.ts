@@ -153,20 +153,21 @@ export async function reviewEnterpriseProblem(
 ) {
   const sql = await database();
   const reviewId = randomUUID();
-  const nextStatus = review.decision === "ACCEPT_FOR_ANALYSIS" ? "QUEUED"
-    : review.decision === "RETURN_FOR_REVISION" ? "IN_REVIEW" : "CLOSED";
+  // Problem review is advisory metadata. It must not gate a customer's sandbox test.
+  const nextStatus = "IN_REVIEW";
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
     changed AS (
       UPDATE solvex_enterprise.problem_submissions p
-         SET status = ${nextStatus}, updated_at = NOW()
+         SET status = CASE WHEN p.status = 'QUEUED' THEN 'QUEUED' ELSE ${nextStatus} END,
+             updated_at = NOW()
         FROM tenant_context
        WHERE p.tenant_id = tenant_context.tenant_id
          AND p.id = ${problemId}::uuid
-         AND p.status IN ('RECEIVED','IN_REVIEW')
-      RETURNING p.id, p.tenant_id
+         AND p.status IN ('RECEIVED','IN_REVIEW','QUEUED')
+      RETURNING p.id, p.tenant_id, p.status
     ),
     review_event AS (
       INSERT INTO solvex_enterprise.problem_reviews
@@ -176,62 +177,101 @@ export async function reviewEnterpriseProblem(
         FROM changed
       RETURNING id, tenant_id, problem_id, decision, created_at
     )
-    SELECT id, tenant_id, problem_id, decision, created_at FROM review_event
+    SELECT review_event.id, review_event.tenant_id, review_event.problem_id,
+           review_event.decision, review_event.created_at, changed.status AS problem_status
+      FROM review_event
+      JOIN changed ON changed.id = review_event.problem_id
   `);
-  if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Problem is not available for this review decision in the verified tenant.");
-  return { ...rows[0], problem_status: nextStatus };
+  if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Problem is not available for this optional review in the verified tenant.");
+  return rows[0];
 }
 
-/** Creates a queued job only when an ACCEPT_FOR_ANALYSIS review exists for this tenant/problem. */
+/** A verified submitter can start a tenant-isolated sandbox job without human approval. */
+export function canStartEnterpriseSandboxTest(
+  principal: { userId: string; role: string },
+  submittedBy: string,
+): boolean {
+  return principal.role === "OWNER" || principal.role === "ADMIN" ||
+    (principal.role === "CUSTOMER" && principal.userId === submittedBy);
+}
+
+/**
+ * Creates or reuses one sandbox job per tenant/problem. Optional human reviews
+ * are not an authorization prerequisite; the job never grants purchase,
+ * publication, delivery, or production execution authority.
+ */
 export async function createEnterpriseSolutionJob(
-  principal: { tenantId: string; userId: string },
+  principal: { tenantId: string; userId: string; role: string },
   problemId: string,
 ) {
   const sql = await database();
   const jobId = randomUUID();
-  const stages = ENTERPRISE_PIPELINE_STAGES.map((stageName, index) => ({ stage_number: index + 1, stage_name: `Stage ${index + 1}: ${stageName}` }));
+  const stages = ENTERPRISE_PIPELINE_STAGES.map((stageName, index) => ({
+    stage_number: index + 1,
+    stage_name: `Stage ${index + 1}: ${stageName}`,
+  }));
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
-    authorization AS MATERIALIZED (
-      SELECT p.id AS problem_id, p.tenant_id, r.id AS review_id
-        FROM solvex_enterprise.problem_submissions p
-        JOIN solvex_enterprise.problem_reviews r
-          ON r.tenant_id = p.tenant_id AND r.problem_id = p.id
-        CROSS JOIN tenant_context
+    eligible_problem AS (
+      UPDATE solvex_enterprise.problem_submissions p
+         SET status = 'QUEUED', updated_at = NOW()
+        FROM tenant_context
        WHERE p.tenant_id = tenant_context.tenant_id
          AND p.id = ${problemId}::uuid
-         AND p.status = 'QUEUED'
-         AND r.decision = 'ACCEPT_FOR_ANALYSIS'
-       ORDER BY r.created_at DESC
-       LIMIT 1
+         AND p.status IN ('RECEIVED','IN_REVIEW','QUEUED')
+         AND (
+           p.submitted_by = ${principal.userId}
+           OR ${principal.role} IN ('OWNER','ADMIN')
+         )
+      RETURNING p.id AS problem_id, p.tenant_id
     ),
     new_job AS (
       INSERT INTO solvex_enterprise.solution_jobs
-        (id, tenant_id, problem_id, authorization_review_id, created_by, status)
-      SELECT ${jobId}::uuid, authorization.tenant_id, authorization.problem_id,
-             authorization.review_id, ${principal.userId}, 'QUEUED'
-        FROM authorization
+        (id, tenant_id, problem_id, authorization_review_id, creation_mode, created_by, status)
+      SELECT ${jobId}::uuid, eligible_problem.tenant_id, eligible_problem.problem_id,
+             NULL, 'CUSTOMER_SELF_SERVICE_SANDBOX', ${principal.userId}, 'QUEUED'
+        FROM eligible_problem
       ON CONFLICT (tenant_id, problem_id) DO NOTHING
-      RETURNING id, tenant_id, problem_id, status, created_at
+      RETURNING id, tenant_id, problem_id, status, created_at, creation_mode, authorization_review_id,
+                TRUE AS created
+    ),
+    existing_job AS (
+      SELECT j.id, j.tenant_id, j.problem_id, j.status, j.created_at,
+             j.creation_mode, j.authorization_review_id, FALSE AS created
+        FROM solvex_enterprise.solution_jobs j
+        JOIN eligible_problem p
+          ON p.tenant_id = j.tenant_id AND p.problem_id = j.problem_id
+       WHERE NOT EXISTS (SELECT 1 FROM new_job)
+       LIMIT 1
+    ),
+    chosen_job AS (
+      SELECT * FROM new_job
+      UNION ALL
+      SELECT * FROM existing_job
     ),
     stage_rows AS (
       INSERT INTO solvex_enterprise.solution_job_stage_evidence
         (id, tenant_id, solution_job_id, stage_number, stage_name, status)
-      SELECT gen_random_uuid(), new_job.tenant_id, new_job.id,
+      SELECT gen_random_uuid(), chosen_job.tenant_id, chosen_job.id,
              stage.stage_number, stage.stage_name, 'NOT_STARTED'
-        FROM new_job
+        FROM chosen_job
+        JOIN new_job ON new_job.id = chosen_job.id
         CROSS JOIN jsonb_to_recordset(${JSON.stringify(stages)}::jsonb)
           AS stage(stage_number integer, stage_name text)
       RETURNING stage_number
     )
-    SELECT new_job.id, new_job.tenant_id, new_job.problem_id, new_job.status,
-           new_job.created_at, (SELECT count(*) FROM stage_rows)::integer AS initialized_stages
-      FROM new_job
+    SELECT chosen_job.id, chosen_job.tenant_id, chosen_job.problem_id, chosen_job.status,
+           chosen_job.created_at, chosen_job.creation_mode, chosen_job.authorization_review_id,
+           chosen_job.created,
+           (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence evidence
+             WHERE evidence.tenant_id = chosen_job.tenant_id
+               AND evidence.solution_job_id = chosen_job.id)::integer AS initialized_stages
+      FROM chosen_job
   `);
   if (rows.length !== 1) {
-    throw new EnterpriseSolutionJobConflict("No accepted problem authorization exists, or a solution job already exists for this problem.");
+    throw new EnterpriseSolutionJobConflict("Problem is not available for self-service sandbox testing in the verified tenant, or the job could not be created.");
   }
   return rows[0];
 }
