@@ -60,7 +60,7 @@ test("malformed intake is rejected and secrets are redacted", () => {
   assert.equal(readBackUniversalReceipt(solved.problemId)?.integrity.manifestSha256, solved.integrity.manifestSha256);
 });
 
-test("universal intake requires an authenticated tenant and ignores caller-supplied tenant IDs", async () => {
+test("universal intake requires tenant authentication and blocks before synthesis without a complete declared pathway", async () => {
   const anonymous = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -82,53 +82,31 @@ test("universal intake requires an authenticated tenant and ignores caller-suppl
       fixtureClass: "SYNTHETIC",
     }),
   });
-  assert.equal(created.status, 200);
+  assert.equal(created.status, 409);
   const body = await created.json() as {
-    problemId: string;
-    tenantId: string;
-    classification: { primaryDomain: string };
-    authorization: { distribution: string };
-    domainAdapter: { invoked: boolean };
-    catalogExecution: { status: string; executedNodeIds: string[]; verification: string };
-    verification: { structuralIntegrity: string; factualVerification: string; blockers: string[] };
-    sandboxVerification: { status: string; accepted: boolean; factualVerification: string; releaseAuthorization: string };
-    paradoxExecution: { status: string; catalogStatus: string; executedNodeIds: string[] };
-    success: boolean;
-    status: string;
-    learningAdmission: { admitted: boolean };
+    state: string;
+    solutionGenerated: boolean;
+    jitGenerated: boolean;
+    releaseAuthorized: boolean;
+    paradoxExecution: {
+      status: string;
+      tenantId: string;
+      failedParadoxIds: string[];
+      verification: string;
+      releaseAuthorization: string;
+    };
   };
-  assert.equal(body.tenantId, "tenant:http");
-  assert.equal(body.classification.primaryDomain, "GENERAL_PURPOSE");
-  assert.equal(body.domainAdapter.invoked, false);
-  assert.equal(body.authorization.distribution, "BLOCKED");
-  assert.equal(body.verification.structuralIntegrity, "VERIFIED");
-  assert.equal(body.verification.factualVerification, "UNVERIFIED");
-  assert.equal(body.verification.blockers.includes("ENTERPRISE_21_STAGE_PIPELINE_NOT_RUN"), true);
-  assert.equal(body.verification.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"), false);
-  assert.equal(body.catalogExecution.status, "NO_CATALOG_TRACK_SELECTED");
-  assert.equal(body.catalogExecution.executedNodeIds.length, 0);
-  assert.equal(body.catalogExecution.verification, "NOT_VERIFIED");
-  assert.notEqual(body.sandboxVerification.status, "NOT_RUN");
-  assert.equal(body.sandboxVerification.factualVerification, "UNVERIFIED");
-  assert.equal(body.sandboxVerification.releaseAuthorization, "BLOCKED");
-  assert.equal(body.success, body.sandboxVerification.accepted);
-  assert.equal(body.paradoxExecution.status, "NO_RELEVANT_CATALOG_TRACK_SELECTED");
-  assert.equal(body.status, body.sandboxVerification.accepted
-    ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
-    : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED");
-  assert.equal(body.learningAdmission.admitted, false);
-  const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`, {
-    headers: { "x-solvex-test-tenant-id": "tenant:http" },
-  });
-  assert.equal(read.status, 200);
-  const crossTenantRead = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`, {
-    headers: { "x-solvex-test-tenant-id": "tenant:other" },
-  });
-  assert.equal(crossTenantRead.status, 404);
-  const missing = await fetch(`${baseUrl}/kinetic/problems/PRB-${"a".repeat(24)}`, {
-    headers: { "x-solvex-test-tenant-id": "tenant:http" },
-  });
-  assert.equal(missing.status, 404);
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE", JSON.stringify(body));
+  assert.ok(body.paradoxExecution, "blocked intake must return its source-backed paradox execution receipt: " + JSON.stringify(body));
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+  assert.equal(body.releaseAuthorized, false);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+  assert.equal(body.paradoxExecution.tenantId, "tenant:http");
+  assert.equal(body.paradoxExecution.executedParadoxIds.length, 0);
+  assert.equal(body.paradoxExecution.verification, "NOT_VERIFIED");
+  assert.equal(body.paradoxExecution.releaseAuthorization, "BLOCKED");
+
   const rejected = await fetch(`${baseUrl}/kinetic/problems`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:http" },

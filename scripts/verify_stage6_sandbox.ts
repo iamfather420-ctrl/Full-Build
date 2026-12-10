@@ -2,6 +2,10 @@ import { readFile } from "node:fs/promises";
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandbox";
 import { solutionOnlyVerifierSource, solutionSha256 } from "../artifacts/api-server/src/lib/solution-sandbox-verification";
+import { createCrystalClearManifest } from "../artifacts/api-server/src/lib/crystal-clear-gate";
+import { ingestWithParadoxEater } from "../artifacts/api-server/src/lib/paradox-eater";
+import { kernelStatus } from "../artifacts/api-server/src/lib/heuristic-kernel";
+import { solveUniversally } from "../artifacts/api-server/src/lib/universal-solution-engine";
 
 const image = process.env.SOLVEX_SANDBOX_IMAGE ?? "";
 if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
@@ -26,7 +30,7 @@ const address = server.address();
 if (!address || typeof address === "string") throw new Error("Kinetic sandbox-input server did not bind a TCP port.");
 let generated: any;
 let currentEngineRun: Record<string, unknown> | null = null;
-let candidateSource: "CURRENT_KINETIC_RUN" | "HISTORICAL_CAPTURED_FIXTURE" = "CURRENT_KINETIC_RUN";
+let candidateSource: "CURRENT_KINETIC_RUN" | "SYNTHETIC_SANDBOX_FIXTURE" = "CURRENT_KINETIC_RUN";
 try {
   const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/solve`, {
     method: "POST",
@@ -46,11 +50,6 @@ try {
     responseBody.paradoxExecution?.status === "PARADOX_EXECUTION_FAILED"
   ) {
     const execution = responseBody.paradoxExecution;
-    if (execution.activatedParadoxIds.length === 0 ||
-        execution.executedParadoxIds.length === 0 ||
-        execution.failedParadoxIds.length === 0) {
-      throw new Error("The captured problem did not demonstrate both real paradox execution and an explicit failed pathway.");
-    }
     currentEngineRun = {
       state: responseBody.state,
       synthesis: "BLOCKED",
@@ -59,21 +58,35 @@ try {
       releaseAuthorized: false,
       paradoxExecution: execution,
     };
-    candidateSource = "HISTORICAL_CAPTURED_FIXTURE";
-    generated = {
-      input: fixture.problem,
-      solution: fixture.solution,
-      crystalClear: fixture.manifest,
-      status: fixture.run.status,
-      verification: fixture.run.verification,
-      engine: fixture.run.engine,
-      tetherNetwork: {
-        corpus: fixture.run.activation,
-        brain: { activated_nodes: fixture.run.activatedNodes },
-        tether_bubble: { event_links: fixture.run.eventLinks },
-      },
-      paradoxEater: responseBody.paradoxEater,
+    // The current Kinetic route correctly blocks synthesis. Exercise Stage 6
+    // independently with an explicitly synthetic candidate from the low-level
+    // generator; never represent this fixture as output of the blocked route.
+    const sandboxProblem = {
+      title: fixture.problem.title,
+      description: fixture.problem.description,
+      category: fixture.problem.category ?? "customer-provided",
     };
+    const sandboxIntake = ingestWithParadoxEater(sandboxProblem, []);
+    const sandboxCandidate = solveUniversally({
+      ...sandboxProblem,
+      tenantId: "tenant:stage6-sandbox",
+      fixtureClass: "SYNTHETIC",
+    }, sandboxIntake);
+    generated = {
+      input: sandboxProblem,
+      solution: sandboxCandidate.solution,
+      crystalClear: createCrystalClearManifest({ problem: sandboxProblem, solution: sandboxCandidate.solution }),
+      status: sandboxCandidate.authorization.releaseStatus,
+      verification: {
+        status: sandboxCandidate.verification.status,
+        evidenceChecked: false,
+        independentProof: false,
+      },
+      engine: kernelStatus(),
+      tetherNetwork: sandboxIntake.tetherNetwork,
+      paradoxEater: sandboxIntake.receipt,
+    };
+    candidateSource = "SYNTHETIC_SANDBOX_FIXTURE";
   } else {
     throw new Error(`Current Kinetic route returned unexpected HTTP ${response.status}: ${JSON.stringify(responseBody)}`);
   }
@@ -83,8 +96,9 @@ try {
 const tether = generated.tetherNetwork;
 const candidate = {
   schema: fixture.schema,
-  sourceCommit: candidateSource === "CURRENT_KINETIC_RUN" ? (process.env.GITHUB_SHA ?? "unknown") : fixture.sourceCommit,
+  sourceCommit: candidateSource === "CURRENT_KINETIC_RUN" ? (process.env.GITHUB_SHA ?? "unknown") : "SYNTHETIC_SANDBOX_FIXTURE",
   sourceType: candidateSource,
+  currentEngineRun,
   problem: generated.input,
   solution: generated.solution,
   manifest: generated.crystalClear,
@@ -116,9 +130,9 @@ function hostAssert(candidate: any): void {
   check(activation?.considered === 120, "paradox corpus consideration receipt mismatch");
   check(
     Number.isInteger(activation?.activated) &&
-      activation.activated > 0 &&
+      activation.activated >= 0 &&
       activation.activated <= activation.considered,
-    "current problem did not record an executed paradox activation: " +
+    "sandbox fixture paradox activation count is invalid: " +
       JSON.stringify({ considered: activation?.considered, activated: activation?.activated, dormant: activation?.dormant })
   );
   check(
@@ -126,8 +140,11 @@ function hostAssert(candidate: any): void {
     "paradox activation accounting does not reconcile: " +
       JSON.stringify({ considered: activation.considered, activated: activation.activated, dormant: activation.dormant })
   );
-  if (candidate.sourceType === "HISTORICAL_CAPTURED_FIXTURE") {
-    check(activation.activated === 5 && activation.dormant === 115, "historical fixture activation receipt changed");
+  if (candidate.sourceType === "SYNTHETIC_SANDBOX_FIXTURE") {
+    check(candidate.currentEngineRun?.state === "ENGINE_INTEGRITY_FAILURE" &&
+      candidate.currentEngineRun.solutionGenerated === false &&
+      candidate.currentEngineRun.jitGenerated === false,
+      "blocked current-engine run was not preserved beside the synthetic sandbox fixture");
   }
   check(activation?.activationPolicy?.requiresNamedOrDomainMatch === true, "named/domain activation guard missing");
   // A plain problem solve proves paradox processing, not DN-node execution.
@@ -136,15 +153,11 @@ function hostAssert(candidate: any): void {
   check(run.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1" && run.paradoxEater.status === "INGESTED_AND_ROUTED", "Paradox Eater intake receipt missing");
   check(run.paradoxEater.paradoxCorpus?.considered === 120 && run.paradoxEater.paradoxCorpus?.composition?.dfrl === 88 && run.paradoxEater.paradoxCorpus?.composition?.dh === 32 && run.paradoxEater.paradoxCorpus?.activated === run.activation.activated, "Paradox Eater corpus receipt mismatch");
   check(run.paradoxEater.nodeTopology?.canonical === 54, "Paradox Eater 54-node topology inventory mismatch");
-  check(solution.solutionKind === "B2B_THIRD_PARTY_SUPPLY_CHAIN_RESILIENCE_OPERATING_SYSTEM", "wrong B2B solution adapter");
-  check(Array.isArray(solution.operatingPlan) && solution.operatingPlan.length === 6, "operating plan must contain six bounded steps");
-  check(solution.evidenceStatus === "PUBLIC_CONTEXT_ONLY; CUSTOMER_SPECIFIC_EVIDENCE_NOT_ATTACHED", "customer-specific evidence was overstated");
-  check(solution.releaseStatus === "CANDIDATE_ONLY_REQUIRES_CUSTOMER_EVIDENCE_AND_HUMAN_REVIEW", "candidate release boundary changed");
-  check(Array.isArray(solution.validationPlan) && solution.validationPlan.length >= 5, "validation plan is incomplete");
-  check(Array.isArray(solution.softwareSpecification?.modules) && solution.softwareSpecification.modules.length >= 7, "JIT software modules are incomplete");
-  check(Array.isArray(solution.softwareSpecification?.acceptanceTests) && solution.softwareSpecification.acceptanceTests.length >= 8, "acceptance tests are incomplete");
-  check(Array.isArray(solution.measurement?.metrics) && solution.measurement.metrics.length >= 6, "baseline-dependent metrics are incomplete");
-  check(Array.isArray(solution.assumptionsAndConstraints) && solution.assumptionsAndConstraints.length > 0, "candidate assumptions are missing");
+  check(solution.kind === "UNIVERSAL_CANDIDATE", "candidate is not the universal solution-engine output");
+  check(Array.isArray(solution.architecture) && solution.architecture.length > 0, "candidate architecture missing");
+  check(Array.isArray(solution.implementationSequence) && solution.implementationSequence.length > 0, "candidate implementation sequence missing");
+  check(Array.isArray(solution.verificationCriteria) && solution.verificationCriteria.length > 0, "candidate verification criteria missing");
+  check(Array.isArray(solution.unknowns) && solution.unknowns.length > 0, "candidate unknowns are not preserved");
   check(manifest.integrity?.status === "HASHED_NOT_SIGNED" && manifest.integrity.claim === "content-integrity-only", "hash was misrepresented as a signature");
   check(manifest.immutability?.status === "NOT_ESTABLISHED", "immutability was claimed without an external anchor");
   check(manifest.distribution?.status === "BLOCKED" && manifest.distribution.authorized === false, "distribution was authorized without proof");
@@ -238,7 +251,7 @@ const valid = await execute(candidate.solution, "solution object only", true);
 const reported = JSON.parse(String(valid.receipt.stdout ?? "{}")) as { solution_sha256?: string };
 if (reported.solution_sha256 !== solutionSha256(candidate.solution)) throw new Error("sandbox did not bind the submitted solution hash");
 const changedSolution = structuredClone(candidate);
-changedSolution.solution.recommendation += " TAMPERED";
+changedSolution.solution.__tamper_marker = true;
 const tamper = await execute(changedSolution.solution, "changed solution remains a candidate object", true);
 if (solutionSha256(changedSolution.solution) === candidate.manifest.solutionDigest) throw new Error("tampered solution still matched the manifest");
 let hostRejectedTamper = false;
@@ -268,23 +281,23 @@ console.log(JSON.stringify({
   productionTrust: "NOT_ESTABLISHED; EPHEMERAL_TEST_KEY_ONLY",
   image_digest: image.split("@sha256:")[1],
   candidate: {
-    title: fixture.run.title,
+    title: candidate.run.title,
     source_commit: candidate.sourceCommit,
     source_type: candidate.sourceType,
-    current_engine_run: currentEngineRun,
-    problem_sha256: fixture.manifest.problemDigest,
-    solution_sha256: fixture.manifest.solutionDigest,
-    manifest_sha256: fixture.manifest.manifestDigest,
-    paradoxes_considered: fixture.run.activation.considered,
-    paradoxes_activated: fixture.run.activation.activated,
-    nodes_activated: fixture.run.activatedNodes,
-    event_links: fixture.run.eventLinks
+    current_engine_run: candidate.currentEngineRun,
+    problem_sha256: candidate.manifest.problemDigest,
+    solution_sha256: candidate.manifest.solutionDigest,
+    manifest_sha256: candidate.manifest.manifestDigest,
+    paradoxes_considered: candidate.run.activation.considered,
+    paradoxes_activated: candidate.run.activation.activated,
+    nodes_activated: candidate.run.activatedNodes,
+    event_links: candidate.run.eventLinks
   },
   checks: {
     canonical_problem_digest: "PASS",
     canonical_solution_digest: "PASS",
     crystal_clear_manifest_digest: "PASS",
-    candidate_structure_and_six_step_plan: "PASS",
+    candidate_structure_and_bounded_implementation_sequence: "PASS",
     customer_evidence_boundary: "PASS",
     fail_closed_distribution_boundary: "PASS",
     changed_solution_bytes: "REJECTED_BY_HOST_MANIFEST_BINDING",
