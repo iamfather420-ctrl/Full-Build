@@ -326,8 +326,8 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
   }
   assert.equal(body.catalogExecution?.releaseAuthorization, "BLOCKED");
   assert.equal(body.catalogExecution?.sixthPathway?.status, "ADMITTED");
-  assert.equal(body.catalogExecution?.sixthPathway?.observedNode, "DN-25");
-  assert.equal(body.catalogExecution?.sixthPathway?.observedContract, "DH-P-009");
+  assert.equal(body.catalogExecution?.sixthPathway?.observedNode, "DN-23");
+  assert.equal(body.catalogExecution?.sixthPathway?.observedContract, "DH-P-006");
   if (body.catalogExecution?.status === "NO_CATALOG_TRACK_SELECTED") {
     assert.equal(body.catalogExecution.executedNodeIds.length, 0);
   }
