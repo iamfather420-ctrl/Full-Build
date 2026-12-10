@@ -23,7 +23,7 @@ app.get("/healthz", (_req, res) => {
     status: "ok",
     service: "solvex-kinetic",
     paymentsEnabled: false,
-    buildCommit: process.env.SOLVEX_BUILD_COMMIT ?? process.env.RENDER_GIT_COMMIT ?? null,
+    buildCommit: process.env.RENDER_GIT_COMMIT ?? process.env.SOLVEX_BUILD_COMMIT ?? null,
   });
 });
 
