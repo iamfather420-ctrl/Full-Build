@@ -276,10 +276,12 @@ router.post("/kinetic/jit/execute", (req, res) => {
   }
 });
 
-router.post("/kinetic/solve-node-free", async (req, res) => {
+router.post("/kinetic/solve-node-free", requireTenantSession, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    const submission = coerceUniversalSubmission(req.body);
+    // Tenant scope comes only from the verified session, never from the request body.
+    const tenantId = String(req.tenantClaims?.tenant_id ?? "");
+    const submission = coerceUniversalSubmission({ ...(req.body ?? {}), tenantId });
     const triggerBundle = ingestUniversalTriggers({
       title: submission.title,
       description: submission.description,
