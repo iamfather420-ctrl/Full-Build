@@ -832,3 +832,46 @@ test("Tether Bubble preserves Kinetic resolver-selected paradox IDs", () => {
   assert.deepEqual(resolverActivations, ["DFRL-P-006", "DH-P-027"]);
   assert.equal(network.corpus.activated, 2);
 });
+
+test("private JIT readback hides cross-tenant artifacts behind the same not-found response", async () => {
+  const previousExecution = process.env.SOLVEX_EXECUTION_TOKEN;
+  const previousWorker = process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+  delete process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = "worker-service-test-token-at-least-32-bytes";
+  try {
+    const synthetic = solveUniversally({
+      title: "Tenant isolation synthetic JIT receipt",
+      description: "Synthetic receipt used only to test tenant-bound private artifact readback.",
+      tenantId: "tenant:readback-owner",
+      fixtureClass: "SYNTHETIC",
+    });
+    const owner = await fetch(`${baseUrl}/kinetic/jit/artifacts/${synthetic.problemId}`, {
+      headers: {
+        authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+        "x-solvex-tenant-id": "tenant:readback-owner",
+      },
+    });
+    assert.equal(owner.status, 200);
+
+    const crossTenant = await fetch(`${baseUrl}/kinetic/jit/artifacts/${synthetic.problemId}`, {
+      headers: {
+        authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+        "x-solvex-tenant-id": "tenant:other-tenant",
+      },
+    });
+    const missing = await fetch(`${baseUrl}/kinetic/jit/artifacts/${synthetic.problemId}-absent`, {
+      headers: {
+        authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+        "x-solvex-tenant-id": "tenant:other-tenant",
+      },
+    });
+    assert.equal(crossTenant.status, 404);
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await crossTenant.json(), await missing.json());
+  } finally {
+    if (previousExecution === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousExecution;
+    if (previousWorker === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousWorker;
+  }
+});
