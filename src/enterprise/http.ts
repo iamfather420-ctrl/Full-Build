@@ -7,6 +7,7 @@ import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
 import {
   createEnterpriseSolutionJob,
+  authorizeEnterpriseCustomerTrial,
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
@@ -358,7 +359,7 @@ enterpriseRouter.get("/session", (req, res) => {
     role: principal.role,
     capabilities: {
       problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
-      solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED",
+      solution_job_queue: "CUSTOMER_ACCEPTANCE_FOR_BOUNDED_PRE_PURCHASE_TRIAL; PRODUCTION_RELEASE_REMAINS_SEPARATE",
       worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       solution_generation: "TENANT_SCOPED_ANALYSIS_EXTERNAL_GATES_BLOCK",
       marketplace_orders: "NOT_CONNECTED",
@@ -396,6 +397,86 @@ enterpriseRouter.post("/problems", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "SUBMISSION_NOT_CONFIRMED" });
+  }
+});
+
+/** Customer self-service entry point for a bounded pre-purchase candidate trial. */
+enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (principal.role.toUpperCase() !== "CUSTOMER") {
+    res.status(403).json({ state: "CUSTOMER_TRIAL_ROLE_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.problemId)) {
+    res.status(400).json({ state: "INVALID_PROBLEM_ID" });
+    return;
+  }
+  try {
+    await authorizeEnterpriseCustomerTrial(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.problemId,
+    );
+    const workerReadiness = await probeEnterpriseWorkerReadiness();
+    if (workerReadiness.status !== "CONFIGURED") {
+      res.status(503).json({
+        state: "CUSTOMER_TRIAL_AUTHORIZED_WORKER_NOT_READY",
+        trial_authorized: true,
+        worker_state: "NOT_CONFIGURED",
+        production_release_authorized: false,
+        delivery_authorized: false,
+      });
+      return;
+    }
+    const job = await createEnterpriseSolutionJob(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.problemId,
+    );
+    const workItem = await loadEnterpriseWorkItem(
+      { tenantId: principal.tenantId },
+      String(job.id),
+      "runtime",
+    );
+    if (!workItem) {
+      res.status(503).json({
+        state: "CUSTOMER_TRIAL_QUEUED_WORK_ITEM_UNAVAILABLE",
+        job_id: job.id,
+        production_release_authorized: false,
+        delivery_authorized: false,
+      });
+      return;
+    }
+    const dispatch = createEnterpriseWorkerDispatchToken({
+      tenantId: principal.tenantId,
+      jobId: String(job.id),
+      workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
+    });
+    const execution = await dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id));
+    res.status(200).json({
+      state: "CUSTOMER_TRIAL_DISPATCHED",
+      job_id: job.id,
+      execution,
+      pipeline_stages_initialized: job.initialized_stages,
+      trial_scope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+      production_release_authorized: false,
+      publication_authorized: false,
+      delivery_authorized: false,
+      payments_enabled: false,
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "CUSTOMER_TRIAL_NOT_STARTED", message: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "CUSTOMER_TRIAL_BLOCKED", message: error.message });
+      return;
+    }
+    res.status(503).json({ state: "CUSTOMER_TRIAL_NOT_CONFIRMED" });
   }
 });
 
