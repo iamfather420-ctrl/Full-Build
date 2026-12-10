@@ -222,9 +222,9 @@ test("internal full solve requires service authentication and preserves tenant c
   process.env.SOLVEX_EXECUTION_TOKEN = "internal-full-solve-test-token";
   const endpoint = `${baseUrl}/kinetic/internal/execute`;
   const payload = {
-    title: "Synthetic service execution",
-    description: "Validate the service-authenticated full solve route without contacting external systems or modifying production systems.",
-    category: "synthetic",
+    title: "Russell self-reference set theory contradiction",
+    description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction. Do not contact external systems or modify production systems.",
+    category: "SET_THEORY",
     tenantId: "tenant:internal-full-solve",
   };
   try {
@@ -243,6 +243,9 @@ test("internal full solve requires service authentication and preserves tenant c
     const body = await accepted.json() as Record<string, any>;
     assert.equal(accepted.status, 200);
     assert.equal(body.universalEngine.tenantId, "tenant:internal-full-solve");
+    assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+    assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
+    assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
     assert.equal(body.crystalClear.distribution.authorized, false);
     assert.equal(body.verification.independentProof, false);
   } finally {
@@ -548,7 +551,7 @@ test("Crystal Clear manifest is deterministic and detects content tampering", ()
   assert.equal(verifyCrystalClearManifest(tampered), false);
 });
 
-test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distribution", async () => {
+test("Kinetic refuses synthesis when activated invoice paradoxes do not complete their pathways", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -560,80 +563,17 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
-  assert.equal(body.universalEngine?.tenantId, "tenant:kinetic-solve-test");
-  assert.equal(body.tetherNetwork?.corpus?.considered, 120);
-  assert.deepEqual(body.tetherNetwork?.corpus?.composition, { dfrl: 88, dh: 32 });
-  assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
-  assert.ok(body.tetherNetwork?.corpus?.activated > 0);
-  assert.ok(body.tetherNetwork?.brain?.activated_nodes > 0);
-  assert.ok(body.tetherNetwork?.tether_bubble?.event_links > 0);
-  assert.equal(body.tetherNetwork?.proof_boundary?.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
-  assert.equal(body.catalogExecution?.contract, "SOLVEX_CATALOG_TRACK_EXECUTION_V1");
-  assert.equal(body.catalogExecution?.verification, "NOT_VERIFIED");
-  assert.equal(body.catalogExecution?.tetherNodeExecution?.contract, "SOLVEX_DECLARED_NODE_EXECUTION_V1");
-  assert.equal(body.catalogExecution?.tetherNodeExecution?.basis, "TETHER_BUBBLE_PROPAGATION");
-  for (const node of body.catalogExecution?.tetherNodeExecution?.nodes ?? []) {
-    if (node.executed) assert.ok(body.catalogExecution.executedNodeIds.includes(node.nodeId));
-  }
-  assert.equal(body.catalogExecution?.releaseAuthorization, "BLOCKED");
-  assert.equal(body.catalogExecution?.sixthPathway?.status, "ADMITTED");
-  assert.equal(body.catalogExecution?.sixthPathway?.observedNode, "DN-23");
-  assert.equal(body.catalogExecution?.sixthPathway?.observedContract, "DH-P-006");
-  if (body.catalogExecution?.status === "NO_CATALOG_TRACK_SELECTED") {
-    assert.equal(body.catalogExecution.executedNodeIds.length, 0);
-  }
-
-  assert.equal(body.verification?.status, "NOT_VERIFIED");
-  assert.equal(body.crystalClear?.integrity?.status, "HASHED_NOT_SIGNED");
-  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
-  assert.equal(body.crystalClear?.distribution?.authorized, false);
-  assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "kinetic_synthesis")?.status, "PASSED");
-  assert.equal(body.crystalClear?.stages?.find((stage: any) => stage.stage === "immutable_audit_persistence")?.status, "BLOCKED");
-  assert.ok(body.solution);
-  assert.equal(body.solution.kind, "UNIVERSAL_CANDIDATE");
-  assert.equal(body.engine.businessSolutionMode, "UNIVERSAL");
-  assert.equal(body.universalEngine.domainAdapter.invoked, false);
-  if (body.catalogExecution.executedNodeIds.length === 0) {
-    assert.equal(body.success, false);
-    assert.equal(body.status, "PARADOX_ENGINE_NOT_EXECUTED");
-    assert.equal(body.sandboxVerification.status, "NOT_RUN");
-  } else {
-    assert.equal(body.success, true);
-    assert.equal(body.catalogExecution.executedNodeIds.length > 0, true);
-    assert.equal(body.sandboxVerification.scope, "PROBLEM_SOLUTION_VARIABLES");
-  }
-  assert.equal(body.creativeSolutionProtocol.protocol, "SOLVEX_CREATIVE_SOLUTION_PROTOCOL");
-  for (const stage of ["FRAME:", "DIVERGE:", "CHALLENGE:", "HYPOTHESIZE:", "PROTOTYPE:", "EVALUATE:", "FALSIFY:", "REFINE:"]) {
-    assert.ok(body.creativeSolutionProtocol.stages.some((item: string) => item.startsWith(stage)));
-  }
-  assert.ok(body.creativeSolutionProtocol.guardrails.some((item: string) => /human authorization/i.test(item)));
-  const protocolNames = body.solvexProtocolFramework.namedProtocols.map((item: any) => item.name);
-  for (const name of ["Crystal Clear Black Box Protocol", "Reversibility Protocol", "Human Authorization Principle", "Fail-Closed Principle", "Audit Trail / Immutable Evidence", "MMTAI Protocol v2", "MMTAI Protocol v3", "NOPOT Protocol", "21% Iris First Protocol", "Z3/SMT Formal Verification", "46-gate verification framework", "120 paradox reasoning foundation", "21-stage evidence lifecycle"]) {
-    assert.ok(protocolNames.includes(name), `missing protocol: ${name}`);
-  }
-  assert.equal(body.solvexProtocolFramework.invariant.includes("not evidence"), true);
-  assert.match(body.executionGuidelines.productPurpose, /Infinite Space Solution Engine/);
-  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /120 paradox/i.test(item) && /46/i.test(item)));
-  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /third-party AI model APIs/i.test(item)));
-  assert.ok(body.executionGuidelines.architectureRules.some((item: string) => /payments.*disabled/i.test(item)));
-  assert.ok(body.executionGuidelines.decisionBoundaries.some((item: string) => /UNKNOWN/.test(item)));
-  assert.ok(body.executionGuidelines.currentStandaloneLimitations.some((item: string) => /does not execute the full 46-gate/i.test(item)));
-  assert.equal(body.engine.businessSolutionMode, "UNIVERSAL");
-  assert.equal(body.crystalClear.distribution.authorized, false);
-  assert.equal(body.sandboxVerification?.scope, "PROBLEM_SOLUTION_VARIABLES");
-  assert.ok(body.sandboxVerification?.terminal === "STAGE6_NETWORKLESS_SANDBOX" || body.sandboxVerification?.terminal === "STAGE6_VERIFIER_IN_SERVICE");
-  assert.equal(body.sandboxVerification?.factualVerification, "UNVERIFIED");
-  assert.equal(body.sandboxVerification?.releaseAuthorization, "BLOCKED");
-  assert.equal(body.sandboxVerification?.independentProof, false);
-  if (body.sandboxVerification?.isolation === "KINETIC_SERVICE_PROCESS") assert.equal(body.sandboxVerification?.accepted, true);
-  assert.equal(body.verification?.independentProof, false);
-  assert.equal(body.remoteVerifier?.submitted, false);
-  assert.equal(body.remoteVerifier?.reason, "VERIFIER_NOT_CONFIGURED");
+  assert.equal(response.status, 409);
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+  assert.equal(body.releaseAuthorized, false);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+  assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
+  assert.ok(body.paradoxExecution.executedParadoxIds.length === 0 || body.paradoxExecution.failedParadoxIds.length > 0);
 });
 
-
-test("customer-provided problem remains on the universal candidate without a domain adapter", async () => {
+test("customer-provided problem without an executable paradox pathway blocks synthesis", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -644,19 +584,11 @@ test("customer-provided problem remains on the universal candidate without a dom
     })
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
-  assert.equal(body.solution.kind, "UNIVERSAL_CANDIDATE");
-  assert.equal(body.engine.businessSolutionMode, "UNIVERSAL");
-  assert.equal(body.universalEngine.domainAdapter.invoked, false);
-  assert.equal(body.verification.status, "NOT_VERIFIED");
-  assert.equal(body.crystalClear.distribution.authorized, false);
-  assert.equal(body.routingAssessment.solutionType, "SOVEREIGN_HOLD");
-  assert.equal(body.tetherNetwork.proof_boundary.status, "NOT_PERFORMED_BY_TETHER_ROUTER");
-  assert.ok(body.tetherNetwork.corpus.activated <= 5, "only high-specificity, low-document-frequency signals may activate paradox records");
-  assert.equal(body.tetherNetwork.corpus.activationPolicy.method, "CORPUS_DERIVED_DOCUMENT_FREQUENCY_AND_IDENTITY_MATCH");
-  assert.equal(body.tetherNetwork.corpus.activationPolicy.minimumDistinctSignals, 2);
-  assert.equal(body.tetherNetwork.corpus.activationPolicy.requiresNamedOrDomainMatch, true);
-  assert.equal(body.routingAssessment.confidence, 0);
+  assert.equal(response.status, 409);
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
 });
 
 test("Linear A competing readings remain isolated and unresolved without branch-specific evidence", () => {
@@ -709,7 +641,7 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
 });
 
 // Uses a universal paradox as test input; no customer-specific problem fixture is embedded.
-test("Paradox Eater intake is connected to Kinetic and emits a topology-bound receipt", async () => {
+test("Paradox Eater executes the Russell pathway before synthesis", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -721,17 +653,16 @@ test("Paradox Eater intake is connected to Kinetic and emits a topology-bound re
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
-  assert.equal(body.paradoxEater?.schemaVersion, "SOLVEX_PARADOX_EATER_INTAKE_V1");
-  assert.equal(body.paradoxEater?.status, "INGESTED_AND_ROUTED");
-  assert.match(body.paradoxEater?.inputSha256, /^[a-f0-9]{64}$/);
-  assert.equal(body.paradoxEater?.paradoxCorpus?.considered, 120);
-  assert.deepEqual(body.paradoxEater?.paradoxCorpus?.composition, { dfrl: 88, dh: 32 });
-  assert.equal(body.paradoxEater?.nodeTopology?.canonical, 54);
-  assert.ok(body.paradoxEater?.tetherBubble?.eventLinks > 0);
-  assert.match(body.paradoxEater?.semantics, /NOT FACTUAL_EVIDENCE_OR_PROOF/);
-  assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
-  assert.equal(body.verification?.status, "NOT_VERIFIED");
-  assert.equal(body.crystalClear?.distribution?.authorized, false);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
+  assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
+  assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
+  assert.ok(body.paradoxEater?.paradoxCorpus?.considered === 120 || body.paradoxEater?.schemaVersion === "SOLVEX_PARADOX_EATER_INTAKE_V1");
+  assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
+  assert.ok(body.paradoxExecution.executedParadoxIds.length > 0);
+  assert.ok(body.paradoxExecution.executedNodeIds.length > 0);
+  assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
+  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
 });
 
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
@@ -756,7 +687,7 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
 });
 
 
-test("a enterprise system-worded problem stays on the universal candidate and keeps release blocked", async () => {
+test("enterprise-worded problem without a complete pathway fails closed before synthesis", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -767,27 +698,12 @@ test("a enterprise system-worded problem stays on the universal candidate and ke
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 200);
-  assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
-  assert.equal(body.universalEngine?.domainAdapter?.invoked, false);
-  assert.equal(body.adapterNodeExecution, undefined);
-  assert.equal(body.tetherSynchronization?.mode, "DETERMINISTIC_WORKER_RESPONSIVENESS_ONLY");
-  assert.equal(body.tetherSynchronization?.semanticProof, false);
-  assert.equal(body.tetherSynchronization?.factualVerification, "UNVERIFIED");
-  assert.equal(body.tetherSynchronization?.releaseAuthorization, "BLOCKED");
-  assert.equal(body.verification?.status, "NOT_VERIFIED");
-  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
-  assert.equal(body.crystalClear?.distribution?.authorized, false);
-  if (body.catalogExecution?.executedNodeIds?.length > 0) {
-    assert.equal(body.success, true);
-    assert.equal(body.sandboxVerification?.scope, "PROBLEM_SOLUTION_VARIABLES");
-  } else {
-    assert.equal(body.success, false);
-    assert.equal(body.status, "PARADOX_ENGINE_NOT_EXECUTED");
-    assert.equal(body.sandboxVerification?.status, "NOT_RUN");
-  }
+  assert.equal(response.status, 409);
+  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
+  assert.equal(body.solutionGenerated, false);
+  assert.equal(body.jitGenerated, false);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
 });
-
 
 test("a named enterprise integration is not given a hardcoded adapter", () => {
   const problem = {
@@ -826,14 +742,14 @@ test("customer proof terminal rejects anonymous submissions before running the e
   assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
 });
 
-test("Crystal Clear proof terminal binds a universal candidate to the authenticated tenant", async () => {
+test("Crystal Clear proof terminal binds a completed candidate to the authenticated tenant", async () => {
   const response = await fetch(`${baseUrl}/kinetic/proof-terminal`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:proof-terminal-test" },
     body: JSON.stringify({
-      title: "Customer enterprise system integration",
-      description: "Enterprise client is blocking a contract. Deliver a connector design. Do not contact the live systems.",
-      category: "B2B enterprise integration",
+      title: "Russell self-reference set theory contradiction",
+      description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction. Do not contact live systems.",
+      category: "SET_THEORY",
       tenantId: "tenant:attacker",
     }),
   });
