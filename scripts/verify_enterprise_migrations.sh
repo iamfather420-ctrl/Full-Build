@@ -20,11 +20,47 @@ if [[ ! "$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL" =~ ^postgres(ql)?://[^/@
   exit 2
 fi
 host="${BASH_REMATCH[3]}"
-endpoint_id="${host%%.*}"
-endpoint_id="${endpoint_id%-pooler}"
-echo "Detected disposable migration endpoint ID: ${endpoint_id}; expected: ${SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID}"
-if [[ "$host" != *.neon.tech || "$endpoint_id" != "$SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID" ]]; then
+raw_label="${host%%.*}"
+endpoint_id="${raw_label%-pooler}"
+public_auth_fallback_endpoint_id="ep-mute-block-axvy7jjd"
+neon_host=no
+[[ "$host" == *.neon.tech ]] && neon_host=yes
+pooler_label=no
+[[ "$raw_label" == *-pooler ]] && pooler_label=yes
+pin_match=no
+[[ "$neon_host" == yes && "$endpoint_id" == "$SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID" ]] && pin_match=yes
+auth_fallback=no
+[[ "$endpoint_id" == "$public_auth_fallback_endpoint_id" ]] && auth_fallback=yes
+
+print_endpoint_attestation() {
+  echo "migration_host_is_neon_tech=${neon_host}"
+  echo "migration_label_has_pooler_suffix=${pooler_label}"
+  echo "migration_endpoint_pin=${SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID}"
+  echo "migration_endpoint_matches_pin=${pin_match}"
+  echo "migration_endpoint_is_public_auth_fallback=${auth_fallback}"
+  if [[ "$neon_host" == yes ]]; then
+    echo "migration_endpoint_id=${endpoint_id}"
+  else
+    echo "migration_endpoint_id=withheld_non_neon_host"
+  fi
+}
+
+if [[ "${1:-}" == "--attest-endpoint-only" ]]; then
+  print_endpoint_attestation
+  exit 0
+elif [[ -n "${1:-}" ]]; then
+  echo "Unknown argument." >&2
+  exit 2
+fi
+
+if [[ "$auth_fallback" == yes ]]; then
+  echo "BLOCKED: migration URL endpoint is the public Neon Auth fallback branch. Enterprise migrations were not applied." >&2
+  print_endpoint_attestation >&2
+  exit 2
+fi
+if [[ "$neon_host" != yes || "$pin_match" != yes ]]; then
   echo "BLOCKED: migration endpoint does not match the pinned disposable endpoint." >&2
+  print_endpoint_attestation >&2
   exit 2
 fi
 command -v psql >/dev/null || { echo "psql is required." >&2; exit 2; }
