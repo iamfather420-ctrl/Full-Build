@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { FileLearningBubbleStore } from './FileLearningBubbleStore';
 import { LearningBubbleRegistry, type LearningBubbleInput } from './LearningBubbleRegistry';
-import { paradoxSolverEdges } from './ParadoxPathway';
+import { EXECUTABLE_PARADOXES, paradoxSolverEdges } from './ParadoxPathway';
 import { runTetherSession } from './TetherSession';
 import { DaisySubsystemExecutors } from '../nodes/DaisySubsystemExecutors';
 import { compareToCanonical, DRIFT_CANONICAL_SHA256 } from '../nodes/driftCheck';
@@ -69,10 +69,11 @@ test('a verified bubble records a new paradox result and refuses a no-op revisio
   assert.throws(() => registry.revise(created.bubble_id, eligibleInput('Russell is contradictory under naive comprehension.', ['source-hash', 'THM-RUSSELL-01'])));
 });
 
-test('tether runs the resolution node and all six catalog paradox solvers', async () => {
+test('tether runs all six canonical DH pathways including Grelling-Nelson and Curry', async () => {
   const executors = new DaisySubsystemExecutors();
   const edges = paradoxSolverEdges();
   assert.equal(edges.length, 6);
+  assert.deepEqual(EXECUTABLE_PARADOXES.map(item => item.paradoxCode), ['DH-P-001', 'DH-P-002', 'DH-P-003', 'DH-P-004', 'DH-P-005', 'DH-P-006']);
   const session = await runTetherSession({
     edges,
     start: 'DN-20',
@@ -87,6 +88,12 @@ test('tether runs the resolution node and all six catalog paradox solvers', asyn
     assert.equal(result.status, 'SUCCESS', nodeId);
     assert.equal(result.evidence.solver_result ?? result.evidence.result, 'unsat');
   }
+  const sixthPath = await executors.executeNode('DN-23');
+  assert.equal(sixthPath.status, 'SUCCESS');
+  assert.deepEqual(sixthPath.evidence.paradox_ids, ['DH-P-005', 'DH-P-006']);
+  assert.equal(sixthPath.evidence.grelling_result, 'unsat');
+  assert.equal(sixthPath.evidence.curry_result, 'unsat');
+  assert.equal(sixthPath.evidence.independent_verification, true);
   const twoGenerals = await executors.executeNode('DN-45');
   assert.equal(twoGenerals.status, 'SUCCESS');
   assert.equal(twoGenerals.evidence.paradox_id, 'DH-P-015');

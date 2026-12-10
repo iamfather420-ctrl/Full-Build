@@ -12,6 +12,7 @@ import { PayPalAdapter } from '../payments/PayPalAdapter';
 import { NeonStore } from '../database/NeonPersistence';
 import { CrystalClearBox } from '../audit/CrystalClearBox';
 import { Z3FormalProofEngine } from '../proofs/Z3FormalProofEngine';
+import { DHFormalVerifier } from '../proofs/DHFormalVerifier';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
 import { REAL_32_DH_FORMAL_REGISTRY } from '../data/dhParadoxFormalRegistry';
 import { AuthService } from '../auth/AuthService';
@@ -586,19 +587,44 @@ export class DaisySubsystemExecutors {
         };
       }
 
-      // 23. DN-23: Curry Implication Contraction Guard
+      // 23. DN-23: Grelling-Nelson + Curry canonical self-reference verifier
       case 'DN-23': {
+        const contracts = ['DH-P-005', 'DH-P-006'].map((caseId) => {
+          const contract = AUTHORITATIVE_32_DH_CONTRACTS.find((item) => item.case_id === caseId);
+          if (!contract) throw new Error(`Authoritative ${caseId} contract is unavailable.`);
+          return contract;
+        });
         const z3 = Z3FormalProofEngine.getInstance();
-        const res = await z3.proveCatalogTheorem('THM-CURRY-04');
+        const independent = DHFormalVerifier.getInstance();
+        const results = [];
+        for (const contract of contracts) {
+          const primary = await z3.executeSmtVerification(
+            contract.case_id, contract.name, contract.domain, contract.formal_proposition,
+            contract.z3_smt_assertion, contract.expected_result,
+            `Z3 executed the authoritative ${contract.case_id} contract.`
+          );
+          const independentResult = await independent.executeInFreshZ3Context(contract.z3_smt_assertion);
+          results.push({
+            paradox_id: contract.case_id, name: contract.name,
+            primary_result: primary.solver_result, primary_receipt_sha256: primary.certificate_sha256,
+            independent_result: independentResult.result, independent_solver_version: independentResult.solver_version,
+            verified: primary.proved && independentResult.result === contract.expected_result
+          });
+        }
+        const passed = results.length === 2 && results.every((item) => item.verified);
+        const curry = results.find((item) => item.paradox_id === 'DH-P-006');
+        const grelling = results.find((item) => item.paradox_id === 'DH-P-005');
         return {
-          node_id: 'DN-23',
-          name: 'Curry Implication Contraction Guard',
-          category: 'LOGIC_SOLVER',
-          executed: true,
-          claim_scope: 'MODEL',
-          status: res.proved ? 'SUCCESS' : 'FAIL_CLOSED',
-          duration_ms: performance.now() - start,
-          evidence: { theorem: 'THM-CURRY-04', result: res.solver_result }
+          node_id: 'DN-23', name: 'Grelling-Nelson and Curry Canonical Self-Reference Verifier',
+          category: 'LOGIC_SOLVER', executed: true, claim_scope: 'MODEL',
+          status: passed ? 'SUCCESS' : 'FAIL_CLOSED', duration_ms: performance.now() - start,
+          evidence: {
+            paradox_ids: ['DH-P-005', 'DH-P-006'],
+            grelling_result: grelling?.primary_result ?? 'MISSING',
+            curry_result: curry?.primary_result ?? 'MISSING',
+            theorem: 'THM-CURRY-04', result: curry?.primary_result ?? 'MISSING',
+            independent_verification: passed, contract_results: results
+          }
         };
       }
 
