@@ -1,0 +1,28 @@
+name: Universal JIT Sandbox Smoke Test
+on:
+  pull_request:
+    paths:
+      - "artifacts/api-server/src/lib/universal-solution-engine.ts"
+      - "artifacts/api-server/src/lib/universal-solution-engine.test.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/universal-jit-smoke.yml"
+  push:
+    branches: [main]
+    paths:
+      - "artifacts/api-server/src/lib/universal-solution-engine.ts"
+      - "artifacts/api-server/src/lib/universal-solution-engine.test.ts"
+      - "package.json"
+      - "bun.lock"
+jobs:
+  jit-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Generate and execute tenant-bound JIT validator in restricted local sandbox
+        run: bun run test:universal-engine
