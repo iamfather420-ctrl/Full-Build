@@ -55,8 +55,11 @@ export function NeonAuthPages() {
   const [notice, setNotice] = useState("");
 
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
-  // Only continue an OAuth authorization when this page was opened with an OAuth request.
+  // Resume only an explicit OAuth request or the callback from a user-started
+  // Google sign-in. A pre-existing Neon session must not silently sign a visitor
+  // into the SOLVEX workspace merely because they opened the sign-in page.
   const hasOAuthRequest = params.has("client_id") && params.has("redirect_uri");
+  const isAuthCallback = params.get("solvex_auth_callback") === "1";
   // Neon's shared Google OAuth credentials are development-only. Enable the
   // button only after a production Google OAuth client is configured in Neon.
   const googleSignInEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === "true";
@@ -111,9 +114,9 @@ export function NeonAuthPages() {
         // Signed-out visitors remain on the login form.
       }
     };
-    // Resume every authenticated identity into the same SOLVEX authorization
-    // handoff. The API server still verifies the tenant before granting access.
-    if (!isConsent) void resume();
+    // Resume only an explicit OAuth request or the callback from a Google
+    // sign-in initiated on this page. Direct visits always show the sign-in form.
+    if (!isConsent && (hasOAuthRequest || isAuthCallback)) void resume();
     if (isConsent) {
       const clientId = params.get("client_id") ?? "";
       if (!clientId) {
@@ -136,6 +139,7 @@ export function NeonAuthPages() {
     try {
       const callback = new URL(window.location.href);
       if (organizationName.trim()) callback.searchParams.set("solvex_workspace", organizationName.trim());
+      callback.searchParams.set("solvex_auth_callback", "1");
       const result = await auth.signIn.social({
         provider: "google",
         // Preserve the OAuth authorization request and optional first-workspace
