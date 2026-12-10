@@ -38,10 +38,16 @@ jobs:
             exit 2
           fi
       - name: Execute networkless node-free acceptance
+        env:
+          SOLVEX_EXECUTION_TOKEN: ${{ secrets.SOLVEX_EXECUTION_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "$SOLVEX_EXECUTION_TOKEN" ]; then
+            echo "BLOCKED: SOLVEX_EXECUTION_TOKEN GitHub Actions secret is not configured."
+            exit 2
+          fi
           base="https://solvex-kinetic-120-clone.onrender.com"
-          code="$(curl -sS --max-time 60 -o acceptance.json -w '%{http_code}' -X POST "$base/kinetic/solve-node-free" -H 'content-type: application/json' --data '{"title":"Conflicting enterprise measurements","description":"Two independent observations report incompatible values for the same operating measurement. Preserve uncertainty, identify the evidence needed to distinguish the readings, and propose a reversible test. Do not contact external systems or execute production changes.","category":"customer-provided"}')"
+          code="$(curl -sS --max-time 60 -o acceptance.json -w '%{http_code}' -X POST "$base/kinetic/internal/solve-node-free" -H 'content-type: application/json' -H "authorization: Bearer $SOLVEX_EXECUTION_TOKEN" --data '{"title":"Conflicting enterprise measurements","description":"Two independent observations report incompatible values for the same operating measurement. Preserve uncertainty, identify the evidence needed to distinguish the readings, and propose a reversible test. Do not contact external systems or execute production changes.","category":"customer-provided","tenantId":"tenant:deployed-acceptance"}')"
           echo "acceptance_http=${code}"
           if [ "$code" != "200" ]; then
             echo "BLOCKED: deployed node-free acceptance did not return 200."

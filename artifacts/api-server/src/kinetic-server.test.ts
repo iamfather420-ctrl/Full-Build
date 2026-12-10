@@ -23,6 +23,24 @@ after(async () => {
   await shutdownWorkerPool();
 });
 
+test("healthz prefers the active Render deployment SHA over a static fallback", async () => {
+  const previousRenderCommit = process.env.RENDER_GIT_COMMIT;
+  const previousStaticCommit = process.env.SOLVEX_BUILD_COMMIT;
+  process.env.RENDER_GIT_COMMIT = "render-deployment-sha";
+  process.env.SOLVEX_BUILD_COMMIT = "stale-static-sha";
+  try {
+    const response = await fetch(`${baseUrl}/healthz`);
+    const body = await response.json() as Record<string, unknown>;
+    assert.equal(response.status, 200);
+    assert.equal(body.buildCommit, "render-deployment-sha");
+  } finally {
+    if (previousRenderCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
+    else process.env.RENDER_GIT_COMMIT = previousRenderCommit;
+    if (previousStaticCommit === undefined) delete process.env.SOLVEX_BUILD_COMMIT;
+    else process.env.SOLVEX_BUILD_COMMIT = previousStaticCommit;
+  }
+});
+
 test("universal connector preview route refuses unauthenticated requests without contacting external systems", async () => {
   const response = await fetch(`${baseUrl}/kinetic/universal-connector/preview`, {
     method: "POST",
@@ -173,6 +191,107 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   assert.equal(body.release.productionExecution, "NOT_AUTHORIZED");
   assert.equal(body.jitProofTerminal.independentCustomerProof, false);
   assert.ok(["PROOF_PASSED", "PROOF_FAILED"].includes(body.jitProofTerminal.terminalStatus));
+});
+
+test("public node-free solve does not accept the internal service token as customer authentication", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-only-test-token";
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer internal-only-test-token",
+      },
+      body: JSON.stringify({
+        title: "Public route must remain OIDC-only",
+        description: "A service token must not be accepted as a browser tenant session.",
+        tenantId: "tenant:attacker",
+      }),
+    });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
+test("internal node-free solve requires service authentication and binds the tenant", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-solve-test-token";
+  const endpoint = `${baseUrl}/kinetic/internal/solve-node-free`;
+  const payload = {
+    title: "Internal service solve",
+    description: "Synthetic node-free service test. Do not contact external systems or execute production changes.",
+    category: "customer-provided",
+    tenantId: "tenant:internal-solve-test",
+  };
+  try {
+    const anonymous = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(anonymous.status, 401);
+
+    const invalidToken = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer wrong-token" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(invalidToken.status, 401);
+
+    const missingTenant = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer internal-solve-test-token" },
+      body: JSON.stringify({ ...payload, tenantId: "" }),
+    });
+    assert.equal(missingTenant.status, 400);
+
+    const accepted = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer internal-solve-test-token" },
+      body: JSON.stringify(payload),
+    });
+    const body = await accepted.json() as Record<string, any>;
+    assert.equal(accepted.status, 200);
+    assert.equal(body.universalEngine.tenantId, "tenant:internal-solve-test");
+    assert.equal(body.executionMode, "NODE_FREE_UNIVERSAL_TRIGGER_MODE");
+    assert.equal(body.release.productionExecution, "NOT_AUTHORIZED");
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
+test("internal problem receipt readback requires service authentication and tenant ownership", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-readback-test-token";
+  const solved = solveUniversally({
+    title: "Internal readback test",
+    description: "Synthetic test receipt for the service-only tenant-scoped readback endpoint.",
+    tenantId: "tenant:internal-readback-owner",
+    fixtureClass: "SYNTHETIC",
+  });
+  const endpoint = `${baseUrl}/kinetic/internal/problems/${solved.problemId}`;
+  const headers = { authorization: "Bearer internal-readback-test-token", "x-solvex-tenant-id": "tenant:internal-readback-owner" };
+  try {
+    const anonymous = await fetch(endpoint);
+    assert.equal(anonymous.status, 401);
+
+    const otherTenant = await fetch(endpoint, {
+      headers: { ...headers, "x-solvex-tenant-id": "tenant:internal-readback-other" },
+    });
+    assert.equal(otherTenant.status, 404);
+
+    const owner = await fetch(endpoint, { headers });
+    assert.equal(owner.status, 200);
+    assert.equal((await owner.json()).tenantId, "tenant:internal-readback-owner");
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
 });
 
 test("node-free Kinetic solve rejects anonymous callers before running the paradox engine", async () => {
