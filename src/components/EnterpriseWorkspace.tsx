@@ -354,12 +354,12 @@ export function EnterpriseWorkspace() {
                         <button onClick={() => void acceptProblem(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-50">{busyProblemId === problem.id ? "Recording review…" : "Record optional review"}</button>
                       </div>
                     )}
-                    {!problem.solution_job_id &&
+                    {(!problem.solution_job_id || problem.solution_job_status === "QUEUED") &&
                       (isReviewer || problem.submitted_by === session?.user_id) &&
                       ["RECEIVED", "IN_REVIEW", "QUEUED"].includes(problem.status) && (
                       <div className="mt-5 border-t border-slate-800 pt-4">
                         <p className="text-xs text-slate-400">The submitter can start a sandbox test directly. If the isolated worker is unavailable, the job remains queued; no purchase, publication, delivery, or production authority is granted.</p>
-                        <button onClick={() => void queueSolution(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busyProblemId === problem.id ? "Starting test…" : "Start self-service sandbox test"}</button>
+                        <button onClick={() => void queueSolution(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{busyProblemId === problem.id ? "Starting test…" : problem.solution_job_id ? "Retry sandbox dispatch" : "Start self-service sandbox test"}</button>
                       </div>
                     )}
                   </article>
