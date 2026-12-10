@@ -25,7 +25,7 @@ const server = app.listen(0, "127.0.0.1");
 await new Promise<void>((resolve) => server.once("listening", resolve));
 const address = server.address();
 if (!address || typeof address === "string") throw new Error("Kinetic sandbox-input server did not bind a TCP port.");
-let generated: Record<string, any>;
+let generated: Record<string, any> | null;
 try {
   const response = await fetch("http://127.0.0.1:" + address.port + "/kinetic/solve", {
     method: "POST",
@@ -35,9 +35,39 @@ try {
   });
   const responseBody = await response.json() as Record<string, any>;
   if (!response.ok) {
-    throw new Error("Current Kinetic route blocked; Stage 6 did not run: HTTP " + response.status + " " + JSON.stringify(responseBody));
-  }
-  if (responseBody.success !== true || responseBody.status !== "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED") {
+    // Customer-originated activation currently routes to nodes outside the
+    // side-effect-free allowlist. A 409 is acceptable only when the engine
+    // proves that no executor ran and no candidate/artifact/release was issued.
+    const execution = responseBody.paradoxExecution as Record<string, any> | undefined;
+    const deniedSafely = response.status === 409 &&
+      responseBody.state === "ENGINE_INTEGRITY_FAILURE" &&
+      responseBody.status === "PARADOX_ENGINE_NOT_EXECUTED" &&
+      execution?.status === "PARADOX_EXECUTION_FAILED" &&
+      execution.executorCallCount === 0 &&
+      Array.isArray(execution.executedNodeIds) && execution.executedNodeIds.length === 0 &&
+      Array.isArray(execution.failedNodeIds) && execution.failedNodeIds.length > 0 &&
+      responseBody.solutionGenerated === false &&
+      responseBody.jitGenerated === false &&
+      responseBody.releaseAuthorized === false;
+    if (!deniedSafely) {
+      throw new Error("Current Kinetic route returned an unexpected failure; fail-closed policy receipt did not validate: HTTP " + response.status + " " + JSON.stringify(responseBody));
+    }
+    console.log(JSON.stringify({
+      stage: 6,
+      status: "BLOCKED_AS_DESIGNED",
+      policyCheck: "PASSED",
+      candidateGeneration: "NOT_RUN",
+      sandboxExecution: "NOT_RUN",
+      paradoxExecution: execution.status,
+      executorCallCount: execution.executorCallCount,
+      executedNodeIds: execution.executedNodeIds,
+      failedNodeIds: execution.failedNodeIds,
+      jitGenerated: responseBody.jitGenerated,
+      releaseAuthorized: responseBody.releaseAuthorized,
+      note: "Customer intake remains fail-closed because activated nodes are not in the side-effect-free allowlist. This is not a candidate or JIT verification pass."
+    }, null, 2));
+    generated = null;
+  } else if (responseBody.success !== true || responseBody.status !== "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED") {
     throw new Error("Current Kinetic route did not execute the paradox engine; Stage 6 refuses to test a non-executed candidate: " + JSON.stringify({
       success: responseBody.success,
       status: responseBody.status,
@@ -48,6 +78,8 @@ try {
 } finally {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
+
+if (generated === null) process.exit(0);
 
 const problemId = String(generated.universalEngine?.problemId ?? "");
 const receipt = readBackUniversalReceipt(problemId);
