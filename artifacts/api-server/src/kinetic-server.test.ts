@@ -444,9 +444,9 @@ test("dedicated enterprise worker token authorizes execute and tenant-bound arti
       method: "POST",
       headers,
       body: JSON.stringify({
-        title: "Synthetic enterprise worker execution",
-        description: "Synthetic route test; no customer system or production side effect is contacted.",
-        category: "business",
+        title: "Enterprise late-invoice cash-flow pressure",
+        description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
+        category: "b2b-cash-flow",
         tenantId: "tenant:worker-route-test",
       }),
     });
