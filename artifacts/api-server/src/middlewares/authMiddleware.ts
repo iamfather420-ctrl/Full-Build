@@ -100,6 +100,7 @@ export async function authMiddleware(
     let claims = refreshed.tenant_token
       ? await verifyOidcTenantToken(refreshed.tenant_token)
       : null;
+    let persistTenantClaims = false;
     if (claims && claims.user_id !== refreshed.user.id) claims = null;
 
     if (!claims) {
@@ -127,10 +128,14 @@ export async function authMiddleware(
       };
       refreshed.tenant_token = identity.signed_token;
       claims = refreshed.tenant_claims;
+      persistTenantClaims = true;
     } else {
       refreshed.tenant_claims = claims;
     }
-    await updateSession(sid, refreshed);
+    // A valid signed tenant token is self-contained until its 15-minute expiry.
+    // Avoid a write to the shared auth database on every API request; persist only
+    // when this request had to resolve and issue a fresh tenant identity.
+    if (persistTenantClaims) await updateSession(sid, refreshed);
     req.user = refreshed.user;
     req.tenantClaims = refreshed.tenant_claims;
     req.tenantToken = refreshed.tenant_token;
