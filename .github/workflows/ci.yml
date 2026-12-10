@@ -44,6 +44,8 @@ jobs:
         run: bun run test:independent-verifier
       - name: Standalone Kinetic intake and synthesis workflow tests
         run: bun run test:kinetic
+      - name: Tenant-authenticated universal problem intake and readback tests
+        run: bun run test:universal-engine
       - name: Build and publish digest-pinned Stage 6 sandbox
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
