@@ -14,6 +14,7 @@ import {
   loadEnterpriseWorkItem,
   getEnterpriseCustomerEvidence,
   isEnterpriseSolutionReviewer,
+  isEnterpriseCustomerTrialSubmitter,
   reviewEnterpriseProblem,
   reviewEnterpriseSolutionJob,
   validateEnterpriseReview,
@@ -408,7 +409,7 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
     res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
     return;
   }
-  if (principal.role.toUpperCase() !== "CUSTOMER") {
+  if (!isEnterpriseCustomerTrialSubmitter(principal.role)) {
     res.status(403).json({ state: "CUSTOMER_TRIAL_ROLE_REQUIRED" });
     return;
   }
