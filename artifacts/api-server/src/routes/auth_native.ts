@@ -28,6 +28,9 @@ function setSessionCookie(res: Response, sid: string) {
 function setOidcCookie(res: Response, name: string, value: string) {
   res.cookie(name, value, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: OIDC_COOKIE_TTL });
 }
+function clearOidcCookie(res: Response, name: string) {
+  res.clearCookie(name, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+}
 function getSafeReturnTo(value: unknown): string {
   return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/workspace";
 }
@@ -89,7 +92,7 @@ router.get("/callback", async (req: Request, res: Response) => {
       hasExpectedState: Boolean(expectedState),
     }, "OIDC callback missing browser state cookies");
     for (const name of ["code_verifier", "nonce", "state", "return_to"]) {
-      res.clearCookie(name, { path: "/" });
+      clearOidcCookie(res, name);
     }
     res.status(400).send("Sign-in expired because the browser did not return the login state cookies. Close this tab and start sign-in again.");
     return;
@@ -181,7 +184,7 @@ router.get("/logout", async (req: Request, res: Response) => {
   } catch (error) {
     // Never leave the browser holding a usable SOLVEX session cookie just
     // because the shared session store could not be reached.
-    res.clearCookie(SESSION_COOKIE, { path: "/" });
+    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
     req.log?.error({ err: error, requestId: req.id }, "SOLVEX session revocation failed during logout");
   }
 
