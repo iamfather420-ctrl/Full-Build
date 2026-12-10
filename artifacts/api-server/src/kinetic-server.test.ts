@@ -430,6 +430,10 @@ test("customer-provided problem remains on the universal candidate without a dom
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
+
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
+  assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
   assert.equal(body.solution.kind, "UNIVERSAL_CANDIDATE");
   assert.equal(body.engine.businessSolutionMode, "UNIVERSAL");
   assert.equal(body.universalEngine.domainAdapter.invoked, false);
@@ -549,6 +553,10 @@ test("a enterprise system-worded problem stays on the universal candidate and ke
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
+
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.deepEqual(body.paradoxExecution.executedParadoxIds, body.paradoxExecution.activatedParadoxIds);
+  assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
   assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
   assert.equal(body.universalEngine?.domainAdapter?.invoked, false);
   assert.equal(body.adapterNodeExecution, undefined);
