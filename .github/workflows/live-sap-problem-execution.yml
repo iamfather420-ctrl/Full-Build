@@ -34,7 +34,7 @@ jobs:
               let s="";
               process.stdin.on("data", d => s += d);
               process.stdin.on("end", () => {
-                try { process.stdout.write(String(JSON.parse(s).buildCommit || "")); }
+                try { const r = JSON.parse(s); if (r.status === "ok") process.stdout.write(String(r.buildCommit || "")); }
                 catch { process.stdout.write(""); }
               });
             ')"
