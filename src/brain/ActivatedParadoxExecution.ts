@@ -74,8 +74,17 @@ export async function runSourceBackedParadoxExecutions(input: {
         maxActivations: 4,
         execute: async (nodeId) => {
           executorCallCount += 1;
-          const result = await input.execute(nodeId);
-          return result.executed === false ? { ...result, status: "FAIL" } : result;
+          try {
+            const result = await input.execute(nodeId);
+            return result.executed === false ? { ...result, status: "FAIL" } : result;
+          } catch (error) {
+            return {
+              node_id: nodeId,
+              status: "FAIL",
+              executed: false,
+              evidence: { error: error instanceof Error ? error.message : "node executor failed" },
+            };
+          }
         },
       });
       const goal = session.activations.find((item) => item.nodeId === event.to);
