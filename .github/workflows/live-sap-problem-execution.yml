@@ -57,10 +57,12 @@ jobs:
         shell: bash
         env:
           SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN: ${{ secrets.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN }}
+          SOLVEX_EXECUTION_TOKEN: ${{ secrets.SOLVEX_EXECUTION_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "$SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN" ]; then
-            echo "BLOCKED: SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN GitHub Actions secret is not configured."
+          execution_token="${SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN:-$SOLVEX_EXECUTION_TOKEN}"
+          if [ -z "$execution_token" ]; then
+            echo "BLOCKED: neither SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN nor SOLVEX_EXECUTION_TOKEN is configured."
             exit 2
           fi
           http_code="$(curl -sS --max-time 90 -o enterprise-problem-result.json -w '%{http_code}' \
