@@ -82,3 +82,18 @@ test("executes tenant context before the RLS-scoped statement in one transaction
   assert.equal(calls[0][0], contextQuery);
   assert.equal(calls[0][1], operationQuery);
 });
+
+
+test("fails closed when the tenant transaction does not return both statement results", async () => {
+  const fakeSql = {
+    transaction: async () => [[{ tenant: "tenant-a" }]],
+  };
+  await assert.rejects(
+    () => withTenantContext(
+      fakeSql,
+      Promise.resolve([{ tenant: "tenant-a" }]),
+      Promise.resolve([{ id: "problem-a" }]),
+    ),
+    /did not return both statements/,
+  );
+});
