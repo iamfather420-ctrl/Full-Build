@@ -474,7 +474,7 @@ test("dedicated enterprise worker token authorizes execute and tenant-bound arti
       "content-type": "application/json",
       "x-solvex-tenant-id": "tenant:worker-route-test",
     };
-    const response = await fetch(`${baseUrl}/kinetic/execute`, {
+    const response = await fetch(`${baseUrl}/kinetic/internal/execute`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -515,6 +515,17 @@ test("dedicated enterprise worker token authorizes execute and tenant-bound arti
       }),
     });
     assert.equal(broaderExecution.status, 503, "worker token must not authorize the general JIT validator execution endpoint");
+    const publicExecution = await fetch(`${baseUrl}/kinetic/execute`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        title: "Enterprise late-invoice cash-flow pressure",
+        description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
+        category: "b2b-cash-flow",
+        tenantId: "tenant:worker-route-test",
+      }),
+    });
+    assert.equal(publicExecution.status, 503, "worker token must be scoped to the internal service endpoint, not public execution");
   } finally {
     if (previousExecution === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
     else process.env.SOLVEX_EXECUTION_TOKEN = previousExecution;
