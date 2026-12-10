@@ -41,8 +41,31 @@ router.post("/kinetic/universal-connector/preview", (req, res) => {
     });
     return;
   }
+  const tenantId = req.header("x-solvex-tenant-id")?.trim() ?? "";
+  if (!tenantId || tenantId.length > 128) {
+    res.status(400).json({
+      contract: "SOLVEX_UNIVERSAL_CONNECTOR_PREVIEW_V1",
+      state: "TENANT_CONTEXT_REQUIRED",
+      externalSystemsContacted: false,
+      persisted: false,
+      productionWriteAuthorized: false,
+      releaseAuthorized: false,
+    });
+    return;
+  }
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) || req.body.tenantId !== tenantId) {
+    res.status(403).json({
+      contract: "SOLVEX_UNIVERSAL_CONNECTOR_PREVIEW_V1",
+      state: "TENANT_CONTEXT_MISMATCH",
+      externalSystemsContacted: false,
+      persisted: false,
+      productionWriteAuthorized: false,
+      releaseAuthorized: false,
+    });
+    return;
+  }
   try {
-    const result = previewUniversalConnector(req.body);
+    const result = previewUniversalConnector({ ...req.body, tenantId });
     res.status(200).json(result);
   } catch (error) {
     res.status(400).json({
