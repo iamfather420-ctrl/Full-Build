@@ -23,6 +23,17 @@ after(async () => {
   await shutdownWorkerPool();
 });
 
+test("universal connector preview route refuses unauthenticated requests without contacting external systems", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/universal-connector/preview`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  const body = await response.json() as Record<string, unknown>;
+  assert.ok(response.status === 401 || response.status === 503);
+  assert.equal(body.externalSystemsContacted, false);
+});
+
 test("Tether node grid is disabled unless explicitly enabled", () => {
   assert.equal(shouldInitializeTetherNodes({}), false);
   assert.equal(shouldInitializeTetherNodes({ SOLVEX_TETHER_NODES_ENABLED: "false" }), false);
