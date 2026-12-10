@@ -166,7 +166,7 @@ export async function reviewEnterpriseProblem(
         FROM tenant_context
        WHERE p.tenant_id = tenant_context.tenant_id
          AND p.id = ${problemId}::uuid
-         AND p.status IN ('RECEIVED','IN_REVIEW')
+         AND p.status IN ('RECEIVED','IN_REVIEW','QUEUED')
       RETURNING p.id, p.tenant_id
     ),
     review_event AS (
