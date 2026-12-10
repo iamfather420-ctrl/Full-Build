@@ -101,7 +101,7 @@ test("DN-28 is denied before the unrestricted executor can perform persistent wr
   assert.deepEqual(receipt.failedParadoxIds, ["DFRL-P-006"]);
 });
 
-test("external signer and provider nodes are denied before executor invocation", async () => {
+test("external signer nodes are denied before executor invocation", async () => {
   let calls = 0;
   const receipt = await runSourceBackedParadoxExecutions({
     tenantId: "tenant:external-denied",
