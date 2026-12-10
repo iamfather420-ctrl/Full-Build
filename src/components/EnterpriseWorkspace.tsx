@@ -130,7 +130,6 @@ export function EnterpriseWorkspace() {
   }, [loadWorkspace]);
 
   const isReviewer = session?.role === "OWNER" || session?.role === "ADMIN";
-  const isCustomer = session?.role === "CUSTOMER";
 
   const submitProblem = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -336,7 +335,7 @@ export function EnterpriseWorkspace() {
                     </div>
                     <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-300">{problem.description}</p>
                     {problem.constraints?.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-400">{problem.constraints.map((item, index) => <li key={index}>{item}</li>)}</ul>}
-                    {isCustomer && !problem.solution_job_id && (problem.status === "RECEIVED" || problem.status === "IN_REVIEW") && (
+                    {!problem.solution_job_id && (problem.status === "RECEIVED" || problem.status === "IN_REVIEW") && (
                       <div className="mt-5 border-t border-slate-800 pt-4">
                         <p className="text-xs leading-5 text-slate-400">You control the pre-purchase trial for this submission. Starting it runs bounded candidate analysis only; it does not approve delivery, purchase, publication, or production execution.</p>
                         <button onClick={() => void startCustomerTrial(problem.id)} disabled={busyProblemId === problem.id} className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-50">{busyProblemId === problem.id ? "Starting trial…" : "Start customer trial"}</button>
