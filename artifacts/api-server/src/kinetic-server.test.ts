@@ -149,9 +149,10 @@ test("universal trigger evaluation runs all 120 contracts without consulting nod
 test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stages without node calls", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:node-free-test" },
     body: JSON.stringify({
       title: "Conflicting measurements",
+      tenantId: "tenant:attacker",
       description: "Two independent observations report incompatible values for the same measurement. Preserve uncertainty and identify the evidence needed to distinguish them.",
       category: "customer-provided",
     }),
@@ -159,6 +160,7 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
   assert.equal(body.executionMode, "NODE_FREE_UNIVERSAL_TRIGGER_MODE");
+  assert.equal(body.universalEngine.tenantId, "tenant:node-free-test");
   assert.equal(body.triggerEvaluation.corpus.considered, 120);
   assert.deepEqual(body.triggerEvaluation.corpus.composition, { dfrl: 88, dh: 32 });
   assert.equal(body.paradoxEngineExecution.executed, body.triggerEvaluation.status === "UNIVERSAL_TRIGGERS_ACTIVATED" && body.triggerEvaluation.corpus.activated > 0);
@@ -173,10 +175,24 @@ test("node-free Kinetic solve completes trigger, synthesis, sandbox and JIT stag
   assert.ok(["PROOF_PASSED", "PROOF_FAILED"].includes(body.jitProofTerminal.terminalStatus));
 });
 
-test("node-free Kinetic proof refuses a candidate when zero paradox triggers activate", async () => {
+test("node-free Kinetic solve rejects anonymous callers before running the paradox engine", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "Anonymous solver call",
+      description: "This request must be rejected before the engine executes.",
+      tenantId: "tenant:attacker",
+    }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
+});
+
+test("node-free Kinetic proof refuses a candidate when zero paradox triggers activate", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve-node-free`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:zero-trigger-test" },
     body: JSON.stringify({ title: "xqzvplm-8472", description: "qzxvplm vkjhtr 9381 bcfwqz nmlkpt yxrvjd", category: "qzxvplm" }),
   });
   const body = await response.json() as Record<string, any>;
@@ -338,10 +354,24 @@ test("Render Kinetic service mounts the enterprise control plane and fails close
   }
 });
 
-test("Kinetic rejects incomplete problem intake", async () => {
+test("public Kinetic solve rejects anonymous callers before running the engine", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "Anonymous problem",
+      description: "This request must not execute without a signed tenant identity.",
+      tenantId: "tenant:attacker",
+    }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
+});
+
+test("Kinetic rejects incomplete problem intake", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({ title: "Late deliveries" }),
   });
   assert.equal(response.status, 400);
@@ -368,15 +398,17 @@ test("Crystal Clear manifest is deterministic and detects content tampering", ()
 test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distribution", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({
       title: "Enterprise late-invoice cash-flow pressure",
+      tenantId: "tenant:attacker",
       description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
       category: "b2b-cash-flow",
     }),
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
+  assert.equal(body.universalEngine?.tenantId, "tenant:kinetic-solve-test");
   assert.equal(body.tetherNetwork?.corpus?.considered, 120);
   assert.deepEqual(body.tetherNetwork?.corpus?.composition, { dfrl: 88, dh: 32 });
   assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
@@ -451,7 +483,7 @@ test("Kinetic runs synthesis through Crystal Clear and blocks unsupported distri
 test("customer-provided problem remains on the universal candidate without a domain adapter", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({
       title: "Customer-provided operational dependency problem",
       description: "The customer reports an operational dependency problem with incomplete evidence, uncertain impacts and unresolved recovery options. Preserve unknowns, identify evidence gaps and propose a reversible test. Do not invent facts or execute production changes.",
@@ -527,7 +559,7 @@ test("Transparency-Privacy competing requirements remain unresolved and use doma
 test("Paradox Eater intake is connected to Kinetic and emits a topology-bound receipt", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({
       title: "Russell self-reference set theory contradiction",
       description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction.",
@@ -574,7 +606,7 @@ test("Tether Bubble considers 120 paradoxes and propagates relevant activations 
 test("a enterprise system-worded problem stays on the universal candidate and keeps release blocked", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
     body: JSON.stringify({
       title: "Customer enterprise system integration",
       description: "Enterprise client is blocking a $150,000/year contract. The supplied baseline estimates $50,000 internal development cost and a six-week integration bottleneck. Deliver a serverless JIT middleware REST API connector with bidirectional schema mapping and a payload verification sandbox.",
@@ -627,18 +659,34 @@ test("a named enterprise integration is not given a hardcoded adapter", () => {
 });
 
 
-test("Crystal Clear proof terminal seals a universal candidate without a problem-specific node pack", async () => {
+test("customer proof terminal rejects anonymous submissions before running the engine", async () => {
   const response = await fetch(`${baseUrl}/kinetic/proof-terminal`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
+      title: "Anonymous problem",
+      description: "This must not execute under an unverified tenant identity.",
+      tenantId: "tenant:attacker",
+    }),
+  });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).state, "AUTHENTICATED_TENANT_REQUIRED");
+});
+
+test("Crystal Clear proof terminal binds a universal candidate to the authenticated tenant", async () => {
+  const response = await fetch(`${baseUrl}/kinetic/proof-terminal`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:proof-terminal-test" },
+    body: JSON.stringify({
       title: "Customer enterprise system integration",
       description: "Enterprise client is blocking a contract. Deliver a connector design. Do not contact the live systems.",
       category: "B2B enterprise integration",
+      tenantId: "tenant:attacker",
     }),
   });
   const body = await response.json() as Record<string, any>;
   assert.equal(response.status, 200);
+  assert.equal(body.tenantId, "tenant:proof-terminal-test");
   assert.equal(body.contract, "SOLVEX_CUSTOMER_PROOF_TERMINAL_V1");
   assert.equal(body.adapterNodeExecution, undefined);
   assert.equal(body.independentCustomerProof, false);
@@ -655,6 +703,9 @@ test("customer workspace does not expose purchase or JIT email delivery before p
   assert.match(html, /Customer workspace/);
   assert.match(html, /Run candidate sandbox checks/);
   assert.match(html, /JIT delivery.*BLOCKED/i);
+  assert.match(html, /Sign in to your SOLVEX tenant before submitting a problem/);
+  assert.match(html, /\/api\/login\?returnTo=\/customer/);
+  assert.match(html, /Sign in to your SOLVEX tenant before submitting a problem/);
   assert.equal(/purchase\\s*[—-]\\s*email/i.test(html), false);
   assert.equal(/email me the JIT/i.test(html), false);
 
