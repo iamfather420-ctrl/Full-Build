@@ -633,7 +633,7 @@ test("Crystal Clear manifest is deterministic and detects content tampering", ()
   assert.equal(verifyCrystalClearManifest(tampered), false);
 });
 
-test("Kinetic blocks synthesis until source-backed pathways complete", async () => {
+test("Kinetic synthesizes after bounded source-backed execution and keeps release blocked", async () => {
   const response = await fetch(`${baseUrl}/kinetic/solve`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:kinetic-solve-test" },
@@ -645,18 +645,18 @@ test("Kinetic blocks synthesis until source-backed pathways complete", async () 
     }),
   });
   const body = await response.json() as Record<string, any>;
-  assert.equal(response.status, 409);
-  assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
-  assert.equal(body.status, "PARADOX_ENGINE_NOT_EXECUTED");
-  assert.equal(body.solutionGenerated, false);
-  assert.equal(body.jitGenerated, false);
-  assert.equal(body.releaseAuthorized, false);
-  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+  assert.equal(response.status, 200);
+  assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+  assert.ok(body.paradoxExecution.activatedParadoxIds.length > 0);
+  assert.deepEqual(body.paradoxExecution.executedNodeIds, ["DN-48"]);
+  assert.equal(body.paradoxExecution.executorCallCount, body.paradoxExecution.activatedParadoxIds.length);
+  assert.equal(body.solution?.kind, "UNIVERSAL_CANDIDATE");
+  assert.equal(body.verification?.status, "NOT_VERIFIED");
+  assert.equal(body.crystalClear?.distribution?.status, "BLOCKED");
+  assert.equal(body.crystalClear?.distribution?.authorized, false);
   assert.equal(body.paradoxExecution.releaseAuthorization, "BLOCKED");
-  assert.equal(body.paradoxExecution.verification, "NOT_VERIFIED");
   assert.equal(body.tetherNetwork?.brain?.canonical_nodes, 54);
   assert.equal(body.paradoxEater?.schemaVersion, "SOLVEX_PARADOX_EATER_INTAKE_V1");
-  assert.equal(body.solution, undefined);
 });
 
 test("customer-provided problem without a completed source-backed pathway is blocked before synthesis", async () => {
