@@ -28,7 +28,7 @@ export interface ActivatedParadoxExecutionReceipt {
       to: string;
       status: string;
       evidenceSha256: string;
-      executionDisposition?: "EXECUTED" | "EXPECTED_FAIL_CLOSED";
+      executionDisposition?: "EXECUTED";
     }>;
   }>;
   verification: "NOT_VERIFIED";
@@ -44,7 +44,7 @@ function sha256(value: string): string {
  * in-memory node. All other nodes are denied before the unrestricted executor
  * callback can be reached. Expand only after a complete side-effect review.
  */
-export const CUSTOMER_INTAKE_NODE_ALLOWLIST: ReadonlySet<string> = new Set(["DN-48"]);
+const CUSTOMER_INTAKE_NODE_ALLOWLIST = ["DN-48"] as const;
 
 /**
  * Executes only router-emitted Tether Bubble events. It never fabricates a
@@ -88,7 +88,7 @@ export async function runSourceBackedParadoxExecutions(input: {
         maxActivations: 4,
         execute: async (nodeId) => {
           executorCallCount += 1;
-          if (!CUSTOMER_INTAKE_NODE_ALLOWLIST.has(nodeId)) {
+          if (!CUSTOMER_INTAKE_NODE_ALLOWLIST.includes(nodeId as (typeof CUSTOMER_INTAKE_NODE_ALLOWLIST)[number])) {
             return {
               node_id: nodeId,
               status: "FAIL",
