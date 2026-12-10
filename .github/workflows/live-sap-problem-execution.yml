@@ -8,35 +8,45 @@ on:
       - "artifacts/api-server/src/kinetic-server.ts"
       - "artifacts/api-server/src/kinetic-server.test.ts"
       - ".github/workflows/live-sap-problem-execution.yml"
+permissions:
+  contents: read
 jobs:
   execute-enterprise-problem:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Wait for this exact commit to reach Render
+      - name: Checkout main history for deployment ancestry verification
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Wait for this commit or a later main descendant to reach Render
         shell: bash
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
+          base="https://solvex-kinetic-120-clone.onrender.com"
           ready=0
+          git fetch origin main --quiet
           for attempt in $(seq 1 90); do
-            body="$(curl -fsS --max-time 15 https://solvex-kinetic-120-clone.onrender.com/healthz || true)"
-            if printf '%s' "$body" | node -e '
+            body="$(curl -fsS --max-time 20 "$base/healthz" 2>/dev/null || true)"
+            live_commit="$(printf '%s' "$body" | node -e '
               let s="";
               process.stdin.on("data", d => s += d);
               process.stdin.on("end", () => {
-                try {
-                  const r = JSON.parse(s);
-                  process.exit(r.status === "ok" && r.buildCommit === process.env.EXPECTED_COMMIT ? 0 : 1);
-                } catch { process.exit(1); }
+                try { const r = JSON.parse(s); if (r.status === "ok") process.stdout.write(String(r.buildCommit || "")); }
+                catch { process.stdout.write(""); }
               });
-            '; then
+            ')"
+            if [ -n "$live_commit" ] && git cat-file -e "$live_commit^{commit}" 2>/dev/null \
+              && git merge-base --is-ancestor "$EXPECTED_COMMIT" "$live_commit" \
+              && git merge-base --is-ancestor "$live_commit" origin/main; then
+              echo "Kinetic is serving $live_commit; it contains expected commit $EXPECTED_COMMIT."
               printf '%s\n' "$body"
               ready=1
               break
             fi
-            echo "Render has not reported expected commit $EXPECTED_COMMIT (attempt $attempt/90)"
+            echo "Waiting for a live main descendant: expected=$EXPECTED_COMMIT live=${live_commit:-unavailable} attempt=$attempt/90"
             sleep 10
           done
           test "$ready" -eq 1

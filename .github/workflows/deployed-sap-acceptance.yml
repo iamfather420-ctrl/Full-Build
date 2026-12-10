@@ -15,26 +15,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Wait for the exact Kinetic commit to become live
+      - name: Checkout main history for deployment ancestry verification
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Wait for this commit or a later main descendant to become live
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           base="https://solvex-kinetic-120-clone.onrender.com"
-          live_commit=""
+          ready=0
+          git fetch origin main --quiet
           for attempt in $(seq 1 90); do
-            if status="$(curl -fsS --max-time 20 "$base/healthz" 2>/dev/null)"; then
-              live_commit="$(printf '%s' "$status" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("buildCommit") or "")')"
-              if [ "$live_commit" = "$EXPECTED_COMMIT" ]; then
-                echo "Kinetic is serving expected commit $EXPECTED_COMMIT"
-                break
-              fi
+            body="$(curl -fsS --max-time 20 "$base/healthz" 2>/dev/null || true)"
+            live_commit="$(printf '%s' "$body" | node -e '
+              let s="";
+              process.stdin.on("data", d => s += d);
+              process.stdin.on("end", () => {
+                try { const r = JSON.parse(s); if (r.status === "ok") process.stdout.write(String(r.buildCommit || "")); }
+                catch { process.stdout.write(""); }
+              });
+            ')"
+            if [ -n "$live_commit" ] && git cat-file -e "$live_commit^{commit}" 2>/dev/null \
+              && git merge-base --is-ancestor "$EXPECTED_COMMIT" "$live_commit" \
+              && git merge-base --is-ancestor "$live_commit" origin/main; then
+              echo "Kinetic is serving $live_commit; it contains expected commit $EXPECTED_COMMIT."
+              printf '%s\n' "$body"
+              ready=1
+              break
             fi
-            echo "Waiting for Kinetic deployment: expected=$EXPECTED_COMMIT live=${live_commit:-unavailable} attempt=$attempt/90"
+            echo "Waiting for a live main descendant: expected=$EXPECTED_COMMIT live=${live_commit:-unavailable} attempt=$attempt/90"
             sleep 10
           done
-          if [ "$live_commit" != "$EXPECTED_COMMIT" ]; then
-            echo "BLOCKED: Kinetic did not report the expected commit within 15 minutes."
+          if [ "$ready" -ne 1 ]; then
+            echo "BLOCKED: Kinetic did not serve this commit or a later main descendant within 15 minutes."
             exit 2
           fi
       - name: Execute networkless node-free acceptance
