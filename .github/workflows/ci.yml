@@ -40,6 +40,8 @@ jobs:
           bun-version: 1.4.5
       - name: Install exact dependencies from the committed Bun lockfile
         run: bun install --frozen-lockfile
+      - name: Refuse enterprise migrations on the public Neon Auth endpoint
+        run: bun run test:migration-endpoint-guard
       - name: Factual evidence provenance, publisher independence, and tenant/job/source binding tests
         run: bun run test:independent-verifier
       - name: Standalone Kinetic intake and synthesis workflow tests
@@ -234,6 +236,8 @@ jobs:
         run: bun run test:production-consensus
       - name: Enterprise tenant intake and solution-job boundary tests
         run: bun run test:enterprise-solution-jobs
+      - name: Paradox candidate intake refuses DH identity collisions and corpus mutation
+        run: bun run test:paradox-candidate-intake
       - name: Standalone enterprise worker HTTP boundary tests
         run: bun run test:enterprise-worker-service
       - name: Authenticated application-to-worker dispatch transport tests
