@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { withTenantContext } from "./tenant-context.js";
 
 export interface EnterpriseProblemInput {
   title: string;
@@ -79,7 +80,7 @@ export async function createEnterpriseProblem(
 ): Promise<EnterpriseProblemRecord> {
   const sql = await database();
   const id = randomUUID();
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
@@ -90,7 +91,7 @@ export async function createEnterpriseProblem(
       ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
     FROM tenant_context
     RETURNING id, title, description, industry, constraints, status, created_at
-  `;
+  `);
   if (rows.length !== 1) throw new EnterprisePersistenceUnavailable("Problem submission was not durably acknowledged.");
   const row = rows[0] as Record<string, unknown>;
   return {
@@ -110,7 +111,7 @@ export async function listEnterpriseProblems(
 ): Promise<EnterpriseProblemRecord[]> {
   const sql = await database();
   const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
@@ -123,7 +124,7 @@ export async function listEnterpriseProblems(
      WHERE p.tenant_id = tenant_context.tenant_id
      ORDER BY p.created_at DESC
      LIMIT ${safeLimit}
-  `;
+  `);
   return rows.map((row: Record<string, unknown>) => ({
     id: String(row.id),
     title: String(row.title),
