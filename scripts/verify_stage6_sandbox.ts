@@ -174,7 +174,7 @@ function hostAssert(value: any): void {
     "JIT artifact claimed deployment or production authorization");
   check(typeof jitArtifact.source === "string" && jitArtifact.source.startsWith("// SOLVEX just-in-time artifact.") &&
     jitArtifact.source.includes("productionAuthorized: false"), "JIT source is missing or lacks its non-production header");
-  check(!/\\beval\\s*\\(|\\bFunction\\s*\\(|\\brequire\\s*\\(|\\bimport\\s+|process\\.|child_process|\\bfs\\b|globalThis|\\bwhile\\s*\\(|\\bfor\\s*\\(/.test(jitArtifact.source),
+  check(!/\beval\s*\(|\bFunction\s*\(|\brequire\s*\(|\bimport\s+|process\.|child_process|\bfs\b|globalThis|\bwhile\s*\(|\bfor\s*\(/.test(jitArtifact.source),
     "JIT source contains a forbidden execution capability");
   check(createHash("sha256").update(jitArtifact.source, "utf8").digest("hex") === jitArtifact.sha256 &&
     jitArtifact.sha256 === value.jitArtifactSha256, "JIT source digest does not match the engine receipt");
