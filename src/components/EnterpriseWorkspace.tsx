@@ -319,11 +319,27 @@ export function EnterpriseWorkspace() {
                       const evidence = firstEvidence && typeof firstEvidence === "object" ? firstEvidence as Record<string, unknown> : {};
                       const solution = evidence.kinetic_solution && typeof evidence.kinetic_solution === "object"
                         ? evidence.kinetic_solution as Record<string, unknown> : null;
+                      const kineticProblemId = typeof evidence.kinetic_problem_id === "string"
+                        && /^PRB-[a-f0-9]{24}$/.test(evidence.kinetic_problem_id) ? evidence.kinetic_problem_id : null;
+                      const jitArtifactDigest = typeof evidence.kinetic_jit_artifact_sha256 === "string"
+                        && /^[a-f0-9]{64}$/.test(evidence.kinetic_jit_artifact_sha256) ? evidence.kinetic_jit_artifact_sha256 : null;
                       return <div className="mt-4 space-y-3 rounded-lg border border-cyan-900 bg-cyan-950/20 p-3 text-xs text-cyan-100">
                         <div>Solution job: {problem.solution_job_status ?? String(detail.status ?? "QUEUED")} · ID <span className="font-mono">{problem.solution_job_id}</span></div>
                         {stages.length > 0 ? <div className="space-y-1"><div className="font-semibold">Execution evidence</div>{stages.map(stage => <div key={String(stage.stage_number)} className="flex justify-between gap-3"><span>Stage {String(stage.stage_number)} · {String(stage.stage_name ?? "Pipeline stage")}</span><span>{String(stage.status ?? "UNKNOWN")}</span></div>)}</div> : <p className="text-slate-400">Worker stage receipts are not available yet. Refresh to check for updates.</p>}
                         {solution && <div className="rounded-md border border-slate-700 bg-slate-950 p-3"><div className="mb-2 font-semibold">Generated solution candidate</div><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-[11px] text-slate-200">{JSON.stringify(solution, null, 2)}</pre></div>}
                         {typeof evidence.kinetic_solution_sha256 === "string" && <div className="break-all text-slate-400">Solution digest: {evidence.kinetic_solution_sha256}</div>}
+                        {jitArtifactDigest && <div className="break-all text-slate-400">JIT validator source digest: {jitArtifactDigest}</div>}
+                        {kineticProblemId && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-cyan-800 bg-slate-950 p-3">
+                          <div><div className="font-semibold text-cyan-200">JIT source reference</div><div className="mt-1 font-mono text-[11px] text-slate-400">{kineticProblemId}</div></div>
+                          <a
+                            href={`https://uarefake.space/?problemId=${encodeURIComponent(kineticProblemId)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-md border border-cyan-700 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-950"
+                          >
+                            Open protected terminal
+                          </a>
+                        </div>}
                         <div className="text-amber-300">Independent factual verification, terminal testing, purchase, and production deployment remain separate and are not authorized by this result.</div>
                       </div>;
                     })()}

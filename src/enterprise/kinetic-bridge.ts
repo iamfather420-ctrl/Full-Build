@@ -6,6 +6,9 @@ export interface KineticEnterpriseCandidate {
   paradoxEaterReceipt: Record<string, unknown> | null;
   tetherSummary: Record<string, unknown> | null;
   engineStatus: string;
+  kineticProblemId: string;
+  kineticJobId: string;
+  jitArtifactSha256: string;
 }
 
 export class KineticEnterpriseBridgeUnavailable extends Error {
@@ -32,6 +35,7 @@ export async function runKineticEnterpriseCandidate(input: {
   title: string;
   description: string;
   category: string;
+  tenantId: string;
 }): Promise<KineticEnterpriseCandidate> {
   const target = endpoint();
   let response: Response;
@@ -64,6 +68,16 @@ export async function runKineticEnterpriseCandidate(input: {
   if (Buffer.byteLength(serialized, "utf8") > 24 * 1024) {
     throw new KineticEnterpriseBridgeUnavailable("Kinetic solution exceeds the enterprise evidence receipt limit.");
   }
+  const universalEngine = result.universalEngine && typeof result.universalEngine === "object" && !Array.isArray(result.universalEngine)
+    ? result.universalEngine as Record<string, unknown> : null;
+  const kineticProblemId = typeof universalEngine?.problemId === "string" ? universalEngine.problemId : "";
+  const kineticJobId = typeof universalEngine?.jobId === "string" ? universalEngine.jobId : "";
+  const jitArtifactSha256 = typeof universalEngine?.jitArtifactSha256 === "string" ? universalEngine.jitArtifactSha256 : "";
+  if (!/^PRB-[a-f0-9]{24}$/.test(kineticProblemId) ||
+      !/^JOB-[a-f0-9]{24}$/.test(kineticJobId) ||
+      !/^[a-f0-9]{64}$/.test(jitArtifactSha256)) {
+    throw new KineticEnterpriseBridgeUnavailable("Kinetic response omitted its tenant-bound JIT problem reference or artifact digest.");
+  }
   const paradoxEaterReceipt = result.paradoxEater && typeof result.paradoxEater === "object" && !Array.isArray(result.paradoxEater)
     ? result.paradoxEater as Record<string, unknown> : null;
   const tether = result.tetherNetwork && typeof result.tetherNetwork === "object" && !Array.isArray(result.tetherNetwork)
@@ -82,5 +96,8 @@ export async function runKineticEnterpriseCandidate(input: {
     tetherSummary,
     engineStatus: typeof (result.engine as Record<string, unknown> | undefined)?.status === "string"
       ? String((result.engine as Record<string, unknown>).status) : "UNKNOWN",
+    kineticProblemId,
+    kineticJobId,
+    jitArtifactSha256,
   };
 }
