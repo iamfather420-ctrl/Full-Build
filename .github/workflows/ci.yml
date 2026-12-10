@@ -248,6 +248,8 @@ jobs:
         run: bun run verify:enterprise
       - name: Formal verification corpus
         run: bun run verify:120
+      - name: Independently re-execute six canonical DH pathways, replay and mutation-test
+        run: bun run verify:sixth-pathway-independent
       - name: Prepare ephemeral local proof and tenant crypto keys
         run: |
           set -euo pipefail
