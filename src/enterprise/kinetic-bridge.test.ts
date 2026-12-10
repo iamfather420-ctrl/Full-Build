@@ -19,7 +19,7 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
     assert.equal((init?.headers as Record<string,string>).authorization, "Bearer worker-service-token-at-least-32-bytes");
     assert.equal((init?.headers as Record<string,string>)["x-solvex-tenant-id"], "tenant:verified-business");
     if (calls === 1) {
-      assert.equal(String(input), "https://kinetic.example/kinetic/execute");
+      assert.equal(String(input), "https://kinetic.example/kinetic/internal/execute");
       assert.equal(init?.method, "POST");
       const request = JSON.parse(String(init?.body)) as Record<string, unknown>;
       assert.equal(request.tenantId, "tenant:verified-business");
