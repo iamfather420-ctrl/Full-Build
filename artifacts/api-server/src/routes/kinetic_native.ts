@@ -1,5 +1,6 @@
-import { Router } from "express";
+import { Router, type Request, type Response, type NextFunction } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { authMiddleware } from "../middlewares/authMiddleware";
 import { previewUniversalConnector, UniversalConnectorError } from "../lib/universal-system-connector";
 import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
@@ -12,6 +13,33 @@ import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage } from "../lib/customer-workspace";
 
 const router = Router();
+
+function requireTenantSession(req: Request, res: Response, next: NextFunction): void {
+  // KINETIC_TEST_MODE prevents the server from listening; this explicit test
+  // identity hook exists only for isolated route tests and is never available
+  // in a running service.
+  if (process.env.KINETIC_TEST_MODE === "true") {
+    const tenantId = req.header("x-solvex-test-tenant-id")?.trim() ?? "";
+    if (!/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId)) {
+      res.status(401).json({ state: "AUTHENTICATED_TENANT_REQUIRED", releaseAuthorized: false });
+      return;
+    }
+    req.tenantClaims = { tenant_id: tenantId, user_id: "kinetic-test-user", role: "CUSTOMER" };
+    next();
+    return;
+  }
+
+  void authMiddleware(req, res, () => {
+    const tenantId = req.tenantClaims?.tenant_id;
+    if (typeof tenantId !== "string" || !/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId)) {
+      res.status(401).json({ state: "AUTHENTICATED_TENANT_REQUIRED", releaseAuthorized: false });
+      return;
+    }
+    next();
+  }).catch(() => {
+    if (!res.headersSent) res.status(503).json({ state: "AUTH_SESSION_STORE_UNAVAILABLE", releaseAuthorized: false });
+  });
+}
 
 function resolverSelectedParadoxIds(assessment: ReturnType<typeof resolveHeuristic>): string[] {
   const ids = [assessment.primaryKey, assessment.secondaryKey].flatMap((key) => {
@@ -248,10 +276,12 @@ router.post("/kinetic/jit/execute", (req, res) => {
   }
 });
 
-router.post("/kinetic/solve-node-free", async (req, res) => {
+router.post("/kinetic/solve-node-free", requireTenantSession, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    const submission = coerceUniversalSubmission(req.body);
+    // Tenant scope comes only from the verified session, never from the request body.
+    const tenantId = String(req.tenantClaims?.tenant_id ?? "");
+    const submission = coerceUniversalSubmission({ ...(req.body ?? {}), tenantId });
     const triggerBundle = ingestUniversalTriggers({
       title: submission.title,
       description: submission.description,
@@ -316,6 +346,7 @@ router.post("/kinetic/solve-node-free", async (req, res) => {
         contract: receipt.contract,
         problemId: receipt.problemId,
         jobId: receipt.jobId,
+        tenantId: receipt.tenantId,
         classification: receipt.classification,
         paradoxEater: receipt.paradoxEater,
         verification: receipt.verification,
@@ -347,10 +378,11 @@ router.post("/kinetic/solve-node-free", async (req, res) => {
   }
 });
 
-router.post("/kinetic/problems", async (req, res) => {
+router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    const submission = coerceUniversalSubmission(req.body);
+    const tenantId = String(req.tenantClaims?.tenant_id ?? "");
+    const submission = coerceUniversalSubmission({ ...(req.body ?? {}), tenantId });
     const routingAssessment = resolveHeuristic({
       title: `${submission.title}\n\n${submission.description}`,
       category: submission.category ?? "unspecified",
@@ -414,18 +446,19 @@ router.post("/kinetic/problems", async (req, res) => {
   }
 });
 
-router.get("/kinetic/problems/:problemId", (req, res) => {
+router.get("/kinetic/problems/:problemId", requireTenantSession, (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  const tenantId = String(req.tenantClaims?.tenant_id ?? "");
   const problemId = String(req.params.problemId ?? "");
   if (!/^PRB-[a-f0-9]{24}$/.test(problemId)) {
     res.status(400).json({ state: "INVALID_PROBLEM_ID" });
     return;
   }
   const receipt = readBackUniversalReceipt(problemId);
-  if (!receipt) {
+  if (!receipt || receipt.tenantId !== tenantId) {
     res.status(404).json({
-      state: "NOT_PERSISTED",
-      persistence: "PROCESS_MEMORY_NOT_NEON",
+      state: "NOT_FOUND_OR_NOT_AUTHORIZED",
+      persistence: receipt ? receipt.persistence.backend : "PROCESS_MEMORY_NOT_NEON",
       neon: "NOT_CONFIGURED",
       problemId,
     });
