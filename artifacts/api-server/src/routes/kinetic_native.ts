@@ -30,6 +30,51 @@ function executionAuth(req: { header(name: string): string | undefined }): "auth
   return "authorized";
 }
 
+router.get("/kinetic/jit/artifacts/:problemId", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const auth = executionAuth(req);
+  if (auth !== "authorized") {
+    res.status(auth === "unconfigured" ? 503 : 401).json({
+      state: auth === "unconfigured" ? "DELIVERABLE_READBACK_NOT_CONFIGURED" : "UNAUTHORIZED",
+      delivery: "BLOCKED",
+    });
+    return;
+  }
+
+  const problemId = String(req.params.problemId ?? "");
+  const tenantId = req.header("x-solvex-tenant-id") ?? "";
+  if (!/^PRB-[a-f0-9]{24}$/.test(problemId) || !tenantId || tenantId.length > 128) {
+    res.status(400).json({ state: "INVALID_DELIVERABLE_LOOKUP", delivery: "BLOCKED" });
+    return;
+  }
+
+  const receipt = readBackUniversalReceipt(problemId);
+  // Deliberately return the same not-found response for absent and cross-tenant records.
+  if (!receipt || receipt.tenantId !== tenantId) {
+    res.status(404).json({ state: "DELIVERABLE_NOT_FOUND", delivery: "BLOCKED" });
+    return;
+  }
+
+  res.status(200).json({
+    contract: "SOLVEX_JIT_SOURCE_READBACK_V1",
+    problemId: receipt.problemId,
+    jobId: receipt.jobId,
+    tenantId: receipt.tenantId,
+    artifactId: receipt.jitArtifact.artifactId,
+    artifactKind: "JIT_VALIDATOR_SOURCE",
+    contentType: "text/javascript",
+    source: receipt.jitArtifact.source,
+    artifactSha256: receipt.jitArtifact.sha256,
+    sourceSha256: receipt.integrity.problemSha256,
+    executionScope: "RESTRICTED_VALIDATOR_ONLY",
+    factualVerification: "UNVERIFIED",
+    independentVerification: "UNVERIFIED",
+    productionAuthorized: false,
+    delivery: "SANDBOX_REVIEW_ONLY",
+    persistence: receipt.persistence.backend,
+  });
+});
+
 async function executeSelectedCatalog(tenantId: string, activatedParadoxIds: readonly string[], activatedNodeIds: readonly string[] = []) {
   const execute = async (nodeId: string) => {
     const { DaisySubsystemExecutors } = await import("../../../../src/nodes/DaisySubsystemExecutors");
