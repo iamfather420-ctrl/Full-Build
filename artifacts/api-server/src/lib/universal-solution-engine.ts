@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import vm from "node:vm";
-import { assessEnterpriseVerificationInput, canonicalEnterpriseVerifierJson } from "../../../../src/enterprise/independent-verifier.js";
 import { ingestWithParadoxEater, ingestUniversalTriggers, type ParadoxEaterHypothesis } from "./paradox-eater";
 
 /**
@@ -77,35 +76,42 @@ export interface StructuralAssessment {
   verifier_id: string;
 }
 
+/**
+ * Intake-time candidate check. This is intentionally narrower than the
+ * enterprise release verifier: it validates the generated artifact digest
+ * and its non-empty tenant/job tuple, but does not require enterprise worker
+ * stage receipts before an enterprise job exists.
+ *
+ * The 21 ordered source-bound receipts remain mandatory in
+ * assessEnterpriseVerificationInput() before enterprise release review.
+ */
 export function assessUniversalCandidate(input: {
   tenantId: string;
   jobId: string;
   artifactSource: string;
   artifactSha256: string;
 }): StructuralAssessment {
-  const bytes = Buffer.from(input.artifactSource);
-  const bundle = {
-    tenant_id: input.tenantId,
-    job_id: input.jobId,
-    worker_id: "solvex-universal-engine",
-    source_sha256: input.artifactSha256,
-    artifact: { artifact_sha256: input.artifactSha256, size_bytes: bytes.length },
-    stages: [] as unknown[],
-  };
-  const evidence_bundle_sha256 = sha256(canonicalEnterpriseVerifierJson(bundle));
-  const assessment = assessEnterpriseVerificationInput({
-    bundle,
-    source_artifact_base64: bytes.toString("base64"),
-    evidence_bundle_sha256,
-  }, "solvex-kinetic-local-structural");
+  const sourceBytes = Buffer.from(input.artifactSource, "utf8");
+  const observedSha256 = sha256(input.artifactSource);
+  const bindingValid = typeof input.tenantId === "string" && /^[A-Za-z0-9:_-]{1,80}$/.test(input.tenantId)
+    && typeof input.jobId === "string" && input.jobId.trim().length > 0;
+  const digestValid = /^[a-f0-9]{64}$/.test(input.artifactSha256)
+    && observedSha256 === input.artifactSha256;
+  const valid = bindingValid && digestValid && sourceBytes.length > 0;
   return {
-    state: assessment.state,
-    integrity: assessment.integrity,
+    state: valid ? "ASSESSMENT_COMPLETE" : "ASSESSMENT_BLOCKED",
+    integrity: valid ? "VERIFIED" : "FAILED",
     factual_verdict: "UNVERIFIED",
     release_authorization: "BLOCKED",
     attestation: "NOT_ISSUED",
-    blockers: assessment.blockers,
-    verifier_id: assessment.verifier_id,
+    blockers: valid
+      ? [
+          "ENTERPRISE_21_STAGE_PIPELINE_NOT_RUN",
+          "FACTUAL_VERIFICATION_NOT_PERFORMED",
+          "HUMAN_RELEASE_AUTHORIZATION_NOT_GRANTED",
+        ]
+      : ["CANDIDATE_ARTIFACT_BINDING_OR_DIGEST_INVALID"],
+    verifier_id: "solvex-universal-candidate-local",
   };
 }
 
@@ -596,7 +602,7 @@ export function solveUniversally(
       releaseAuthorization: "BLOCKED",
       blockers: assessment.blockers,
       remoteSubmission: "NOT_CONFIGURED",
-      reason: "Local structural assessment does not establish facts. No 21 passed stage receipts were fabricated. Remote verifier submission requires SOLVEX_VERIFIER_BASE_URL and SOLVEX_VERIFIER_REQUEST_TOKEN.",
+      reason: "Local intake assessment verifies only the candidate artifact digest and non-empty tenant/job binding. The separate enterprise worker pipeline must produce 21 ordered source-bound passed-stage receipts before release verification; factual verification and human authorization remain blocked. Remote problem-solution assessment requires SOLVEX_VERIFIER_BASE_URL and SOLVEX_VERIFIER_REQUEST_TOKEN.",
     },
     authorization: {
       distribution: "BLOCKED",

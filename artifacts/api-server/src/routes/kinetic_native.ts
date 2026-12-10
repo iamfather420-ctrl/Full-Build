@@ -313,20 +313,31 @@ router.post("/kinetic/problems", async (req, res) => {
       receipt.paradoxEater.activatedParadoxIds,
       paradoxEater.tetherNetwork.node_activations.map((node: { id: string }) => node.id),
     );
-    const executed = paradoxDidExecute(catalogExecution);
-    const sandboxVerification = executed
-      ? await verifySolutionOnly(universalSandboxPacket(
-        { title: submission.title, description: submission.description, category: submission.category },
-        receipt.solution,
-        receipt.decomposition.unknowns,
-        receipt.decomposition.capabilitiesRequired,
-      ))
-      : sandboxSkipped("PARADOX_ENGINE_DID_NOT_EXECUTE");
+    const paradoxExecuted = paradoxDidExecute(catalogExecution);
+    // Universal candidate generation is its own execution path. Validate the
+    // candidate in Stage 6 even when no problem-specific catalog track matched;
+    // a missing lexical match must not suppress candidate validation.
+    const sandboxVerification = await verifySolutionOnly(universalSandboxPacket(
+      { title: submission.title, description: submission.description, category: submission.category },
+      receipt.solution,
+      receipt.decomposition.unknowns,
+      receipt.decomposition.capabilitiesRequired,
+    ));
+    const candidateAccepted = sandboxVerification.accepted;
     res.status(200).json({
       ...receipt,
-      success: executed,
-      status: executed ? "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED" : "PARADOX_ENGINE_NOT_EXECUTED",
-      engineRun: executed ? "PARADOX_EXECUTED_THEN_SANDBOX_REPORTED" : "PARADOX_ENGINE_NOT_EXECUTED",
+      success: candidateAccepted,
+      status: candidateAccepted
+        ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
+        : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED",
+      engineRun: paradoxExecuted
+        ? "PARADOX_TRACK_EXECUTED_THEN_SANDBOX_REPORTED"
+        : "UNIVERSAL_CANDIDATE_SANDBOXED_CATALOG_TRACK_NOT_SELECTED",
+      paradoxExecution: {
+        status: paradoxExecuted ? "CATALOG_TRACK_EXECUTED" : "NO_RELEVANT_CATALOG_TRACK_SELECTED",
+        catalogStatus: catalogExecution.status,
+        executedNodeIds: catalogExecution.executedNodeIds,
+      },
       remoteVerifier,
       catalogExecution,
       sandboxVerification,

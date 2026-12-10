@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { app } from "../kinetic-server";
 import {
+  assessUniversalCandidate,
   coerceUniversalSubmission,
   executeGeneratedValidator,
   readBackUniversalReceipt,
@@ -76,14 +77,31 @@ test("universal intake route does not require an industry selection", async () =
     authorization: { distribution: string };
     domainAdapter: { invoked: boolean };
     catalogExecution: { status: string; executedNodeIds: string[]; verification: string };
+    verification: { structuralIntegrity: string; factualVerification: string; blockers: string[] };
+    sandboxVerification: { status: string; accepted: boolean; factualVerification: string; releaseAuthorization: string };
+    paradoxExecution: { status: string; catalogStatus: string; executedNodeIds: string[] };
+    success: boolean;
+    status: string;
     learningAdmission: { admitted: boolean };
   };
   assert.equal(body.classification.primaryDomain, "GENERAL_PURPOSE");
   assert.equal(body.domainAdapter.invoked, false);
   assert.equal(body.authorization.distribution, "BLOCKED");
+  assert.equal(body.verification.structuralIntegrity, "VERIFIED");
+  assert.equal(body.verification.factualVerification, "UNVERIFIED");
+  assert.equal(body.verification.blockers.includes("ENTERPRISE_21_STAGE_PIPELINE_NOT_RUN"), true);
+  assert.equal(body.verification.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"), false);
   assert.equal(body.catalogExecution.status, "NO_CATALOG_TRACK_SELECTED");
   assert.equal(body.catalogExecution.executedNodeIds.length, 0);
   assert.equal(body.catalogExecution.verification, "NOT_VERIFIED");
+  assert.notEqual(body.sandboxVerification.status, "NOT_RUN");
+  assert.equal(body.sandboxVerification.factualVerification, "UNVERIFIED");
+  assert.equal(body.sandboxVerification.releaseAuthorization, "BLOCKED");
+  assert.equal(body.success, body.sandboxVerification.accepted);
+  assert.equal(body.paradoxExecution.status, "NO_RELEVANT_CATALOG_TRACK_SELECTED");
+  assert.equal(body.status, body.sandboxVerification.accepted
+    ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
+    : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED");
   assert.equal(body.learningAdmission.admitted, false);
   const read = await fetch(`${baseUrl}/kinetic/problems/${body.problemId}`);
   assert.equal(read.status, 200);
@@ -155,13 +173,45 @@ test("remote verifier stays unsubmitted when no authorized token is configured",
     const remote = await submitConfiguredVerifier({ title: "Verifier boundary", description: "This synthetic problem must not contact a verifier or invent a signature." }, solved);
     assert.deepEqual(remote, { submitted: false, accepted: false, reason: "VERIFIER_NOT_CONFIGURED" });
     assert.equal(solved.verification.factualVerification, "UNVERIFIED");
-    assert.equal(solved.verification.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"), true);
+    assert.equal(solved.verification.structuralIntegrity, "VERIFIED");
+    assert.equal(solved.verification.blockers.includes("ENTERPRISE_21_STAGE_PIPELINE_NOT_RUN"), true);
+    assert.equal(solved.verification.blockers.includes("21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"), false);
   } finally {
     if (previousUrl === undefined) delete process.env.SOLVEX_VERIFIER_BASE_URL;
     else process.env.SOLVEX_VERIFIER_BASE_URL = previousUrl;
     if (previousToken === undefined) delete process.env.SOLVEX_VERIFIER_REQUEST_TOKEN;
     else process.env.SOLVEX_VERIFIER_REQUEST_TOKEN = previousToken;
   }
+});
+
+test("candidate intake verifies its own artifact digest without pretending the enterprise stages ran", () => {
+  const solved = solveUniversally({
+    title: "Candidate integrity boundary",
+    description: "This candidate must pass its own artifact integrity check without creating enterprise stage receipts.",
+    tenantId: "tenant:candidate-integrity",
+    fixtureClass: "SYNTHETIC",
+  });
+  const valid = assessUniversalCandidate({
+    tenantId: solved.tenantId,
+    jobId: solved.jobId,
+    artifactSource: solved.jitArtifact.source,
+    artifactSha256: solved.jitArtifact.sha256,
+  });
+  assert.equal(valid.state, "ASSESSMENT_COMPLETE");
+  assert.equal(valid.integrity, "VERIFIED");
+  assert.equal(valid.factual_verdict, "UNVERIFIED");
+  assert.equal(valid.release_authorization, "BLOCKED");
+  assert.equal(valid.blockers.includes("ENTERPRISE_21_STAGE_PIPELINE_NOT_RUN"), true);
+
+  const tampered = assessUniversalCandidate({
+    tenantId: solved.tenantId,
+    jobId: solved.jobId,
+    artifactSource: solved.jitArtifact.source + "// tampered",
+    artifactSha256: solved.jitArtifact.sha256,
+  });
+  assert.equal(tampered.state, "ASSESSMENT_BLOCKED");
+  assert.equal(tampered.integrity, "FAILED");
+  assert.deepEqual(tampered.blockers, ["CANDIDATE_ARTIFACT_BINDING_OR_DIGEST_INVALID"]);
 });
 
 test("generated validator refuses source that is not the engine template", () => {
