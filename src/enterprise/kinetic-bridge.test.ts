@@ -110,3 +110,30 @@ test("Kinetic bridge fails closed when the endpoint is not configured", async ()
     if (previousUrl !== undefined) process.env.SOLVEX_KINETIC_URL = previousUrl;
   }
 });
+
+
+test("Kinetic bridge refuses service execution when the dedicated worker token is missing", async () => {
+  const previousUrl = process.env.SOLVEX_KINETIC_URL;
+  const previousToken = process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+  const previousFetch = globalThis.fetch;
+  process.env.SOLVEX_KINETIC_URL = "https://kinetic.example";
+  delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+  globalThis.fetch = (() => { throw new Error("network must not be called"); }) as typeof fetch;
+  try {
+    await assert.rejects(
+      runKineticEnterpriseCandidate({
+        title: "Problem",
+        description: "Description",
+        category: "business",
+        tenantId: "tenant:verified-business",
+      }),
+      /SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN is not configured/,
+    );
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.SOLVEX_KINETIC_URL;
+    else process.env.SOLVEX_KINETIC_URL = previousUrl;
+    if (previousToken === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN;
+    else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousToken;
+  }
+});
