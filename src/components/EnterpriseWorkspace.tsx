@@ -48,6 +48,7 @@ export function EnterpriseWorkspace() {
   const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in" | "error">("checking");
   const [session, setSession] = useState<EnterpriseSession | null>(null);
   const [problems, setProblems] = useState<EnterpriseProblem[]>([]);
+  const [jobDetails, setJobDetails] = useState<Record<string, ApiPayload>>({});
   const [readiness, setReadiness] = useState<ApiPayload | null>(null);
   const [workerReadiness, setWorkerReadiness] = useState<ApiPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,7 +88,21 @@ export function EnterpriseWorkspace() {
         fetch("/api/enterprise/readyz", { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000) }),
       ]);
       const problemPayload = await readPayload(problemResponse);
-      setProblems(Array.isArray(problemPayload.problems) ? problemPayload.problems as EnterpriseProblem[] : []);
+      const nextProblems = Array.isArray(problemPayload.problems) ? problemPayload.problems as EnterpriseProblem[] : [];
+      setProblems(nextProblems);
+      const detailEntries = await Promise.all(nextProblems.filter(problem => problem.solution_job_id).map(async problem => {
+        const jobId = problem.solution_job_id as string;
+        try {
+          const detailResponse = await fetch(`/api/enterprise/problems/${encodeURIComponent(problem.id)}/solution-jobs/${encodeURIComponent(jobId)}`, {
+            credentials: "include", cache: "no-store", signal: AbortSignal.timeout(12_000),
+          });
+          const detail = await readPayload(detailResponse);
+          return [jobId, (detail.job && typeof detail.job === "object" ? detail.job : {}) as ApiPayload] as const;
+        } catch {
+          return [jobId, { readback_state: "NOT_AVAILABLE" }] as const;
+        }
+      }));
+      setJobDetails(Object.fromEntries(detailEntries));
       if (readinessResponse.ok) setReadiness(await readinessResponse.json() as ApiPayload);
       else setReadiness(null);
       if (mode === "workspace" && (nextSession.role === "OWNER" || nextSession.role === "ADMIN")) {
@@ -297,11 +312,21 @@ export function EnterpriseWorkspace() {
                     </div>
                     <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-300">{problem.description}</p>
                     {problem.constraints?.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-400">{problem.constraints.map((item, index) => <li key={index}>{item}</li>)}</ul>}
-                    {problem.solution_job_id && (
-                      <div className="mt-4 rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-xs text-emerald-200">
-                        Solution job: {problem.solution_job_status ?? "QUEUED"} · ID <span className="font-mono">{problem.solution_job_id}</span>
-                      </div>
-                    )}
+                    {problem.solution_job_id && (() => {
+                      const detail = jobDetails[problem.solution_job_id] ?? {};
+                      const stages = Array.isArray(detail.stages) ? detail.stages as Array<Record<string, unknown>> : [];
+                      const firstEvidence = stages.find(stage => Number(stage.stage_number) === 1)?.customer_evidence;
+                      const evidence = firstEvidence && typeof firstEvidence === "object" ? firstEvidence as Record<string, unknown> : {};
+                      const solution = evidence.kinetic_solution && typeof evidence.kinetic_solution === "object"
+                        ? evidence.kinetic_solution as Record<string, unknown> : null;
+                      return <div className="mt-4 space-y-3 rounded-lg border border-cyan-900 bg-cyan-950/20 p-3 text-xs text-cyan-100">
+                        <div>Solution job: {problem.solution_job_status ?? String(detail.status ?? "QUEUED")} · ID <span className="font-mono">{problem.solution_job_id}</span></div>
+                        {stages.length > 0 ? <div className="space-y-1"><div className="font-semibold">Execution evidence</div>{stages.map(stage => <div key={String(stage.stage_number)} className="flex justify-between gap-3"><span>Stage {String(stage.stage_number)} · {String(stage.stage_name ?? "Pipeline stage")}</span><span>{String(stage.status ?? "UNKNOWN")}</span></div>)}</div> : <p className="text-slate-400">Worker stage receipts are not available yet. Refresh to check for updates.</p>}
+                        {solution && <div className="rounded-md border border-slate-700 bg-slate-950 p-3"><div className="mb-2 font-semibold">Generated solution candidate</div><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-[11px] text-slate-200">{JSON.stringify(solution, null, 2)}</pre></div>}
+                        {evidence.kinetic_solution_sha256 && <div className="break-all text-slate-400">Solution digest: {String(evidence.kinetic_solution_sha256)}</div>}
+                        <div className="text-amber-300">Independent factual verification, terminal testing, purchase, and production deployment remain separate and are not authorized by this result.</div>
+                      </div>;
+                    })()}
                     {isReviewer && !problem.solution_job_id && (problem.status === "RECEIVED" || problem.status === "IN_REVIEW") && (
                       <div className="mt-5 border-t border-slate-800 pt-4">
                         <label className="block text-xs text-slate-400">Review notes (optional)
