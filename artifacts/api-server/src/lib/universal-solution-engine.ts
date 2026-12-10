@@ -434,6 +434,7 @@ export interface UniversalSolutionReceipt {
     deployed: false;
     productionAuthorized: false;
   };
+  jitArtifactSmokeTest: ReturnType<typeof smokeTestGeneratedJitArtifact>;
   verification: {
     status: "NOT_VERIFIED";
     independentVerifier: "LOCAL_STRUCTURAL_ASSESSMENT_ONLY";
@@ -578,6 +579,7 @@ export function solveUniversally(
     tenantId: submission.tenantId ?? "tenant:unspecified",
     entities,
   });
+  const jitArtifactSmokeTest = smokeTestGeneratedJitArtifact(jitArtifact, entities);
   const assessment = assessUniversalCandidate({
     tenantId: submission.tenantId ?? "tenant:unspecified",
     jobId,
@@ -634,6 +636,7 @@ export function solveUniversally(
     domainAdapter: { invoked: false, id: null, solutionKind: null, reason: "UNIVERSAL_PATH_HAS_NO_PROBLEM_SPECIFIC_ADAPTER" },
     solution: solutionBody,
     jitArtifact,
+    jitArtifactSmokeTest,
     verification: {
       status: "NOT_VERIFIED",
       independentVerifier: "LOCAL_STRUCTURAL_ASSESSMENT_ONLY",
