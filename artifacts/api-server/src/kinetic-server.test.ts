@@ -581,7 +581,9 @@ test("Render Kinetic service mounts the enterprise control plane and fails close
     assert.equal(body.status, "not_ready");
     assert.equal(body.reason, "credential_missing");
     assert.equal(body.database.connected, false);
-    assert.equal(body.worker.configured, false);
+    assert.equal(body.worker.status, "BLOCKED");
+    assert.equal(body.worker.state, "WORKER_URL_NOT_CONFIGURED");
+    assert.deepEqual(body.worker.missing, ["SOLVEX_ENTERPRISE_WORKER_URL"]);
     assert.equal(body.publication, "NOT_AUTHORIZED");
     assert.equal(body.payments_enabled, false);
   } finally {
