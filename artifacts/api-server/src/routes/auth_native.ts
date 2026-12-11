@@ -32,7 +32,7 @@ function clearOidcCookie(res: Response, name: string) {
   res.clearCookie(name, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
 }
 function getSafeReturnTo(value: unknown): string {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/workspace";
+  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/";
 }
 
 router.get("/auth/user", (req: Request, res: Response) => {
