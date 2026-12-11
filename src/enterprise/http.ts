@@ -324,13 +324,19 @@ enterpriseRouter.post("/node-enrollment/activate", async (req, res) => {
 });
 
 enterpriseRouter.get("/readyz", async (_req, res) => {
-  const probe = await probeEnterpriseDatabase();
+  const [probe, worker] = await Promise.all([
+    probeEnterpriseDatabase(),
+    probeEnterpriseWorkerReadiness(),
+  ]);
   res.setHeader("Cache-Control", "no-store");
-  res.status(probe.ready ? 200 : 503).json({
-    status: probe.ready ? "ready" : "not_ready",
-    reason: probe.reason,
+  // Database readiness and isolated-worker readiness are separate facts.
+  // A syntactically valid worker URL is never reported as a healthy worker.
+  const ready = probe.ready && worker.status === "CONFIGURED";
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "ready" : "not_ready",
+    reason: !probe.ready ? probe.reason : worker.status !== "CONFIGURED" ? worker.state : undefined,
     database: { connected: probe.ready },
-    worker: { configured: enterpriseWorkerRemoteConfigured() },
+    worker,
     publication: "NOT_AUTHORIZED",
     payments_enabled: false,
   });
