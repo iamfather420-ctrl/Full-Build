@@ -46,6 +46,8 @@ jobs:
         run: bun run test:enterprise-artifact-store
       - name: TypeScript
         run: bun run lint
+      - name: Build the dedicated guest runner service image
+        run: docker build --platform linux/amd64 -f Dockerfile.guest-test-runner -t solvex-guest-test-runner:validation .
       - name: Build the guest sandbox from a pinned Node base image
         run: |
           set -euo pipefail
