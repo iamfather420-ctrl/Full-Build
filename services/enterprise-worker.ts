@@ -74,7 +74,7 @@ const server = createServer(async (req, res) => {
       return json(res, 403, { state: "WORKER_IDENTITY_MISMATCH" });
     }
     failureStage = "21_STAGE_PIPELINE_EXECUTION";
-    const result = await dispatchEnterpriseSolutionJob(dispatch);
+    const result = await dispatchEnterpriseSolutionJob(dispatch, { alreadyStarted: true });
     return json(res, 200, result as unknown as Record<string, unknown>);
   } catch (error) {
     const rawMessage = error instanceof Error ? error.message : "Unknown worker execution error";
