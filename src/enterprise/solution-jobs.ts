@@ -569,7 +569,14 @@ export async function recordEnterpriseIntegrityAssessment(input: {
                AND s.solution_job_id = j.id
                AND s.status = 'PASSED'
                AND s.source_sha256 = j.source_sha256) = 21
-    ON CONFLICT (tenant_id, solution_job_id, evidence_bundle_sha256, verifier_id) DO NOTHING
+    ON CONFLICT (tenant_id, solution_job_id, evidence_bundle_sha256, verifier_id)
+    DO UPDATE SET
+      assessment_state = EXCLUDED.assessment_state,
+      integrity_verdict = EXCLUDED.integrity_verdict,
+      factual_verdict = 'UNVERIFIED',
+      release_authorization = 'BLOCKED',
+      attestation = 'NOT_ISSUED',
+      assessment = EXCLUDED.assessment
     RETURNING id, tenant_id, solution_job_id, verifier_id, assessment_state,
               integrity_verdict, factual_verdict, release_authorization,
               attestation, source_sha256, evidence_bundle_sha256, created_at
