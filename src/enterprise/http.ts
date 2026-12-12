@@ -56,6 +56,7 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
 }
 
 export const enterpriseRouter = Router();
+export const INDEPENDENT_VERIFIER_EVIDENCE_PATH = "/verify-evidence";
 
 async function requestIndependentIntegrityAssessment(principal: EnterprisePrincipal, jobId: string) {
   const baseUrl = process.env.SOLVEX_INDEPENDENT_VERIFIER_URL?.trim();
@@ -67,7 +68,7 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
     { tenantId: principal.tenantId }, jobId,
   );
   let endpoint: URL;
-  try { endpoint = new URL("/verify-evidence", baseUrl); }
+  try { endpoint = new URL(INDEPENDENT_VERIFIER_EVIDENCE_PATH, baseUrl); }
   catch { throw new EnterpriseSolutionJobUnavailable("Independent verifier URL is invalid."); }
   const response = await fetch(endpoint, {
     method: "POST",
