@@ -349,6 +349,19 @@ test("captured cross-system data fragmentation B2B problem reports its actual de
       assert.ok(body.paradoxExecution.executedNodeIds.includes("DN-48"));
       assert.equal(body.crystalClear.distribution.authorized, false);
       assert.match(body.universalEngine.jitArtifactSha256, /^[a-f0-9]{64}$/);
+      const readback = await fetch(`${baseUrl}/kinetic/jit/artifacts/${encodeURIComponent(body.universalEngine.problemId)}`, {
+        headers: {
+          authorization: "Bearer internal-b2b-followthrough-token",
+          "x-solvex-tenant-id": tenantId,
+        },
+      });
+      const artifact = await readback.json() as Record<string, any>;
+      assert.equal(readback.status, 200);
+      assert.equal(artifact.tenantId, tenantId);
+      assert.equal(artifact.problemId, body.universalEngine.problemId);
+      assert.equal(artifact.artifactSha256, body.universalEngine.jitArtifactSha256);
+      assert.equal(artifact.delivery, "SANDBOX_REVIEW_ONLY");
+      assert.equal(artifact.productionAuthorized, false);
     }
   } finally {
     if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
