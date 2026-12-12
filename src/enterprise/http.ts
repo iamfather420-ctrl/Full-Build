@@ -385,22 +385,26 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
     res.status(400).json({ state: "INVALID_PROBLEM_ID" });
     return;
   }
+  let failureStage = "WORKER_READINESS";
   try {
     const workerReadiness = await probeEnterpriseWorkerReadiness();
     if (workerReadiness.status !== "CONFIGURED") {
       res.status(503).json({
         state: "CUSTOMER_TRIAL_WORKER_NOT_READY",
         trial_authorized: false,
-        worker_state: "NOT_CONFIGURED",
+        worker_state: workerReadiness.state,
+        worker_missing: workerReadiness.missing,
         production_release_authorized: false,
         delivery_authorized: false,
       });
       return;
     }
+    failureStage = "CUSTOMER_TRIAL_AUTHORIZATION";
     await authorizeEnterpriseCustomerTrial(
       { tenantId: principal.tenantId, userId: principal.userId },
       req.params.problemId,
     );
+    failureStage = "SOLUTION_JOB_CREATION";
     const job = await createEnterpriseSolutionJob(
       { tenantId: principal.tenantId, userId: principal.userId },
       req.params.problemId,
@@ -420,6 +424,7 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
       });
       return;
     }
+    failureStage = "WORK_ITEM_LOAD";
     const workItem = await loadEnterpriseWorkItem(
       { tenantId: principal.tenantId },
       String(job.id),
@@ -434,11 +439,13 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
       });
       return;
     }
+    failureStage = "DISPATCH_TOKEN_CREATION";
     const dispatch = createEnterpriseWorkerDispatchToken({
       tenantId: principal.tenantId,
       jobId: String(job.id),
       workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
     });
+    failureStage = "REMOTE_WORKER_DISPATCH";
     const execution = await dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id));
     res.status(200).json({
       state: "CUSTOMER_TRIAL_DISPATCHED",
@@ -457,10 +464,20 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
       return;
     }
     if (error instanceof EnterpriseSolutionJobUnavailable) {
-      res.status(503).json({ state: "CUSTOMER_TRIAL_BLOCKED", message: error.message });
+      res.status(503).json({ state: "CUSTOMER_TRIAL_BLOCKED", failure_stage: failureStage, message: error.message });
       return;
     }
-    res.status(503).json({ state: "CUSTOMER_TRIAL_NOT_CONFIRMED" });
+    if (error instanceof EnterpriseRemoteWorkerDispatchError) {
+      res.status(503).json({
+        state: "CUSTOMER_TRIAL_WORKER_REJECTED",
+        failure_stage: failureStage,
+        worker_status: error.status,
+        worker_state: error.state,
+      });
+      return;
+    }
+    req.log.error({ err: error, failureStage, problemId: req.params.problemId }, "Customer bounded trial could not be confirmed");
+    res.status(503).json({ state: "CUSTOMER_TRIAL_NOT_CONFIRMED", failure_stage: failureStage });
   }
 });
 
