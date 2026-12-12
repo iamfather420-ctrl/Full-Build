@@ -1,0 +1,9 @@
+ARG NODE_BASE_IMAGE=node:22.16.0-bookworm-slim@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34
+FROM ${NODE_BASE_IMAGE}
+
+WORKDIR /opt/solvex
+COPY sandbox/guest-test-runner/entrypoint.mjs /opt/solvex/entrypoint.mjs
+RUN chown -R 65534:65534 /opt/solvex && chmod 0444 /opt/solvex/entrypoint.mjs
+USER 65534:65534
+ENV NODE_ENV=production
+ENTRYPOINT ["node", "--permission", "--allow-fs-read=/opt/solvex/entrypoint.mjs", "--allow-fs-read=/tmp", "--allow-fs-write=/tmp", "/opt/solvex/entrypoint.mjs"]

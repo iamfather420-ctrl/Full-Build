@@ -1,0 +1,84 @@
+{
+  "schema": "solvex.guest-test-sandbox-policy.v1",
+  "execution_profile": "GUEST_PRE_PURCHASE_NETWORKLESS_V1",
+  "dispatch": {
+    "signature": "Ed25519",
+    "scope": "guest:test:execute",
+    "max_lifetime_seconds": 120,
+    "nonce": "single_use_tenant_session_run_bound",
+    "claims": [
+      "issuer",
+      "audience",
+      "guest_tenant_id",
+      "session_id",
+      "run_id",
+      "product_id",
+      "artifact_sha256",
+      "private_artifact_object_key",
+      "sandbox_image_digest",
+      "sandbox_policy_sha256",
+      "nonce",
+      "issued_at",
+      "expires_at",
+      "key_id"
+    ]
+  },
+  "sandbox": {
+    "image": "immutable_sha256_digest_required",
+    "network": "none",
+    "filesystem": "read_only_except_ephemeral_tmpfs",
+    "user": "65534:65534",
+    "capabilities": "all_dropped",
+    "no_new_privileges": true,
+    "memory_bytes": 268435456,
+    "cpu_count": 1,
+    "pids_limit": 32,
+    "timeout_ms": 20000,
+    "max_output_bytes": 65536,
+    "artifact_contract": "ES_MODULE_DEFAULT_ASYNC_FUNCTION",
+    "node_permission_model": true
+  },
+  "tenant_isolation": {
+    "tenant_identity_source": "verified_signed_dispatch_only",
+    "database": "forced_rls_guest_session_and_run_rows",
+    "artifact_storage": "private_tenant_namespace_and_sha256_readback",
+    "request_body_tenant_authority": "rejected"
+  },
+  "allowed": [
+    "read_one_server_bound_private_artifact",
+    "execute_artifact_in_networkless_ephemeral_container",
+    "persist_guest_run_receipt"
+  ],
+  "forbidden": [
+    "external_customer_system_access",
+    "production_customer_writes",
+    "cross_guest_or_customer_data_access",
+    "artifact_source_download",
+    "marketplace_publication",
+    "release_authorization",
+    "payment_processing",
+    "purchase_entitlement_creation",
+    "claiming_independent_verification"
+  ],
+  "fail_closed": [
+    "missing_or_invalid_dispatch_signature",
+    "expired_or_replayed_dispatch",
+    "unknown_guest_session_or_run",
+    "inactive_or_expired_guest_session",
+    "tenant_or_artifact_digest_mismatch",
+    "unavailable_private_artifact_store",
+    "missing_or_unpinned_sandbox_image",
+    "missing_or_untrusted_remote_docker_mtls",
+    "sandbox_timeout",
+    "sandbox_oom",
+    "sandbox_output_overflow",
+    "sandbox_nonzero_exit"
+  ],
+  "release": {
+    "independent_verification": "NOT_PERFORMED",
+    "marketplace_authorized": false,
+    "publication_authorized": false,
+    "payments_enabled": false,
+    "release_authorized": false
+  }
+}
