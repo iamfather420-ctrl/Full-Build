@@ -875,7 +875,7 @@ export async function recordEnterpriseStageEvidence(
              SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
               WHERE all_stages.tenant_id = j.tenant_id
                 AND all_stages.solution_job_id = j.id
-                AND all_stages.status <> 'NOT_STARTED'
+                AND all_stages.status IN ('PASSED','FAILED','BLOCKED')
            ) + 1 = 21 THEN 'REVIEW_REQUIRED'
            ELSE j.status
          END,
@@ -885,7 +885,7 @@ export async function recordEnterpriseStageEvidence(
              SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence all_stages
               WHERE all_stages.tenant_id = j.tenant_id
                 AND all_stages.solution_job_id = j.id
-                AND all_stages.status <> 'NOT_STARTED'
+                AND all_stages.status IN ('PASSED','FAILED','BLOCKED')
            ) + 1 = 21 THEN NOW()
            ELSE j.finished_at
          END
