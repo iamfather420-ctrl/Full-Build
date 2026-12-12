@@ -25,6 +25,8 @@ jobs:
           bun-version: 1.4.5
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Typecheck revision marker
+        run: echo 'Recheck latest Kinetic guest route typing.'
       - name: Typecheck Neon Function and QuickJS helper
         run: bunx tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --types node functions/guestpreviewrun/index.ts src/security/QuickJsGuestInline.ts src/enterprise/quickjs-guest-dispatch.ts artifacts/api-server/src/routes/guest-preview.ts
       - name: Run inline QuickJS security tests
