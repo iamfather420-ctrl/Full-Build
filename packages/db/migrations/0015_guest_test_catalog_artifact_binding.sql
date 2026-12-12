@@ -50,17 +50,23 @@ CREATE POLICY guest_test_catalog_runtime_approved
   ON solvex_enterprise.guest_test_catalog_bindings
   FOR SELECT TO solvex_enterprise_runtime
   USING (approval_status = 'approved' AND revoked_at IS NULL);
+DROP POLICY IF EXISTS guest_test_catalog_worker_approved
+  ON solvex_enterprise.guest_test_catalog_bindings;
+CREATE POLICY guest_test_catalog_worker_approved
+  ON solvex_enterprise.guest_test_catalog_bindings
+  FOR SELECT TO solvex_enterprise_worker
+  USING (approval_status = 'approved' AND revoked_at IS NULL);
 
 REVOKE ALL PRIVILEGES ON TABLE solvex_enterprise.guest_test_catalog_bindings
   FROM PUBLIC, solvex_enterprise_runtime, solvex_enterprise_worker;
 GRANT SELECT ON solvex_enterprise.guest_test_catalog_bindings
-  TO solvex_enterprise_runtime;
+  TO solvex_enterprise_runtime, solvex_enterprise_worker;
 
 -- Runtime may check whether a mapped storefront product is active, but cannot
 -- modify any storefront listing or read unrelated product columns.
 GRANT USAGE ON SCHEMA storefront TO solvex_enterprise_runtime;
 GRANT SELECT (id, sku, name, is_active)
-  ON storefront.products TO solvex_enterprise_runtime;
+  ON storefront.products TO solvex_enterprise_runtime, solvex_enterprise_worker;
 
 DO $$
 BEGIN
