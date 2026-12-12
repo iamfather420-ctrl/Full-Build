@@ -21,15 +21,12 @@ const MAX_INPUT_BYTES = 64 * 1024;
 const MAX_RESULT_BYTES = 32 * 1024;
 
 /**
- * Evaluates one guest artifact in a fresh QuickJS context.
+ * Runs a pure synchronous JavaScript function body in a fresh QuickJS WASM
+ * context. The source is NOT an ES module: imports/exports and host bindings
+ * are not part of the guest artifact contract.
  *
- * No Node globals, filesystem, network, timers, process handles, or host
- * callbacks are installed. The only module import permitted is the signed
- * artifact module itself; any transitive import is rejected.
- *
- * This is a constrained JavaScript preview runtime, not a general-purpose
- * operating-system/container boundary. Keep it behind signed dispatch and
- * tenant-scoped artifact authorization.
+ * No Node/browser globals or host callbacks are installed. This prototype is
+ * not a general OS/container boundary and is not yet wired into dispatch.
  */
 export async function executeQuickJsGuestArtifact(
   artifactSource: string,
@@ -57,28 +54,23 @@ export async function executeQuickJsGuestArtifact(
 
   const quickJs = await getQuickJS();
   const wrapper = [
-    'import guest from "solvex:guest-artifact";',
+    "(() => {",
     `const input = JSON.parse(${JSON.stringify(inputJson)});`,
-    'if (typeof guest !== "function") throw new TypeError("Artifact default export must be a function.");',
-    'const output = guest(Object.freeze(input));',
-    'if (output && typeof output.then === "function") throw new TypeError("Async artifacts are not supported by this preview runtime.");',
-    'export default JSON.stringify(output === undefined ? null : output);',
-  ].join("\\n");
+    "const guest = function(input) {",
+    artifactSource,
+    "};",
+    "const output = guest(Object.freeze(input));",
+    'if (output && (typeof output === "object" || typeof output === "function") && typeof output.then === "function") throw new TypeError("Async artifacts are not supported by this preview runtime.");',
+    "return JSON.stringify(output === undefined ? null : output);",
+    "})()",
+  ].join("\n");
 
   try {
-    const evaluated = quickJs.evalCode(wrapper, {
+    const serialized = quickJs.evalCode(wrapper, {
       memoryLimitBytes: memoryBytes,
       maxStackSizeBytes: stackBytes,
       shouldInterrupt: () => Date.now() >= deadline,
-      moduleLoader: (moduleName: string) => {
-        if (moduleName !== "solvex:guest-artifact") {
-          throw new Error("Guest module imports are disabled.");
-        }
-        return artifactSource;
-      },
-    }) as { default?: unknown };
-
-    const serialized = evaluated?.default;
+    });
     if (typeof serialized !== "string") {
       throw new Error("Guest artifact did not return a JSON-serializable result.");
     }
