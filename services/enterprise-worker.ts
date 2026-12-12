@@ -46,28 +46,49 @@ function bearer(req: IncomingMessage): string {
 }
 
 const server = createServer(async (req, res) => {
+  let failureStage = "REQUEST_ROUTING";
+  let dispatchedJobId: string | undefined;
   try {
     if (req.method === "GET" && req.url === "/healthz") {
       if (!configured()) return json(res, 503, { status: "blocked", reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE", missing: trustGaps() });
       return json(res, 200, { status: "configured", readiness: "NOT_LIVE_VERIFIED", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile });
     }
     if (req.method !== "POST" || req.url !== "/execute") return json(res, 404, { state: "NOT_FOUND" });
-    if (!configured()) return json(res, 503, { state: "WORKER_NOT_CONFIGURED" });
+    failureStage = "WORKER_CONFIGURATION";
+    if (!configured()) return json(res, 503, { state: "WORKER_NOT_CONFIGURED", missing: trustGaps() });
+    failureStage = "DISPATCH_TOKEN_PRESENCE";
     const token = bearer(req);
     if (!token) return json(res, 401, { state: "WORKER_AUTHENTICATION_REQUIRED" });
+    failureStage = "REQUEST_BODY_VALIDATION";
     const requestBody = await body(req);
     if (workerAuthorityBodyRejected(requestBody)) return json(res, 400, { state: "WORKER_AUTHORITY_REJECTED" });
+    failureStage = "SIGNED_DISPATCH_VERIFICATION";
     const dispatch = await authorizeEnterpriseDispatch(token);
+    dispatchedJobId = dispatch.claims.job_id;
+    failureStage = "JOB_TARGET_BINDING";
     if (!workerRequestJobIdMatches(requestBody, dispatch.claims.job_id)) {
       return json(res, 403, { state: "WORKER_JOB_MISMATCH" });
     }
+    failureStage = "WORKER_IDENTITY_BINDING";
     if (dispatch.claims.worker_id !== workerId || dispatch.claims.worker_profile !== workerProfile) {
       return json(res, 403, { state: "WORKER_IDENTITY_MISMATCH" });
     }
+    failureStage = "21_STAGE_PIPELINE_EXECUTION";
     const result = await dispatchEnterpriseSolutionJob(dispatch);
     return json(res, 200, result as unknown as Record<string, unknown>);
-  } catch {
-    return json(res, 503, { state: "WORKER_EXECUTION_BLOCKED" });
+  } catch (error) {
+    const rawMessage = error instanceof Error ? error.message : "Unknown worker execution error";
+    const safeMessage = rawMessage
+      .replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted database URL]")
+      .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+      .slice(0, 320);
+    console.error("[SOLVEX-ENTERPRISE-WORKER] execution blocked", {
+      failure_stage: failureStage,
+      job_id: dispatchedJobId ?? null,
+      error_name: error instanceof Error ? error.name : "UnknownError",
+      error_message: safeMessage,
+    });
+    return json(res, 503, { state: "WORKER_EXECUTION_BLOCKED", failure_stage: failureStage });
   }
 });
 
