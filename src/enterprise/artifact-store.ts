@@ -61,17 +61,18 @@ function objectPath(endpoint: URL, bucket: string, key: string): string {
 }
 
 /** Private S3-compatible object storage adapter. It never creates public ACLs or exposes bucket credentials. */
-export function createS3EnterpriseArtifactStore(): EnterpriseArtifactStore {
-  const endpoint = new URL(required("SOLVEX_ENTERPRISE_ARTIFACT_S3_ENDPOINT"));
+export function createS3EnterpriseArtifactStore(envPrefix = "SOLVEX_ENTERPRISE_ARTIFACT"): EnterpriseArtifactStore {
+  if (!/^[A-Z0-9_]{1,80}$/.test(envPrefix)) throw new TypeError("Artifact storage environment prefix is invalid.");
+  const endpoint = new URL(required(`${envPrefix}_S3_ENDPOINT`));
   if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
     throw new EnterpriseArtifactStoreUnavailable("Artifact endpoint must be a credential-free HTTPS origin.");
   }
-  const bucket = required("SOLVEX_ENTERPRISE_ARTIFACT_S3_BUCKET");
+  const bucket = required(`${envPrefix}_S3_BUCKET`);
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) throw new EnterpriseArtifactStoreUnavailable("Artifact bucket name is invalid.");
-  const region = required("SOLVEX_ENTERPRISE_ARTIFACT_S3_REGION");
-  const accessKey = required("SOLVEX_ENTERPRISE_ARTIFACT_S3_ACCESS_KEY_ID");
-  const secretKey = required("SOLVEX_ENTERPRISE_ARTIFACT_S3_SECRET_ACCESS_KEY");
-  const profile = required("SOLVEX_ENTERPRISE_ARTIFACT_STORAGE_PROFILE");
+  const region = required(`${envPrefix}_S3_REGION`);
+  const accessKey = required(`${envPrefix}_S3_ACCESS_KEY_ID`);
+  const secretKey = required(`${envPrefix}_S3_SECRET_ACCESS_KEY`);
+  const profile = required(`${envPrefix}_STORAGE_PROFILE`);
   if (!/^[A-Za-z0-9._:-]{1,128}$/.test(profile)) throw new EnterpriseArtifactStoreUnavailable("Artifact storage profile identifier is invalid.");
 
   async function request(method: "PUT" | "GET", key: string, body?: Buffer, contentType?: string): Promise<Response> {
