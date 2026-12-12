@@ -1,0 +1,50 @@
+{
+  "policy_id": "SOLVEX_QUICKJS_GUEST_RUNTIME_V1",
+  "version": 1,
+  "runtime": {
+    "provider": "Neon Functions",
+    "runtime": "nodejs24",
+    "interpreter": "quickjs-emscripten",
+    "interpreter_version": "0.32.0",
+    "artifact_format": "quickjs-function-body-v1"
+  },
+  "execution": {
+    "fresh_quickjs_context_per_run": true,
+    "guest_contract": "synchronous JavaScript function body receiving one JSON object named input",
+    "imports": "denied",
+    "exports": "denied",
+    "dynamic_imports": "denied",
+    "async_results": "denied",
+    "host_callbacks": "none",
+    "node_apis": "not exposed to guest",
+    "browser_apis": "not exposed to guest",
+    "filesystem": "not exposed to guest",
+    "network": "not exposed to guest",
+    "external_side_effects": "prohibited",
+    "production_system_access": "prohibited"
+  },
+  "limits": {
+    "source_bytes_max": 1048576,
+    "input_json_bytes_max": 65536,
+    "output_json_bytes_max": 32768,
+    "quickjs_heap_bytes": 33554432,
+    "quickjs_stack_bytes": 262144,
+    "execution_timeout_ms": 1500,
+    "execution_timeout_ceiling_ms": 3000,
+    "minimum_timeout_ms": 50,
+    "max_concurrent_guest_runs_per_function_instance": 1
+  },
+  "security": {
+    "dispatch_signature": "Ed25519",
+    "dispatch_lifetime_seconds_max": 120,
+    "single_use_nonce": true,
+    "tenant_binding": "guest tenant ID, session ID, run ID, product ID, artifact digest and object key must match server records",
+    "artifact_integrity": "SHA-256 verified against approved catalog binding",
+    "artifact_storage": "private S3-compatible bucket; read-only credentials",
+    "catalog": "server-side approved and non-revoked product binding required",
+    "rls": "forced tenant RLS on guest sessions and runs",
+    "release_authorization": "not granted",
+    "purchase_authorization": "not granted",
+    "source_download": "not granted"
+  }
+}
