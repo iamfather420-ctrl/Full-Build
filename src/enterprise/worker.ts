@@ -238,7 +238,7 @@ export { EnterpriseWorkerDispatchRejected };
 /** Remote worker transport. The application forwards the signed dispatch token;
  * only the isolated worker verifies and consumes it. */
 export class EnterpriseRemoteWorkerDispatchError extends Error {
-  constructor(readonly status: number, readonly state: string) {
+  constructor(readonly status: number, readonly state: string, readonly failureStage?: string) {
     super("Remote enterprise worker rejected or could not complete dispatch.");
     this.name = "EnterpriseRemoteWorkerDispatchError";
   }
@@ -342,7 +342,8 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
   const result = payload as Record<string, unknown>;
   if (!response.ok) {
     const state = typeof result.state === "string" ? result.state : "WORKER_EXECUTION_BLOCKED";
-    throw new EnterpriseRemoteWorkerDispatchError(response.status, state);
+    const failureStage = typeof result.failure_stage === "string" ? result.failure_stage : undefined;
+    throw new EnterpriseRemoteWorkerDispatchError(response.status, state, failureStage);
   }
   if (!["SOLUTION_JOB_SCORED", "SOLUTION_JOB_BLOCKED"].includes(String(result.state)) ||
       result.publication_authorized !== false ||
