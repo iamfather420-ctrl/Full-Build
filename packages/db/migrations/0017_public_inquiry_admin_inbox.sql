@@ -70,10 +70,12 @@ AS $$
         'name', i.contact_name,
         'inquiryType', i.inquiry_type
       ) ORDER BY n.created_at DESC)
-      FROM solvex_enterprise.public_inquiry_admin_notifications n
+      FROM (
+        SELECT * FROM solvex_enterprise.public_inquiry_admin_notifications
+        ORDER BY created_at DESC
+        LIMIT 100
+      ) n
       JOIN solvex_enterprise.public_business_inquiries i ON i.id = n.inquiry_id
-      ORDER BY n.created_at DESC
-      LIMIT 100
     ), '[]'::jsonb),
     'unreadCount', (
       SELECT count(*)::integer
