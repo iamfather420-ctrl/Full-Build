@@ -7456,7 +7456,7 @@ async function executeGuestRun(dispatch, testInput) {
 var handler = {
   async fetch(request) {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/healthz") {
+    if (request.method === "GET" && url.pathname === "/runtime-health") {
       const quickJsOk = await quickJsHealth();
       return json({
         status: quickJsOk ? "ok" : "not_ready",
