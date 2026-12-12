@@ -41,8 +41,9 @@ export class IsolatedExecutionSandbox {
     if (process.env.DOCKER_HOST && (!process.env.DOCKER_HOST.startsWith('tcp://') || process.env.DOCKER_TLS_VERIFY !== '1' || !process.env.DOCKER_CERT_PATH)) {
       throw new Error('Remote Docker requires tcp:// with mutual TLS verification and a certificate directory.');
     }
-    const args = ['run', '-i', '--name', name, '--network=none', '--read-only', '--memory', String(memoryBytes),
+    const args = ['run', '-i', '--init', '--name', name, '--network=none', '--ipc=private', '--cgroupns=private', '--restart=no', '--read-only', '--memory', String(memoryBytes),
       '--memory-swap', String(memoryBytes), '--cpus', String(cpuCount), '--pids-limit', String(pidsLimit),
+      '--ulimit', 'nofile=64:64', '--ulimit', 'fsize=1048576:1048576', '--ulimit', 'core=0:0',
       '--user', '65534:65534', '--cap-drop=ALL', '--security-opt=no-new-privileges',
       '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m', '--pull=never', image, ...argv];
     let output = '';
