@@ -1,0 +1,51 @@
+name: Build Neon QuickJS guest runtime function
+
+on:
+  push:
+    branches:
+      - feat/guest-catalog-artifact-binding-20261212
+
+permissions:
+  contents: read
+
+jobs:
+  bundle-function:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/guest-catalog-artifact-binding-20261212
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Bundle Neon Function for Node.js 24
+        run: |
+          mkdir -p dist/guestpreviewrun
+          bunx esbuild functions/guestpreviewrun/index.ts --bundle --platform=node --target=node24 --format=esm --loader:.wasm=file --banner:js="import{createRequire as ___cr}from'node:module';import{fileURLToPath as ___f}from'node:url';import{dirname as ___d}from'node:path';const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(__filename);" --outfile=dist/guestpreviewrun/index.mjs
+          find dist/guestpreviewrun -maxdepth 1 -type f -printf '%f %s bytes\n'
+      - name: Smoke-test bundled QuickJS WASM handler
+        run: |
+          node --input-type=module <<'NODE'
+          const { default: handler } = await import("./dist/guestpreviewrun/index.mjs");
+          const response = await handler.fetch(new Request("https://local.test/healthz"));
+          const body = await response.json();
+          if (response.status !== 200 || body.quickjsWasm !== "ready" || body.executionEnabled !== false) {
+            throw new Error("Neon QuickJS function smoke test failed: " + JSON.stringify(body));
+          }
+          process.stdout.write(JSON.stringify(body) + "\n");
+          NODE
+      - name: Package function ZIP
+        run: |
+          cd dist/guestpreviewrun
+          zip -r ../guestpreviewrun-function.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guestpreviewrun-function-zip
+          path: dist/guestpreviewrun-function.zip
+          if-no-files-found: error
+          retention-days: 1
