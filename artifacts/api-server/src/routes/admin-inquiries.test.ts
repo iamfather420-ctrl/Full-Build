@@ -21,7 +21,7 @@ test("only a verified OWNER or ADMIN tenant principal is accepted", () => {
       "x-solvex-admin-timestamp": String(Math.floor(Date.now() / 1000)),
     };
     req.header = (name: string) => req.headers[name.toLowerCase()];
-    const payload = [req.headers["x-solvex-admin-timestamp"], "GET", req.originalUrl, "tenant-1", ""].join("\\n");
+    const payload = [req.headers["x-solvex-admin-timestamp"], "GET", req.originalUrl, "tenant-1", ""].join("\n");
     req.headers["x-solvex-admin-signature"] = createHmac("sha256", "test-proxy-secret").update(payload).digest("hex");
     return req;
   };
