@@ -28,6 +28,13 @@ export interface EnterpriseAnalysisResult {
   businessClaimProven: false;
 }
 
+export interface EnterpriseAnalysisCallbacks {
+  /** Persist RUNNING before the stage begins. */
+  onStageStarted?: (stageNumber: number) => Promise<void>;
+  /** Persist the signed-digest-bound result before the next stage begins. */
+  onStageCompleted?: (stage: EnterpriseAnalysisStage) => Promise<void>;
+}
+
 interface StageOutcome {
   status: EnterpriseStageStatus;
   evidence: Record<string, unknown>;
@@ -128,7 +135,10 @@ function seal(outcome: StageOutcome, stageNumber: number, sourceSha256: string, 
  * sovereign root tenant. A PASSED stage is only a check that actually ran.
  * Marketplace publication and external oracle attestation stay BLOCKED.
  */
-export async function runEnterpriseAnalysis(input: EnterpriseAnalysisInput): Promise<EnterpriseAnalysisResult> {
+export async function runEnterpriseAnalysis(
+  input: EnterpriseAnalysisInput,
+  callbacks: EnterpriseAnalysisCallbacks = {},
+): Promise<EnterpriseAnalysisResult> {
   const canonical = canonicalProblem(input);
   const description = input.description.replace(/\r\n/g, "\n");
   const corpus = [input.title, description, input.industry, ...input.constraints].join("\n");
@@ -140,10 +150,14 @@ export async function runEnterpriseAnalysis(input: EnterpriseAnalysisInput): Pro
 
   const run = async (stageNumber: number, execute: () => Promise<StageOutcome> | StageOutcome) => {
     const started = Date.now();
+    const shouldExecute = haltedAt === undefined;
     let outcome: StageOutcome;
-    if (haltedAt !== undefined && stageNumber !== 9) {
+    if (!shouldExecute) {
       outcome = block(`Not executed: pipeline halted after stage ${haltedAt}.`, { not_executed: true });
     } else {
+      // The RUNNING state is persisted before work starts. The completed receipt
+      // is then persisted before this function returns and the next stage begins.
+      await callbacks.onStageStarted?.(stageNumber);
       try {
         outcome = await execute();
       } catch (error) {
@@ -153,6 +167,7 @@ export async function runEnterpriseAnalysis(input: EnterpriseAnalysisInput): Pro
     const sealed = seal(outcome, stageNumber, canonical.sha256, started);
     stages.push(sealed);
     if (sealed.status !== "PASSED" && haltedAt === undefined) haltedAt = stageNumber;
+    if (shouldExecute) await callbacks.onStageCompleted?.(sealed);
     return sealed;
   };
 
