@@ -1,6 +1,4 @@
 import express from "express";
-import { createHash, randomUUID } from "node:crypto";
-import { createS3EnterpriseArtifactStore } from "../../../src/enterprise/artifact-store.js";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import { logger } from "./lib/logger";
@@ -63,40 +61,6 @@ if (process.env.KINETIC_TEST_MODE !== "true") {
   app.listen(port, "0.0.0.0", () => {
     if (shouldInitializeTetherNodes()) initializeWorkerPool();
     console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; Tether node grid ${shouldInitializeTetherNodes() ? "explicitly enabled" : "disabled"}`);
-    if (process.env.SOLVEX_ARTIFACT_STORAGE_DIAGNOSTIC_ENABLED === "true") {
-      void (async () => {
-        try {
-          const tenantId = `solvex-storage-diagnostic:${randomUUID()}`;
-          const jobId = randomUUID();
-          const expectedBytes = Buffer.from("SOLVEX private artifact storage round-trip diagnostic v1\\n", "utf8");
-          const store = createS3EnterpriseArtifactStore();
-          const stored = await store.put({
-            tenantId, jobId, content: expectedBytes, contentType: "text/plain",
-          });
-          const retrieved = await store.get({
-            tenantId, objectKey: stored.objectKey, expectedSha256: stored.artifactSha256,
-          });
-          const digest = createHash("sha256").update(retrieved).digest("hex");
-          const passed = retrieved.equals(expectedBytes) &&
-            digest === stored.artifactSha256 && retrieved.length === stored.sizeBytes;
-          console.log("[SOLVEX-ARTIFACT-STORAGE-DIAGNOSTIC] " + JSON.stringify({
-            state: passed ? "ARTIFACT_STORAGE_ROUNDTRIP_PASSED" : "ARTIFACT_STORAGE_READBACK_MISMATCH",
-            objectKey: stored.objectKey,
-            storageProfile: stored.storageProfile,
-            sizeBytes: stored.sizeBytes,
-            sha256: digest,
-            upload: "SUCCEEDED",
-            readback: passed ? "SUCCEEDED" : "FAILED",
-            byteEquality: passed,
-            privateBucket: true,
-          }));
-        } catch (error) {
-          console.error("[SOLVEX-ARTIFACT-STORAGE-DIAGNOSTIC] " +
-            (error instanceof Error ? error.message.slice(0, 240) : "diagnostic failed"));
-        }
-      })();
-    }
-
     if (shouldRunB2bBootExecution()) {
       const problem = {
         title: "SAP On-Prem to vendor SaaS bidirectional integration",
