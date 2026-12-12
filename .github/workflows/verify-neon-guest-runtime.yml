@@ -1,0 +1,36 @@
+name: Verify Neon QuickJS guest runtime deployment
+
+on:
+  push:
+    branches:
+      - feat/guest-catalog-artifact-binding-20261212
+
+permissions:
+  contents: read
+
+jobs:
+  verify-function:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify guest runtime bootstrap handler is invoked
+        run: |
+          code=$(curl --silent --show-error --output guest.json --write-out '%{http_code}' --max-time 45             "https://br-late-hat-ayowqtew-guestpreviewrun.compute.c-5.us-east-2.aws.neon.tech/")
+          cat guest.json
+          test "$code" = "200"
+          node -e 'const x=JSON.parse(require("node:fs").readFileSync("guest.json","utf8")); if(x.status!=="ok" || x.quickjsWasm!=="ready" || x.executionEnabled!==false) process.exit(1);'
+      - name: Verify QuickJS WASM initializes inside Neon Functions
+        run: |
+          URL="https://br-late-hat-ayowqtew-guestpreviewrun.compute.c-5.us-east-2.aws.neon.tech/runtime-health"
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 --max-time 45 "$URL" -o runtime-health.json
+          cat runtime-health.json
+          node -e 'const x=JSON.parse(require("node:fs").readFileSync("runtime-health.json","utf8")); if(x.status!=="ok" || x.quickjsWasm!=="ready" || x.executionEnabled!==false) process.exit(1);'
+      - name: Verify execution remains disabled
+        run: |
+          code=$(curl --silent --show-error --output execute.json --write-out '%{http_code}' --max-time 30 \
+            -H 'content-type: application/json' \
+            -X POST \
+            --data '{"dispatch":"invalid","testInput":{}}' \
+            "https://br-late-hat-ayowqtew-guestpreviewrun.compute.c-5.us-east-2.aws.neon.tech/execute")
+          cat execute.json
+          test "$code" = "503"
+          grep -q 'GUEST_EXECUTION_DISABLED' execute.json
