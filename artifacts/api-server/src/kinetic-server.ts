@@ -6,6 +6,7 @@ import { authMiddleware } from "./middlewares/authMiddleware";
 import authRouter from "./routes/auth_native";
 import { enterpriseRouter } from "../../../src/enterprise/http.js";
 import kineticRouter from "./routes/kinetic_native";
+import guestPreviewRouter from "./routes/guest-preview";
 import { initializeWorkerPool } from "./lib/workers";
 
 export const shouldRunB2bBootExecution = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true" && env.SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED === "true";
@@ -42,6 +43,7 @@ app.get("/readyz", (_req, res) => {
 
 
 app.use(kineticRouter);
+app.use(guestPreviewRouter);
 
 // Reuse the existing OIDC authorization-code/PKCE and session lifecycle on
 // Render. The same middleware resolves the signed tenant principal before

@@ -1,0 +1,82 @@
+name: Build Neon QuickJS guest runtime function
+
+on:
+  push:
+    branches:
+      - feat/guest-catalog-artifact-binding-20261212
+    paths-ignore:
+      - 'dist/guestpreviewrun/**'
+
+permissions:
+  contents: write
+
+jobs:
+  bundle-function:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/guest-catalog-artifact-binding-20261212
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck revision marker
+        run: echo 'Recheck latest Kinetic guest route typing.'
+      - name: Typecheck Neon Function and QuickJS helper
+        run: bunx tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --types node functions/guestpreviewrun/index.ts src/security/QuickJsGuestInline.ts src/enterprise/quickjs-guest-dispatch.ts artifacts/api-server/src/routes/guest-preview.ts
+      - name: Run inline QuickJS security tests
+        run: bun run test:quickjs-guest-inline
+      - name: Run Ed25519 guest dispatch tests
+        run: bun run test:quickjs-guest-dispatch
+      - name: Run Kinetic guest preview route tests
+        run: bun run test:guest-preview-routes
+      - name: Build revision marker
+        run: echo 'Rebuild guestpreviewrun bundle from latest source.'
+      - name: Bundle Neon Function for Node.js 24
+        run: |
+          mkdir -p dist/guestpreviewrun
+          bunx esbuild functions/guestpreviewrun/index.ts --bundle --platform=node --target=node24 --format=esm --loader:.wasm=file --banner:js="import{createRequire as ___cr}from'node:module';import{fileURLToPath as ___f}from'node:url';import{dirname as ___d}from'node:path';const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(__filename);" --outfile=dist/guestpreviewrun/index.mjs
+          find node_modules -path '*quickjs*' -name '*.wasm' -print
+          WASM_PATH=$(find node_modules -path '*quickjs*' -name 'emscripten-module.wasm' | head -n 1)
+          test -n "$WASM_PATH"
+          cp "$WASM_PATH" dist/guestpreviewrun/emscripten-module.wasm
+          find dist/guestpreviewrun -maxdepth 1 -type f -printf '%f %s bytes\n'
+      - name: Smoke-test bundled QuickJS WASM handler
+        run: |
+          node --input-type=module <<'NODE'
+          const { default: handler } = await import("./dist/guestpreviewrun/index.mjs");
+          const response = await handler.fetch(new Request("https://local.test/runtime-health"));
+          const body = await response.json();
+          if (response.status !== 200 || body.quickjsWasm !== "ready" || body.executionEnabled !== false) {
+            throw new Error("Neon QuickJS function smoke test failed: " + JSON.stringify(body));
+          }
+          process.stdout.write(JSON.stringify(body) + "\n");
+          NODE
+      - name: Commit pinned runtime bundle assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f dist/guestpreviewrun/index.mjs dist/guestpreviewrun/emscripten-module.wasm
+          if ! git diff --cached --quiet; then
+            git commit -m "Add generated Neon QuickJS runtime bundle assets"
+            git fetch origin feat/guest-catalog-artifact-binding-20261212
+            git rebase origin/feat/guest-catalog-artifact-binding-20261212
+            git push origin HEAD:feat/guest-catalog-artifact-binding-20261212
+          fi
+          echo "BUNDLE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          sha256sum dist/guestpreviewrun/index.mjs dist/guestpreviewrun/emscripten-module.wasm
+      - name: Package function ZIP
+        run: |
+          cd dist/guestpreviewrun
+          zip -r ../guestpreviewrun-function.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guestpreviewrun-function-zip
+          path: dist/guestpreviewrun-function.zip
+          if-no-files-found: error
+          retention-days: 1

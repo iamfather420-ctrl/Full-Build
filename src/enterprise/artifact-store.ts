@@ -106,7 +106,7 @@ export function createS3EnterpriseArtifactStore(envPrefix = "SOLVEX_ENTERPRISE_A
     };
     if (contentType) headers["content-type"] = contentType;
     return fetch(url, {
-      method, headers, body: method === "PUT" ? body : undefined,
+      method, headers, body: method === "PUT" && body ? new Uint8Array(body) : undefined,
       redirect: "error", signal: AbortSignal.timeout(15_000),
     });
   }
