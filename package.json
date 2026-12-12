@@ -73,7 +73,8 @@
     "test:universal-system-connector": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-system-connector.test.ts",
     "test:universal-engine": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-solution-engine.test.ts",
     "test:catalog-tracks": "tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts",
-    "start:guest-test-runner": "bun services/guest-test-runner.ts"
+    "start:guest-test-runner": "bun services/guest-test-runner.ts",
+    "test:quickjs-guest-sandbox": "node --import tsx --test --test-concurrency=1 src/security/QuickJsGuestSandbox.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -98,7 +99,8 @@
     "pino-http": "^10.5.0",
     "zod": "^4.1.12",
     "@workspace/db": "workspace:*",
-    "@neon/auth": "^0.8.0"
+    "@neon/auth": "^0.8.0",
+    "quickjs-emscripten": "0.32.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
