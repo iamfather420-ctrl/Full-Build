@@ -32,6 +32,15 @@ export class IsolatedExecutionSandbox {
     const pidsLimit = Math.min(Math.max(Math.floor(limits.pidsLimit ?? 64), 8), 256);
     const maxOutputBytes = Math.min(Math.max(limits.maxOutputBytes ?? 256 * 1024, 1024), 2 * 1024 * 1024);
     const name = 'solvex-sandbox-' + randomUUID();
+    const dockerEnv = {
+      PATH: process.env.PATH ?? '/usr/bin:/bin',
+      ...(process.env.DOCKER_HOST ? { DOCKER_HOST: process.env.DOCKER_HOST } : {}),
+      ...(process.env.DOCKER_TLS_VERIFY ? { DOCKER_TLS_VERIFY: process.env.DOCKER_TLS_VERIFY } : {}),
+      ...(process.env.DOCKER_CERT_PATH ? { DOCKER_CERT_PATH: process.env.DOCKER_CERT_PATH } : {}),
+    };
+    if (process.env.DOCKER_HOST && (!process.env.DOCKER_HOST.startsWith('tcp://') || process.env.DOCKER_TLS_VERIFY !== '1' || !process.env.DOCKER_CERT_PATH)) {
+      throw new Error('Remote Docker requires tcp:// with mutual TLS verification and a certificate directory.');
+    }
     const args = ['run', '-i', '--name', name, '--network=none', '--read-only', '--memory', String(memoryBytes),
       '--memory-swap', String(memoryBytes), '--cpus', String(cpuCount), '--pids-limit', String(pidsLimit),
       '--user', '65534:65534', '--cap-drop=ALL', '--security-opt=no-new-privileges',
@@ -42,12 +51,12 @@ export class IsolatedExecutionSandbox {
     let exitCode: number | null = null;
     try {
       await new Promise<void>((resolve, reject) => {
-        const child = spawn('docker', args, { stdio: ['pipe', 'pipe', 'pipe'], env: { PATH: process.env.PATH ?? '/usr/bin:/bin' } });
+        const child = spawn('docker', args, { stdio: ['pipe', 'pipe', 'pipe'], env: dockerEnv });
         let killRequested = false;
         const terminateContainer = () => {
           if (killRequested) return;
           killRequested = true;
-          const killer = spawn('docker', ['kill', '--signal=KILL', name], { stdio: 'ignore' });
+          const killer = spawn('docker', ['kill', '--signal=KILL', name], { stdio: 'ignore', env: dockerEnv });
           killer.on('error', () => child.kill('SIGKILL'));
           killer.on('close', () => child.kill('SIGKILL'));
         };
@@ -69,14 +78,14 @@ export class IsolatedExecutionSandbox {
     let oomKilled = false;
     try {
       const inspected = await new Promise<string>((resolve, reject) => {
-        const child = spawn('docker', ['inspect', '--format', '{{.State.OOMKilled}}', name], { stdio: ['ignore', 'pipe', 'pipe'] });
+        const child = spawn('docker', ['inspect', '--format', '{{.State.OOMKilled}}', name], { stdio: ['ignore', 'pipe', 'pipe'], env: dockerEnv });
         let data = ''; child.stdout.on('data', b => data += b.toString());
         child.on('error', reject); child.on('close', code => code === 0 ? resolve(data.trim()) : reject(new Error('docker inspect failed')));
       });
       oomKilled = inspected === 'true';
     } catch { /* container may not have been created; result remains failed */ }
     await new Promise<void>(resolve => {
-      const child = spawn('docker', ['rm', '-f', name], { stdio: 'ignore' });
+      const child = spawn('docker', ['rm', '-f', name], { stdio: 'ignore', env: dockerEnv });
       child.on('error', () => resolve()); child.on('close', () => resolve());
     });
     const passed = exitCode === 0 && !timedOut && !oomKilled && !overflow;
