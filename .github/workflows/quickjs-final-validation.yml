@@ -1,0 +1,35 @@
+name: One-time QuickJS final validation
+
+on:
+  push:
+    branches:
+      - feat/quickjs-wasm-guest-sandbox-20261212
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/feat/quickjs-wasm-guest-sandbox-20261212'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/quickjs-wasm-guest-sandbox-20261212
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck QuickJS module explicitly
+        run: bunx tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --types node src/security/QuickJsGuestSandbox.ts
+      - name: Run worker-isolated QuickJS tests
+        run: bun run test:quickjs-guest-sandbox
+      - name: Remove one-time workflow
+        run: |
+          rm .github/workflows/quickjs-final-validation.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/workflows/quickjs-final-validation.yml
+          git commit -m "Remove one-time QuickJS final validation workflow"
+          git push origin HEAD:feat/quickjs-wasm-guest-sandbox-20261212
