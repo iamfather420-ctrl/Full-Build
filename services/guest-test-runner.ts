@@ -233,12 +233,38 @@ const server = createServer(async (req, res) => {
       child.on("error", () => { clearTimeout(timer); resolve(false); });
       child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
     });
-    const ready = dockerInfo && imageReady;
+    let sandboxExecutionVerified = false;
+    if (dockerInfo && imageReady) {
+      try {
+        const probePacket = JSON.stringify({
+          artifactSource: 'export default async function(input) { return { echo: input.message, isolated: true }; }',
+          testInput: { message: "solvex-runner-readiness-probe" },
+        });
+        const probe = await IsolatedExecutionSandbox.execute(
+          process.env.SOLVEX_GUEST_SANDBOX_IMAGE!,
+          ["--guest-test"],
+          probePacket,
+          { timeoutMs: 8000, memoryBytes: 256 * 1024 * 1024, cpuCount: 1, pidsLimit: 32, maxOutputBytes: 4096 },
+        );
+        const output = JSON.parse(probe.output) as { state?: string; result?: { echo?: string; isolated?: boolean } };
+        sandboxExecutionVerified = probe.passed &&
+          output.state === "GUEST_ARTIFACT_EXECUTED" &&
+          output.result?.echo === "solvex-runner-readiness-probe" &&
+          output.result?.isolated === true;
+      } catch {
+        sandboxExecutionVerified = false;
+      }
+    }
+    const ready = dockerInfo && imageReady && sandboxExecutionVerified;
+    const missing = !dockerInfo ? ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"]
+      : !imageReady ? ["PINNED_GUEST_SANDBOX_IMAGE_NOT_PRELOADED"]
+      : !sandboxExecutionVerified ? ["GUEST_SANDBOX_EXECUTION_SELF_TEST_FAILED"] : [];
     return json(res, ready ? 200 : 503, {
       service: "solvex-guest-test-runner",
-      status: ready ? "configured_sandbox_image_available" : "blocked",
-      readiness: "NOT_EXECUTION_VERIFIED",
-      missing: !dockerInfo ? ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"] : !imageReady ? ["PINNED_GUEST_SANDBOX_IMAGE_NOT_PRELOADED"] : [],
+      status: ready ? "execution_verified" : "blocked",
+      readiness: ready ? "EXECUTION_VERIFIED" : "NOT_EXECUTION_VERIFIED",
+      executionProbe: sandboxExecutionVerified ? "PASS" : "BLOCKED",
+      missing,
       catalogDependency: "NOT_REQUIRED_FOR_RUNNER_BOOT",
       marketplaceRelease: "BLOCKED",
     });
