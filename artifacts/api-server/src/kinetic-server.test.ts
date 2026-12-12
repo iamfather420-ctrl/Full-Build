@@ -312,40 +312,47 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
 test("captured cross-system data fragmentation B2B problem reports its actual deterministic key routing", async () => {
   const title = "Cross-System Data Fragmentation and Manual Workflow Reconciliation";
   const description = "Mid-market and enterprise organizations rely on dozens of disconnected legacy databases, ERPs, CRMs, and specialized SaaS tools that do not natively communicate. Because critical operational and financial data is trapped in isolated silos, employees spend thousands of hours manually exporting spreadsheets, cross-referencing records, and reconciling discrepancies across platforms. This operational friction delays revenue recognition, causes supply chain blind spots, and introduces costly human errors. The desired outcome is an automated, intelligent integration layer that unifies data in real time, executes cross-platform workflows end-to-end without human intervention, and maintains a single, verifiable source of truth.";
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-b2b-followthrough-token";
   const tenantId = "tenant:b2b-followthrough";
-  const response = await fetch(`${baseUrl}/kinetic/internal/execute`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: "Bearer internal-b2b-followthrough-token",
-      "x-solvex-tenant-id": tenantId,
-    },
-    body: JSON.stringify({ title, description, category: "Enterprise Operations", tenantId }),
-  });
-  const body = await response.json() as Record<string, any>;
-  console.log("B2B_FOLLOWTHROUGH_ROUTING", JSON.stringify({
-    httpStatus: response.status,
-    success: body.success,
-    status: body.status,
-    solutionType: body.routingAssessment?.solutionType,
-    primaryKey: body.routingAssessment?.primaryKey,
-    secondaryKey: body.routingAssessment?.secondaryKey,
-    executionPath: body.routingAssessment?.executionPath ?? body.universalEngine?.routingAssessment?.executionPath,
-    activatedParadoxIds: body.paradoxExecution?.activatedParadoxIds ?? [],
-    executedNodeIds: body.paradoxExecution?.executedNodeIds ?? [],
-    jitArtifactSha256: body.universalEngine?.jitArtifactSha256 ?? null,
-  }));
-  assert.ok(response.status === 200 || response.status === 409);
-  if (response.status === 409) {
-    assert.equal(body.routingAssessment?.solutionType, "SOVEREIGN_HOLD");
-    assert.equal(body.paradoxExecution?.activatedParadoxIds?.length ?? 0, 0);
-    assert.equal(body.releaseAuthorized, false);
-  } else {
-    assert.equal(body.success, true);
-    assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
-    assert.ok(body.paradoxExecution.executedNodeIds.includes("DN-48"));
-    assert.equal(body.crystalClear.distribution.authorized, false);
-    assert.match(body.universalEngine.jitArtifactSha256, /^[a-f0-9]{64}$/);
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/internal/execute`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer internal-b2b-followthrough-token",
+        "x-solvex-tenant-id": tenantId,
+      },
+      body: JSON.stringify({ title, description, category: "Enterprise Operations", tenantId }),
+    });
+    const body = await response.json() as Record<string, any>;
+    console.log("B2B_FOLLOWTHROUGH_ROUTING", JSON.stringify({
+      httpStatus: response.status,
+      success: body.success,
+      status: body.status,
+      solutionType: body.routingAssessment?.solutionType,
+      primaryKey: body.routingAssessment?.primaryKey,
+      secondaryKey: body.routingAssessment?.secondaryKey,
+      executionPath: body.routingAssessment?.executionPath ?? body.universalEngine?.routingAssessment?.executionPath,
+      activatedParadoxIds: body.paradoxExecution?.activatedParadoxIds ?? [],
+      executedNodeIds: body.paradoxExecution?.executedNodeIds ?? [],
+      jitArtifactSha256: body.universalEngine?.jitArtifactSha256 ?? null,
+    }));
+    assert.ok(response.status === 200 || response.status === 409);
+    if (response.status === 409) {
+      assert.equal(body.routingAssessment?.solutionType, "SOVEREIGN_HOLD");
+      assert.equal(body.paradoxExecution?.activatedParadoxIds?.length ?? 0, 0);
+      assert.equal(body.releaseAuthorized, false);
+    } else {
+      assert.equal(body.success, true);
+      assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+      assert.ok(body.paradoxExecution.executedNodeIds.includes("DN-48"));
+      assert.equal(body.crystalClear.distribution.authorized, false);
+      assert.match(body.universalEngine.jitArtifactSha256, /^[a-f0-9]{64}$/);
+    }
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
   }
 });
 
