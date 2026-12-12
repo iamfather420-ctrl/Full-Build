@@ -5,7 +5,7 @@ import test from "node:test";
 import { createHmac } from "node:crypto";
 import router, { isTrustedAdminProxy, isVerifiedBusinessAdmin } from "./admin-inquiries.js";
 
-test("only a verified OWNER or ADMIN tenant principal is accepted", () => {
+test("only the verified platform OWNER is accepted", () => {
   const make = (role: string, authenticated = true) => ({
     isAuthenticated: () => authenticated,
     user: { id: "user-1" },
@@ -26,7 +26,7 @@ test("only a verified OWNER or ADMIN tenant principal is accepted", () => {
     return req;
   };
   assert.equal(isVerifiedBusinessAdmin(sign("OWNER")), true);
-  assert.equal(isVerifiedBusinessAdmin(sign("ADMIN")), true);
+  assert.equal(isVerifiedBusinessAdmin(sign("ADMIN")), false);
   assert.equal(isVerifiedBusinessAdmin(sign("CUSTOMER")), false);
   assert.equal(isVerifiedBusinessAdmin({ ...sign("ADMIN"), isAuthenticated: () => false }), false);
   assert.equal(isVerifiedBusinessAdmin({ ...sign("ADMIN"), tenantClaims: { user_id: "other", tenant_id: "tenant-1", role: "ADMIN" } } as any), false);
