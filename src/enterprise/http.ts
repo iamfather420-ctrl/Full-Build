@@ -405,6 +405,21 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
       { tenantId: principal.tenantId, userId: principal.userId },
       req.params.problemId,
     );
+    // A retry may find the already-created job. Never dispatch a job that has
+    // moved beyond QUEUED; report its persisted state instead of double-starting it.
+    if (job.status !== "QUEUED") {
+      res.status(200).json({
+        state: "CUSTOMER_TRIAL_ALREADY_ACTIVE",
+        job_id: job.id,
+        job_status: job.status,
+        trial_scope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+        production_release_authorized: false,
+        publication_authorized: false,
+        delivery_authorized: false,
+        payments_enabled: false,
+      });
+      return;
+    }
     const workItem = await loadEnterpriseWorkItem(
       { tenantId: principal.tenantId },
       String(job.id),
