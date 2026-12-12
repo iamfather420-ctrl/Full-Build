@@ -277,7 +277,7 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
     const body = await response.json() as Record<string, any>;
     assert.equal(response.status, 200);
     assert.equal(body.success, true);
-    assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+    assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED", JSON.stringify(body));
     assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
     assert.ok(body.paradoxExecution.activatedParadoxIds.length >= 1);
     assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
