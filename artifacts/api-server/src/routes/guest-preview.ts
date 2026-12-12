@@ -210,6 +210,27 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
     return;
   }
 
+  let runnerBase: URL;
+  try {
+    runnerBase = new URL(required("SOLVEX_GUEST_RUNNER_URL"));
+    const healthResponse = await fetch(new URL("/healthz", runnerBase), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(12_000),
+    });
+    const health = await healthResponse.json().catch(() => null) as Record<string, unknown> | null;
+    if (!healthResponse.ok || health?.status !== "execution_verified" || health?.readiness !== "EXECUTION_VERIFIED") {
+      throw new Error("GUEST_RUNNER_NOT_EXECUTION_VERIFIED");
+    }
+  } catch {
+    json(res, 503, {
+      state: "GUEST_RUNNER_NOT_EXECUTION_VERIFIED",
+      executionEnabled: false,
+      releaseAuthorized: false,
+      purchaseAuthorized: false,
+    });
+    return;
+  }
+
   const runId = randomUUID();
   let binding: CatalogBinding | null = null;
   try {
@@ -294,7 +315,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       artifactSha256: binding.artifact_sha256,
       artifactObjectKey: binding.artifact_object_key,
     });
-    const runnerUrl = new URL("/execute", required("SOLVEX_GUEST_RUNNER_URL"));
+    const runnerUrl = new URL("/execute", runnerBase);
     const response = await fetch(runnerUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
