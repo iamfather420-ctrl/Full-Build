@@ -31,6 +31,10 @@ jobs:
         run: |
           mkdir -p dist/guestpreviewrun
           bunx esbuild functions/guestpreviewrun/index.ts --bundle --platform=node --target=node24 --format=esm --loader:.wasm=file --banner:js="import{createRequire as ___cr}from'node:module';import{fileURLToPath as ___f}from'node:url';import{dirname as ___d}from'node:path';const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(__filename);" --outfile=dist/guestpreviewrun/index.mjs
+          find node_modules -path '*quickjs*' -name '*.wasm' -print
+          WASM_PATH=$(find node_modules -path '*quickjs*' -name 'emscripten-module.wasm' | head -n 1)
+          test -n "$WASM_PATH"
+          cp "$WASM_PATH" dist/guestpreviewrun/emscripten-module.wasm
           find dist/guestpreviewrun -maxdepth 1 -type f -printf '%f %s bytes\n'
       - name: Smoke-test bundled QuickJS WASM handler
         run: |
