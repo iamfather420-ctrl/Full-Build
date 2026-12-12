@@ -345,7 +345,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({ job_id: jobId }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(90_000),
       redirect: "error",
     });
   } catch {
