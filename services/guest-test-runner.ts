@@ -157,7 +157,11 @@ async function execute(claims: Claims, testInput: Record<string, unknown>) {
     objectKey: claims.artifact_object_key,
     expectedSha256: claims.artifact_sha256,
   });
-  const packet = JSON.stringify({ artifactSource: artifact.toString("utf8"), testInput });
+  const artifactSource = artifact.toString("utf8");
+  if (Buffer.byteLength(artifactSource, "utf8") > 10 * 1024 * 1024 || !Buffer.from(artifactSource, "utf8").equals(artifact)) {
+    throw new Error("Guest artifact must be valid UTF-8 source no larger than 10 MiB.");
+  }
+  const packet = JSON.stringify({ artifactSource, testInput });
   const result = await IsolatedExecutionSandbox.execute(
     claims.sandbox_image,
     ["--guest-test"],
