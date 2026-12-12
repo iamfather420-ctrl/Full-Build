@@ -222,9 +222,9 @@ test("internal full solve blocks synthesis when source-backed paradox pathways a
   process.env.SOLVEX_EXECUTION_TOKEN = "internal-full-solve-test-token";
   const endpoint = `${baseUrl}/kinetic/internal/execute`;
   const payload = {
-    title: "Synthetic service execution",
-    description: "Validate the service-authenticated full solve route without contacting external systems or modifying production systems.",
-    category: "synthetic",
+    title: "PROVE ℵ₀",
+    description: "PROVE ℵ₀ within the Solvex System",
+    category: "SolveX",
     tenantId: "tenant:internal-full-solve",
   };
   try {
@@ -283,8 +283,9 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
     assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
     assert.ok(body.paradoxExecution.executedNodeIds.includes("DN-48"));
     assert.equal(body.verification.status, "NOT_VERIFIED");
-    assert.equal(body.crystalClear.distribution.status, "BLOCKED");
-    assert.equal(body.crystalClear.distribution.authorized, false);
+    assert.equal(body.solutionGenerated, true);
+    assert.equal(body.jitGenerated, true);
+    assert.equal(body.releaseAuthorized, false);
     assert.equal(body.universalEngine.tenantId, tenantId);
     assert.match(body.universalEngine.jitArtifactSha256, /^[a-f0-9]{64}$/);
 
