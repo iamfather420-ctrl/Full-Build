@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.public_business_inquiries (
 );
 
 CREATE TABLE IF NOT EXISTS solvex_enterprise.public_inquiry_rate_limits (
-  email_sha256 text PRIMARY KEY CHECK (email_sha256 ~ '^[a-f0-9]{64}$'),
+  email_fingerprint text PRIMARY KEY CHECK (email_fingerprint ~ '^[a-f0-9]{32}$'),
   last_submission_at timestamptz NOT NULL
 );
 
@@ -52,13 +52,13 @@ BEGIN
     RAISE EXCEPTION 'INVALID_PUBLIC_INQUIRY';
   END IF;
 
-  v_email_hash := encode(digest(lower(btrim(p_email)), 'sha256'), 'hex');
-  INSERT INTO solvex_enterprise.public_inquiry_rate_limits(email_sha256,last_submission_at)
+  v_email_hash := md5(lower(btrim(p_email)));
+  INSERT INTO solvex_enterprise.public_inquiry_rate_limits(email_fingerprint,last_submission_at)
   VALUES (v_email_hash, now())
-  ON CONFLICT (email_sha256) DO UPDATE
+  ON CONFLICT (email_fingerprint) DO UPDATE
     SET last_submission_at = EXCLUDED.last_submission_at
     WHERE solvex_enterprise.public_inquiry_rate_limits.last_submission_at < now() - interval '60 seconds'
-  RETURNING email_sha256 INTO v_allowed;
+  RETURNING email_fingerprint INTO v_allowed;
 
   IF v_allowed IS NULL THEN
     RETURN jsonb_build_object('accepted', false, 'state', 'RATE_LIMITED');
