@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { spawn } from "node:child_process";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../src/enterprise/artifact-store.js";
 import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandbox.js";
@@ -145,6 +146,8 @@ function validateTestInput(value: unknown): Record<string, unknown> {
 }
 async function execute(claims: Claims, testInput: Record<string, unknown>) {
   if (claims.sandbox_policy_sha256 !== runnerPolicySha256) throw new Error("Guest sandbox policy digest mismatch.");
+  const tenantPrefix = `tenant-${createHash("sha256").update(claims.tenant_id).digest("hex").slice(0, 32)}/jobs/${claims.run_id.toLowerCase()}/artifacts/`;
+  if (!claims.artifact_object_key.startsWith(tenantPrefix)) throw new Error("Artifact object key is not bound to this guest run.");
   const artifact = await artifactStore.get({
     tenantId: claims.tenant_id,
     objectKey: claims.artifact_object_key,
@@ -188,11 +191,30 @@ const server = createServer(async (req, res) => {
       ...(!process.env.SOLVEX_ENTERPRISE_ARTIFACT_S3_ENDPOINT ? ["ARTIFACT_STORAGE"] : []),
       ...(!process.env.DOCKER_HOST || process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH ? ["DOCKER_HOST_TLS_REQUIRED"] : []),
     ];
-    return json(res, missing.length ? 503 : 200, {
+    if (missing.length) return json(res, 503, {
+      service: "solvex-guest-test-runner", status: "blocked",
+      readiness: "NOT_LIVE_VERIFIED", missing, catalogDependency: "NOT_REQUIRED_FOR_RUNNER_BOOT",
+      marketplaceRelease: "BLOCKED",
+    });
+    const dockerEnv = {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      DOCKER_HOST: process.env.DOCKER_HOST!,
+      DOCKER_TLS_VERIFY: "1",
+      DOCKER_CERT_PATH: process.env.DOCKER_CERT_PATH!,
+    };
+    const dockerReady = await new Promise<boolean>(resolve => {
+      const child = spawn("docker", ["info", "--format", "{{.ServerVersion}}"], { stdio: ["ignore", "pipe", "ignore"], env: dockerEnv });
+      let output = "";
+      const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(false); }, 4000);
+      child.stdout.on("data", chunk => { output += chunk.toString("utf8"); });
+      child.on("error", () => { clearTimeout(timer); resolve(false); });
+      child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
+    });
+    return json(res, dockerReady ? 200 : 503, {
       service: "solvex-guest-test-runner",
-      status: missing.length ? "blocked" : "configured_not_execution_verified",
-      readiness: "NOT_LIVE_VERIFIED",
-      missing,
+      status: dockerReady ? "configured_docker_reachable" : "blocked",
+      readiness: "NOT_EXECUTION_VERIFIED",
+      missing: dockerReady ? [] : ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"],
       catalogDependency: "NOT_REQUIRED_FOR_RUNNER_BOOT",
       marketplaceRelease: "BLOCKED",
     });
