@@ -67,7 +67,7 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
     { tenantId: principal.tenantId }, jobId,
   );
   let endpoint: URL;
-  try { endpoint = new URL("/verify", baseUrl); }
+  try { endpoint = new URL("/verify-evidence", baseUrl); }
   catch { throw new EnterpriseSolutionJobUnavailable("Independent verifier URL is invalid."); }
   const response = await fetch(endpoint, {
     method: "POST",
