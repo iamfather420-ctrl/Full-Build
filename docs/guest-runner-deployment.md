@@ -40,6 +40,7 @@ Only the trusted Kinetic control plane receives the Ed25519 private signing key:
 - `SOLVEX_GUEST_RUNNER_ISSUER`
 - `SOLVEX_GUEST_RUNNER_AUDIENCE`
 - `SOLVEX_GUEST_RUNNER_KEY_ID`
+- `SOLVEX_GUEST_RUNNER_URL`: private service URL used by Kinetic for `/healthz` and `/execute`.
 - `SOLVEX_GUEST_RUNNER_PRIVATE_KEY`
 - `SOLVEX_GUEST_SANDBOX_POLICY_SHA256`
 - `SOLVEX_GUEST_SANDBOX_IMAGE`
@@ -57,4 +58,4 @@ A successful run receipt means only that the guest artifact passed its supplied 
 
 ## Current state
 
-The runner source, dispatch signer, sandbox harness, policy, migration, and CI checks are staged in the guest-runner pull request. The service is not deployed. The dedicated remote Docker engine, its mutual-TLS credentials, the pushed sandbox image digest, and production migration have not been provisioned. Guest catalog and guest session issuance remain separate later work.
+The runner source, source-tenant-bound signed dispatch, sandbox harness, policy, and CI checks are staged in the current integration pull request. CI verifies signed dispatch binding, builds the runner and sandbox images, executes a positive guest artifact test, and rejects a filesystem escape. The service is not deployed. The dedicated remote Docker engine, its mutual-TLS credentials, the pushed sandbox image digest, and production migration have not been provisioned. Guest catalog approval and guest session issuance remain separate prerequisites.
