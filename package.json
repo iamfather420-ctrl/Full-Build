@@ -74,7 +74,8 @@
     "test:universal-engine": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-solution-engine.test.ts",
     "test:catalog-tracks": "tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts",
     "start:guest-test-runner": "bun services/guest-test-runner.ts",
-    "test:quickjs-guest-sandbox": "node --import tsx --test --test-concurrency=1 src/security/QuickJsGuestSandbox.test.ts"
+    "test:quickjs-guest-sandbox": "node --import tsx --test --test-concurrency=1 src/security/QuickJsGuestSandbox.test.ts",
+    "test:quickjs-guest-inline": "node --import tsx --test --test-concurrency=1 src/security/QuickJsGuestInline.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
