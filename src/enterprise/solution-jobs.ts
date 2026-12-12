@@ -260,7 +260,7 @@ export async function createEnterpriseSolutionJob(
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
-    authorization AS MATERIALIZED (
+    authorized_problem AS MATERIALIZED (
       SELECT p.id AS problem_id, p.tenant_id, r.id AS review_id
         FROM solvex_enterprise.problem_submissions p
         JOIN solvex_enterprise.problem_reviews r
@@ -276,16 +276,16 @@ export async function createEnterpriseSolutionJob(
     new_job AS (
       INSERT INTO solvex_enterprise.solution_jobs
         (id, tenant_id, problem_id, authorization_review_id, created_by, status)
-      SELECT ${jobId}::uuid, authorization.tenant_id, authorization.problem_id,
-             authorization.review_id, ${principal.userId}, 'QUEUED'
-        FROM authorization
+      SELECT ${jobId}::uuid, authorized_problem.tenant_id, authorized_problem.problem_id,
+             authorized_problem.review_id, ${principal.userId}, 'QUEUED'
+        FROM authorized_problem
       ON CONFLICT (tenant_id, problem_id) DO NOTHING
       RETURNING id, tenant_id, problem_id, status, created_at
     ),
     existing_job AS (
       SELECT j.id, j.tenant_id, j.problem_id, j.status, j.created_at
         FROM solvex_enterprise.solution_jobs j
-        JOIN authorization a
+        JOIN authorized_problem a
           ON a.tenant_id = j.tenant_id AND a.problem_id = j.problem_id
        WHERE NOT EXISTS (SELECT 1 FROM new_job)
     ),
