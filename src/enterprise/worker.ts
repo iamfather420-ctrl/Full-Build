@@ -157,12 +157,18 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
   } catch (error) {
     const reason = error instanceof KineticEnterpriseBridgeUnavailable
       ? error.message : "Kinetic candidate execution failed closed.";
+    const kineticFailure = error instanceof KineticEnterpriseBridgeUnavailable && error.diagnostics
+      ? error.diagnostics : undefined;
     await recordEnterpriseStageEvidence(dispatch, {
       stageNumber: 1,
       status: "BLOCKED",
       durationMs: 0,
       sourceSha256: dispatch.claims.source_sha256,
-      customerEvidence: { kinetic_execution: "BLOCKED", candidate_attached: false },
+      customerEvidence: {
+        kinetic_execution: "BLOCKED",
+        candidate_attached: false,
+        ...(kineticFailure ? { kinetic_failure_diagnostics: kineticFailure } : {}),
+      },
       reason,
     });
     const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
