@@ -1,0 +1,68 @@
+name: Guest Runner Validation
+
+on:
+  pull_request:
+    paths:
+      - "services/guest-test-runner.ts"
+      - "src/enterprise/guest-runner-dispatch.ts"
+      - "src/enterprise/guest-runner-dispatch.test.ts"
+      - "src/enterprise/artifact-store.ts"
+      - "src/security/IsolatedExecutionSandbox.ts"
+      - "sandbox/guest-test-runner/**"
+      - "Dockerfile.guest-sandbox"
+      - "Dockerfile.guest-test-runner"
+      - "packages/db/migrations/0012_guest_pre_purchase_isolation.sql"
+      - "packages/db/migrations/0013_guest_runner_dispatch_nonce.sql"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/guest-runner-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guest-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install exact dependencies
+        run: bun install --frozen-lockfile
+      - name: Verify signed guest dispatch and tenant namespace binding
+        run: bunx tsx --test --test-concurrency=1 src/enterprise/guest-runner-dispatch.test.ts
+      - name: Verify existing private artifact storage contract
+        run: bun run test:enterprise-artifact-store
+      - name: TypeScript
+        run: bun run lint
+      - name: Build the guest sandbox from a pinned Node base image
+        run: |
+          set -euo pipefail
+          NODE_BASE_IMAGE="node:22.16.0-bookworm-slim@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34"
+          docker build --platform linux/amd64 --build-arg NODE_BASE_IMAGE="$NODE_BASE_IMAGE" -f Dockerfile.guest-sandbox -t solvex-guest-sandbox:validation .
+      - name: Execute the positive guest artifact contract
+        run: |
+          set -euo pipefail
+          LIMITS=(--network=none --read-only --memory=256m --memory-swap=256m --cpus=1 --pids-limit=32 --user=65534:65534 --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m)
+          INPUT="$(node -e 'process.stdout.write(JSON.stringify({artifactSource:"export default async function(input) { return { echo: input.message, isolated: true }; }",testInput:{message:"guest-sandbox-ok"}}))')"
+          OUTPUT="$(printf '%s' "$INPUT" | docker run --rm -i "${LIMITS[@]}" solvex-guest-sandbox:validation --guest-test)"
+          node -e 'const value=JSON.parse(process.argv[1]); if(value.state!=="GUEST_ARTIFACT_EXECUTED" || value.result?.echo!=="guest-sandbox-ok" || value.result?.isolated!==true) process.exit(1);' "$OUTPUT"
+      - name: Confirm filesystem escape is denied
+        run: |
+          set -euo pipefail
+          LIMITS=(--network=none --read-only --memory=256m --memory-swap=256m --cpus=1 --pids-limit=32 --user=65534:65534 --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m)
+          INPUT="$(node -e 'process.stdout.write(JSON.stringify({artifactSource:"import { writeFile } from \"node:fs/promises\"; export default async function() { await writeFile(\"/etc/solvex-guest-escape\", \"blocked\"); return \"unexpected\"; }",testInput:{}}))')"
+          set +e
+          printf '%s' "$INPUT" | docker run --rm -i "${LIMITS[@]}" solvex-guest-sandbox:validation --guest-test >/tmp/solvex-guest-negative.out 2>&1
+          STATUS=$?
+          set -e
+          if [[ "$STATUS" -eq 0 ]]; then
+            echo "Guest sandbox unexpectedly permitted a write outside /tmp." >&2
+            exit 1
+          fi
+          echo "Filesystem escape was denied."
