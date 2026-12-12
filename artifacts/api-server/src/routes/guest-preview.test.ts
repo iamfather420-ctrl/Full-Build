@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import express from "express";
+import test from "node:test";
+import guestPreviewRouter, { parseGuestVisitorResponse, validateGuestTestInput } from "./guest-preview.js";
+
+test("accepts only a complete, unexpired Neon guest visitor receipt", () => {
+  const visitor = parseGuestVisitorResponse([{
+    id: "11111111-1111-4111-8111-111111111111",
+    tenant_id: "guest:ccaecc18-fb37-da15-d4ca-d5bd215dd36a",
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+  }]);
+  assert.equal(visitor.id, "11111111-1111-4111-8111-111111111111");
+  assert.throws(() => parseGuestVisitorResponse({
+    id: "11111111-1111-4111-8111-111111111111",
+    tenant_id: "guest:other-tenant",
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+  }));
+  assert.throws(() => parseGuestVisitorResponse({
+    id: "11111111-1111-4111-8111-111111111111",
+    tenant_id: "guest:ccaecc18-fb37-da15-d4ca-d5bd215dd36a",
+    expires_at: new Date(Date.now() - 60_000).toISOString(),
+  }));
+});
+
+test("bounds guest test input to a JSON object of at most 64 KiB", () => {
+  assert.deepEqual(validateGuestTestInput({ amount: 42 }), { amount: 42 });
+  assert.throws(() => validateGuestTestInput(["not", "an", "object"]));
+  assert.throws(() => validateGuestTestInput({ payload: "x".repeat(70_000) }));
+});
+
+test("guest session and run endpoints remain fail-closed while execution is disabled", async () => {
+  const prior = process.env.SOLVEX_GUEST_EXECUTION_ENABLED;
+  process.env.SOLVEX_GUEST_EXECUTION_ENABLED = "false";
+  const app = express();
+  app.use(express.json({ limit: "64kb" }));
+  app.use(guestPreviewRouter);
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const base = `http://127.0.0.1:${address.port}`;
+    const session = await fetch(`${base}/kinetic/guest-preview/sessions`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ productId: "11111111-1111-4111-8111-111111111111" }),
+    });
+    assert.equal(session.status, 503);
+    assert.equal((await session.json()).state, "GUEST_PREVIEW_DISABLED");
+    const run = await fetch(`${base}/kinetic/guest-preview/sessions/11111111-1111-4111-8111-111111111111/runs`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ testInput: { x: 1 } }),
+    });
+    assert.equal(run.status, 503);
+    assert.equal((await run.json()).state, "GUEST_PREVIEW_DISABLED");
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (prior === undefined) delete process.env.SOLVEX_GUEST_EXECUTION_ENABLED;
+    else process.env.SOLVEX_GUEST_EXECUTION_ENABLED = prior;
+  }
+});
