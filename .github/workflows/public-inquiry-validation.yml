@@ -7,6 +7,8 @@ on:
       - 'artifacts/api-server/src/routes/public-inquiries.ts'
       - 'artifacts/api-server/src/routes/admin-inquiries.ts'
       - 'artifacts/api-server/src/routes/admin-inquiries.test.ts'
+      - 'artifacts/api-server/src/routes/guest-preview.ts'
+      - 'artifacts/api-server/src/routes/guest-preview.test.ts'
       - 'packages/db/migrations/0017_public_inquiry_admin_inbox.sql'
       - 'artifacts/api-server/src/routes/public-inquiries.test.ts'
       - 'artifacts/api-server/src/kinetic-server.ts'
