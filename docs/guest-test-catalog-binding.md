@@ -56,3 +56,16 @@ The function currently has:
 **Execution remains disabled.** The function has no guest dispatch public keys, least-privilege worker database URL, or read-only artifact-store credentials configured. No guest test was run, no artifact was loaded, and no product was approved. The deployed function health check reports `executionEnabled: false`; POST `/execute` returns 503.
 
 The runtime bootstrap downloads only pinned, hash-verified code assets from the public repository. This is a development bootstrap, not the final production artifact-delivery path. Production must pin and deliver the bundle through the approved deployment pipeline and configure secrets only after review.
+
+
+## One-time dispatch consumption
+
+Migration `0016_guest_dispatch_nonce_api.sql` adds `solvex_guest_api.guest_dispatch_nonces` and the `consume_guest_dispatch_nonce` RPC. The RPC accepts only a Neon Auth anonymous JWT, derives the guest tenant from its signed `sub`, requires the supplied tenant to match, constrains the nonce expiry to the JWT expiry and 120 seconds, and inserts a globally unique SHA-256 nonce hash. Direct anonymous INSERT/UPDATE/DELETE are not granted. The RPC is executable only by the Data API `anonymous` role.
+
+Development-branch tests verified:
+- the guest can consume a nonce for its own derived tenant;
+- the same nonce cannot be consumed twice (`dispatch_nonce_replayed`);
+- a different guest subject sees zero rows for the first guest's nonce;
+- temporary test rows were deleted.
+
+The Neon QuickJS Function now uses this RPC with the original short-lived guest JWT. It receives the artifact bytes only from Kinetic over the signed server-to-server request, checks the signed SHA-256 digest, and does not hold database or object-storage credentials. Kinetic remains responsible for resolving the approved catalog binding, creating the guest run, fetching the private artifact, signing the dispatch, and persisting the final receipt. Execution remains disabled.
