@@ -1,0 +1,35 @@
+name: One-time QuickJS lockfile refresh
+
+on:
+  push:
+    branches:
+      - feat/quickjs-wasm-guest-sandbox-20261212
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-lockfile:
+    if: github.ref == 'refs/heads/feat/quickjs-wasm-guest-sandbox-20261212'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/quickjs-wasm-guest-sandbox-20261212
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Regenerate committed Bun lockfile
+        run: bun install
+      - name: Commit lockfile and remove one-time workflow
+        run: |
+          rm .github/workflows/quickjs-lock-refresh.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bun.lock .github/workflows/quickjs-lock-refresh.yml
+          if git diff --cached --quiet; then
+            echo "No lockfile changes required."
+            exit 0
+          fi
+          git commit -m "Refresh Bun lockfile for QuickJS sandbox"
+          git push origin HEAD:feat/quickjs-wasm-guest-sandbox-20261212
