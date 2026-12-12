@@ -240,9 +240,67 @@ test("internal full solve blocks synthesis when source-backed paradox pathways a
     assert.equal(body.state, "ENGINE_INTEGRITY_FAILURE");
     assert.equal(body.paradoxExecution.tenantId, "tenant:internal-full-solve");
     assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_FAILED");
+    assert.equal(body.routingAssessment.solutionType, "SOVEREIGN_HOLD");
+    assert.ok(body.routingAssessment.executionPath.includes("NO_TWO_KEY_MATCH:SOVEREIGN_HOLD"));
+    assert.equal(body.activationDiagnostics.activatedParadoxCount, 0);
+    assert.equal(body.paradoxExecution.activatedParadoxIds.length, 0);
     assert.equal(body.solutionGenerated, false);
     assert.equal(body.jitGenerated, false);
     assert.equal(body.releaseAuthorized, false);
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
+test("matched Achilles and Tortoise input executes the source-backed paradox path and permits private JIT readback only", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-achilles-test-token";
+  const tenantId = "tenant:achilles-followthrough";
+  const headers = {
+    "content-type": "application/json",
+    authorization: "Bearer internal-achilles-test-token",
+    "x-solvex-tenant-id": tenantId,
+  };
+  const endpoint = `${baseUrl}/kinetic/internal/execute`;
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        title: "Achilles and the Tortoise",
+        description: "Zeno's Achilles and the Tortoise paradox: Achilles travels faster than the tortoise and must overtake it in finite time despite infinite division of the distance.",
+        category: "mathematical analysis",
+        tenantId,
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.success, true);
+    assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+    assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+    assert.ok(body.paradoxExecution.activatedParadoxIds.length >= 1);
+    assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
+    assert.ok(body.paradoxExecution.executedNodeIds.includes("DN-48"));
+    assert.equal(body.verification.status, "NOT_VERIFIED");
+    assert.equal(body.crystalClear.distribution.status, "BLOCKED");
+    assert.equal(body.crystalClear.distribution.authorized, false);
+    assert.equal(body.universalEngine.tenantId, tenantId);
+    assert.match(body.universalEngine.jitArtifactSha256, /^[a-f0-9]{64}$/);
+
+    const readback = await fetch(`${baseUrl}/kinetic/jit/artifacts/${encodeURIComponent(body.universalEngine.problemId)}`, {
+      headers: {
+        authorization: "Bearer internal-achilles-test-token",
+        "x-solvex-tenant-id": tenantId,
+      },
+    });
+    const artifact = await readback.json() as Record<string, any>;
+    assert.equal(readback.status, 200);
+    assert.equal(artifact.tenantId, tenantId);
+    assert.equal(artifact.problemId, body.universalEngine.problemId);
+    assert.equal(artifact.artifactSha256, body.universalEngine.jitArtifactSha256);
+    assert.equal(artifact.delivery, "SANDBOX_REVIEW_ONLY");
+    assert.equal(artifact.productionAuthorized, false);
   } finally {
     if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
     else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
