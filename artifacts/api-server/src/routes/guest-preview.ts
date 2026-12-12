@@ -38,6 +38,15 @@ function isUuid(value: unknown): value is string {
   return typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+export function isGuestRunnerExecutionVerified(status: number, value: unknown): boolean {
+  if (status !== 200 || !value || typeof value !== "object" || Array.isArray(value)) return false;
+  const health = value as Record<string, unknown>;
+  return health.status === "execution_verified" &&
+    health.readiness === "EXECUTION_VERIFIED" &&
+    health.executionProbe === "PASS" &&
+    Array.isArray(health.missing) && health.missing.length === 0;
+}
+
 export function validateGuestTestInput(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("testInput must be a JSON object.");
   const serialized = JSON.stringify(value);
@@ -218,7 +227,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       signal: AbortSignal.timeout(12_000),
     });
     const health = await healthResponse.json().catch(() => null) as Record<string, unknown> | null;
-    if (!healthResponse.ok || health?.status !== "execution_verified" || health?.readiness !== "EXECUTION_VERIFIED") {
+    if (!isGuestRunnerExecutionVerified(healthResponse.status, health)) {
       throw new Error("GUEST_RUNNER_NOT_EXECUTION_VERIFIED");
     }
   } catch {
