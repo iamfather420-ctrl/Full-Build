@@ -28,7 +28,7 @@ The implementation uses the documented `QuickJSWASMModule.evalCode` options for 
 ## Validation
 
 - Bun 1.4.5 frozen-lockfile install passed.
-- Dedicated QuickJS tests passed (6/6).
+- Dedicated QuickJS security/adversarial tests passed (10/10), including heap, stack, output-size, and per-process concurrency limits.
 - Repository TypeScript check passed.
 - Explicit QuickJS module typecheck passed.
 - Worker-thread test suite passed after adding disposable worker execution.
