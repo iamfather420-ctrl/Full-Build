@@ -76,7 +76,8 @@
     "start:guest-test-runner": "bun services/guest-test-runner.ts",
     "test:quickjs-guest-sandbox": "node --import tsx --test --test-concurrency=1 src/security/QuickJsGuestSandbox.test.ts",
     "test:quickjs-guest-inline": "node --import tsx --test --test-concurrency=1 src/security/QuickJsGuestInline.test.ts",
-    "test:quickjs-guest-dispatch": "node --import tsx --test --test-concurrency=1 src/enterprise/quickjs-guest-dispatch.test.ts"
+    "test:quickjs-guest-dispatch": "node --import tsx --test --test-concurrency=1 src/enterprise/quickjs-guest-dispatch.test.ts",
+    "test:guest-preview-routes": "node --import tsx --test --test-concurrency=1 artifacts/api-server/src/routes/guest-preview.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
