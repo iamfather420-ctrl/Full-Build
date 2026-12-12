@@ -6,7 +6,7 @@ on:
       - feat/guest-catalog-artifact-binding-20261212
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify-function:
@@ -24,13 +24,3 @@ jobs:
           cat execute.json
           test "$code" = "503"
           grep -q 'GUEST_EXECUTION_DISABLED' execute.json
-      - name: Remove one-time verification workflow
-        run: |
-          git clone --depth 1 --branch feat/guest-catalog-artifact-binding-20261212 https://github.com/iamfather420-ctrl/Full-Build.git repo
-          cd repo
-          rm .github/workflows/verify-neon-guest-runtime.yml
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/workflows/verify-neon-guest-runtime.yml
-          git commit -m "Remove one-time Neon guest runtime verification workflow"
-          git push origin HEAD:feat/guest-catalog-artifact-binding-20261212
