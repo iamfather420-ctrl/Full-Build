@@ -12,6 +12,8 @@ import {
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
   loadEnterpriseWorkItem,
+  reserveEnterpriseSolutionJobDispatch,
+  blockEnterpriseSolutionJobDispatch,
   getEnterpriseCustomerEvidence,
   isEnterpriseSolutionReviewer,
   reviewEnterpriseProblem,
@@ -445,12 +447,22 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
       jobId: String(job.id),
       workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
     });
+    failureStage = "DISPATCH_RESERVATION";
+    await reserveEnterpriseSolutionJobDispatch({
+      tenantId: principal.tenantId,
+      jobId: String(job.id),
+      workerId: dispatch.claims.worker_id,
+      workerProfile: dispatch.claims.worker_profile,
+      sourceSha256: dispatch.claims.source_sha256,
+    });
     failureStage = "REMOTE_WORKER_DISPATCH";
-    const execution = await dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id));
-    res.status(200).json({
+    // Return the job identity immediately. The browser can now poll this exact
+    // tenant-scoped job while Kinetic waits for the worker's sequential receipts.
+    res.status(202).json({
       state: "CUSTOMER_TRIAL_DISPATCHED",
       job_id: job.id,
-      execution,
+      job_status: "RUNNING",
+      worker_dispatch: "ACCEPTED_FOR_EXECUTION",
       pipeline_stages_initialized: job.initialized_stages,
       trial_scope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
       production_release_authorized: false,
@@ -458,6 +470,23 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
       delivery_authorized: false,
       payments_enabled: false,
     });
+    void dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id)).catch(async error => {
+      const workerFailure = error instanceof EnterpriseRemoteWorkerDispatchError
+        ? { worker_status: error.status, worker_state: error.state, worker_failure_stage: error.failureStage }
+        : { worker_state: "WORKER_DISPATCH_UNCONFIRMED" };
+      req.log.error({ ...workerFailure, jobId: job.id }, "Background customer trial worker dispatch failed");
+      try {
+        await blockEnterpriseSolutionJobDispatch({
+          tenantId: principal.tenantId,
+          jobId: String(job.id),
+          workerId: dispatch.claims.worker_id,
+          sourceSha256: dispatch.claims.source_sha256,
+        });
+      } catch (blockError) {
+        req.log.error({ err: blockError, jobId: job.id }, "Could not persist background worker dispatch block");
+      }
+    });
+    return;
   } catch (error) {
     if (error instanceof EnterpriseSolutionJobConflict) {
       res.status(409).json({ state: "CUSTOMER_TRIAL_NOT_STARTED", message: error.message });
