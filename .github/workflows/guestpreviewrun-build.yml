@@ -8,7 +8,7 @@ on:
       - 'dist/guestpreviewrun/**'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   bundle-function:
@@ -53,7 +53,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/guestpreviewrun/index.mjs dist/guestpreviewrun/emscripten-module.wasm
+          git add -f dist/guestpreviewrun/index.mjs dist/guestpreviewrun/emscripten-module.wasm
           git commit -m "Add generated Neon QuickJS runtime bundle assets"
           git push origin HEAD:feat/guest-catalog-artifact-binding-20261212
           echo "BUNDLE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
