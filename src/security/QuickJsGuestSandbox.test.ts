@@ -9,7 +9,7 @@ test("executes a pure synchronous function body with bounded JSON input/output",
   );
   assert.equal(result.passed, true, result.error);
   assert.deepEqual(result.result, { total: 42 });
-  assert.equal(result.runtime, "QUICKJS_WASM_NO_HOST_CAPABILITIES");
+  assert.equal(result.runtime, "QUICKJS_WASM_NO_HOST_CAPABILITIES_WORKER_THREAD");
 });
 
 test("does not expose Node or browser host capabilities", async () => {
