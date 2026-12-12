@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, randomBytes, verify as verifySignature } from "node:crypto";
+import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../src/enterprise/artifact-store.js";
@@ -62,7 +62,7 @@ function parseClaims(token: string): Claims {
   }
   if (!String(value.tenant_id).startsWith("guest:") || String(value.tenant_id).length > 128) throw new Error("Guest tenant claim is invalid.");
   if (!UUID.test(String(value.session_id)) || !UUID.test(String(value.run_id))) throw new Error("Guest session or run ID is invalid.");
-  if (!/^[a-f0-9]{1,160}$/.test(String(value.product_id))) throw new Error("Product identifier is invalid.");
+  if (!/^[A-Za-z0-9._:-]{1,160}$/.test(String(value.product_id))) throw new Error("Product identifier is invalid.");
   if (!SHA256.test(String(value.artifact_sha256)) || !SHA256.test(String(value.sandbox_policy_sha256))) throw new Error("Artifact or policy digest is invalid.");
   if (!NONCE.test(String(value.nonce))) throw new Error("Dispatch nonce is invalid.");
   if (String(value.artifact_object_key).length > 1024 || String(value.artifact_object_key).includes("..") || String(value.artifact_object_key).startsWith("/")) throw new Error("Artifact object key is invalid.");
@@ -186,7 +186,7 @@ const server = createServer(async (req, res) => {
       ...(!process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256 ? ["SOLVEX_GUEST_SANDBOX_POLICY_SHA256"] : []),
       ...(!process.env.SOLVEX_GUEST_RUNNER_DATABASE_URL ? ["SOLVEX_GUEST_RUNNER_DATABASE_URL"] : []),
       ...(!process.env.SOLVEX_ENTERPRISE_ARTIFACT_S3_ENDPOINT ? ["ARTIFACT_STORAGE"] : []),
-      ...(!process.env.DOCKER_HOST ? ["DOCKER_HOST_TLS_REQUIRED"] : []),
+      ...(!process.env.DOCKER_HOST || process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH ? ["DOCKER_HOST_TLS_REQUIRED"] : []),
     ];
     return json(res, missing.length ? 503 : 200, {
       service: "solvex-guest-test-runner",
