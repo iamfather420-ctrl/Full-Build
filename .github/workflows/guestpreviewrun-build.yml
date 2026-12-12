@@ -58,6 +58,8 @@ jobs:
           git add -f dist/guestpreviewrun/index.mjs dist/guestpreviewrun/emscripten-module.wasm
           if ! git diff --cached --quiet; then
             git commit -m "Add generated Neon QuickJS runtime bundle assets"
+            git fetch origin feat/guest-catalog-artifact-binding-20261212
+            git rebase origin/feat/guest-catalog-artifact-binding-20261212
             git push origin HEAD:feat/guest-catalog-artifact-binding-20261212
           fi
           echo "BUNDLE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
