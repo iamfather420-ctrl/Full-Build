@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import express from "express";
 import test from "node:test";
-import router, { isVerifiedBusinessAdmin } from "./admin-inquiries.js";
+import { createHmac } from "node:crypto";
+import router, { isTrustedAdminProxy, isVerifiedBusinessAdmin } from "./admin-inquiries.js";
 
 test("only a verified OWNER or ADMIN tenant principal is accepted", () => {
   const make = (role: string, authenticated = true) => ({
@@ -10,11 +11,33 @@ test("only a verified OWNER or ADMIN tenant principal is accepted", () => {
     user: { id: "user-1" },
     tenantClaims: { user_id: "user-1", tenant_id: "tenant-1", role },
   } as any);
-  assert.equal(isVerifiedBusinessAdmin(make("OWNER")), true);
-  assert.equal(isVerifiedBusinessAdmin(make("ADMIN")), true);
-  assert.equal(isVerifiedBusinessAdmin(make("CUSTOMER")), false);
-  assert.equal(isVerifiedBusinessAdmin(make("ADMIN", false)), false);
-  assert.equal(isVerifiedBusinessAdmin({ ...make("ADMIN"), tenantClaims: { user_id: "other", tenant_id: "tenant-1", role: "ADMIN" } } as any), false);
+  const previous = process.env.SOLVEX_PUBLIC_INQUIRY_ADMIN_PROXY_SECRET;
+  process.env.SOLVEX_PUBLIC_INQUIRY_ADMIN_PROXY_SECRET = "test-proxy-secret";
+  const sign = (role: string) => {
+    const req: any = make(role);
+    req.method = "GET";
+    req.originalUrl = "/api/admin/public-inquiries";
+    req.headers = {
+      "x-solvex-admin-timestamp": String(Math.floor(Date.now() / 1000)),
+    };
+    req.header = (name: string) => req.headers[name.toLowerCase()];
+    const payload = [req.headers["x-solvex-admin-timestamp"], "GET", req.originalUrl, "tenant-1", ""].join("\\n");
+    req.headers["x-solvex-admin-signature"] = createHmac("sha256", "test-proxy-secret").update(payload).digest("hex");
+    return req;
+  };
+  assert.equal(isVerifiedBusinessAdmin(sign("OWNER")), true);
+  assert.equal(isVerifiedBusinessAdmin(sign("ADMIN")), true);
+  assert.equal(isVerifiedBusinessAdmin(sign("CUSTOMER")), false);
+  assert.equal(isVerifiedBusinessAdmin({ ...sign("ADMIN"), isAuthenticated: () => false }), false);
+  assert.equal(isVerifiedBusinessAdmin({ ...sign("ADMIN"), tenantClaims: { user_id: "other", tenant_id: "tenant-1", role: "ADMIN" } } as any), false);
+  const invalid = sign("OWNER");
+  invalid.headers["x-solvex-admin-signature"] = "0".repeat(64);
+  assert.equal(isVerifiedBusinessAdmin(invalid), false);
+  const stale = sign("OWNER");
+  stale.headers["x-solvex-admin-timestamp"] = String(Math.floor(Date.now() / 1000) - 120);
+  assert.equal(isTrustedAdminProxy(stale), false);
+  if (previous === undefined) delete process.env.SOLVEX_PUBLIC_INQUIRY_ADMIN_PROXY_SECRET;
+  else process.env.SOLVEX_PUBLIC_INQUIRY_ADMIN_PROXY_SECRET = previous;
 });
 
 test("rejects unauthenticated and non-admin inbox requests before database access", async () => {
