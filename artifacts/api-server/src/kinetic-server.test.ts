@@ -345,8 +345,16 @@ test("captured cross-system data fragmentation B2B problem reports its actual de
       assert.equal(body.releaseAuthorized, false);
     } else {
       assert.equal(body.success, true);
+      assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
       assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+      assert.deepEqual([...body.paradoxExecution.activatedParadoxIds].sort(), ["DFRL-P-017", "DFRL-P-019"]);
+      assert.deepEqual([...body.paradoxExecution.executedParadoxIds].sort(), ["DFRL-P-017", "DFRL-P-019"]);
+      assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
       assert.ok(body.paradoxExecution.executedNodeIds.includes("DN-48"));
+      assert.equal(body.universalEngine.classification.primaryDomain, "GENERAL_PURPOSE");
+      assert.equal(body.universalEngine.domainAdapter.invoked, false);
+      assert.equal(body.universalEngine.verification.status, "NOT_VERIFIED");
+      assert.equal(body.universalEngine.authorization.distribution, "BLOCKED");
       assert.equal(body.crystalClear.distribution.authorized, false);
       assert.match(body.universalEngine.jitArtifactSha256, /^[a-f0-9]{64}$/);
       const readback = await fetch(`${baseUrl}/kinetic/jit/artifacts/${encodeURIComponent(body.universalEngine.problemId)}`, {
