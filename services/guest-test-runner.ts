@@ -7,7 +7,7 @@ import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandb
 
 type Claims = {
   v: 1; iss: string; aud: string; scope: "guest:test:execute";
-  tenant_id: string; session_id: string; run_id: string; product_id: string;
+  tenant_id: string; session_id: string; run_id: string; product_id: string; source_tenant_id: string;
   artifact_sha256: string; artifact_object_key: string;
   sandbox_image: string; sandbox_policy_sha256: string;
   nonce: string; iat: number; exp: number; kid: string;
@@ -53,15 +53,16 @@ function parseClaims(token: string): Claims {
   const value = JSON.parse(payload.toString("utf8")) as Record<string, unknown>;
   const keys = [
     "artifact_object_key","artifact_sha256","aud","exp","iat","iss","kid","nonce","product_id",
-    "run_id","sandbox_image","sandbox_policy_sha256","scope","session_id","tenant_id","v",
+    "run_id","sandbox_image","sandbox_policy_sha256","scope","session_id","source_tenant_id","tenant_id","v",
   ].sort();
   const actual = Object.keys(value).sort();
   if (actual.length !== keys.length || actual.some((key, index) => key !== keys[index])) throw new Error("Dispatch has missing or unknown claims.");
   if (value.v !== 1 || value.scope !== "guest:test:execute") throw new Error("Dispatch scope is not authorized.");
-  for (const key of ["iss","aud","kid","tenant_id","session_id","run_id","product_id","artifact_object_key","artifact_sha256","sandbox_image","sandbox_policy_sha256","nonce"]) {
+  for (const key of ["iss","aud","kid","tenant_id","session_id","run_id","product_id","source_tenant_id","artifact_object_key","artifact_sha256","sandbox_image","sandbox_policy_sha256","nonce"]) {
     if (typeof value[key] !== "string" || !(value[key] as string).trim()) throw new Error(`Dispatch claim ${key} is missing.`);
   }
   if (!String(value.tenant_id).startsWith("guest:") || String(value.tenant_id).length > 128) throw new Error("Guest tenant claim is invalid.");
+  if (!/^tenant:[A-Za-z0-9:_-]{1,120}$/.test(String(value.source_tenant_id))) throw new Error("Source artifact tenant claim is invalid.");
   if (!UUID.test(String(value.session_id)) || !UUID.test(String(value.run_id))) throw new Error("Guest session or run ID is invalid.");
   if (!/^[A-Za-z0-9._:-]{1,160}$/.test(String(value.product_id))) throw new Error("Product identifier is invalid.");
   if (!SHA256.test(String(value.artifact_sha256)) || !SHA256.test(String(value.sandbox_policy_sha256))) throw new Error("Artifact or policy digest is invalid.");
@@ -150,10 +151,10 @@ async function execute(claims: Claims, testInput: Record<string, unknown>) {
     throw new Error("A dedicated remote Docker engine with mutual TLS is required.");
   }
   if (claims.sandbox_policy_sha256 !== runnerPolicySha256) throw new Error("Guest sandbox policy digest mismatch.");
-  const tenantPrefix = `tenant-${createHash("sha256").update(claims.tenant_id).digest("hex").slice(0, 32)}/jobs/${claims.run_id.toLowerCase()}/artifacts/`;
-  if (!claims.artifact_object_key.startsWith(tenantPrefix)) throw new Error("Artifact object key is not bound to this guest run.");
+  const sourcePrefix = "tenant-" + createHash("sha256").update(claims.source_tenant_id).digest("hex").slice(0, 32) + "/jobs/";
+  if (!claims.artifact_object_key.startsWith(sourcePrefix) || claims.artifact_object_key.length > 1024 || claims.artifact_object_key.includes("..") || claims.artifact_object_key.includes("\\") || !/\/jobs\/[0-9a-f-]{36}\/artifacts\//i.test(claims.artifact_object_key)) throw new Error("Artifact object key is outside the signed source tenant namespace.");
   const artifact = await artifactStore.get({
-    tenantId: claims.tenant_id,
+    tenantId: claims.source_tenant_id,
     objectKey: claims.artifact_object_key,
     expectedSha256: claims.artifact_sha256,
   });
@@ -172,6 +173,11 @@ async function execute(claims: Claims, testInput: Record<string, unknown>) {
   return {
     state: result.passed ? "GUEST_TEST_PASSED" : "GUEST_TEST_FAILED",
     passed: result.passed,
+    tenantId: claims.tenant_id,
+    sessionId: claims.session_id,
+    runId: claims.run_id,
+    productId: claims.product_id,
+    sandboxPolicySha256: claims.sandbox_policy_sha256,
     artifactSha256: claims.artifact_sha256,
     runner: "DIGEST_PINNED_NETWORKLESS_READONLY_CONTAINER",
     exitCode: result.exitCode,
@@ -227,12 +233,38 @@ const server = createServer(async (req, res) => {
       child.on("error", () => { clearTimeout(timer); resolve(false); });
       child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
     });
-    const ready = dockerInfo && imageReady;
+    let sandboxExecutionVerified = false;
+    if (dockerInfo && imageReady) {
+      try {
+        const probePacket = JSON.stringify({
+          artifactSource: 'export default async function(input) { return { echo: input.message, isolated: true }; }',
+          testInput: { message: "solvex-runner-readiness-probe" },
+        });
+        const probe = await IsolatedExecutionSandbox.execute(
+          process.env.SOLVEX_GUEST_SANDBOX_IMAGE!,
+          ["--guest-test"],
+          probePacket,
+          { timeoutMs: 8000, memoryBytes: 256 * 1024 * 1024, cpuCount: 1, pidsLimit: 32, maxOutputBytes: 4096 },
+        );
+        const output = JSON.parse(probe.output) as { state?: string; result?: { echo?: string; isolated?: boolean } };
+        sandboxExecutionVerified = probe.passed &&
+          output.state === "GUEST_ARTIFACT_EXECUTED" &&
+          output.result?.echo === "solvex-runner-readiness-probe" &&
+          output.result?.isolated === true;
+      } catch {
+        sandboxExecutionVerified = false;
+      }
+    }
+    const ready = dockerInfo && imageReady && sandboxExecutionVerified;
+    const missing = !dockerInfo ? ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"]
+      : !imageReady ? ["PINNED_GUEST_SANDBOX_IMAGE_NOT_PRELOADED"]
+      : !sandboxExecutionVerified ? ["GUEST_SANDBOX_EXECUTION_SELF_TEST_FAILED"] : [];
     return json(res, ready ? 200 : 503, {
       service: "solvex-guest-test-runner",
-      status: ready ? "configured_sandbox_image_available" : "blocked",
-      readiness: "NOT_EXECUTION_VERIFIED",
-      missing: !dockerInfo ? ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"] : !imageReady ? ["PINNED_GUEST_SANDBOX_IMAGE_NOT_PRELOADED"] : [],
+      status: ready ? "execution_verified" : "blocked",
+      readiness: ready ? "EXECUTION_VERIFIED" : "NOT_EXECUTION_VERIFIED",
+      executionProbe: sandboxExecutionVerified ? "PASS" : "BLOCKED",
+      missing,
       catalogDependency: "NOT_REQUIRED_FOR_RUNNER_BOOT",
       marketplaceRelease: "BLOCKED",
     });
@@ -255,7 +287,10 @@ const server = createServer(async (req, res) => {
       return json(res, receipt.passed ? 200 : 422, receipt);
     } catch (error) {
       const receipt = {
-        state: "GUEST_TEST_BLOCKED", passed: false, artifactSha256: claims.artifact_sha256,
+        state: "GUEST_TEST_BLOCKED", passed: false,
+        tenantId: claims.tenant_id, sessionId: claims.session_id, runId: claims.run_id,
+        productId: claims.product_id, sandboxPolicySha256: claims.sandbox_policy_sha256,
+        artifactSha256: claims.artifact_sha256,
         reason: error instanceof Error ? error.message : "GUEST_EXECUTION_BLOCKED",
         independentVerification: "NOT_PERFORMED", releaseAuthorized: false,
         marketplaceAuthorized: false, paymentsEnabled: false,

@@ -24,9 +24,10 @@ test("guest runner dispatch is Ed25519 signed, tenant/run bound, and short lived
     const tenantId = "guest:session-test";
     const sessionId = "b4e8d7b3-8a3c-4a5b-9a2a-1a4e2e2e8c10";
     const runId = "c5f9e8c4-9b4d-4b6c-8b3b-2b5f3f3f9d21";
-    const prefix = `tenant-${createHash("sha256").update(tenantId).digest("hex").slice(0, 32)}/jobs/${runId}/artifacts/`;
+    const sourceTenantId = "tenant:source-test";
+    const prefix = `tenant-${createHash("sha256").update(sourceTenantId).digest("hex").slice(0, 32)}/jobs/${runId}/artifacts/`;
     const { token, claims } = createGuestRunnerDispatchToken({
-      tenantId, sessionId, runId, productId: "demo.product:1",
+      tenantId, sessionId, runId, productId: "demo.product:1", sourceTenantId,
       artifactSha256: "b".repeat(64),
       artifactObjectKey: prefix + "immutable-object-id",
     });
@@ -69,9 +70,10 @@ test("guest runner dispatch rejects a cross-tenant artifact namespace", () => {
       sessionId: "b4e8d7b3-8a3c-4a5b-9a2a-1a4e2e2e8c10",
       runId: "c5f9e8c4-9b4d-4b6c-8b3b-2b5f3f3f9d21",
       productId: "demo-product",
+      sourceTenantId: "tenant:source-test",
       artifactSha256: "b".repeat(64),
       artifactObjectKey: "tenant-someone-else/jobs/c5f9e8c4-9b4d-4b6c-8b3b-2b5f3f3f9d21/artifacts/object",
-    }), /not bound to the signed guest run/);
+    }), /outside the approved source tenant namespace/);
   } finally {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];

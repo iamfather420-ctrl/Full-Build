@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
-import { createQuickJsGuestDispatchToken } from "../../../../src/enterprise/quickjs-guest-dispatch.js";
+import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest-runner-dispatch.js";
 
 type GuestVisitor = { id: string; tenant_id: string; expires_at: string };
 type CatalogBinding = {
@@ -38,6 +38,15 @@ function isUuid(value: unknown): value is string {
   return typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+export function isGuestRunnerExecutionVerified(status: number, value: unknown): boolean {
+  if (status !== 200 || !value || typeof value !== "object" || Array.isArray(value)) return false;
+  const health = value as Record<string, unknown>;
+  return health.status === "execution_verified" &&
+    health.readiness === "EXECUTION_VERIFIED" &&
+    health.executionProbe === "PASS" &&
+    Array.isArray(health.missing) && health.missing.length === 0;
+}
+
 export function validateGuestTestInput(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("testInput must be a JSON object.");
   const serialized = JSON.stringify(value);
@@ -92,7 +101,7 @@ async function approvedCatalogBinding(sql: SqlClient, productId: string): Promis
   const resultRows = rows as unknown as Record<string, unknown>[];
   return resultRows.length === 1 ? resultRows[0] as unknown as CatalogBinding : null;
 }
-async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string, receipt: Record<string, unknown>, status: "succeeded" | "failed"): Promise<void> {
+async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string, receipt: Record<string, unknown>, status: "succeeded" | "failed" | "blocked"): Promise<void> {
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${tenantId}, true)
@@ -104,7 +113,7 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
              receipt = ${JSON.stringify(receipt)}::jsonb
        WHERE id = ${runId}::uuid
          AND tenant_id = ${tenantId}
-         AND status = 'running'
+         AND status IN ('queued','running')
          AND EXISTS (SELECT 1 FROM tenant_context)
        RETURNING id
     )
@@ -197,17 +206,36 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
   }
 
   let visitor: GuestVisitor;
-  let guestToken: string;
   let sql: SqlClient;
   try {
     const identity = await guestVisitor(req);
     visitor = identity.visitor;
-    guestToken = identity.token;
     sql = await enterpriseSql();
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     json(res, message === "GUEST_IDENTITY_REQUIRED" || message === "GUEST_IDENTITY_REJECTED" ? 401 : 503, {
       state: "GUEST_IDENTITY_REQUIRED", releaseAuthorized: false,
+    });
+    return;
+  }
+
+  let runnerBase: URL;
+  try {
+    runnerBase = new URL(required("SOLVEX_GUEST_RUNNER_URL"));
+    const healthResponse = await fetch(new URL("/healthz", runnerBase), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(12_000),
+    });
+    const health = await healthResponse.json().catch(() => null) as Record<string, unknown> | null;
+    if (!isGuestRunnerExecutionVerified(healthResponse.status, health)) {
+      throw new Error("GUEST_RUNNER_NOT_EXECUTION_VERIFIED");
+    }
+  } catch {
+    json(res, 503, {
+      state: "GUEST_RUNNER_NOT_EXECUTION_VERIFIED",
+      executionEnabled: false,
+      releaseAuthorized: false,
+      purchaseAuthorized: false,
     });
     return;
   }
@@ -251,7 +279,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
         INSERT INTO solvex_enterprise.guest_test_runs
           (id, tenant_id, session_id, product_id, artifact_sha256, status, started_at)
         SELECT ${runId}::uuid, c.tenant_id, c.session_id, c.product_id,
-               c.artifact_sha256, 'running', NOW()
+               c.artifact_sha256, 'queued', NULL
           FROM candidate c
           JOIN session_bump b ON b.id = c.session_id
         RETURNING id, tenant_id, session_id, product_id, artifact_sha256
@@ -287,7 +315,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
     if (artifactBytes.length < 1 || artifactBytes.length > MAX_GUEST_ARTIFACT_BYTES) {
       throw new Error("GUEST_ARTIFACT_SIZE_REJECTED");
     }
-    const dispatch = createQuickJsGuestDispatchToken({
+    const dispatch = createGuestRunnerDispatchToken({
       tenantId: visitor.tenant_id,
       sessionId,
       runId,
@@ -295,34 +323,49 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       sourceTenantId: binding.source_tenant_id,
       artifactSha256: binding.artifact_sha256,
       artifactObjectKey: binding.artifact_object_key,
-      artifactFormat: binding.artifact_format,
-      runtimePolicySha256: binding.runtime_policy_sha256,
     });
-    const functionUrl = new URL("/execute", required("SOLVEX_GUEST_PREVIEW_FUNCTION_URL"));
-    const response = await fetch(functionUrl, {
+    const runnerUrl = new URL("/execute", runnerBase);
+    const response = await fetch(runnerUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        dispatch: dispatch.token,
-        guestToken,
-        artifactBase64: artifactBytes.toString("base64"),
-        testInput: guestInput,
-      }),
+      body: JSON.stringify({ dispatch: dispatch.token, testInput: guestInput }),
       signal: AbortSignal.timeout(45_000),
     });
-    const receipt = await response.json().catch(() => null) as Record<string, unknown> | null;
-    if (!response.ok || !receipt || receipt.contract !== "SOLVEX_GUEST_PREVIEW_RECEIPT_V1" ||
-        receipt.tenantId !== visitor.tenant_id || receipt.sessionId !== sessionId ||
-        receipt.runId !== runId || receipt.productId !== binding.product_id ||
-        receipt.artifactSha256 !== binding.artifact_sha256 ||
-        receipt.runtimePolicySha256 !== binding.runtime_policy_sha256 ||
-        receipt.independentVerification !== "NOT_PERFORMED" ||
-        receipt.releaseAuthorized !== false || receipt.purchaseAuthorized !== false ||
-        receipt.sourceDownloadAllowed !== false) {
+    const runnerReceipt = await response.json().catch(() => null) as Record<string, unknown> | null;
+    if ((response.status !== 200 && response.status !== 422) || !runnerReceipt ||
+        runnerReceipt.tenantId !== visitor.tenant_id || runnerReceipt.sessionId !== sessionId ||
+        runnerReceipt.runId !== runId || runnerReceipt.productId !== binding.product_id ||
+        runnerReceipt.artifactSha256 !== binding.artifact_sha256 ||
+        runnerReceipt.sandboxPolicySha256 !== required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256") ||
+        runnerReceipt.independentVerification !== "NOT_PERFORMED" ||
+        runnerReceipt.releaseAuthorized !== false || runnerReceipt.marketplaceAuthorized !== false ||
+        runnerReceipt.paymentsEnabled !== false) {
       throw new Error("GUEST_RUNTIME_RESULT_NOT_CONFIRMED");
     }
-    const status = receipt.passed === true && receipt.status === "SUCCEEDED" ? "succeeded" : "failed";
-    await persistRunReceipt(sql, visitor.tenant_id, runId, receipt, status);
+    const receipt = {
+      contract: "SOLVEX_GUEST_PREVIEW_RECEIPT_V1",
+      tenantId: visitor.tenant_id,
+      sessionId,
+      runId,
+      productId: binding.product_id,
+      artifactSha256: binding.artifact_sha256,
+      runtimePolicySha256: binding.runtime_policy_sha256,
+      status: runnerReceipt.passed === true ? "SUCCEEDED" : "FAILED",
+      passed: runnerReceipt.passed === true,
+      runner: runnerReceipt.runner,
+      exitCode: runnerReceipt.exitCode ?? null,
+      timedOut: runnerReceipt.timedOut === true,
+      oomKilled: runnerReceipt.oomKilled === true,
+      output: typeof runnerReceipt.output === "string" ? runnerReceipt.output : "",
+      error: runnerReceipt.error ?? runnerReceipt.reason ?? null,
+      independentVerification: "NOT_PERFORMED",
+      releaseAuthorized: false,
+      purchaseAuthorized: false,
+      sourceDownloadAllowed: false,
+      marketplaceAuthorized: false,
+      paymentsEnabled: false,
+      createdAt: new Date().toISOString(),
+    };
     json(res, 200, {
       state: "GUEST_PREVIEW_COMPLETE",
       receipt,
@@ -337,13 +380,13 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       tenantId: visitor.tenant_id, sessionId, runId,
       productId: binding?.product_id ?? null,
       artifactSha256: binding?.artifact_sha256 ?? null,
-      status: "FAILED", passed: false,
+      status: "BLOCKED", passed: false,
       error: reason === "GUEST_ARTIFACT_SIZE_REJECTED" ? reason : "GUEST_RUNTIME_RESULT_NOT_CONFIRMED",
       independentVerification: "NOT_PERFORMED",
       releaseAuthorized: false, purchaseAuthorized: false,
       sourceDownloadAllowed: false, createdAt: new Date().toISOString(),
     };
-    try { await persistRunReceipt(sql, visitor.tenant_id, runId, receipt, "failed"); } catch { /* fail closed; no success response */ }
+    try { await persistRunReceipt(sql, visitor.tenant_id, runId, receipt, "blocked"); } catch { /* fail closed; no success response */ }
     json(res, 503, { state: "GUEST_PREVIEW_FAILED", receipt, releaseAuthorized: false });
   }
 });

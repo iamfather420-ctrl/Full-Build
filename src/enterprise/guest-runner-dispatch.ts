@@ -9,6 +9,7 @@ export interface GuestRunnerDispatchClaims {
   session_id: string;
   run_id: string;
   product_id: string;
+  source_tenant_id: string;
   artifact_sha256: string;
   artifact_object_key: string;
   sandbox_image: string;
@@ -39,6 +40,7 @@ export function createGuestRunnerDispatchToken(input: {
   sessionId: string;
   runId: string;
   productId: string;
+  sourceTenantId: string;
   artifactSha256: string;
   artifactObjectKey: string;
 }): { token: string; claims: Readonly<GuestRunnerDispatchClaims> } {
@@ -46,10 +48,11 @@ export function createGuestRunnerDispatchToken(input: {
   if (!uuid(input.sessionId) || !uuid(input.runId)) throw new Error("Guest session or run identity is invalid.");
   if (!/^[A-Za-z0-9._:-]{1,160}$/.test(input.productId)) throw new Error("Guest product identifier is invalid.");
   if (!/^[a-f0-9]{64}$/.test(input.artifactSha256)) throw new Error("Guest artifact digest is invalid.");
+  if (!/^tenant:[A-Za-z0-9:_-]{1,120}$/.test(input.sourceTenantId)) throw new Error("Source artifact tenant identity is invalid.");
   const objectKey = input.artifactObjectKey;
-  const tenantPrefix = `tenant-${createHash("sha256").update(input.tenantId).digest("hex").slice(0, 32)}/jobs/${input.runId.toLowerCase()}/artifacts/`;
-  if (!objectKey.startsWith(tenantPrefix) || objectKey.length > 1024 || objectKey.includes("..") || objectKey.includes("\\")) {
-    throw new Error("Guest artifact key is not bound to the signed guest run.");
+  const sourcePrefix = "tenant-" + createHash("sha256").update(input.sourceTenantId).digest("hex").slice(0, 32) + "/jobs/";
+  if (!objectKey.startsWith(sourcePrefix) || objectKey.length > 1024 || objectKey.includes("..") || objectKey.includes("\\") || objectKey.startsWith("/") || !/\/jobs\/[0-9a-f-]{36}\/artifacts\//i.test(objectKey)) {
+    throw new Error("Guest artifact key is outside the approved source tenant namespace.");
   }
   const image = required("SOLVEX_GUEST_SANDBOX_IMAGE");
   if (!/^\S+@sha256:[a-f0-9]{64}$/i.test(image)) throw new Error("Guest sandbox image must be immutable and digest-pinned.");
@@ -66,6 +69,7 @@ export function createGuestRunnerDispatchToken(input: {
     v: 1, iss: issuer, aud: audience, scope: "guest:test:execute",
     tenant_id: input.tenantId, session_id: input.sessionId.toLowerCase(),
     run_id: input.runId.toLowerCase(), product_id: input.productId,
+    source_tenant_id: input.sourceTenantId,
     artifact_sha256: input.artifactSha256, artifact_object_key: objectKey,
     sandbox_image: image, sandbox_policy_sha256: policy,
     nonce: randomBytes(32).toString("base64url"), iat: now, exp: now + 120, kid,

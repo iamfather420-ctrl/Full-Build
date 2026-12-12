@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import express from "express";
 import test from "node:test";
-import guestPreviewRouter, { parseGuestVisitorResponse, validateGuestTestInput } from "./guest-preview.js";
+import guestPreviewRouter, { isGuestRunnerExecutionVerified, parseGuestVisitorResponse, validateGuestTestInput } from "./guest-preview.js";
 
 test("accepts only a complete, unexpired Neon guest visitor receipt", () => {
   const visitor = parseGuestVisitorResponse([{
@@ -58,4 +58,18 @@ test("guest session and run endpoints remain fail-closed while execution is disa
     if (prior === undefined) delete process.env.SOLVEX_GUEST_EXECUTION_ENABLED;
     else process.env.SOLVEX_GUEST_EXECUTION_ENABLED = prior;
   }
+});
+
+test("requires an execution-verified remote sandbox before guest runs can be queued", () => {
+  const ready = {
+    status: "execution_verified",
+    readiness: "EXECUTION_VERIFIED",
+    executionProbe: "PASS",
+    missing: [],
+  };
+  assert.equal(isGuestRunnerExecutionVerified(200, ready), true);
+  assert.equal(isGuestRunnerExecutionVerified(503, ready), false);
+  assert.equal(isGuestRunnerExecutionVerified(200, { ...ready, executionProbe: "BLOCKED" }), false);
+  assert.equal(isGuestRunnerExecutionVerified(200, { ...ready, missing: ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"] }), false);
+  assert.equal(isGuestRunnerExecutionVerified(200, { status: "configured_sandbox_image_available", readiness: "NOT_EXECUTION_VERIFIED" }), false);
 });
