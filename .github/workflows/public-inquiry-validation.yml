@@ -5,6 +5,9 @@ on:
       - feat/public-business-inquiry-intake-20261212
     paths:
       - 'artifacts/api-server/src/routes/public-inquiries.ts'
+      - 'artifacts/api-server/src/routes/admin-inquiries.ts'
+      - 'artifacts/api-server/src/routes/admin-inquiries.test.ts'
+      - 'packages/db/migrations/0017_public_inquiry_admin_inbox.sql'
       - 'artifacts/api-server/src/routes/public-inquiries.test.ts'
       - 'artifacts/api-server/src/kinetic-server.ts'
       - 'packages/db/migrations/0015_public_business_inquiry_intake.sql'
