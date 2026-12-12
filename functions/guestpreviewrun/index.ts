@@ -223,7 +223,7 @@ async function executeGuestRun(dispatch: GuestDispatch, testInput: Record<string
 const handler = {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/healthz") {
+    if (request.method === "GET" && url.pathname === "/runtime-health") {
       const quickJsOk = await quickJsHealth();
       return json({
         status: quickJsOk ? "ok" : "not_ready",
