@@ -1,4 +1,4 @@
-import { randomBytes, sign } from "node:crypto";
+import { createHash, randomBytes, sign } from "node:crypto";
 
 export interface GuestRunnerDispatchClaims {
   v: 1;
@@ -47,7 +47,7 @@ export function createGuestRunnerDispatchToken(input: {
   if (!/^[A-Za-z0-9._:-]{1,160}$/.test(input.productId)) throw new Error("Guest product identifier is invalid.");
   if (!/^[a-f0-9]{64}$/.test(input.artifactSha256)) throw new Error("Guest artifact digest is invalid.");
   const objectKey = input.artifactObjectKey;
-  const tenantPrefix = `tenant-${(awaitHash(input.tenantId)).slice(0, 32)}/jobs/${input.runId.toLowerCase()}/artifacts/`;
+  const tenantPrefix = `tenant-${createHash("sha256").update(input.tenantId).digest("hex").slice(0, 32)}/jobs/${input.runId.toLowerCase()}/artifacts/`;
   if (!objectKey.startsWith(tenantPrefix) || objectKey.length > 1024 || objectKey.includes("..") || objectKey.includes("\\")) {
     throw new Error("Guest artifact key is not bound to the signed guest run.");
   }
@@ -76,11 +76,3 @@ export function createGuestRunnerDispatchToken(input: {
   return { token: `${payload.toString("base64url")}.${signature.toString("base64url")}`, claims: Object.freeze(claims) };
 }
 
-function awaitHash(value: string): string {
-  // Keep tenant namespace derivation identical to the private artifact store.
-  return createHashHex(value);
-}
-import { createHash } from "node:crypto";
-function createHashHex(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
