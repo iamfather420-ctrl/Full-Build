@@ -194,26 +194,54 @@ export async function authorizeEnterpriseCustomerTrial(
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
-    changed AS (
-      UPDATE solvex_enterprise.problem_submissions p
-         SET status = 'QUEUED', updated_at = NOW()
-        FROM tenant_context
+    eligible AS MATERIALIZED (
+      SELECT p.id, p.tenant_id, p.status
+        FROM solvex_enterprise.problem_submissions p
+        CROSS JOIN tenant_context
        WHERE p.tenant_id = tenant_context.tenant_id
          AND p.id = ${problemId}::uuid
          AND p.submitted_by = ${principal.userId}
+         AND p.status IN ('RECEIVED','IN_REVIEW','QUEUED')
+       FOR UPDATE
+    ),
+    changed AS (
+      UPDATE solvex_enterprise.problem_submissions p
+         SET status = 'QUEUED', updated_at = NOW()
+        FROM eligible
+       WHERE p.tenant_id = eligible.tenant_id
+         AND p.id = eligible.id
          AND p.status IN ('RECEIVED','IN_REVIEW')
       RETURNING p.id, p.tenant_id
     ),
-    trial_consent AS (
+    new_consent AS (
       INSERT INTO solvex_enterprise.problem_reviews
         (id, tenant_id, problem_id, reviewed_by, decision, notes)
-      SELECT ${reviewId}::uuid, changed.tenant_id, changed.id,
+      SELECT ${reviewId}::uuid, eligible.tenant_id, eligible.id,
              ${principal.userId}, 'CUSTOMER_ACCEPTED_FOR_TRIAL',
              'Submitting customer explicitly accepted bounded pre-purchase candidate testing.'
-        FROM changed
+        FROM eligible
+       WHERE NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.problem_reviews prior
+          WHERE prior.tenant_id = eligible.tenant_id
+            AND prior.problem_id = eligible.id
+            AND prior.reviewed_by = ${principal.userId}
+            AND prior.decision = 'CUSTOMER_ACCEPTED_FOR_TRIAL'
+       )
       RETURNING id, tenant_id, problem_id, decision, created_at
+    ),
+    consent AS (
+      SELECT id, tenant_id, problem_id, decision, created_at FROM new_consent
+      UNION ALL
+      SELECT prior.id, prior.tenant_id, prior.problem_id, prior.decision, prior.created_at
+        FROM solvex_enterprise.problem_reviews prior
+        JOIN eligible ON eligible.tenant_id = prior.tenant_id AND eligible.id = prior.problem_id
+       WHERE prior.reviewed_by = ${principal.userId}
+         AND prior.decision = 'CUSTOMER_ACCEPTED_FOR_TRIAL'
+         AND NOT EXISTS (SELECT 1 FROM new_consent)
+       ORDER BY created_at DESC
+       LIMIT 1
     )
-    SELECT id, tenant_id, problem_id, decision, created_at FROM trial_consent
+    SELECT id, tenant_id, problem_id, decision, created_at FROM consent
   `);
   if (rows.length !== 1) {
     throw new EnterpriseSolutionJobConflict("This customer cannot start a trial for that problem, or a trial was already authorized.");
@@ -254,6 +282,18 @@ export async function createEnterpriseSolutionJob(
       ON CONFLICT (tenant_id, problem_id) DO NOTHING
       RETURNING id, tenant_id, problem_id, status, created_at
     ),
+    existing_job AS (
+      SELECT j.id, j.tenant_id, j.problem_id, j.status, j.created_at
+        FROM solvex_enterprise.solution_jobs j
+        JOIN authorization a
+          ON a.tenant_id = j.tenant_id AND a.problem_id = j.problem_id
+       WHERE NOT EXISTS (SELECT 1 FROM new_job)
+    ),
+    effective_job AS (
+      SELECT * FROM new_job
+      UNION ALL
+      SELECT * FROM existing_job
+    ),
     stage_rows AS (
       INSERT INTO solvex_enterprise.solution_job_stage_evidence
         (id, tenant_id, solution_job_id, stage_number, stage_name, status)
@@ -264,9 +304,12 @@ export async function createEnterpriseSolutionJob(
           AS stage(stage_number integer, stage_name text)
       RETURNING stage_number
     )
-    SELECT new_job.id, new_job.tenant_id, new_job.problem_id, new_job.status,
-           new_job.created_at, (SELECT count(*) FROM stage_rows)::integer AS initialized_stages
-      FROM new_job
+    SELECT effective_job.id, effective_job.tenant_id, effective_job.problem_id, effective_job.status,
+           effective_job.created_at,
+           (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+             WHERE s.tenant_id = effective_job.tenant_id
+               AND s.solution_job_id = effective_job.id)::integer AS initialized_stages
+      FROM effective_job
   `);
   if (rows.length !== 1) {
     throw new EnterpriseSolutionJobConflict("No accepted problem authorization exists, or a solution job already exists for this problem.");
