@@ -146,6 +146,9 @@ function validateTestInput(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 async function execute(claims: Claims, testInput: Record<string, unknown>) {
+  if (!process.env.DOCKER_HOST?.startsWith("tcp://") || process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH) {
+    throw new Error("A dedicated remote Docker engine with mutual TLS is required.");
+  }
   if (claims.sandbox_policy_sha256 !== runnerPolicySha256) throw new Error("Guest sandbox policy digest mismatch.");
   const tenantPrefix = `tenant-${createHash("sha256").update(claims.tenant_id).digest("hex").slice(0, 32)}/jobs/${claims.run_id.toLowerCase()}/artifacts/`;
   if (!claims.artifact_object_key.startsWith(tenantPrefix)) throw new Error("Artifact object key is not bound to this guest run.");
