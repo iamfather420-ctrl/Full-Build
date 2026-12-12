@@ -275,6 +275,7 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
       }),
     });
     const body = await response.json() as Record<string, any>;
+    console.log("ACHILLES_FOLLOWTHROUGH_RESPONSE", JSON.stringify(body));
     assert.equal(response.status, 200);
     assert.equal(body.success, true);
     assert.equal(body.status, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED", JSON.stringify(body));
