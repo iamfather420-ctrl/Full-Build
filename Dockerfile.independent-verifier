@@ -12,7 +12,7 @@ COPY src ./src
 COPY services ./services
 
 # The image is accepted only if independent digest and tamper tests pass.
-RUN bun test src/enterprise/independent-verifier.test.ts
+RUN bun test src/enterprise/independent-verifier.test.ts src/enterprise/independent-verifier-signing.test.ts
 
 USER bun
 EXPOSE 10002
