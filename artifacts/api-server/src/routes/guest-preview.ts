@@ -89,7 +89,8 @@ async function approvedCatalogBinding(sql: SqlClient, productId: string): Promis
        AND p.is_active = TRUE
      LIMIT 1
   `;
-  return rows.length === 1 ? rows[0] as CatalogBinding : null;
+  const resultRows = rows as unknown as Record<string, unknown>[];
+  return resultRows.length === 1 ? resultRows[0] as unknown as CatalogBinding : null;
 }
 async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string, receipt: Record<string, unknown>, status: "succeeded" | "failed"): Promise<void> {
   const rows = await sql`
@@ -197,7 +198,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
 
   let visitor: GuestVisitor;
   let guestToken: string;
-  let sql: ReturnType<typeof neon>;
+  let sql: SqlClient;
   try {
     const identity = await guestVisitor(req);
     visitor = identity.visitor;
