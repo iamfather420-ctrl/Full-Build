@@ -6,12 +6,12 @@ ENV PORT=10002
 ENV SOLVEX_DEPLOYMENT_PROFILE=guest-test-runner
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates \
+  && apt-get install -y --no-install-recommends docker.io ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
-COPY package.json ./
+COPY package.json bun.lock ./
 COPY packages ./packages
-RUN bun install --production
+RUN bun install --frozen-lockfile --production
 COPY src ./src
 COPY services ./services
 USER bun
