@@ -73,7 +73,7 @@ test("guest runner dispatch rejects a cross-tenant artifact namespace", () => {
       sourceTenantId: "tenant:source-test",
       artifactSha256: "b".repeat(64),
       artifactObjectKey: "tenant-someone-else/jobs/c5f9e8c4-9b4d-4b6c-8b3b-2b5f3f3f9d21/artifacts/object",
-    }), /not bound to the signed guest run/);
+    }), /outside the approved source tenant namespace/);
   } finally {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];
