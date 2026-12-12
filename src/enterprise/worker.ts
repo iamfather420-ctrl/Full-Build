@@ -13,6 +13,7 @@ import {
   getEnterpriseSolutionJob,
   loadEnterpriseWorkItem,
   recordEnterpriseStageEvidence,
+  markEnterpriseStageStarted,
   startEnterpriseSolutionJob,
   serializeEnterpriseSourceArtifact,
   storeEnterpriseJobArtifact,
@@ -183,46 +184,48 @@ export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterprise
       job: blockedJob,
     };
   }
-  const analysis = await runEnterpriseAnalysis({
+  await runEnterpriseAnalysis({
     tenantId: dispatch.claims.tenant_id,
     problemId: String(work.problem_id),
     title: String(work.title),
     description: String(work.description),
     industry: String(work.industry),
     constraints: asConstraints(work.constraints),
-  });
-  const stages = analysis.stages.map(stage => stage.stageNumber === 1 ? {
-    ...stage,
-    customerEvidence: {
-      ...stage.customerEvidence,
-      kinetic_execution: "CANDIDATE_ATTACHED",
-      kinetic_engine_status: kinetic.engineStatus,
-      kinetic_solution_sha256: kinetic.solutionSha256,
-      kinetic_solution: kinetic.solution,
-      kinetic_problem_id: kinetic.kineticProblemId,
-      kinetic_job_id: kinetic.kineticJobId,
-      kinetic_jit_artifact_sha256: kinetic.jitArtifactSha256,
-      jit_artifact_readback_verified: kinetic.jitArtifactReadbackVerified,
-      jit_artifact_source_bytes: kinetic.jitArtifactSourceBytes,
-      jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
-      paradox_eater_receipt: kinetic.paradoxEaterReceipt,
-      tether_summary: kinetic.tetherSummary,
-      verification_status: "NOT_VERIFIED",
+  }, {
+    onStageStarted: async stageNumber => {
+      await markEnterpriseStageStarted(dispatch, stageNumber);
     },
-  } : stage);
-  for (const stage of stagesToPersist(stages)) {
-    await recordEnterpriseStageEvidence(dispatch, {
-      stageNumber: stage.stageNumber,
-      status: stage.status,
-      durationMs: stage.durationMs,
-      sourceSha256: dispatch.claims.source_sha256,
-      customerEvidence: stage.customerEvidence,
-      reason: stage.reason,
-    });
-  }
+    onStageCompleted: async stage => {
+      const customerEvidence = stage.stageNumber === 1 ? {
+        ...stage.customerEvidence,
+        kinetic_execution: "CANDIDATE_ATTACHED",
+        kinetic_engine_status: kinetic.engineStatus,
+        kinetic_solution_sha256: kinetic.solutionSha256,
+        kinetic_solution: kinetic.solution,
+        kinetic_problem_id: kinetic.kineticProblemId,
+        kinetic_job_id: kinetic.kineticJobId,
+        kinetic_jit_artifact_sha256: kinetic.jitArtifactSha256,
+        jit_artifact_readback_verified: kinetic.jitArtifactReadbackVerified,
+        jit_artifact_source_bytes: kinetic.jitArtifactSourceBytes,
+        jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
+        paradox_eater_receipt: kinetic.paradoxEaterReceipt,
+        tether_summary: kinetic.tetherSummary,
+        verification_status: "NOT_VERIFIED",
+      } : stage.customerEvidence;
+      await recordEnterpriseStageEvidence(dispatch, {
+        stageNumber: stage.stageNumber,
+        status: stage.status,
+        durationMs: stage.durationMs,
+        sourceSha256: dispatch.claims.source_sha256,
+        customerEvidence,
+        reason: stage.reason,
+      });
+    },
+  });
   const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
+  const blocked = job?.status === "BLOCKED" || job?.status === "FAILED";
   return {
-    state: "SOLUTION_JOB_SCORED",
+    state: blocked ? "SOLUTION_JOB_BLOCKED" : "SOLUTION_JOB_SCORED",
     kinetic_solution_sha256: kinetic.solutionSha256,
     kinetic_problem_id: kinetic.kineticProblemId,
     kinetic_job_id: kinetic.kineticJobId,
