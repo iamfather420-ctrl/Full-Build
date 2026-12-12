@@ -22,7 +22,7 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
       - name: Typecheck QuickJS worker module explicitly
-        run: bunx tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --types node src/security/QuickJsGuestSandbox.ts
+        run: bunx tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --types node src/security/QuickJsGuestSandbox.ts
       - name: Run worker-isolated QuickJS tests
         run: bun run test:quickjs-guest-sandbox
       - name: Remove one-time workflow
