@@ -29,7 +29,7 @@ const { parentPort, workerData } = require("node:worker_threads");
   const quickJs = await getQuickJS();
   const wrapper = [
     "(() => {",
-    `const input = JSON.parse(${JSON.stringify(JSON.stringify(workerData.testInput))});`,
+    "const input = JSON.parse(" + JSON.stringify(JSON.stringify(workerData.testInput)) + ");",
     "const guest = function(input) {",
     workerData.artifactSource,
     "};",
