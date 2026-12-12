@@ -34,6 +34,12 @@ jobs:
           bun-version: 1.4.5
       - name: Install exact dependencies
         run: bun install --frozen-lockfile
+      - name: Verify guest sandbox policy digest
+        run: |
+          set -euo pipefail
+          EXPECTED="39c3fca73f6d26e8f5200d45dd67dc517dbc264907292df6fc0a753993c40f40"
+          ACTUAL="$(sha256sum docs/guest-test-sandbox-policy.v1.json | awk '{print $1}')"
+          test "$ACTUAL" = "$EXPECTED"
       - name: Verify signed guest dispatch and tenant namespace binding
         run: bunx tsx --test --test-concurrency=1 src/enterprise/guest-runner-dispatch.test.ts
       - name: Verify existing private artifact storage contract
