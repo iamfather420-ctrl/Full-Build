@@ -98,7 +98,8 @@
     "pino-http": "^10.5.0",
     "zod": "^4.1.12",
     "@workspace/db": "workspace:*",
-    "@neon/auth": "^0.8.0"
+    "@neon/auth": "^0.8.0",
+    "quickjs-emscripten": "0.32.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
