@@ -82,6 +82,31 @@ test("self-reference sentinels fail closed before later stages pass", async () =
   assert.equal(result.stages[15].status, "BLOCKED");
 });
 
+test("stage receipts are persisted in order before the next stage starts, then stop at first block", async () => {
+  const events: string[] = [];
+  const result = await runEnterpriseAnalysis({
+    tenantId: "tenant-a",
+    problemId: "00000000-0000-4000-8000-000000000004",
+    title: "Review submitted implementation",
+    description: "Please inspect this submitted source: " + String.fromCharCode(96,96,96) + "ts\\nexport const value = 1;\\n" + String.fromCharCode(96,96,96),
+    industry: "logistics",
+    constraints: [],
+  }, {
+    onStageStarted: async stageNumber => { events.push(`START:${stageNumber}`); },
+    onStageCompleted: async stage => { events.push(`RECEIPT:${stage.stageNumber}:${stage.status}`); },
+  });
+  assert.equal(result.stages[5].status, "BLOCKED");
+  assert.deepEqual(events, [
+    "START:1", "RECEIPT:1:PASSED",
+    "START:2", "RECEIPT:2:PASSED",
+    "START:3", "RECEIPT:3:PASSED",
+    "START:4", "RECEIPT:4:PASSED",
+    "START:5", "RECEIPT:5:PASSED",
+    "START:6", "RECEIPT:6:BLOCKED",
+  ]);
+  assert.equal(events.some(event => event.startsWith("START:7")), false);
+});
+
 test("customer evidence omits worker identity and does not authorize publication", () => {
   const projected = projectEnterpriseCustomerEvidence({
     id: "job-1",
