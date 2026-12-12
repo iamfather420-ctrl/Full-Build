@@ -24,6 +24,7 @@ let activeGuestWorkers = 0;
 
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require("node:worker_threads");
+const send = (message) => { parentPort.postMessage(message); parentPort.close(); };
 (async () => {
   const { getQuickJS } = await import("quickjs-emscripten");
   const quickJs = await getQuickJS();
@@ -46,15 +47,15 @@ const { parentPort, workerData } = require("node:worker_threads");
       shouldInterrupt: () => Date.now() >= deadline,
     });
     if (typeof serialized !== "string") throw new Error("Guest artifact did not return a JSON-serializable result.");
-    parentPort.postMessage({ ok: true, serialized });
+    send({ ok: true, serialized });
   } catch (error) {
     const message = error instanceof Error ? error.message :
       error && typeof error === "object" && "message" in error ?
         String(error.message ?? "Guest execution failed.") : String(error);
-    parentPort.postMessage({ ok: false, error: message.slice(0, 1000) });
+    send({ ok: false, error: message.slice(0, 1000) });
   }
 })().catch(error => {
-  parentPort.postMessage({ ok: false, error: String(error && error.message || error).slice(0, 1000) });
+  send({ ok: false, error: String(error && error.message || error).slice(0, 1000) });
 });
 `;
 
@@ -112,6 +113,7 @@ export async function executeQuickJsGuestArtifact(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      void worker.terminate();
       activeGuestWorkers = Math.max(0, activeGuestWorkers - 1);
       resolve(value);
     };
