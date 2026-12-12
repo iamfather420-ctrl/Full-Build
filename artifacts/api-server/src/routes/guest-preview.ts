@@ -1,0 +1,346 @@
+import { Router, type Request, type Response } from "express";
+import { createHash, randomUUID } from "node:crypto";
+import { neon } from "@neondatabase/serverless";
+import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
+import { createQuickJsGuestDispatchToken } from "../../../../src/enterprise/quickjs-guest-dispatch.js";
+
+type GuestVisitor = { id: string; tenant_id: string; expires_at: string };
+type CatalogBinding = {
+  product_id: string;
+  source_tenant_id: string;
+  artifact_sha256: string;
+  artifact_object_key: string;
+  artifact_format: string;
+  runtime_policy_sha256: string;
+  max_guest_runs: number;
+};
+
+const router = Router();
+const QUICKJS_POLICY_SHA256 = "86f56bd7bec525327bf272f9169b3f320ec910d6aa53b7a00bff95bc547ab6ad";
+const MAX_GUEST_INPUT_BYTES = 64 * 1024;
+const MAX_GUEST_ARTIFACT_BYTES = 1024 * 1024;
+
+function required(name: string): string {
+  const value = process.env[name]?.trim() ?? "";
+  if (!value) throw new Error(`Guest preview configuration missing: ${name}`);
+  return value;
+}
+function json(res: Response, status: number, body: unknown): void {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  res.status(status).json(body);
+}
+function sha256(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+export function validateGuestTestInput(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("testInput must be a JSON object.");
+  const serialized = JSON.stringify(value);
+  if (typeof serialized !== "string" || Buffer.byteLength(serialized, "utf8") > MAX_GUEST_INPUT_BYTES) {
+    throw new TypeError("testInput exceeds 64 KiB or is not JSON serializable.");
+  }
+  return value as Record<string, unknown>;
+}
+export function parseGuestVisitorResponse(value: unknown): GuestVisitor {
+  const row = Array.isArray(value) ? value[0] : value;
+  if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error("Neon did not return a guest visitor receipt.");
+  const visitor = row as Record<string, unknown>;
+  const expiry = typeof visitor.expires_at === "string" ? Date.parse(visitor.expires_at) : NaN;
+  if (typeof visitor.id !== "string" || !isUuid(visitor.id) ||
+      typeof visitor.tenant_id !== "string" || !/^guest:[0-9a-f-]{36}$/i.test(visitor.tenant_id) ||
+      !Number.isFinite(expiry) || expiry <= Date.now()) {
+    throw new Error("Neon guest visitor receipt is incomplete or expired.");
+  }
+  return { id: visitor.id, tenant_id: visitor.tenant_id, expires_at: new Date(expiry).toISOString() };
+}
+async function guestVisitor(req: Request): Promise<{ token: string; visitor: GuestVisitor }> {
+  const token = req.header("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
+  if (token.length < 100 || token.length > 8192) throw new Error("GUEST_IDENTITY_REQUIRED");
+  const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\/$/, "");
+  const response = await fetch(`${base}/rpc/register_guest_visitor`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
+    body: "{}",
+    signal: AbortSignal.timeout(8000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error("GUEST_IDENTITY_REJECTED");
+  return { token, visitor: parseGuestVisitorResponse(payload) };
+}
+async function enterpriseSql() {
+  const url = required("SOLVEX_ENTERPRISE_DATABASE_URL");
+  return neon(url);
+}
+async function approvedCatalogBinding(sql: ReturnType<typeof neon>, productId: string): Promise<CatalogBinding | null> {
+  const rows = await sql`
+    SELECT c.product_id::text, c.source_tenant_id, c.artifact_sha256,
+           c.artifact_object_key, c.artifact_format, c.runtime_policy_sha256,
+           c.max_guest_runs
+      FROM solvex_enterprise.guest_test_catalog_bindings c
+      JOIN storefront.products p ON p.id = c.product_id
+     WHERE c.product_id = ${productId}::uuid
+       AND c.approval_status = 'approved'
+       AND c.revoked_at IS NULL
+       AND p.is_active = TRUE
+     LIMIT 1
+  `;
+  return rows.length === 1 ? rows[0] as CatalogBinding : null;
+}
+async function persistRunReceipt(sql: ReturnType<typeof neon>, tenantId: string, runId: string, receipt: Record<string, unknown>, status: "succeeded" | "failed"): Promise<void> {
+  const rows = await sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${tenantId}, true)
+    ),
+    updated AS (
+      UPDATE solvex_enterprise.guest_test_runs
+         SET status = ${status},
+             finished_at = NOW(),
+             receipt = ${JSON.stringify(receipt)}::jsonb
+       WHERE id = ${runId}::uuid
+         AND tenant_id = ${tenantId}
+         AND status = 'running'
+         AND EXISTS (SELECT 1 FROM tenant_context)
+       RETURNING id
+    )
+    SELECT id FROM updated
+  `;
+  if (rows.length !== 1) throw new Error("GUEST_RUN_RECEIPT_PERSISTENCE_FAILED");
+}
+
+router.post("/kinetic/guest-preview/sessions", async (req, res) => {
+  if (process.env.SOLVEX_GUEST_EXECUTION_ENABLED !== "true") {
+    json(res, 503, { state: "GUEST_PREVIEW_DISABLED", executionEnabled: false, releaseAuthorized: false });
+    return;
+  }
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
+      Object.keys(req.body).sort().join(",") !== "productId" || !isUuid(req.body.productId)) {
+    json(res, 400, { state: "INVALID_GUEST_SESSION_REQUEST", releaseAuthorized: false });
+    return;
+  }
+  try {
+    const { visitor } = await guestVisitor(req);
+    const sql = await enterpriseSql();
+    const binding = await approvedCatalogBinding(sql, req.body.productId);
+    if (!binding || binding.artifact_format !== "quickjs-function-body-v1" ||
+        binding.runtime_policy_sha256 !== QUICKJS_POLICY_SHA256 ||
+        !/^[a-f0-9]{64}$/.test(binding.artifact_sha256) ||
+        !Number.isInteger(Number(binding.max_guest_runs)) ||
+        Number(binding.max_guest_runs) < 1 || Number(binding.max_guest_runs) > 20) {
+      json(res, 404, { state: "GUEST_PRODUCT_NOT_APPROVED_FOR_TESTING", releaseAuthorized: false });
+      return;
+    }
+    const sessionId = randomUUID();
+    const expiry = new Date(Math.min(Date.now() + 15 * 60 * 1000, Date.parse(visitor.expires_at)));
+    const tokenHash = sha256(`${visitor.id}:${sessionId}:${binding.product_id}`);
+    const rows = await sql`
+      WITH tenant_context AS MATERIALIZED (
+        SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
+      ),
+      inserted AS (
+        INSERT INTO solvex_enterprise.guest_test_sessions
+          (id, tenant_id, product_id, artifact_sha256, token_hash, status, expires_at, max_runs, runs_used)
+        SELECT ${sessionId}::uuid, ${visitor.tenant_id}, ${binding.product_id}::uuid,
+               ${binding.artifact_sha256}, ${tokenHash}, 'active',
+               ${expiry.toISOString()}::timestamptz, ${Number(binding.max_guest_runs)}, 0
+          FROM tenant_context
+        RETURNING id, expires_at, max_runs
+      )
+      SELECT id, expires_at, max_runs FROM inserted
+    `;
+    if (rows.length !== 1) throw new Error("GUEST_SESSION_NOT_CREATED");
+    json(res, 201, {
+      state: "GUEST_TEST_SESSION_CREATED",
+      sessionId: String(rows[0].id),
+      productId: binding.product_id,
+      expiresAt: new Date(String(rows[0].expires_at)).toISOString(),
+      maxRuns: Number(rows[0].max_runs),
+      executionEnabled: true,
+      purchaseAuthorized: false,
+      releaseAuthorized: false,
+      sourceDownloadAllowed: false,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const status = message === "GUEST_IDENTITY_REQUIRED" ? 401 :
+      message === "GUEST_IDENTITY_REJECTED" ? 401 : 503;
+    json(res, status, {
+      state: status === 401 ? "GUEST_IDENTITY_REQUIRED" : "GUEST_SESSION_UNAVAILABLE",
+      releaseAuthorized: false,
+    });
+  }
+});
+
+router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) => {
+  if (process.env.SOLVEX_GUEST_EXECUTION_ENABLED !== "true") {
+    json(res, 503, { state: "GUEST_PREVIEW_DISABLED", executionEnabled: false, releaseAuthorized: false });
+    return;
+  }
+  const sessionId = req.params.sessionId;
+  if (!isUuid(sessionId) || !req.body || typeof req.body !== "object" ||
+      Array.isArray(req.body) || Object.keys(req.body).sort().join(",") !== "testInput") {
+    json(res, 400, { state: "INVALID_GUEST_RUN_REQUEST", releaseAuthorized: false });
+    return;
+  }
+  let guestInput: Record<string, unknown>;
+  try { guestInput = validateGuestTestInput(req.body.testInput); }
+  catch {
+    json(res, 413, { state: "GUEST_TEST_INPUT_REJECTED", releaseAuthorized: false });
+    return;
+  }
+
+  let visitor: GuestVisitor;
+  let guestToken: string;
+  let sql: ReturnType<typeof neon>;
+  try {
+    const identity = await guestVisitor(req);
+    visitor = identity.visitor;
+    guestToken = identity.token;
+    sql = await enterpriseSql();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    json(res, message === "GUEST_IDENTITY_REQUIRED" || message === "GUEST_IDENTITY_REJECTED" ? 401 : 503, {
+      state: "GUEST_IDENTITY_REQUIRED", releaseAuthorized: false,
+    });
+    return;
+  }
+
+  const runId = randomUUID();
+  let binding: CatalogBinding | null = null;
+  try {
+    const rows = await sql`
+      WITH tenant_context AS MATERIALIZED (
+        SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
+      ),
+      candidate AS MATERIALIZED (
+        SELECT s.id AS session_id, s.tenant_id, s.product_id, s.artifact_sha256,
+               c.source_tenant_id, c.artifact_object_key, c.artifact_format,
+               c.runtime_policy_sha256, c.max_guest_runs
+          FROM solvex_enterprise.guest_test_sessions s
+          JOIN solvex_enterprise.guest_test_catalog_bindings c
+            ON c.product_id = s.product_id AND c.artifact_sha256 = s.artifact_sha256
+          JOIN storefront.products p ON p.id = s.product_id
+          CROSS JOIN tenant_context
+         WHERE s.id = ${sessionId}::uuid
+           AND s.tenant_id = ${visitor.tenant_id}
+           AND s.status = 'active'
+           AND s.expires_at > NOW()
+           AND s.runs_used < s.max_runs
+           AND c.approval_status = 'approved'
+           AND c.revoked_at IS NULL
+           AND p.is_active = TRUE
+         FOR UPDATE OF s
+      ),
+      session_bump AS (
+        UPDATE solvex_enterprise.guest_test_sessions s
+           SET runs_used = s.runs_used + 1
+          FROM candidate c
+         WHERE s.id = c.session_id AND s.tenant_id = c.tenant_id
+           AND s.status = 'active' AND s.expires_at > NOW()
+           AND s.runs_used < s.max_runs
+        RETURNING s.id
+      ),
+      inserted AS (
+        INSERT INTO solvex_enterprise.guest_test_runs
+          (id, tenant_id, session_id, product_id, artifact_sha256, status, started_at)
+        SELECT ${runId}::uuid, c.tenant_id, c.session_id, c.product_id,
+               c.artifact_sha256, 'running', NOW()
+          FROM candidate c
+          JOIN session_bump b ON b.id = c.session_id
+        RETURNING id, tenant_id, session_id, product_id, artifact_sha256
+      )
+      SELECT i.id AS run_id, c.session_id, c.tenant_id, c.product_id,
+             c.source_tenant_id, c.artifact_sha256, c.artifact_object_key,
+             c.artifact_format, c.runtime_policy_sha256
+        FROM inserted i
+        JOIN candidate c ON c.session_id = i.session_id
+    `;
+    if (rows.length !== 1) {
+      json(res, 404, { state: "GUEST_SESSION_NOT_FOUND_OR_EXPIRED", releaseAuthorized: false });
+      return;
+    }
+    const row = rows[0] as Record<string, unknown>;
+    binding = {
+      product_id: String(row.product_id),
+      source_tenant_id: String(row.source_tenant_id),
+      artifact_sha256: String(row.artifact_sha256),
+      artifact_object_key: String(row.artifact_object_key),
+      artifact_format: String(row.artifact_format),
+      runtime_policy_sha256: String(row.runtime_policy_sha256),
+      max_guest_runs: 0,
+    };
+
+    const store = createS3EnterpriseArtifactStore("SOLVEX_ENTERPRISE_ARTIFACT");
+    const artifactBytes = await store.get({
+      tenantId: binding.source_tenant_id,
+      objectKey: binding.artifact_object_key,
+      expectedSha256: binding.artifact_sha256,
+    });
+    if (artifactBytes.length < 1 || artifactBytes.length > MAX_GUEST_ARTIFACT_BYTES) {
+      throw new Error("GUEST_ARTIFACT_SIZE_REJECTED");
+    }
+    const dispatch = createQuickJsGuestDispatchToken({
+      tenantId: visitor.tenant_id,
+      sessionId,
+      runId,
+      productId: binding.product_id,
+      sourceTenantId: binding.source_tenant_id,
+      artifactSha256: binding.artifact_sha256,
+      artifactObjectKey: binding.artifact_object_key,
+      artifactFormat: binding.artifact_format,
+      runtimePolicySha256: binding.runtime_policy_sha256,
+    });
+    const functionUrl = new URL("/execute", required("SOLVEX_GUEST_PREVIEW_FUNCTION_URL"));
+    const response = await fetch(functionUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        dispatch: dispatch.token,
+        guestToken,
+        artifactBase64: artifactBytes.toString("base64"),
+        testInput: guestInput,
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    const receipt = await response.json().catch(() => null) as Record<string, unknown> | null;
+    if (!response.ok || !receipt || receipt.contract !== "SOLVEX_GUEST_PREVIEW_RECEIPT_V1" ||
+        receipt.tenantId !== visitor.tenant_id || receipt.sessionId !== sessionId ||
+        receipt.runId !== runId || receipt.productId !== binding.product_id ||
+        receipt.artifactSha256 !== binding.artifact_sha256 ||
+        receipt.runtimePolicySha256 !== binding.runtime_policy_sha256 ||
+        receipt.independentVerification !== "NOT_PERFORMED" ||
+        receipt.releaseAuthorized !== false || receipt.purchaseAuthorized !== false ||
+        receipt.sourceDownloadAllowed !== false) {
+      throw new Error("GUEST_RUNTIME_RESULT_NOT_CONFIRMED");
+    }
+    const status = receipt.passed === true && receipt.status === "SUCCEEDED" ? "succeeded" : "failed";
+    await persistRunReceipt(sql, visitor.tenant_id, runId, receipt, status);
+    json(res, 200, {
+      state: "GUEST_PREVIEW_COMPLETE",
+      receipt,
+      purchaseAuthorized: false,
+      releaseAuthorized: false,
+      sourceDownloadAllowed: false,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "GUEST_RUNTIME_FAILURE";
+    const receipt = {
+      contract: "SOLVEX_GUEST_PREVIEW_RECEIPT_V1",
+      tenantId: visitor.tenant_id, sessionId, runId,
+      productId: binding?.product_id ?? null,
+      artifactSha256: binding?.artifact_sha256 ?? null,
+      status: "FAILED", passed: false,
+      error: reason === "GUEST_ARTIFACT_SIZE_REJECTED" ? reason : "GUEST_RUNTIME_RESULT_NOT_CONFIRMED",
+      independentVerification: "NOT_PERFORMED",
+      releaseAuthorized: false, purchaseAuthorized: false,
+      sourceDownloadAllowed: false, createdAt: new Date().toISOString(),
+    };
+    try { await persistRunReceipt(sql, visitor.tenant_id, runId, receipt, "failed"); } catch { /* fail closed; no success response */ }
+    json(res, 503, { state: "GUEST_PREVIEW_FAILED", receipt, releaseAuthorized: false });
+  }
+});
+
+export default router;
