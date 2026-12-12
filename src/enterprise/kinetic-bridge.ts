@@ -15,10 +15,54 @@ export interface KineticEnterpriseCandidate {
 }
 
 export class KineticEnterpriseBridgeUnavailable extends Error {
-  constructor(message: string) {
+  constructor(message: string, readonly diagnostics?: Record<string, unknown>) {
     super(message);
     this.name = "KineticEnterpriseBridgeUnavailable";
   }
+}
+
+function kineticFailureDiagnostics(payload: Record<string, unknown>, httpStatus: number): Record<string, unknown> {
+  const raw = payload.paradoxExecution && typeof payload.paradoxExecution === "object" && !Array.isArray(payload.paradoxExecution)
+    ? payload.paradoxExecution as Record<string, unknown> : null;
+  const tracks = Array.isArray(raw?.tracks) ? raw.tracks.slice(0, 12).map((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const track = item as Record<string, unknown>;
+    const trace = Array.isArray(track.pathExecutionTrace) ? track.pathExecutionTrace.slice(0, 4).map((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+      const event = entry as Record<string, unknown>;
+      return {
+        eventId: typeof event.eventId === "string" ? event.eventId : undefined,
+        from: typeof event.from === "string" ? event.from : undefined,
+        to: typeof event.to === "string" ? event.to : undefined,
+        status: typeof event.status === "string" ? event.status : undefined,
+      };
+    }).filter(Boolean) : [];
+    return {
+      paradoxCode: typeof track.paradoxCode === "string" ? track.paradoxCode : undefined,
+      disposition: typeof track.disposition === "string" ? track.disposition : undefined,
+      sourceEventIds: Array.isArray(track.sourceEventIds) ? track.sourceEventIds.filter((v): v is string => typeof v === "string").slice(0, 4) : [],
+      executedNodeIds: Array.isArray(track.executedNodeIds) ? track.executedNodeIds.filter((v): v is string => typeof v === "string").slice(0, 4) : [],
+      failedNodeIds: Array.isArray(track.failedNodeIds) ? track.failedNodeIds.filter((v): v is string => typeof v === "string").slice(0, 4) : [],
+      pathExecutionTrace: trace,
+    };
+  }).filter(Boolean) : [];
+  return {
+    httpStatus,
+    state: typeof payload.state === "string" ? payload.state : undefined,
+    status: typeof payload.status === "string" ? payload.status : undefined,
+    reason: typeof payload.reason === "string" ? payload.reason.slice(0, 240) : undefined,
+    paradoxExecution: raw ? {
+      contract: typeof raw.contract === "string" ? raw.contract : undefined,
+      status: typeof raw.status === "string" ? raw.status : undefined,
+      activatedCount: Array.isArray(raw.activatedParadoxIds) ? raw.activatedParadoxIds.length : undefined,
+      executedCount: Array.isArray(raw.executedParadoxIds) ? raw.executedParadoxIds.length : undefined,
+      failedParadoxIds: Array.isArray(raw.failedParadoxIds) ? raw.failedParadoxIds.filter((v): v is string => typeof v === "string").slice(0, 24) : [],
+      executedNodeIds: Array.isArray(raw.executedNodeIds) ? raw.executedNodeIds.filter((v): v is string => typeof v === "string").slice(0, 12) : [],
+      failedNodeIds: Array.isArray(raw.failedNodeIds) ? raw.failedNodeIds.filter((v): v is string => typeof v === "string").slice(0, 12) : [],
+      executorCallCount: typeof raw.executorCallCount === "number" ? raw.executorCallCount : undefined,
+      tracks,
+    } : undefined,
+  };
 }
 
 function baseUrl(): URL {
@@ -49,8 +93,17 @@ async function responseJson(response: Response, maxBytes: number, operation: str
   let payload: unknown;
   try { payload = JSON.parse(raw); }
   catch { throw new KineticEnterpriseBridgeUnavailable(`Kinetic ${operation} returned invalid JSON.`); }
-  if (!response.ok || !payload || typeof payload !== "object" || Array.isArray(payload)) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new KineticEnterpriseBridgeUnavailable(`Kinetic ${operation} failed closed with HTTP ${response.status}.`);
+  }
+  if (!response.ok) {
+    const record = payload as Record<string, unknown>;
+    const diagnostics = kineticFailureDiagnostics(record, response.status);
+    const state = [diagnostics.state, diagnostics.status].filter((v): v is string => typeof v === "string").join("/");
+    throw new KineticEnterpriseBridgeUnavailable(
+      `Kinetic ${operation} failed closed with HTTP ${response.status}${state ? ` (${state})` : ""}.`,
+      diagnostics,
+    );
   }
   return payload as Record<string, unknown>;
 }
