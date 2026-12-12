@@ -1,6 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { assessEnterpriseVerificationInput, assessProblemSolution } from "../src/enterprise/independent-verifier.js";
+import {
+  assessEnterpriseVerificationInput,
+  assessProblemSolution,
+  enterpriseVerifierSigningStatus,
+  issueEnterpriseVerifierIntegrityAttestation,
+} from "../src/enterprise/independent-verifier.js";
 
 const port = Number(process.env.PORT ?? 10002);
 const verifierId = process.env.SOLVEX_VERIFIER_ID?.trim() ?? "";
@@ -58,7 +63,7 @@ const server = createServer(async (req, res) => {
       problem_solution_assessment: "AVAILABLE",
       verifier_profile_attestation: "NOT_CONFIGURED",
       factual_verification: "NOT_CONFIGURED",
-      signing: "DISABLED",
+      signing: enterpriseVerifierSigningStatus(),
     });
   }
   if (req.method !== "POST" || (req.url !== "/verify" && req.url !== "/verify-evidence")) return json(res, 404, { state: "NOT_FOUND" });
@@ -66,16 +71,34 @@ const server = createServer(async (req, res) => {
   if (!authorized(req)) return json(res, 401, { state: "VERIFIER_AUTHENTICATION_REQUIRED" });
   try {
     const input = await readBody(req);
-    const assessment = req.url === "/verify-evidence"
-      ? assessEnterpriseVerificationInput(input, verifierId)
-      : assessProblemSolution(input, verifierId);
+    if (req.url === "/verify-evidence") {
+      const assessment = assessEnterpriseVerificationInput(input, verifierId);
+      const envelope = input && typeof input === "object" && !Array.isArray(input)
+        ? input as Record<string, unknown> : {};
+      const bundle = envelope.bundle && typeof envelope.bundle === "object" && !Array.isArray(envelope.bundle)
+        ? envelope.bundle as Record<string, unknown> : {};
+      const signedAttestationToken = assessment.state === "ASSESSMENT_COMPLETE" && assessment.integrity === "VERIFIED"
+        ? issueEnterpriseVerifierIntegrityAttestation({
+            bundle,
+            evidenceBundleSha256: String(envelope.evidence_bundle_sha256 ?? ""),
+            verifierId,
+            assessment,
+          })
+        : null;
+      return json(res, assessment.state === "ASSESSMENT_COMPLETE" ? 200 : 422, {
+        assessment,
+        signed_attestation_token: signedAttestationToken,
+        signing_status: signedAttestationToken ? "ISSUED" : enterpriseVerifierSigningStatus(),
+      });
+    }
+    const assessment = assessProblemSolution(input, verifierId);
     return json(res, assessment.state === "ASSESSMENT_COMPLETE" ? 200 : 422, assessment);
   } catch {
     return json(res, 400, { state: "VERIFIER_INPUT_REJECTED" });
   }
 });
 
-server.listen(port, "0.0.0.0", () => console.log(`independent verifier listening on ${port}; integrity assessment enabled; factual attestation signing disabled`));
+server.listen(port, "0.0.0.0", () => console.log(`independent verifier listening on ${port}; integrity assessment enabled; signing ${enterpriseVerifierSigningStatus()}`));
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => server.close(() => process.exit(0)));
 }
