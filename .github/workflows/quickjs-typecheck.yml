@@ -1,0 +1,35 @@
+name: One-time QuickJS typecheck
+
+on:
+  push:
+    branches:
+      - feat/quickjs-wasm-guest-sandbox-20261212
+
+permissions:
+  contents: write
+
+jobs:
+  typecheck:
+    if: github.ref == 'refs/heads/feat/quickjs-wasm-guest-sandbox-20261212'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/quickjs-wasm-guest-sandbox-20261212
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript check
+        run: bun run lint
+      - name: Re-run QuickJS security tests
+        run: bun run test:quickjs-guest-sandbox
+      - name: Remove one-time workflow
+        run: |
+          rm .github/workflows/quickjs-typecheck.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/workflows/quickjs-typecheck.yml
+          git commit -m "Remove one-time QuickJS typecheck workflow"
+          git push origin HEAD:feat/quickjs-wasm-guest-sandbox-20261212
