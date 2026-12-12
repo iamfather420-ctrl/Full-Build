@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey, randomBytes, sign as signEd25519 } from "node:crypto";
+import { serializeEnterpriseVerifierClaims, type EnterpriseVerifierAttestationClaims } from "./verifier-boundary.js";
 
 type JsonRecord = Record<string, unknown>;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -146,6 +147,94 @@ export function assessEnterpriseVerificationInput(
     ],
     checks,
   };
+}
+
+const VERIFIER_PROFILE_DIGEST = /^[a-z0-9][a-z0-9./:_-]+@sha256:[a-f0-9]{64}$/i;
+const VERIFIER_JOB_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function enterpriseVerifierSigningStatus(): "READY_FOR_CONFIGURED_PROFILE_PIN" | "DISABLED" {
+  const privatePem = process.env.SOLVEX_VERIFIER_SIGNING_PRIVATE_KEY_PEM ?? "";
+  const keyId = process.env.SOLVEX_VERIFIER_SIGNING_KEY_ID?.trim() ?? "";
+  const issuer = process.env.SOLVEX_VERIFIER_ISSUER?.trim() ?? "";
+  const audience = process.env.SOLVEX_VERIFIER_AUDIENCE?.trim() ?? "";
+  const profile = process.env.SOLVEX_VERIFIER_PROFILE_DIGEST?.trim() ?? "";
+  if (!privatePem || !keyId || !issuer || !audience || !VERIFIER_PROFILE_DIGEST.test(profile)) return "DISABLED";
+  try {
+    return createPrivateKey(privatePem).asymmetricKeyType === "ed25519"
+      ? "READY_FOR_CONFIGURED_PROFILE_PIN" : "DISABLED";
+  } catch {
+    return "DISABLED";
+  }
+}
+
+/**
+ * Sign only the independently recomputed structural-integrity result.
+ * This token does not establish factual truth or authorize release.
+ * A real immutable OCI image digest and separately provisioned Ed25519 key are
+ * mandatory; a source commit SHA is not accepted as an image digest.
+ */
+export function issueEnterpriseVerifierIntegrityAttestation(input: {
+  bundle: JsonRecord;
+  evidenceBundleSha256: string;
+  verifierId: string;
+  assessment: IndependentVerifierAssessment;
+}): string | null {
+  if (input.assessment.state !== "ASSESSMENT_COMPLETE" ||
+      input.assessment.integrity !== "VERIFIED" ||
+      input.assessment.factual_verdict !== "UNVERIFIED" ||
+      input.assessment.release_authorization !== "BLOCKED" ||
+      input.assessment.attestation !== "NOT_ISSUED") return null;
+
+  const bundle = input.bundle;
+  const privatePem = process.env.SOLVEX_VERIFIER_SIGNING_PRIVATE_KEY_PEM ?? "";
+  const keyId = process.env.SOLVEX_VERIFIER_SIGNING_KEY_ID?.trim() ?? "";
+  const issuer = process.env.SOLVEX_VERIFIER_ISSUER?.trim() ?? "";
+  const audience = process.env.SOLVEX_VERIFIER_AUDIENCE?.trim() ?? "";
+  const profile = process.env.SOLVEX_VERIFIER_PROFILE_DIGEST?.trim() ?? "";
+  const tenantId = typeof bundle.tenant_id === "string" ? bundle.tenant_id : "";
+  const jobId = typeof bundle.job_id === "string" ? bundle.job_id : "";
+  const workerId = typeof bundle.worker_id === "string" ? bundle.worker_id : "";
+  const sourceSha256 = typeof bundle.source_sha256 === "string" ? bundle.source_sha256 : "";
+  if (!privatePem || !keyId || !issuer || !audience ||
+      !VERIFIER_PROFILE_DIGEST.test(profile) ||
+      !tenantId || tenantId.length > 128 ||
+      !VERIFIER_JOB_UUID.test(jobId) ||
+      !workerId || workerId.length > 160 ||
+      workerId === input.verifierId ||
+      !SHA256.test(sourceSha256) ||
+      !SHA256.test(input.evidenceBundleSha256) ||
+      !input.verifierId || input.verifierId.length > 160 ||
+      input.verifierId !== process.env.SOLVEX_VERIFIER_ID) return null;
+
+  try {
+    const privateKey = createPrivateKey(privatePem);
+    if (privateKey.asymmetricKeyType !== "ed25519") return null;
+    const now = Math.floor(Date.now() / 1000);
+    const claims: EnterpriseVerifierAttestationClaims = {
+      v: 1,
+      iss: issuer,
+      aud: audience,
+      sub: input.verifierId,
+      scope: "enterprise:evidence:verify",
+      tenant_id: tenantId,
+      job_id: jobId,
+      worker_id: workerId,
+      verifier_id: input.verifierId,
+      verifier_profile: profile,
+      source_sha256: sourceSha256,
+      evidence_bundle_sha256: input.evidenceBundleSha256,
+      verdict: "VERIFIED",
+      nonce: randomBytes(32).toString("base64url"),
+      iat: now,
+      exp: now + 120,
+      kid: keyId,
+    };
+    const payload = Buffer.from(serializeEnterpriseVerifierClaims(claims), "utf8");
+    const signature = signEd25519(null, payload, privateKey);
+    return `${payload.toString("base64url")}.${signature.toString("base64url")}`;
+  } catch {
+    return null;
+  }
 }
 
 /** Accept only the problem variables and exact candidate solution at the independent boundary. */
