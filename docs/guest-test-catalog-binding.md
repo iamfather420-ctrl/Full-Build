@@ -43,19 +43,22 @@ Production has not been changed by this migration. No product is currently appro
 
 ## Neon Function execution runtime (development only)
 
-A Node.js 24 Neon Function named `guestpreviewrun` is deployed on development branch `guest-isolation-dev-20261212`. It loads the QuickJS WASM bundle from an immutable Git commit and verifies SHA-256 for both the JavaScript bundle and WASM binary before importing. The bundle's health endpoint was invoked successfully from GitHub Actions; QuickJS WASM initialized and returned the expected self-test result.
+A Node.js 24 Neon Function named `guestpreviewrun` is deployed on development branch `guest-isolation-dev-20261212`. It loads the QuickJS WASM bundle from an immutable Git commit and verifies SHA-256 for both the JavaScript bundle and WASM binary before importing. GitHub Actions invoked the deployed function successfully; QuickJS WASM initialized and returned the expected self-test result. The deployed runtime reports 2 GiB memory.
 
-The function currently has:
-- 2 GiB configured memory;
-- QuickJS WASM 0.32.0;
-- one active guest run per function instance;
-- Ed25519 dispatch validation, 120-second token lifetime, and nonce replay protection in code;
-- private artifact retrieval and approved catalog re-check in code;
-- tenant-bound RLS claim/receipt updates in code.
+The function:
+- accepts requests only from the server-to-server path (browser Origin headers are rejected);
+- verifies an Ed25519-signed dispatch with a maximum 120-second lifetime;
+- checks tenant, session, run, product, artifact digest, artifact format, and runtime-policy claims;
+- receives artifact bytes only from Kinetic, checks the signed SHA-256 digest, and never returns source;
+- calls the Neon Auth Data API `consume_guest_dispatch_nonce` RPC with the original guest JWT; the RPC derives the guest tenant from the signed JWT subject and enforces one-time nonce use;
+- executes a fresh QuickJS WASM context with no Node/browser host APIs, imports, async results, or external side effects;
+- returns a preview receipt marked `independentVerification: NOT_PERFORMED`, with purchase and release authorization false.
 
-**Execution remains disabled.** The function has no guest dispatch public keys, least-privilege worker database URL, or read-only artifact-store credentials configured. No guest test was run, no artifact was loaded, and no product was approved. The deployed function health check reports `executionEnabled: false`; POST `/execute` returns 503.
+The function has its public dispatch verification key, issuer/audience, policy digest, and development Data API URL configured. It has no database or object-storage credentials; Kinetic remains responsible for approved catalog lookup, private artifact retrieval, guest session/run creation, and durable enterprise receipt storage.
 
-The runtime bootstrap downloads only pinned, hash-verified code assets from the public repository. This is a development bootstrap, not the final production artifact-delivery path. Production must pin and deliver the bundle through the approved deployment pipeline and configure secrets only after review.
+**Execution remains disabled.** The deployed function health check reports `executionEnabled: false`; POST `/execute` returns 503. No guest JIT execution has occurred and no product has been approved.
+
+The runtime bootstrap downloads only pinned, hash-verified code assets from the public repository. This is a development bootstrap, not the final production artifact-delivery path. Production must pin and deliver the bundle through the approved deployment pipeline.
 
 
 ## One-time dispatch consumption
