@@ -473,6 +473,7 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
         failure_stage: failureStage,
         worker_status: error.status,
         worker_state: error.state,
+        worker_failure_stage: error.failureStage,
       });
       return;
     }
