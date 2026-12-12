@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.guest_test_catalog_bindings (
   artifact_object_key TEXT NOT NULL
     CHECK (
       char_length(artifact_object_key) BETWEEN 1 AND 1024
-      AND artifact_object_key !~ '(^/|(^|/)\.\.?(/|$)|\\\\)'
+      AND artifact_object_key !~ '(^/|(^|/)\\.\\.?(/|$))'
+      AND position(chr(92) in artifact_object_key) = 0
     ),
   artifact_format TEXT NOT NULL
     CHECK (artifact_format = 'quickjs-function-body-v1'),
