@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { executeQuickJsGuestArtifact } from "./QuickJsGuestSandbox";
 
 describe("QuickJS guest sandbox", () => {
-  it("executes a pure default-export function with bounded JSON input/output", async () => {
+  it("executes a pure synchronous function body with bounded JSON input/output", async () => {
     const result = await executeQuickJsGuestArtifact(
-      "export default (input) => ({ total: input.left + input.right });",
+      "return { total: input.left + input.right };",
       { left: 19, right: 23 },
     );
     expect(result.passed).toBe(true);
@@ -14,7 +14,7 @@ describe("QuickJS guest sandbox", () => {
 
   it("does not expose Node or browser host capabilities", async () => {
     const result = await executeQuickJsGuestArtifact(
-      "export default () => ({ process: typeof process, require: typeof require, fetch: typeof fetch, document: typeof document });",
+      "return { process: typeof process, require: typeof require, fetch: typeof fetch, document: typeof document, globalThisProcess: typeof globalThis.process };",
       {},
     );
     expect(result.passed).toBe(true);
@@ -23,21 +23,21 @@ describe("QuickJS guest sandbox", () => {
       require: "undefined",
       fetch: "undefined",
       document: "undefined",
+      globalThisProcess: "undefined",
     });
   });
 
-  it("rejects imports other than the one signed artifact module", async () => {
+  it("rejects module syntax rather than loading guest-controlled imports", async () => {
     const result = await executeQuickJsGuestArtifact(
-      'import fs from "node:fs"; export default () => fs;',
+      'import fs from "node:fs"; return fs;',
       {},
     );
     expect(result.passed).toBe(false);
-    expect(result.error).toContain("Guest module imports are disabled");
   });
 
   it("interrupts infinite loops within the bounded execution window", async () => {
     const result = await executeQuickJsGuestArtifact(
-      "export default () => { while (true) {} };",
+      "while (true) {}",
       {},
       { timeoutMs: 100 },
     );
@@ -47,10 +47,15 @@ describe("QuickJS guest sandbox", () => {
 
   it("rejects asynchronous artifacts until async job pumping is explicitly implemented", async () => {
     const result = await executeQuickJsGuestArtifact(
-      "export default async () => 42;",
+      "return (async () => 42)();",
       {},
     );
     expect(result.passed).toBe(false);
     expect(result.error).toContain("Async artifacts are not supported");
+  });
+
+  it("rejects oversized input before entering the interpreter", async () => {
+    await expect(executeQuickJsGuestArtifact("return input;", { value: "x".repeat(70_000) }))
+      .rejects.toThrow("Guest test input exceeds 64 KiB");
   });
 });
