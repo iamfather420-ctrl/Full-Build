@@ -8,6 +8,7 @@ import { enterpriseRouter } from "../../../src/enterprise/http.js";
 import kineticRouter from "./routes/kinetic_native";
 import guestPreviewRouter from "./routes/guest-preview";
 import publicInquiriesRouter from "./routes/public-inquiries";
+import adminInquiriesRouter from "./routes/admin-inquiries";
 import { initializeWorkerPool } from "./lib/workers";
 
 export const shouldRunB2bBootExecution = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true" && env.SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED === "true";
@@ -54,6 +55,7 @@ app.use("/api", (req, res, next) => {
   Promise.resolve(authMiddleware(req, res, next)).catch(next);
 });
 app.use("/api", authRouter);
+app.use("/api/admin", adminInquiriesRouter);
 app.use("/api/enterprise", enterpriseRouter);
 
 const port = Number(process.env.PORT ?? 8080);
