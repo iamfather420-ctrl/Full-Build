@@ -26,9 +26,11 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
       - name: Typecheck Neon Function and QuickJS helper
-        run: bunx tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --types node functions/guestpreviewrun/index.ts src/security/QuickJsGuestInline.ts
+        run: bunx tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --types node functions/guestpreviewrun/index.ts src/security/QuickJsGuestInline.ts src/enterprise/quickjs-guest-dispatch.ts
       - name: Run inline QuickJS security tests
         run: bun run test:quickjs-guest-inline
+      - name: Run Ed25519 guest dispatch tests
+        run: bun run test:quickjs-guest-dispatch
       - name: Build revision marker
         run: echo 'Rebuild guestpreviewrun bundle from latest source.'
       - name: Bundle Neon Function for Node.js 24
