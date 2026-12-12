@@ -105,14 +105,16 @@ test("issues a short-lived Ed25519 integrity attestation without changing factua
 });
 
 test("does not issue an attestation when the profile pin or key custody is missing", () => {
-  for (const key of envKeys) delete process.env[key];
-  assert.equal(enterpriseVerifierSigningStatus(), "DISABLED");
-  assert.equal(issueEnterpriseVerifierIntegrityAttestation({
-    bundle,
-    evidenceBundleSha256: "b".repeat(64),
-    verifierId,
-    assessment,
-  }), null);
+  return withSigningEnv(() => {
+    for (const key of envKeys) delete process.env[key];
+    assert.equal(enterpriseVerifierSigningStatus(), "DISABLED");
+    assert.equal(issueEnterpriseVerifierIntegrityAttestation({
+      bundle,
+      evidenceBundleSha256: "b".repeat(64),
+      verifierId,
+      assessment,
+    }), null);
+  });
 });
 
 test("does not sign a blocked or non-integrity assessment", async () => {
