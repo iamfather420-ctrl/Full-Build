@@ -572,6 +572,98 @@ enterpriseRouter.post("/terminal/problems", async (req, res) => {
   }
 });
 
+
+/** Trusted terminal-service bridge. The terminal validates the browser OIDC session
+ * before forwarding canonical tenant/user IDs with its server-held service token. */
+enterpriseRouter.post("/terminal/problems/:problemId/customer-trial", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const expected = process.env.SOLVEX_EXECUTION_TOKEN?.trim() ?? "";
+  const authorization = req.get("authorization") ?? "";
+  const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  const authorized = expected.length >= 32 && supplied.length === expected.length &&
+    timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+  const tenantId = typeof req.body?.tenant_id === "string" ? req.body.tenant_id : "";
+  const userId = typeof req.body?.user_id === "string" ? req.body.user_id : "";
+  if (!authorized) { res.status(401).json({ state: "TERMINAL_SERVICE_AUTHORIZATION_REQUIRED" }); return; }
+  if (!RESOURCE_ID.test(tenantId) || !userId.trim() || userId.length > 256 || !RESOURCE_ID.test(req.params.problemId)) {
+    res.status(400).json({ state: "INVALID_VERIFIED_CUSTOMER_CONTEXT" }); return;
+  }
+  let failureStage = "WORKER_READINESS";
+  try {
+    const workerReadiness = await probeEnterpriseWorkerReadiness();
+    if (workerReadiness.status !== "CONFIGURED") {
+      res.status(503).json({ state: "CUSTOMER_TRIAL_WORKER_NOT_READY", trial_authorized: false,
+        worker_state: workerReadiness.state, worker_missing: workerReadiness.missing,
+        production_release_authorized: false, delivery_authorized: false });
+      return;
+    }
+    failureStage = "CUSTOMER_TRIAL_AUTHORIZATION";
+    await authorizeEnterpriseCustomerTrial({ tenantId, userId }, req.params.problemId);
+    failureStage = "SOLUTION_JOB_CREATION";
+    const job = await createEnterpriseSolutionJob({ tenantId, userId }, req.params.problemId);
+    if (job.status !== "QUEUED") {
+      res.status(200).json({ state: "CUSTOMER_TRIAL_ALREADY_ACTIVE", job_id: job.id, job_status: job.status,
+        trial_scope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST", production_release_authorized: false,
+        publication_authorized: false, delivery_authorized: false, payments_enabled: false });
+      return;
+    }
+    failureStage = "WORK_ITEM_LOAD";
+    const workItem = await loadEnterpriseWorkItem({ tenantId }, String(job.id), "runtime");
+    if (!workItem) {
+      res.status(503).json({ state: "CUSTOMER_TRIAL_QUEUED_WORK_ITEM_UNAVAILABLE", job_id: job.id,
+        production_release_authorized: false, delivery_authorized: false });
+      return;
+    }
+    failureStage = "DISPATCH_TOKEN_CREATION";
+    const dispatch = createEnterpriseWorkerDispatchToken({
+      tenantId, jobId: String(job.id),
+      workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
+    });
+    failureStage = "REMOTE_WORKER_DISPATCH";
+    const execution = await dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id));
+    res.status(200).json({ state: "CUSTOMER_TRIAL_DISPATCHED", job_id: job.id, execution,
+      pipeline_stages_initialized: job.initialized_stages,
+      trial_scope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST", production_release_authorized: false,
+      publication_authorized: false, delivery_authorized: false, payments_enabled: false });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "CUSTOMER_TRIAL_NOT_STARTED", failure_stage: failureStage, message: error.message }); return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "CUSTOMER_TRIAL_BLOCKED", failure_stage: failureStage, message: error.message }); return;
+    }
+    if (error instanceof EnterpriseRemoteWorkerDispatchError) {
+      res.status(503).json({ state: "CUSTOMER_TRIAL_WORKER_REJECTED", failure_stage: failureStage,
+        worker_status: error.status, worker_state: error.state }); return;
+    }
+    req.log.error({ err: error, failureStage, problemId: req.params.problemId }, "Terminal customer trial dispatch failed");
+    res.status(503).json({ state: "CUSTOMER_TRIAL_NOT_CONFIRMED", failure_stage: failureStage });
+  }
+});
+
+/** Tenant-bound stage readback for the trusted terminal service. */
+enterpriseRouter.post("/terminal/solution-jobs/:jobId/readback", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const expected = process.env.SOLVEX_EXECUTION_TOKEN?.trim() ?? "";
+  const authorization = req.get("authorization") ?? "";
+  const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  const authorized = expected.length >= 32 && supplied.length === expected.length &&
+    timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+  const tenantId = typeof req.body?.tenant_id === "string" ? req.body.tenant_id : "";
+  if (!authorized) { res.status(401).json({ state: "TERMINAL_SERVICE_AUTHORIZATION_REQUIRED" }); return; }
+  if (!RESOURCE_ID.test(tenantId) || !RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_VERIFIED_TENANT_OR_JOB" }); return;
+  }
+  try {
+    const job = await getEnterpriseSolutionJob({ tenantId }, req.params.jobId, "runtime");
+    if (!job) { res.status(404).json({ state: "SOLUTION_JOB_NOT_FOUND" }); return; }
+    res.status(200).json({ state: "TENANT_SCOPED_TERMINAL_JOB_READBACK", job });
+  } catch (error) {
+    res.status(503).json({ state: "SOLUTION_JOB_READBACK_BLOCKED",
+      reason: error instanceof Error ? error.message : "Job readback failed." });
+  }
+});
+
 enterpriseRouter.get("/worker/readiness", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");
