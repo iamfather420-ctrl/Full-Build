@@ -16,6 +16,7 @@ type CatalogBinding = {
 };
 
 const router = Router();
+type SqlClient = ReturnType<typeof neon>;
 const QUICKJS_POLICY_SHA256 = "86f56bd7bec525327bf272f9169b3f320ec910d6aa53b7a00bff95bc547ab6ad";
 const MAX_GUEST_INPUT_BYTES = 64 * 1024;
 const MAX_GUEST_ARTIFACT_BYTES = 1024 * 1024;
@@ -71,11 +72,11 @@ async function guestVisitor(req: Request): Promise<{ token: string; visitor: Gue
   if (!response.ok) throw new Error("GUEST_IDENTITY_REJECTED");
   return { token, visitor: parseGuestVisitorResponse(payload) };
 }
-async function enterpriseSql() {
+async function enterpriseSql(): Promise<SqlClient> {
   const url = required("SOLVEX_ENTERPRISE_DATABASE_URL");
   return neon(url);
 }
-async function approvedCatalogBinding(sql: ReturnType<typeof neon>, productId: string): Promise<CatalogBinding | null> {
+async function approvedCatalogBinding(sql: SqlClient, productId: string): Promise<CatalogBinding | null> {
   const rows = await sql`
     SELECT c.product_id::text, c.source_tenant_id, c.artifact_sha256,
            c.artifact_object_key, c.artifact_format, c.runtime_policy_sha256,
@@ -90,7 +91,7 @@ async function approvedCatalogBinding(sql: ReturnType<typeof neon>, productId: s
   `;
   return rows.length === 1 ? rows[0] as CatalogBinding : null;
 }
-async function persistRunReceipt(sql: ReturnType<typeof neon>, tenantId: string, runId: string, receipt: Record<string, unknown>, status: "succeeded" | "failed"): Promise<void> {
+async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string, receipt: Record<string, unknown>, status: "succeeded" | "failed"): Promise<void> {
   const rows = await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${tenantId}, true)
@@ -108,7 +109,8 @@ async function persistRunReceipt(sql: ReturnType<typeof neon>, tenantId: string,
     )
     SELECT id FROM updated
   `;
-  if (rows.length !== 1) throw new Error("GUEST_RUN_RECEIPT_PERSISTENCE_FAILED");
+  const resultRows = rows as unknown as Record<string, unknown>[];
+  if (resultRows.length !== 1) throw new Error("GUEST_RUN_RECEIPT_PERSISTENCE_FAILED");
 }
 
 router.post("/kinetic/guest-preview/sessions", async (req, res) => {
@@ -151,13 +153,14 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
       )
       SELECT id, expires_at, max_runs FROM inserted
     `;
-    if (rows.length !== 1) throw new Error("GUEST_SESSION_NOT_CREATED");
+    const sessionRows = rows as unknown as Record<string, unknown>[];
+    if (sessionRows.length !== 1) throw new Error("GUEST_SESSION_NOT_CREATED");
     json(res, 201, {
       state: "GUEST_TEST_SESSION_CREATED",
-      sessionId: String(rows[0].id),
+      sessionId: String(sessionRows[0].id),
       productId: binding.product_id,
-      expiresAt: new Date(String(rows[0].expires_at)).toISOString(),
-      maxRuns: Number(rows[0].max_runs),
+      expiresAt: new Date(String(sessionRows[0].expires_at)).toISOString(),
+      maxRuns: Number(sessionRows[0].max_runs),
       executionEnabled: true,
       purchaseAuthorized: false,
       releaseAuthorized: false,
@@ -258,11 +261,12 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
         FROM inserted i
         JOIN candidate c ON c.session_id = i.session_id
     `;
-    if (rows.length !== 1) {
+    const runRows = rows as unknown as Record<string, unknown>[];
+    if (runRows.length !== 1) {
       json(res, 404, { state: "GUEST_SESSION_NOT_FOUND_OR_EXPIRED", releaseAuthorized: false });
       return;
     }
-    const row = rows[0] as Record<string, unknown>;
+    const row = runRows[0];
     binding = {
       product_id: String(row.product_id),
       source_tenant_id: String(row.source_tenant_id),
