@@ -94,7 +94,7 @@ function verifyDispatch(token: string): Claims {
 
 const databaseUrl = required("SOLVEX_GUEST_RUNNER_DATABASE_URL");
 const sql = neon(databaseUrl);
-const artifactStore = createS3EnterpriseArtifactStore();
+const artifactStore = createS3EnterpriseArtifactStore("SOLVEX_GUEST_RUNNER_ARTIFACT");
 const runnerPolicySha256 = required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256").toLowerCase();
 
 async function claimRun(claims: Claims, nonceHash: string): Promise<boolean> {
@@ -193,7 +193,7 @@ const server = createServer(async (req, res) => {
       ...(!process.env.SOLVEX_GUEST_SANDBOX_IMAGE ? ["SOLVEX_GUEST_SANDBOX_IMAGE"] : []),
       ...(!process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256 ? ["SOLVEX_GUEST_SANDBOX_POLICY_SHA256"] : []),
       ...(!process.env.SOLVEX_GUEST_RUNNER_DATABASE_URL ? ["SOLVEX_GUEST_RUNNER_DATABASE_URL"] : []),
-      ...(!process.env.SOLVEX_ENTERPRISE_ARTIFACT_S3_ENDPOINT ? ["ARTIFACT_STORAGE"] : []),
+      ...(!process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_REGION || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE ? ["READ_ONLY_ARTIFACT_STORAGE_CREDENTIALS"] : []),
       ...(!process.env.DOCKER_HOST || process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH ? ["DOCKER_HOST_TLS_REQUIRED"] : []),
     ];
     if (missing.length) return json(res, 503, {
