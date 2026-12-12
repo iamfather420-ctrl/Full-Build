@@ -138,15 +138,26 @@ function asConstraints(value: unknown): string[] {
  * Score one queued job using only the signed dispatch.
  * This is not an independent verifier and it does not authorize publication.
  */
-export async function dispatchEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
+export async function dispatchEnterpriseSolutionJob(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  options: { alreadyStarted?: boolean } = {},
+) {
   const work = await loadEnterpriseWorkItem({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id);
   if (!work || String(work.job_id) !== dispatch.claims.job_id) {
     throw new EnterpriseSolutionJobConflict("Solution job is not visible for the signed tenant and job.");
   }
-  if (work.job_status !== "QUEUED") {
-    throw new EnterpriseSolutionJobConflict("Solution job is not queued for the signed worker dispatch.");
+  if (options.alreadyStarted) {
+    if (work.job_status !== "RUNNING" ||
+        work.worker_id !== dispatch.claims.worker_id ||
+        work.source_sha256 !== dispatch.claims.source_sha256) {
+      throw new EnterpriseSolutionJobConflict("Reserved solution job does not match the signed worker dispatch.");
+    }
+  } else {
+    if (work.job_status !== "QUEUED") {
+      throw new EnterpriseSolutionJobConflict("Solution job is not queued for the signed worker dispatch.");
+    }
+    await startEnterpriseSolutionJob(dispatch);
   }
-  await startEnterpriseSolutionJob(dispatch);
   let kinetic;
   try {
     kinetic = await runKineticEnterpriseCandidate({
