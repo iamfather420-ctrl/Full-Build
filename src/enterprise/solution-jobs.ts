@@ -772,6 +772,52 @@ export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWor
   return rows[0];
 }
 
+/** Persist the start of exactly the next eligible stage before executing it. */
+export async function markEnterpriseStageStarted(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  stageNumber: number,
+) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  if (!Number.isInteger(stageNumber) || stageNumber < 1 || stageNumber > 21) {
+    throw new TypeError("stageNumber must be an integer from 1 through 21.");
+  }
+  const sql = await database("worker");
+  const stageName = `Stage ${stageNumber}: ${ENTERPRISE_PIPELINE_STAGES[stageNumber - 1]}`;
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+    ),
+    started AS (
+      UPDATE solvex_enterprise.solution_job_stage_evidence s
+         SET status = 'RUNNING'
+        FROM tenant_context
+        JOIN solvex_enterprise.solution_jobs j
+          ON j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${claims.job_id}::uuid
+         AND j.status = 'RUNNING'
+         AND j.source_sha256 = ${claims.source_sha256}
+         AND j.worker_id = ${claims.worker_id}
+       WHERE s.tenant_id = tenant_context.tenant_id
+         AND s.solution_job_id = j.id
+         AND s.stage_number = ${stageNumber}
+         AND s.status = 'NOT_STARTED'
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence prior
+            WHERE prior.tenant_id = s.tenant_id
+              AND prior.solution_job_id = s.solution_job_id
+              AND prior.stage_number < s.stage_number
+              AND prior.status <> 'PASSED'
+         )
+       RETURNING s.stage_number, s.status
+    )
+    SELECT stage_number, status FROM started
+  `);
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("Stage start rejected: prior stage receipts are incomplete, job is not running, or tenant context does not match.");
+  }
+  return { ...rows[0], stage_name: stageName };
+}
+
 /** Persist one immutable-in-practice stage receipt; a stage can be completed only once. */
 export async function recordEnterpriseStageEvidence(
   dispatch: VerifiedEnterpriseWorkerDispatch,
