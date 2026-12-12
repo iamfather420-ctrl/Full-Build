@@ -1,6 +1,4 @@
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
-import { createS3EnterpriseArtifactStore } from "../../src/enterprise/artifact-store.js";
 import { executeQuickJsGuestInline } from "../../src/security/QuickJsGuestInline.js";
 
 type GuestDispatch = {
@@ -12,7 +10,9 @@ type GuestDispatch = {
 };
 
 const POLICY_SHA256 = "86f56bd7bec525327bf272f9169b3f320ec910d6aa53b7a00bff95bc547ab6ad";
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 1_677_721;
+const MAX_ARTIFACT_BYTES = 1024 * 1024;
+const MAX_INPUT_BYTES = 64 * 1024;
 const MAX_CONCURRENT_RUNS = 1;
 let activeRuns = 0;
 let quickJsReady: Promise<boolean> | null = null;
@@ -49,13 +49,15 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown>> 
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_BODY_BYTES) { await reader.cancel(); throw new Error("Request body exceeds 64 KiB."); }
+    if (total > MAX_BODY_BYTES) { await reader.cancel(); throw new Error("Request body exceeds the 1.6 MiB limit."); }
     chunks.push(value);
   }
   const bytes = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)), total);
   const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Request body must be a JSON object.");
-  if (Object.keys(parsed).sort().join(",") !== "dispatch,testInput") throw new Error("Only dispatch and testInput are accepted.");
+  if (Object.keys(parsed).sort().join(",") !== "artifactBase64,dispatch,guestToken,testInput") {
+    throw new Error("Only dispatch, guestToken, artifactBase64, and testInput are accepted.");
+  }
   return parsed as Record<string, unknown>;
 }
 function verifyDispatch(token: string): GuestDispatch {
@@ -97,127 +99,73 @@ function verifyDispatch(token: string): GuestDispatch {
   return claims;
 }
 
-async function executeGuestRun(dispatch: GuestDispatch, testInput: Record<string, unknown>) {
-  const sql = neon(requiredEnv("SOLVEX_GUEST_FUNCTION_DATABASE_URL"));
-  const catalog = await sql`
-    SELECT c.source_tenant_id, c.artifact_sha256, c.artifact_object_key,
-           c.artifact_format, c.runtime_policy_sha256, p.is_active
-      FROM solvex_enterprise.guest_test_catalog_bindings c
-      JOIN storefront.products p ON p.id = c.product_id
-     WHERE c.product_id = ${dispatch.product_id}::uuid
-       AND c.approval_status = 'approved' AND c.revoked_at IS NULL
-     LIMIT 1
-  `;
-  const binding = catalog[0] as Record<string, unknown> | undefined;
-  if (!binding || binding.is_active !== true ||
-      binding.source_tenant_id !== dispatch.source_tenant_id ||
-      binding.artifact_sha256 !== dispatch.artifact_sha256 ||
-      binding.artifact_object_key !== dispatch.artifact_object_key ||
-      binding.artifact_format !== dispatch.artifact_format ||
-      binding.runtime_policy_sha256 !== dispatch.runtime_policy_sha256) {
-    throw new Error("No approved active catalog binding matches this dispatch.");
+async function consumeDispatchNonce(dispatch: GuestDispatch, guestToken: string): Promise<string> {
+  if (typeof guestToken !== "string" || guestToken.length < 100 || guestToken.length > 8192) {
+    throw new Error("Guest identity token is missing or malformed.");
   }
-
+  const base = requiredEnv("SOLVEX_GUEST_DATA_API_URL").replace(/\/$/, "");
   const nonceHash = sha256(dispatch.nonce);
-  const claimed = await sql`
-    WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${dispatch.tenant_id}, true)
-    ),
-    candidate AS MATERIALIZED (
-      SELECT s.id AS session_id, r.id AS run_id
-        FROM solvex_enterprise.guest_test_sessions s
-        JOIN solvex_enterprise.guest_test_runs r
-          ON r.tenant_id = s.tenant_id AND r.session_id = s.id
-        CROSS JOIN tenant_context
-       WHERE s.id = ${dispatch.session_id}::uuid
-         AND s.tenant_id = ${dispatch.tenant_id}
-         AND s.product_id = ${dispatch.product_id}::uuid
-         AND s.artifact_sha256 = ${dispatch.artifact_sha256}
-         AND s.status = 'active' AND s.expires_at > NOW()
-         AND s.runs_used <= s.max_runs
-         AND r.id = ${dispatch.run_id}::uuid
-         AND r.product_id = ${dispatch.product_id}::uuid
-         AND r.artifact_sha256 = ${dispatch.artifact_sha256}
-         AND r.status = 'queued' AND r.dispatch_nonce_sha256 IS NULL
-       FOR UPDATE OF s, r
-    ),
-    claimed AS (
-      UPDATE solvex_enterprise.guest_test_runs r
-         SET status = 'running', started_at = NOW(),
-             dispatch_nonce_sha256 = ${nonceHash}
-        FROM candidate c
-       WHERE r.id = c.run_id AND r.tenant_id = ${dispatch.tenant_id}
-         AND r.status = 'queued' AND r.dispatch_nonce_sha256 IS NULL
-       RETURNING r.id
-    )
-    SELECT id FROM claimed
-  `;
-  if (claimed.length !== 1) throw new Error("Guest session or run is not active, authorized, or available for another test.");
+  const response = await fetch(`${base}/rpc/consume_guest_dispatch_nonce`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${guestToken}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      p_tenant_id: dispatch.tenant_id,
+      p_nonce_hash: nonceHash,
+      p_session_id: dispatch.session_id,
+      p_run_id: dispatch.run_id,
+      p_product_id: dispatch.product_id,
+      p_artifact_sha256: dispatch.artifact_sha256,
+      p_expires_at: new Date(dispatch.exp * 1000).toISOString(),
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    if (detail.includes("dispatch_nonce_replayed")) throw new Error("GUEST_DISPATCH_REPLAYED");
+    throw new Error("Guest identity or tenant-bound dispatch nonce was rejected by Neon.");
+  }
+  return nonceHash;
+}
 
-  let receipt: Record<string, unknown>;
-  try {
-    const store = createS3EnterpriseArtifactStore("SOLVEX_GUEST_RUNNER_ARTIFACT");
-    const bytes = await store.get({
-      tenantId: dispatch.source_tenant_id,
-      objectKey: dispatch.artifact_object_key,
-      expectedSha256: dispatch.artifact_sha256,
-    });
-    if (bytes.length > 1024 * 1024) throw new Error("QuickJS artifact exceeds 1 MiB.");
-    const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    const result = await executeQuickJsGuestInline(source, testInput, {
-      timeoutMs: 1500, memoryBytes: 32 * 1024 * 1024,
-      stackBytes: 256 * 1024, maxResultBytes: 32 * 1024,
-    });
-    receipt = {
-      contract: "SOLVEX_GUEST_PREVIEW_RECEIPT_V1",
-      tenantId: dispatch.tenant_id, sessionId: dispatch.session_id,
-      runId: dispatch.run_id, productId: dispatch.product_id,
-      artifactSha256: dispatch.artifact_sha256,
-      runtimePolicySha256: dispatch.runtime_policy_sha256,
-      dispatchNonceSha256: nonceHash,
-      status: result.passed ? "SUCCEEDED" : "FAILED",
-      passed: result.passed, runtime: result.runtime,
-      durationMs: result.durationMs, result: result.result ?? null,
-      error: result.error ?? null,
-      independentVerification: "NOT_PERFORMED",
-      releaseAuthorized: false, purchaseAuthorized: false,
-      sourceDownloadAllowed: false, createdAt: new Date().toISOString(),
-    };
-  } catch (error) {
-    receipt = {
-      contract: "SOLVEX_GUEST_PREVIEW_RECEIPT_V1",
-      tenantId: dispatch.tenant_id, sessionId: dispatch.session_id,
-      runId: dispatch.run_id, productId: dispatch.product_id,
-      artifactSha256: dispatch.artifact_sha256,
-      runtimePolicySha256: dispatch.runtime_policy_sha256,
-      dispatchNonceSha256: nonceHash, status: "FAILED", passed: false,
-      error: (error instanceof Error ? error.message : String(error)).slice(0, 1000),
-      independentVerification: "NOT_PERFORMED",
-      releaseAuthorized: false, purchaseAuthorized: false,
-      sourceDownloadAllowed: false, createdAt: new Date().toISOString(),
-    };
+async function executeGuestRun(dispatch: GuestDispatch, guestToken: string, artifactBase64: string, testInput: Record<string, unknown>) {
+  if (typeof artifactBase64 !== "string" || artifactBase64.length > 1_398_104 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(artifactBase64)) {
+    throw new Error("Guest artifact payload is not valid bounded base64.");
+  }
+  const artifactBytes = Buffer.from(artifactBase64, "base64");
+  if (artifactBytes.length < 1 || artifactBytes.length > MAX_ARTIFACT_BYTES ||
+      artifactBytes.toString("base64") !== artifactBase64) {
+    throw new Error("Guest artifact size or base64 encoding is invalid.");
+  }
+  if (sha256(artifactBytes) !== dispatch.artifact_sha256) {
+    throw new Error("Guest artifact bytes do not match the signed SHA-256 digest.");
+  }
+  const inputJson = JSON.stringify(testInput);
+  if (typeof inputJson !== "string" || Buffer.byteLength(inputJson, "utf8") > MAX_INPUT_BYTES) {
+    throw new Error("Guest test input exceeds 64 KiB or is not JSON serializable.");
   }
 
-  const finalStatus = receipt.passed === true ? "succeeded" : "failed";
-  const finished = await sql`
-    WITH tenant_context AS MATERIALIZED (
-      SELECT set_config('app.tenant_id', ${dispatch.tenant_id}, true)
-    ),
-    updated AS (
-      UPDATE solvex_enterprise.guest_test_runs
-         SET status = ${finalStatus}, finished_at = NOW(),
-             receipt = ${JSON.stringify(receipt)}::jsonb
-       WHERE id = ${dispatch.run_id}::uuid
-         AND tenant_id = ${dispatch.tenant_id}
-         AND status = 'running'
-         AND dispatch_nonce_sha256 = ${nonceHash}
-         AND EXISTS (SELECT 1 FROM tenant_context)
-       RETURNING id
-    )
-    SELECT id FROM updated
-  `;
-  if (finished.length !== 1) throw new Error("Guest run receipt could not be durably recorded.");
-  return receipt;
+  const nonceHash = await consumeDispatchNonce(dispatch, guestToken);
+  const source = new TextDecoder("utf-8", { fatal: true }).decode(artifactBytes);
+  const result = await executeQuickJsGuestInline(source, testInput, {
+    timeoutMs: 1500, memoryBytes: 32 * 1024 * 1024,
+    stackBytes: 256 * 1024, maxResultBytes: 32 * 1024,
+  });
+  return {
+    contract: "SOLVEX_GUEST_PREVIEW_RECEIPT_V1",
+    tenantId: dispatch.tenant_id, sessionId: dispatch.session_id,
+    runId: dispatch.run_id, productId: dispatch.product_id,
+    artifactSha256: dispatch.artifact_sha256,
+    runtimePolicySha256: dispatch.runtime_policy_sha256,
+    dispatchNonceSha256: nonceHash,
+    status: result.passed ? "SUCCEEDED" : "FAILED",
+    passed: result.passed, runtime: result.runtime,
+    durationMs: result.durationMs, result: result.result ?? null,
+    error: result.error ?? null,
+    independentVerification: "NOT_PERFORMED",
+    releaseAuthorized: false, purchaseAuthorized: false,
+    sourceDownloadAllowed: false, createdAt: new Date().toISOString(),
+  };
 }
 
 const handler = {
@@ -239,13 +187,17 @@ const handler = {
     activeRuns += 1;
     try {
       const body = await readJsonBody(request);
-      if (typeof body.dispatch !== "string" || !body.testInput ||
-          typeof body.testInput !== "object" || Array.isArray(body.testInput)) return json({ state: "INVALID_GUEST_RUN_REQUEST" }, 400);
+      if (typeof body.dispatch !== "string" || typeof body.guestToken !== "string" ||
+          typeof body.artifactBase64 !== "string" || !body.testInput ||
+          typeof body.testInput !== "object" || Array.isArray(body.testInput)) {
+        return json({ state: "INVALID_GUEST_RUN_REQUEST" }, 400);
+      }
       const dispatch = verifyDispatch(body.dispatch);
-      return json(await executeGuestRun(dispatch, body.testInput as Record<string, unknown>));
+      return json(await executeGuestRun(dispatch, body.guestToken, body.artifactBase64, body.testInput as Record<string, unknown>));
     } catch (error) {
-      const message = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
-      return json({ state: "GUEST_EXECUTION_REFUSED", reason: message, releaseAuthorized: false }, 403);
+      const message = error instanceof Error ? error.message : String(error);
+      if (message === "GUEST_DISPATCH_REPLAYED") return json({ state: "GUEST_DISPATCH_REPLAYED" }, 409);
+      return json({ state: "GUEST_EXECUTION_REFUSED", reason: message.slice(0, 1000), releaseAuthorized: false }, 403);
     } finally {
       activeRuns = Math.max(0, activeRuns - 1);
     }
