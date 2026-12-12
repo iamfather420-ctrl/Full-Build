@@ -72,3 +72,10 @@ Development-branch tests verified:
 - temporary test rows were deleted.
 
 The Neon QuickJS Function now uses this RPC with the original short-lived guest JWT. It receives the artifact bytes only from Kinetic over the signed server-to-server request, checks the signed SHA-256 digest, and does not hold database or object-storage credentials. Kinetic remains responsible for resolving the approved catalog binding, creating the guest run, fetching the private artifact, signing the dispatch, and persisting the final receipt. Execution remains disabled.
+
+
+## Kinetic control-plane routes
+
+The Kinetic branch now includes `POST /kinetic/guest-preview/sessions` and `POST /kinetic/guest-preview/sessions/:sessionId/runs`. The routes accept only the product UUID or test input; they derive the guest tenant from the Neon Auth Data API visitor receipt, resolve the approved catalog binding server-side, create tenant-scoped session/run rows, fetch the private artifact in Kinetic, sign the 120-second Ed25519 dispatch, call the Neon QuickJS Function, and persist the receipt. The browser never supplies a tenant ID, artifact digest, object key, or dispatch token.
+
+Route tests cover guest visitor validation, 64 KiB test-input bounds, and the disabled-by-default 503 boundary. The route code is not yet deployed or enabled. It requires the production catalog migration, a production Neon Auth/Data API setup, and Kinetic signing-key/function URL configuration before any guest session can be created.
