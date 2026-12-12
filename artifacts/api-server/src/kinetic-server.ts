@@ -1,5 +1,5 @@
 import express from "express";
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createS3EnterpriseArtifactStore } from "../../../src/enterprise/artifact-store.js";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
@@ -43,63 +43,6 @@ app.get("/readyz", (_req, res) => {
 });
 
 
-/**
- * One-shot private-storage smoke test. Disabled unless explicitly enabled in
- * the service environment and always protected by the existing execution token.
- * It writes synthetic bytes, reads them back through the same S3 adapter, and
- * verifies byte equality + SHA-256. It never touches customer artifacts.
- */
-app.post("/__internal/artifact-storage-roundtrip", async (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  if (process.env.SOLVEX_ARTIFACT_STORAGE_DIAGNOSTIC_ENABLED !== "true") {
-    res.status(404).json({ state: "NOT_FOUND" });
-    return;
-  }
-  const expectedToken = process.env.SOLVEX_EXECUTION_TOKEN ?? "";
-  const suppliedToken = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
-  const expectedBytes = Buffer.from("SOLVEX private artifact storage round-trip diagnostic v1\\n", "utf8");
-  if (!expectedToken || suppliedToken.length !== expectedToken.length ||
-      !timingSafeEqual(Buffer.from(suppliedToken), Buffer.from(expectedToken))) {
-    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
-    return;
-  }
-  try {
-    const tenantId = `solvex-storage-diagnostic:${randomUUID()}`;
-    const jobId = randomUUID();
-    const store = createS3EnterpriseArtifactStore();
-    const stored = await store.put({
-      tenantId, jobId, content: expectedBytes, contentType: "text/plain",
-    });
-    const retrieved = await store.get({
-      tenantId, objectKey: stored.objectKey, expectedSha256: stored.artifactSha256,
-    });
-    const digest = createHash("sha256").update(retrieved).digest("hex");
-    const matches = retrieved.equals(expectedBytes) &&
-      digest === stored.artifactSha256 &&
-      retrieved.length === stored.sizeBytes;
-    if (!matches) {
-      res.status(502).json({ state: "ARTIFACT_STORAGE_READBACK_MISMATCH", objectKey: stored.objectKey });
-      return;
-    }
-    res.status(200).json({
-      state: "ARTIFACT_STORAGE_ROUNDTRIP_PASSED",
-      objectKey: stored.objectKey,
-      storageProfile: stored.storageProfile,
-      sizeBytes: stored.sizeBytes,
-      sha256: digest,
-      upload: "SUCCEEDED",
-      readback: "SUCCEEDED",
-      byteEquality: true,
-      privateBucket: true,
-    });
-  } catch (error) {
-    res.status(502).json({
-      state: "ARTIFACT_STORAGE_ROUNDTRIP_FAILED",
-      reason: error instanceof Error ? error.message.slice(0, 240) : "Unknown storage error",
-    });
-  }
-});
-
 app.use(kineticRouter);
 
 // Reuse the existing OIDC authorization-code/PKCE and session lifecycle on
@@ -123,22 +66,33 @@ if (process.env.KINETIC_TEST_MODE !== "true") {
     if (process.env.SOLVEX_ARTIFACT_STORAGE_DIAGNOSTIC_ENABLED === "true") {
       void (async () => {
         try {
-          const response = await fetch(`http://127.0.0.1:${port}/__internal/artifact-storage-roundtrip`, {
-            method: "POST",
-            headers: {
-              authorization: `Bearer ${process.env.SOLVEX_EXECUTION_TOKEN ?? ""}`,
-              "content-type": "application/json",
-            },
-            body: "{}",
-            signal: AbortSignal.timeout(30_000),
+          const tenantId = `solvex-storage-diagnostic:${randomUUID()}`;
+          const jobId = randomUUID();
+          const expectedBytes = Buffer.from("SOLVEX private artifact storage round-trip diagnostic v1\\n", "utf8");
+          const store = createS3EnterpriseArtifactStore();
+          const stored = await store.put({
+            tenantId, jobId, content: expectedBytes, contentType: "text/plain",
           });
-          const result = await response.json();
+          const retrieved = await store.get({
+            tenantId, objectKey: stored.objectKey, expectedSha256: stored.artifactSha256,
+          });
+          const digest = createHash("sha256").update(retrieved).digest("hex");
+          const passed = retrieved.equals(expectedBytes) &&
+            digest === stored.artifactSha256 && retrieved.length === stored.sizeBytes;
           console.log("[SOLVEX-ARTIFACT-STORAGE-DIAGNOSTIC] " + JSON.stringify({
-            httpStatus: response.status, result,
+            state: passed ? "ARTIFACT_STORAGE_ROUNDTRIP_PASSED" : "ARTIFACT_STORAGE_READBACK_MISMATCH",
+            objectKey: stored.objectKey,
+            storageProfile: stored.storageProfile,
+            sizeBytes: stored.sizeBytes,
+            sha256: digest,
+            upload: "SUCCEEDED",
+            readback: passed ? "SUCCEEDED" : "FAILED",
+            byteEquality: passed,
+            privateBucket: true,
           }));
         } catch (error) {
           console.error("[SOLVEX-ARTIFACT-STORAGE-DIAGNOSTIC] " +
-            (error instanceof Error ? error.message : "diagnostic failed"));
+            (error instanceof Error ? error.message.slice(0, 240) : "diagnostic failed"));
         }
       })();
     }
