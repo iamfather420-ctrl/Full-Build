@@ -54,6 +54,8 @@ const server = createServer(async (req, res) => {
       status: "READY_FOR_INTEGRITY_ASSESSMENT",
       service: "solvex-independent-verifier",
       verifier_id: verifierId,
+      evidence_bundle_integrity_assessment: "AVAILABLE",
+      problem_solution_assessment: "AVAILABLE",
       verifier_profile_attestation: "NOT_CONFIGURED",
       factual_verification: "NOT_CONFIGURED",
       signing: "DISABLED",
