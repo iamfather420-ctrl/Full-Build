@@ -120,6 +120,29 @@ if (process.env.KINETIC_TEST_MODE !== "true") {
   app.listen(port, "0.0.0.0", () => {
     if (shouldInitializeTetherNodes()) initializeWorkerPool();
     console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; Tether node grid ${shouldInitializeTetherNodes() ? "explicitly enabled" : "disabled"}`);
+    if (process.env.SOLVEX_ARTIFACT_STORAGE_DIAGNOSTIC_ENABLED === "true") {
+      void (async () => {
+        try {
+          const response = await fetch(`http://127.0.0.1:${port}/__internal/artifact-storage-roundtrip`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${process.env.SOLVEX_EXECUTION_TOKEN ?? ""}`,
+              "content-type": "application/json",
+            },
+            body: "{}",
+            signal: AbortSignal.timeout(30_000),
+          });
+          const result = await response.json();
+          console.log("[SOLVEX-ARTIFACT-STORAGE-DIAGNOSTIC] " + JSON.stringify({
+            httpStatus: response.status, result,
+          }));
+        } catch (error) {
+          console.error("[SOLVEX-ARTIFACT-STORAGE-DIAGNOSTIC] " +
+            (error instanceof Error ? error.message : "diagnostic failed"));
+        }
+      })();
+    }
+
     if (shouldRunB2bBootExecution()) {
       const problem = {
         title: "SAP On-Prem to vendor SaaS bidirectional integration",
