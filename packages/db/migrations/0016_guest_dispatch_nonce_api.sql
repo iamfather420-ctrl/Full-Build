@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS solvex_guest_api.guest_dispatch_nonces (
 
 CREATE INDEX IF NOT EXISTS guest_dispatch_nonce_tenant_created_idx
   ON solvex_guest_api.guest_dispatch_nonces (tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS guest_dispatch_nonce_expiry_idx
+  ON solvex_guest_api.guest_dispatch_nonces (expires_at);
 
 ALTER TABLE solvex_guest_api.guest_dispatch_nonces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE solvex_guest_api.guest_dispatch_nonces FORCE ROW LEVEL SECURITY;
@@ -97,6 +99,9 @@ BEGIN
      OR p_expires_at > clock_timestamp() + interval '120 seconds' THEN
     RAISE EXCEPTION 'guest_dispatch_expiry_invalid' USING ERRCODE='42501';
   END IF;
+
+  DELETE FROM solvex_guest_api.guest_dispatch_nonces
+   WHERE expires_at < clock_timestamp() - interval '1 hour';
 
   INSERT INTO solvex_guest_api.guest_dispatch_nonces
     (tenant_id, nonce_hash, session_id, run_id, product_id, artifact_sha256, expires_at)
