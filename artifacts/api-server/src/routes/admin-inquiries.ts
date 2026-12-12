@@ -29,7 +29,7 @@ export function isVerifiedBusinessAdmin(req: Request): boolean {
     userId !== undefined && userId !== null &&
     String(tenantUserId) === String(userId) &&
     typeof claims?.tenant_id === "string" && claims.tenant_id.length > 0 &&
-    (role === "OWNER" || role === "ADMIN") &&
+    role === "OWNER" &&
     isTrustedAdminProxy(req);
 }
 
