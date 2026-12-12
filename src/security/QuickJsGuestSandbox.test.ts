@@ -50,3 +50,41 @@ test("rejects oversized input before entering the interpreter", async () => {
     /Guest test input exceeds 64 KiB/,
   );
 });
+
+
+test("enforces the QuickJS heap limit", async () => {
+  const result = await executeQuickJsGuestArtifact(
+    "const values = []; while (true) values.push({ value: values.length });",
+    {},
+    { memoryBytes: 4 * 1024 * 1024, timeoutMs: 1500 },
+  );
+  assert.equal(result.passed, false);
+  assert.ok(result.error);
+});
+
+test("enforces the QuickJS stack limit", async () => {
+  const result = await executeQuickJsGuestArtifact(
+    "function recurse() { return recurse(); } return recurse();",
+    {},
+    { stackBytes: 32 * 1024 },
+  );
+  assert.equal(result.passed, false);
+});
+
+test("rejects oversized guest output", async () => {
+  const result = await executeQuickJsGuestArtifact(
+    'return { value: "x".repeat(40_000) };',
+    {},
+  );
+  assert.equal(result.passed, false);
+  assert.match(result.error ?? "", /output limit/);
+});
+
+test("caps concurrent guest workers per process", async () => {
+  const first = executeQuickJsGuestArtifact("while (true) {}", {}, { timeoutMs: 500 });
+  const second = executeQuickJsGuestArtifact("while (true) {}", {}, { timeoutMs: 500 });
+  const third = await executeQuickJsGuestArtifact("return 3;", {});
+  assert.equal(third.passed, false);
+  assert.match(third.error ?? "", /capacity is busy/);
+  await Promise.all([first, second]);
+});
