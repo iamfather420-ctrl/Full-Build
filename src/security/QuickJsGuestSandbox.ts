@@ -85,7 +85,7 @@ export async function executeQuickJsGuestArtifact(
       memoryLimitBytes: memoryBytes,
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = error instanceof Error ? error.message : error && typeof error === "object" && "message" in error ? String((error as { message?: unknown }).message ?? "Guest execution failed.") : String(error);
     return {
       passed: false,
       runtime: "QUICKJS_WASM_NO_HOST_CAPABILITIES",
