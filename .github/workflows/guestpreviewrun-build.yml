@@ -42,7 +42,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const { default: handler } = await import("./dist/guestpreviewrun/index.mjs");
-          const response = await handler.fetch(new Request("https://local.test/healthz"));
+          const response = await handler.fetch(new Request("https://local.test/runtime-health"));
           const body = await response.json();
           if (response.status !== 200 || body.quickjsWasm !== "ready" || body.executionEnabled !== false) {
             throw new Error("Neon QuickJS function smoke test failed: " + JSON.stringify(body));
