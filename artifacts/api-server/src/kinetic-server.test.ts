@@ -284,9 +284,9 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
     assert.deepEqual(body.paradoxExecution.failedParadoxIds, []);
     assert.ok(body.paradoxExecution.executedNodeIds.includes("DN-48"));
     assert.equal(body.verification.status, "NOT_VERIFIED");
-    assert.equal(body.solutionGenerated, true);
-    assert.equal(body.jitGenerated, true);
-    assert.equal(body.releaseAuthorized, false);
+    assert.equal(body.crystalClear.distribution.status, "BLOCKED");
+    assert.equal(body.crystalClear.distribution.authorized, false);
+    assert.equal(body.universalEngine.authorization.distribution, "BLOCKED");
     assert.equal(body.universalEngine.tenantId, tenantId);
     assert.match(body.universalEngine.jitArtifactSha256, /^[a-f0-9]{64}$/);
 
