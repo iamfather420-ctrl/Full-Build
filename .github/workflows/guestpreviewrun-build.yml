@@ -29,6 +29,8 @@ jobs:
         run: bunx tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --types node functions/guestpreviewrun/index.ts src/security/QuickJsGuestInline.ts
       - name: Run inline QuickJS security tests
         run: bun run test:quickjs-guest-inline
+      - name: Build revision marker
+        run: echo 'Rebuild guestpreviewrun bundle from latest source.'
       - name: Bundle Neon Function for Node.js 24
         run: |
           mkdir -p dist/guestpreviewrun
