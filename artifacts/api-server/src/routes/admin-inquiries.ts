@@ -1,8 +1,24 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { neon } from "@neondatabase/serverless";
 
 const router = Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isTrustedAdminProxy(req: Request, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+  const secret = process.env.SOLVEX_PUBLIC_INQUIRY_ADMIN_PROXY_SECRET?.trim() ?? "";
+  const timestamp = req.header("x-solvex-admin-timestamp") ?? "";
+  const signature = req.header("x-solvex-admin-signature") ?? "";
+  const tenantId = typeof req.tenantClaims?.tenant_id === "string" ? req.tenantClaims.tenant_id : "";
+  if (!secret || !/^\d{10}$/.test(timestamp) || Math.abs(nowSeconds - Number(timestamp)) > 60 ||
+      !/^[a-f0-9]{64}$/.test(signature) || !tenantId) return false;
+  const bodyText = req.method.toUpperCase() === "GET" ? "" : JSON.stringify(req.body ?? {});
+  const path = req.originalUrl.split("?")[0];
+  const payload = [timestamp, req.method.toUpperCase(), path, tenantId, bodyText].join("\n");
+  const expected = createHmac("sha256", secret).update(payload).digest();
+  const supplied = Buffer.from(signature, "hex");
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
 
 export function isVerifiedBusinessAdmin(req: Request): boolean {
   const claims = req.tenantClaims;
@@ -13,7 +29,8 @@ export function isVerifiedBusinessAdmin(req: Request): boolean {
     userId !== undefined && userId !== null &&
     String(tenantUserId) === String(userId) &&
     typeof claims?.tenant_id === "string" && claims.tenant_id.length > 0 &&
-    (role === "OWNER" || role === "ADMIN");
+    (role === "OWNER" || role === "ADMIN") &&
+    isTrustedAdminProxy(req);
 }
 
 function json(res: Response, status: number, body: unknown) {
