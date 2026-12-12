@@ -79,9 +79,10 @@ function verifyDispatch(token: string): Claims {
   const audience = required("SOLVEX_GUEST_RUNNER_AUDIENCE");
   const policy = required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256").toLowerCase();
   const allowedImages = required("SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES").split(",").map(x => x.trim()).filter(Boolean);
+  const configuredImage = required("SOLVEX_GUEST_SANDBOX_IMAGE");
   const keys = JSON.parse(required("SOLVEX_GUEST_RUNNER_PUBLIC_KEYS")) as Record<string,string>;
   if (claims.iss !== issuer || claims.aud !== audience || claims.sandbox_policy_sha256 !== policy) throw new Error("Dispatch issuer, audience, or policy mismatch.");
-  if (!allowedImages.includes(claims.sandbox_image)) throw new Error("Sandbox image is not allowlisted.");
+  if (claims.sandbox_image !== configuredImage || !allowedImages.includes(claims.sandbox_image)) throw new Error("Sandbox image is not the configured allowlisted image.");
   const publicKey = Object.prototype.hasOwnProperty.call(keys, claims.kid) ? keys[claims.kid] : undefined;
   if (!publicKey || !publicKey.includes("BEGIN PUBLIC KEY")) throw new Error("Dispatch signing key is not trusted.");
   const [payloadPart, signaturePart] = token.split(".");
@@ -186,6 +187,7 @@ const server = createServer(async (req, res) => {
       ...(!process.env.SOLVEX_GUEST_RUNNER_AUDIENCE ? ["SOLVEX_GUEST_RUNNER_AUDIENCE"] : []),
       ...(!process.env.SOLVEX_GUEST_RUNNER_PUBLIC_KEYS ? ["SOLVEX_GUEST_RUNNER_PUBLIC_KEYS"] : []),
       ...(!process.env.SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES ? ["SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES"] : []),
+      ...(!process.env.SOLVEX_GUEST_SANDBOX_IMAGE ? ["SOLVEX_GUEST_SANDBOX_IMAGE"] : []),
       ...(!process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256 ? ["SOLVEX_GUEST_SANDBOX_POLICY_SHA256"] : []),
       ...(!process.env.SOLVEX_GUEST_RUNNER_DATABASE_URL ? ["SOLVEX_GUEST_RUNNER_DATABASE_URL"] : []),
       ...(!process.env.SOLVEX_ENTERPRISE_ARTIFACT_S3_ENDPOINT ? ["ARTIFACT_STORAGE"] : []),
@@ -202,7 +204,7 @@ const server = createServer(async (req, res) => {
       DOCKER_TLS_VERIFY: "1",
       DOCKER_CERT_PATH: process.env.DOCKER_CERT_PATH!,
     };
-    const dockerReady = await new Promise<boolean>(resolve => {
+    const dockerInfo = await new Promise<boolean>(resolve => {
       const child = spawn("docker", ["info", "--format", "{{.ServerVersion}}"], { stdio: ["ignore", "pipe", "ignore"], env: dockerEnv });
       let output = "";
       const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(false); }, 4000);
@@ -210,11 +212,20 @@ const server = createServer(async (req, res) => {
       child.on("error", () => { clearTimeout(timer); resolve(false); });
       child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
     });
-    return json(res, dockerReady ? 200 : 503, {
+    const imageReady = dockerInfo && await new Promise<boolean>(resolve => {
+      const child = spawn("docker", ["image", "inspect", "--format", "{{.Id}}", process.env.SOLVEX_GUEST_SANDBOX_IMAGE!], { stdio: ["ignore", "pipe", "ignore"], env: dockerEnv });
+      let output = "";
+      const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(false); }, 4000);
+      child.stdout.on("data", chunk => { output += chunk.toString("utf8"); });
+      child.on("error", () => { clearTimeout(timer); resolve(false); });
+      child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
+    });
+    const ready = dockerInfo && imageReady;
+    return json(res, ready ? 200 : 503, {
       service: "solvex-guest-test-runner",
-      status: dockerReady ? "configured_docker_reachable" : "blocked",
+      status: ready ? "configured_sandbox_image_available" : "blocked",
       readiness: "NOT_EXECUTION_VERIFIED",
-      missing: dockerReady ? [] : ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"],
+      missing: !dockerInfo ? ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"] : !imageReady ? ["PINNED_GUEST_SANDBOX_IMAGE_NOT_PRELOADED"] : [],
       catalogDependency: "NOT_REQUIRED_FOR_RUNNER_BOOT",
       marketplaceRelease: "BLOCKED",
     });
