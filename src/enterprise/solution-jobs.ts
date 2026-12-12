@@ -752,6 +752,64 @@ import { assertVerifiedEnterpriseWorkerDispatch, type VerifiedEnterpriseWorkerDi
  * issuer/audience/scope, time, job/tenant binding, and one-time nonce checks.
  * No caller-supplied booleans can assert sandbox isolation or worker identity.
  */
+/** Reserve a queued job in the control plane before acknowledging the customer request. */
+export async function reserveEnterpriseSolutionJobDispatch(input: {
+  tenantId: string;
+  jobId: string;
+  workerId: string;
+  workerProfile: string;
+  sourceSha256: string;
+}) {
+  if (!input.tenantId || !input.jobId || !input.workerId || !input.workerProfile ||
+      !/^[a-f0-9]{64}$/i.test(input.sourceSha256)) {
+    throw new TypeError("Worker dispatch reservation claims are invalid.");
+  }
+  const sql = await database("runtime");
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
+    )
+    UPDATE solvex_enterprise.solution_jobs j
+       SET status = 'RUNNING', worker_id = ${input.workerId},
+           worker_profile = ${input.workerProfile}, source_sha256 = ${input.sourceSha256.toLowerCase()},
+           started_at = NOW()
+      FROM tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${input.jobId}::uuid
+       AND j.status = 'QUEUED'
+    RETURNING j.id, j.status, j.worker_id, j.worker_profile, j.source_sha256, j.started_at
+  `);
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("Job dispatch could not be reserved for this verified tenant and queued job.");
+  }
+  return rows[0];
+}
+
+/** Fail a reserved dispatch closed if the remote worker rejects it before a stage receipt is written. */
+export async function blockEnterpriseSolutionJobDispatch(input: {
+  tenantId: string;
+  jobId: string;
+  workerId: string;
+  sourceSha256: string;
+}) {
+  const sql = await database("runtime");
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
+    )
+    UPDATE solvex_enterprise.solution_jobs j
+       SET status = 'BLOCKED', finished_at = NOW()
+      FROM tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${input.jobId}::uuid
+       AND j.status = 'RUNNING'
+       AND j.worker_id = ${input.workerId}
+       AND j.source_sha256 = ${input.sourceSha256}
+    RETURNING j.id, j.status, j.finished_at
+  `);
+  return rows[0] ?? null;
+}
+
 export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const sql = await database("worker");
