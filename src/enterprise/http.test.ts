@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request } from "express";
-import { resolveEnterprisePrincipal } from "./http";
+import { INDEPENDENT_VERIFIER_EVIDENCE_PATH, resolveEnterprisePrincipal } from "./http";
 
 function request(input: {
   authenticated: boolean;
@@ -69,4 +69,8 @@ test("enterprise principal rejects missing tenant or role claims", () => {
     tenantId: "tenant-1",
     role: "",
   })), null);
+});
+
+test("Kinetic uses the independent verifier evidence-bundle contract, not the variables/solution endpoint", () => {
+  assert.equal(INDEPENDENT_VERIFIER_EVIDENCE_PATH, "/verify-evidence");
 });
