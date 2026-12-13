@@ -198,6 +198,7 @@ export async function dispatchEnterpriseSolutionJob(
   await runEnterpriseAnalysis({
     tenantId: dispatch.claims.tenant_id,
     problemId: String(work.problem_id),
+    jobId: dispatch.claims.job_id,
     title: String(work.title),
     description: String(work.description),
     industry: String(work.industry),
