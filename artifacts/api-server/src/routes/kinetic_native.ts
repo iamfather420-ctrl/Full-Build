@@ -191,6 +191,7 @@ router.get("/kinetic/jit/artifacts/:problemId", (req, res) => {
     contentType: "text/javascript",
     source: receipt.jitArtifact.source,
     artifactSha256: receipt.jitArtifact.sha256,
+    requiredEntities: receipt.decomposition.capabilitiesRequired,
     sourceSha256: receipt.integrity.problemSha256,
     executionScope: "RESTRICTED_VALIDATOR_ONLY",
     factualVerification: "UNVERIFIED",
@@ -250,7 +251,9 @@ function universalSandboxPacket(
 
 router.post("/kinetic/jit/execute", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const auth = executionAuth(req);
+  // The worker may execute only a source artifact already read back from this
+  // tenant's Kinetic receipt. The terminal never receives the worker credential.
+  const auth = executionAuth(req, true);
   if (auth !== "authorized") {
     res.status(auth === "unconfigured" ? 503 : 401).json({
       state: auth === "unconfigured" ? "EXECUTION_NOT_CONFIGURED" : "UNAUTHORIZED",
@@ -262,9 +265,16 @@ router.post("/kinetic/jit/execute", (req, res) => {
 
   const source = typeof req.body?.source === "string" ? req.body.source : "";
   const expectedSha256 = typeof req.body?.expectedSha256 === "string" ? req.body.expectedSha256.toLowerCase() : "";
+  const tenantId = String(req.header("x-solvex-tenant-id") ?? "").trim();
+  const bodyTenantId = String(req.body?.tenantId ?? "").trim();
+  const problemId = String(req.body?.problemId ?? "").trim();
   const record = req.body?.record;
   if (!source || Buffer.byteLength(source, "utf8") > 64 * 1024 || !/^[a-f0-9]{64}$/.test(expectedSha256)) {
     res.status(400).json({ state: "INVALID_ARTIFACT_REQUEST", productionAuthorized: false, delivery: "BLOCKED" });
+    return;
+  }
+  if (!/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId) || bodyTenantId !== tenantId || !/^PRB-[a-f0-9]{24}$/.test(problemId)) {
+    res.status(400).json({ state: "TENANT_BOUND_ARTIFACT_REQUIRED", productionAuthorized: false, delivery: "BLOCKED" });
     return;
   }
   if (!record || typeof record !== "object" || Array.isArray(record)) {
@@ -292,17 +302,32 @@ router.post("/kinetic/jit/execute", (req, res) => {
     return;
   }
 
+  const receipt = readBackUniversalReceipt(problemId);
+  if (!receipt || receipt.tenantId !== tenantId ||
+      receipt.jitArtifact.sha256 !== actualSha256 ||
+      receipt.jitArtifact.source !== source ||
+      receipt.jitArtifact.productionAuthorized !== false ||
+      receipt.jitArtifact.deployed !== false) {
+    // Use one response for absent and cross-tenant artifacts.
+    res.status(404).json({ state: "TENANT_BOUND_ARTIFACT_NOT_FOUND", productionAuthorized: false, delivery: "BLOCKED" });
+    return;
+  }
+
+  const startedAt = Date.now();
   try {
     const validation = executeGeneratedValidator(source, record as Record<string, unknown>);
     res.status(200).json({
       contract: "SOLVEX_JIT_EXECUTION_RECEIPT_V1",
       state: "EXECUTED",
+      problemId,
+      tenantId,
       testType: "GENERATED_VALIDATOR_CONTRACT",
       result: validation.ok ? "ACCEPTED" : "REJECTED",
       testOutcome: validation.ok ? "PASS" : "FAIL",
       missing: validation.missing,
       artifactSha256: actualSha256,
       executionBoundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM",
+      durationMs: Math.max(0, Date.now() - startedAt),
       factualVerification: "UNVERIFIED",
       independentVerification: "UNVERIFIED",
       productionAuthorized: false,
@@ -312,6 +337,8 @@ router.post("/kinetic/jit/execute", (req, res) => {
     res.status(422).json({
       state: "JIT_EXECUTION_REFUSED",
       reason: error instanceof Error ? error.message : "JIT_EXECUTION_REFUSED",
+      problemId,
+      tenantId,
       artifactSha256: actualSha256,
       factualVerification: "UNVERIFIED",
       productionAuthorized: false,

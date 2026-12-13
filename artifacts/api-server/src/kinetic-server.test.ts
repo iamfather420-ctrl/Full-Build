@@ -515,19 +515,25 @@ test("exact JIT execution authenticates, pins the digest, and reports only valid
   });
   const source = solved.jitArtifact.source;
   const digest = solved.jitArtifact.sha256;
-  const headers = { "content-type": "application/json", authorization: "Bearer test-execution-token" };
+  const tenantId = "tenant:synthetic-jit";
+  const headers = {
+    "content-type": "application/json",
+    authorization: "Bearer test-execution-token",
+    "x-solvex-tenant-id": tenantId,
+  };
+  const binding = { problemId: solved.problemId, tenantId };
   const endpoint = `${baseUrl}/kinetic/jit/execute`;
   try {
     delete process.env.SOLVEX_EXECUTION_TOKEN;
-    const unconfigured = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: digest, record: {} }) });
+    const unconfigured = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ ...binding, source, expectedSha256: digest, record: {} }) });
     assert.equal(unconfigured.status, 503);
 
     process.env.SOLVEX_EXECUTION_TOKEN = "test-execution-token";
-    const mismatch = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: "0".repeat(64), record: {} }) });
+    const mismatch = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ ...binding, source, expectedSha256: "0".repeat(64), record: {} }) });
     assert.equal(mismatch.status, 409);
     assert.equal((await mismatch.json() as Record<string, unknown>).state, "ARTIFACT_DIGEST_MISMATCH");
 
-    const rejected = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: digest, record: {} }) });
+    const rejected = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ ...binding, source, expectedSha256: digest, record: {} }) });
     const rejectedBody = await rejected.json() as Record<string, any>;
     assert.equal(rejected.status, 200);
     assert.equal(rejectedBody.state, "EXECUTED");
@@ -538,14 +544,9 @@ test("exact JIT execution authenticates, pins the digest, and reports only valid
     assert.equal(rejectedBody.productionAuthorized, false);
     assert.equal(rejectedBody.delivery, "BLOCKED");
 
-    const completeRecord = {
-      observation: "present",
-      constraint: "present",
-      decision: "present",
-      evidenceReference: "present",
-      outcomeMeasure: "present",
-    };
-    const accepted = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: digest, record: completeRecord }) });
+    const requiredEntities = solved.decomposition.capabilitiesRequired;
+    const completeRecord = Object.fromEntries(requiredEntities.map((key: string) => [key, "present"]));
+    const accepted = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ ...binding, source, expectedSha256: digest, record: completeRecord }) });
     const acceptedBody = await accepted.json() as Record<string, any>;
     assert.equal(accepted.status, 200);
     assert.equal(acceptedBody.testOutcome, "PASS");
@@ -663,19 +664,49 @@ test("dedicated enterprise worker token authorizes execute and tenant-bound arti
     assert.equal(artifactBody.artifactSha256, synthetic.jitArtifact.sha256);
     assert.equal(artifactBody.delivery, "SANDBOX_REVIEW_ONLY");
     assert.equal(artifactBody.productionAuthorized, false);
-    const broaderExecution = await fetch(`${baseUrl}/kinetic/jit/execute`, {
+    const requiredEntities = synthetic.decomposition.capabilitiesRequired as string[];
+    const completeRecord = Object.fromEntries(requiredEntities.map(key => [key, "worker-probe"]));
+    const workerExecution = await fetch(`${baseUrl}/kinetic/jit/execute`, {
       method: "POST",
       headers: {
         authorization: "Bearer worker-service-test-token-at-least-32-bytes",
         "content-type": "application/json",
+        "x-solvex-tenant-id": "tenant:worker-route-test",
       },
       body: JSON.stringify({
+        problemId: synthetic.problemId,
+        tenantId: "tenant:worker-route-test",
         source: artifactBody.source,
         expectedSha256: artifactBody.artifactSha256,
-        record: {},
+        record: completeRecord,
       }),
     });
-    assert.equal(broaderExecution.status, 503, "worker token must not authorize the general JIT validator execution endpoint");
+    const workerExecutionBody = await workerExecution.json() as Record<string, any>;
+    assert.equal(workerExecution.status, 200);
+    assert.equal(workerExecutionBody.state, "EXECUTED");
+    assert.equal(workerExecutionBody.testOutcome, "PASS");
+    assert.equal(workerExecutionBody.problemId, synthetic.problemId);
+    assert.equal(workerExecutionBody.tenantId, "tenant:worker-route-test");
+    assert.equal(workerExecutionBody.artifactSha256, artifactBody.artifactSha256);
+    assert.equal(workerExecutionBody.productionAuthorized, false);
+    assert.equal(workerExecutionBody.delivery, "BLOCKED");
+
+    const crossTenantExecution = await fetch(`${baseUrl}/kinetic/jit/execute`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer worker-service-test-token-at-least-32-bytes",
+        "content-type": "application/json",
+        "x-solvex-tenant-id": "tenant:other-customer",
+      },
+      body: JSON.stringify({
+        problemId: synthetic.problemId,
+        tenantId: "tenant:other-customer",
+        source: artifactBody.source,
+        expectedSha256: artifactBody.artifactSha256,
+        record: completeRecord,
+      }),
+    });
+    assert.equal(crossTenantExecution.status, 404, "worker token must not execute another tenant's stored artifact");
     const publicExecution = await fetch(`${baseUrl}/kinetic/execute`, {
       method: "POST",
       headers,

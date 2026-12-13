@@ -151,9 +151,23 @@ test("Stage 14 verifies SOLVEX first-party execution receipts without external p
       description: "SOLVEX must verify its own execution receipts without an external evidence publisher registry.",
       industry: "logistics",
       constraints: ["No production changes"],
+      requireJitArtifactExecution: true,
+      jitArtifactExecution: {
+        state: "EXECUTED",
+        tenantId,
+        problemId: "PRB-0123456789abcdef01234567",
+        artifactSha256: "b".repeat(64),
+        executionBoundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM",
+        validRecordOutcome: "PASS",
+        invalidRecordOutcome: "FAIL",
+        requiredEntityCount: 2,
+        missingFieldRejected: true,
+        validDurationMs: 2,
+        invalidDurationMs: 1,
+      },
     });
     const stage14 = result.stages[13];
-    assert.equal(stage14.status, "PASSED");
+    assert.equal(stage14.status, "PASSED", JSON.stringify({ stage6: result.stages[5], stage14 }));
     assert.equal(stage14.customerEvidence.first_party_engine_evidence_verified, true);
     assert.equal(stage14.customerEvidence.evidence_receipt_schema, "solvex.first-party-engine-evidence.v1");
     assert.equal(stage14.customerEvidence.evidence_receipt_count, 13);
@@ -183,3 +197,53 @@ test("Stage 14 verifies SOLVEX first-party execution receipts without external p
     }
   }
 });
+
+test("worker-required Stage 6 blocks when an exact generated JIT execution receipt is absent", async () => {
+  const result = await runEnterpriseAnalysis({
+    tenantId: "tenant-a",
+    problemId: "00000000-0000-4000-8000-000000000031",
+    jobId: "00000000-0000-4000-8000-000000000031",
+    title: "Late warehouse transfers",
+    description: "Inbound transfers arrive after the promised window and the dock cannot tell which shipment is late.",
+    industry: "logistics",
+    constraints: [],
+    requireJitArtifactExecution: true,
+  });
+  assert.equal(result.stages[5].status, "BLOCKED");
+  assert.equal(result.stages[5].customerEvidence.jit_artifact_execution_verified, false);
+  assert.equal(result.stages[6].status, "BLOCKED");
+});
+
+test("Stage 6 records exact generated JIT acceptance and missing-field rejection without executing customer code", async () => {
+  const result = await runEnterpriseAnalysis({
+    tenantId: "tenant-a",
+    problemId: "00000000-0000-4000-8000-000000000032",
+    jobId: "00000000-0000-4000-8000-000000000032",
+    title: "Late warehouse transfers",
+    description: "Inbound transfers arrive after the promised window and the dock cannot tell which shipment is late.",
+    industry: "logistics",
+    constraints: [],
+    requireJitArtifactExecution: true,
+    jitArtifactExecution: {
+      state: "EXECUTED",
+      tenantId: "tenant-a",
+      problemId: "PRB-0123456789abcdef01234567",
+      artifactSha256: "a".repeat(64),
+      executionBoundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM",
+      validRecordOutcome: "PASS",
+      invalidRecordOutcome: "FAIL",
+      requiredEntityCount: 2,
+      missingFieldRejected: true,
+      validDurationMs: 2,
+      invalidDurationMs: 1,
+    },
+  });
+  assert.equal(result.stages[5].status, "PASSED");
+  assert.equal(result.stages[5].customerEvidence.jit_artifact_execution_verified, true);
+  assert.equal(result.stages[5].customerEvidence.customer_code_executed, false);
+  assert.equal(result.stages[5].customerEvidence.jit_artifact_valid_record_outcome, "PASS");
+  assert.equal(result.stages[5].customerEvidence.jit_artifact_invalid_record_outcome, "FAIL");
+  assert.equal(result.stages[5].customerEvidence.production_authorized, false);
+  assert.equal(result.stages[5].customerEvidence.delivery, "BLOCKED");
+});
+

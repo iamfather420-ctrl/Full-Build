@@ -107,6 +107,8 @@ test("the scoring worker does not verify its own output or choose the dispatch c
   assert.doesNotMatch(source, /recordEnterpriseVerifierAttestation|x-enterprise-tenant-id|TENANT_SOVEREIGN_ROOT|SolutionPipeline/);
   assert.match(source, /independent_verification: "NOT_PERFORMED"/);
   assert.match(source, /runKineticEnterpriseCandidate/);
+  assert.match(source, /requireJitArtifactExecution: true/);
+  assert.match(source, /jitArtifactExecution: kinetic\.jitArtifactExecution/);
   assert.match(source, /kinetic_solution_sha256/);
   assert.match(source, /paradox_eater_receipt/);
   assert.match(source, /SOLUTION_JOB_BLOCKED/);
