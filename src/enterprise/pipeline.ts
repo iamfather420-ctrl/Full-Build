@@ -120,7 +120,7 @@ export function loadFactualEvidenceTrustFromEnvironment(): FactualEvidenceTrust 
 function assessStage14Evidence(input: EnterpriseAnalysisInput, sourceSha256: string): StageOutcome {
   const trust = loadFactualEvidenceTrustFromEnvironment();
   if (!trust) return block("Independent evidence provenance trust anchors are not configured.", {
-    provenance_verified: false, factual_verdict: "UNVERIFIED", release_authorization: "BLOCKED",
+    provenance_verified: false, factual_verdict: "UNVERIFIED", release_gate: "BLOCKED",
     trust_configuration: "MISSING_OR_INVALID",
   });
   if (!input.jobId || !input.factualEvidence) return block("A tenant/job/source-bound factual evidence envelope is required.", {
@@ -135,7 +135,7 @@ function assessStage14Evidence(input: EnterpriseAnalysisInput, sourceSha256: str
     provenance_verified: assessment.state === "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW",
     provenance_state: assessment.state,
     factual_verdict: assessment.factual_verdict,
-    release_authorization: assessment.release_authorization,
+    release_gate: assessment.release_authorization,
     claim_count: assessment.claims.length,
     claims: assessment.claims.map(claim => ({
       claim_id: claim.claim_id, provenance_state: claim.state,
