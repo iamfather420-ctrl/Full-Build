@@ -8,6 +8,19 @@ import {
 } from "./worker-boundary.js";
 import { runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
 import { runKineticEnterpriseCandidate, KineticEnterpriseBridgeUnavailable } from "./kinetic-bridge.js";
+import {
+  EnterpriseSolutionJobConflict,
+  EnterpriseSolutionJobUnavailable,
+  getEnterpriseSolutionJob,
+  loadEnterpriseWorkItem,
+  recordEnterpriseStageEvidence,
+  markEnterpriseStageStarted,
+  startEnterpriseSolutionJob,
+  serializeEnterpriseSourceArtifact,
+  storeEnterpriseJobArtifact,
+  createEnterpriseCompletedJobDispatchConfirmationStore,
+} from "./solution-jobs.js";
+
 /** Kinetic accepts categories up to 80 characters. Industry labels are descriptive metadata,
  * so remove the common field prefix and bound the value without altering the source problem.
  */
@@ -23,18 +36,6 @@ export function normalizeKineticCategory(value: unknown): string {
   return (boundary > 0 ? bounded.slice(0, boundary) : bounded).trim() || "business";
 }
 
-import {
-  EnterpriseSolutionJobConflict,
-  EnterpriseSolutionJobUnavailable,
-  getEnterpriseSolutionJob,
-  loadEnterpriseWorkItem,
-  recordEnterpriseStageEvidence,
-  markEnterpriseStageStarted,
-  startEnterpriseSolutionJob,
-  serializeEnterpriseSourceArtifact,
-  storeEnterpriseJobArtifact,
-  createEnterpriseCompletedJobDispatchConfirmationStore,
-} from "./solution-jobs.js";
 
 function canonicalWorkerEvidence(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalWorkerEvidence);
