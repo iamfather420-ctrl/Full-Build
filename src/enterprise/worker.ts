@@ -136,6 +136,7 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
     const [controlRows, workerRows] = await Promise.all([
       controlSql`
         SELECT
+          current_user AS role_name,
           to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL AS replay_table_exists,
           CASE WHEN to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL
             THEN (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = to_regclass('solvex_enterprise.worker_dispatch_nonces'))
@@ -156,6 +157,7 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
       `,
       workerSql`
         SELECT
+          current_user AS role_name,
           to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL AS jobs_table_exists,
           to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL AS problems_table_exists,
           to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL AS stages_table_exists,
@@ -200,6 +202,7 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
     const control = controlRows[0] as Record<string, unknown> | undefined;
     const worker = workerRows[0] as Record<string, unknown> | undefined;
     const missing: string[] = [];
+    if (control?.role_name !== "solvex_enterprise_dispatch_control") missing.push("WORKER_CONTROL_ROLE_NAME");
     if (!control?.replay_table_exists) missing.push("WORKER_REPLAY_STORE_TABLE");
     if (control?.replay_rls_forced !== true) missing.push("WORKER_REPLAY_STORE_RLS");
     if (control?.can_read_replay_store !== true) missing.push("WORKER_REPLAY_STORE_SELECT");
@@ -208,6 +211,7 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
         control?.can_login !== true || control?.has_no_inherited_roles !== true) {
       missing.push("WORKER_CONTROL_ROLE_LEAST_PRIVILEGE");
     }
+    if (worker?.role_name !== "solvex_enterprise_worker") missing.push("WORKER_DATA_ROLE_NAME");
     if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists) {
       missing.push("WORKER_DATA_SCHEMA");
     }
