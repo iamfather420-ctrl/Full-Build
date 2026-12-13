@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence";
 import { runEnterpriseAnalysis } from "./pipeline";
 
