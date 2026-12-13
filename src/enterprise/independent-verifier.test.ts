@@ -119,6 +119,22 @@ test("independent verifier catches altered pricing arithmetic without promoting 
   input.bundle.artifact.artifact_sha256 = input.bundle.source_sha256;
   input.bundle.artifact.size_bytes = bytes.length;
   for (const stage of input.bundle.stages) stage.source_sha256 = input.bundle.source_sha256;
+  const firstPartyRecord = {
+    schema: "solvex.first-party-engine-evidence.v1",
+    tenant_id: input.bundle.tenant_id,
+    job_id: input.bundle.job_id,
+    source_sha256: input.bundle.source_sha256,
+    receipts: input.bundle.stages.slice(0, 13).map(stage => ({
+      stage_number: stage.stage_number,
+      status: stage.status,
+      duration_ms: stage.duration_ms,
+      source_sha256: stage.source_sha256,
+      customer_evidence: stage.customer_evidence,
+      reason: stage.reason,
+    })),
+  };
+  (input.bundle.stages[13].customer_evidence as Record<string, unknown>).evidence_receipt_sha256 =
+    sha(canonicalEnterpriseVerifierJson(firstPartyRecord));
   input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
   const result = assessEnterpriseVerificationInput(input, "verifier-a");
   assert.equal(result.integrity, "VERIFIED");
