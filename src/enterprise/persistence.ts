@@ -25,6 +25,7 @@ export interface EnterpriseProblemRecord {
   created_at: string;
   solution_job_id?: string | null;
   solution_job_status?: string | null;
+  customer_trial_available?: boolean;
 }
 
 export class EnterprisePersistenceUnavailable extends Error {
@@ -106,7 +107,7 @@ export async function createEnterpriseProblem(
 }
 
 export async function listEnterpriseProblems(
-  principal: { tenantId: string },
+  principal: { tenantId: string; userId?: string },
   limit = 50,
 ): Promise<EnterpriseProblemRecord[]> {
   const sql = await database();
@@ -116,6 +117,7 @@ export async function listEnterpriseProblems(
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
     SELECT p.id, p.title, p.description, p.industry, p.constraints, p.status, p.created_at,
+           p.submitted_by::text = ${principal.userId ?? ''} AS customer_trial_available,
            j.id AS solution_job_id, j.status AS solution_job_status
       FROM solvex_enterprise.problem_submissions p
       CROSS JOIN tenant_context
@@ -135,6 +137,7 @@ export async function listEnterpriseProblems(
     created_at: new Date(String(row.created_at)).toISOString(),
     solution_job_id: row.solution_job_id ? String(row.solution_job_id) : null,
     solution_job_status: row.solution_job_status ? String(row.solution_job_status) : null,
+    customer_trial_available: row.customer_trial_available === true,
   }));
 }
 
