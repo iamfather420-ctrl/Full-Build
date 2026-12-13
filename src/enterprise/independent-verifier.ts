@@ -233,8 +233,8 @@ export function assessEnterpriseVerificationInput(
   }
 
   return {
-    state: "ASSESSMENT_COMPLETE",
-    integrity: "VERIFIED",
+    state: firstPartyVerified ? "ASSESSMENT_COMPLETE" : "ASSESSMENT_BLOCKED",
+    integrity: firstPartyVerified ? "VERIFIED" : "FAILED",
     factual_verdict: "UNVERIFIED",
     release_authorization: "BLOCKED",
     attestation: "NOT_ISSUED",
