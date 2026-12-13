@@ -106,6 +106,7 @@ test("the scoring worker does not verify its own output or choose the dispatch c
   assert.match(source, /createEnterpriseCompletedJobDispatchConfirmationStore/);
   assert.match(source, /storeEnterpriseJobArtifact/);
   assert.match(source, /source_artifact_persisted: true/);
+  assert.match(source, /const source = await loadEnterpriseWorkItem\\([\\s\\S]*completedDispatch\\.claims\\.job_id,\\s*"worker",\\s*\\)/);
 });
 
 test("enterprise isolation probe refuses to run without the disposable confirmation", () => {
