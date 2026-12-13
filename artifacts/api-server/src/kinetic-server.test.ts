@@ -163,7 +163,7 @@ test("BDC SME procurement problem selects two explicit institutional comparison 
   });
   assert.notEqual(result.solutionType, "SOVEREIGN_HOLD");
   assert.match(result.primaryKey ?? "", /^DH-P-018\b/);
-  assert.match(result.secondaryKey ?? "", /^DH-P-019\\b/);
+  assert.match(result.secondaryKey ?? "", /^DH-P-019\b/);
   assert.notEqual(result.primaryKey, result.secondaryKey);
   assert.equal(result.confidenceSemantics, "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF");
   assert.match(result.rationale, /not independent verification/i);
