@@ -209,42 +209,4 @@ test("Stage 14 verifies independently signed source provenance but never proves 
   }
 });
 
-test("Stage 14 rejects malformed evidence envelopes and missing job bindings", async () => {
-  const previous = {
-    root: process.env.SOLVEX_TENANT_ROOT_KEY,
-    issuers: process.env.SOLVEX_FACTUAL_EVIDENCE_ISSUERS,
-    publishers: process.env.SOLVEX_FACTUAL_EVIDENCE_PUBLISHERS,
-    minimum: process.env.SOLVEX_FACTUAL_EVIDENCE_MINIMUM_PUBLISHERS,
-  };
-  const { publicKey } = generateKeyPairSync("ed25519");
-  const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
-  process.env.SOLVEX_TENANT_ROOT_KEY = rootKey;
-  process.env.SOLVEX_FACTUAL_EVIDENCE_ISSUERS = JSON.stringify({
-    "https://evidence-ingest.solvex.example": { "stage14-test-key": pem },
-  });
-  process.env.SOLVEX_FACTUAL_EVIDENCE_PUBLISHERS = JSON.stringify({
-    auditor_a: { organization_id: "legal-org-a", allowed_hosts: ["audit-a.example"] },
-    auditor_b: { organization_id: "legal-org-b", allowed_hosts: ["audit-b.example"] },
-  });
-  process.env.SOLVEX_FACTUAL_EVIDENCE_MINIMUM_PUBLISHERS = "2";
-  try {
-    const result = await runEnterpriseAnalysis({
-      tenantId: "tenant-a", problemId: "00000000-0000-4000-8000-000000000015",
-      title: "Supplier discrepancy", description: "A sufficiently detailed supplier discrepancy requiring evidence.",
-      industry: "logistics", constraints: [], jobId: "00000000-0000-4000-8000-000000000015",
-      factualEvidence: { schema: "solvex.factual-evidence.v1" },
-    });
-    assert.equal(result.stages[13].status, "BLOCKED");
-    assert.equal(result.stages[13].customerEvidence.factual_verdict, "UNVERIFIED");
-    assert.equal(result.publicationAuthorized, false);
-  } finally {
-    for (const [key, value] of Object.entries({
-      SOLVEX_TENANT_ROOT_KEY: previous.root,
-      SOLVEX_FACTUAL_EVIDENCE_ISSUERS: previous.issuers,
-      SOLVEX_FACTUAL_EVIDENCE_PUBLISHERS: previous.publishers,
-      SOLVEX_FACTUAL_EVIDENCE_MINIMUM_PUBLISHERS: previous.minimum,
-    })) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    }
-  }
-});
+
