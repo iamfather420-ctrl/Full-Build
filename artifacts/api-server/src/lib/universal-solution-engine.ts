@@ -50,6 +50,10 @@ function sha256(value: string): string {
 
 const JIT_HEADER = "// SOLVEX just-in-time artifact. Generated for this problem only.\n// Deployment and production execution are not authorized.\n";
 
+// Keep generated validation bounded while allowing normal runtime variance.
+// The restricted VM and source checks remain unchanged.
+const JIT_VALIDATOR_TIMEOUT_MS = 250;
+
 export function executeGeneratedValidator(source: string, record: Record<string, unknown>): { ok: boolean; missing: string[] } {
   if (!source.startsWith(JIT_HEADER) || !source.includes("productionAuthorized: false")) {
     throw new Error("JIT_EXECUTION_REFUSED");
@@ -59,7 +63,7 @@ export function executeGeneratedValidator(source: string, record: Record<string,
   }
   const transformed = source.replace(/^export const /gm, "const ").replace(/^export function /gm, "function ");
   const sandbox: { record: Record<string, unknown>; result?: { ok: boolean; missing: string[] } } = { record };
-  vm.runInNewContext(`${transformed}\nresult = validateRecord(record);`, sandbox, { timeout: 50 });
+  vm.runInNewContext(`${transformed}\nresult = validateRecord(record);`, sandbox, { timeout: JIT_VALIDATOR_TIMEOUT_MS });
   if (!sandbox.result || typeof sandbox.result.ok !== "boolean" || !Array.isArray(sandbox.result.missing)) {
     throw new Error("JIT_EXECUTION_REFUSED");
   }
