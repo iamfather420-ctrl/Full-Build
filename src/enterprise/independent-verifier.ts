@@ -105,6 +105,7 @@ export function assessEnterpriseVerificationInput(
     source_artifact_digest: "NOT_RUN",
     evidence_bundle_digest: "NOT_RUN",
     ordered_stage_receipts: "NOT_RUN",
+    first_party_engine_evidence: "NOT_RUN",
     independent_customer_evidence: "NOT_RUN",
     deterministic_financial_claims: "NOT_RUN",
   };
@@ -176,25 +177,61 @@ export function assessEnterpriseVerificationInput(
     return blocked(["21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"]);
   }
   checks.ordered_stage_receipts = "PASSED";
+  // Independently reconstruct the Stage 14 receipt from the persisted first-party
+  // stage records. This proves SOLVEX's recorded execution chain, not outside facts.
+  const stage14Evidence = stages[13].customer_evidence;
+  const firstPartyRecord = {
+    schema: "solvex.first-party-engine-evidence.v1",
+    tenant_id: String(bundle.tenant_id),
+    job_id: String(bundle.job_id),
+    source_sha256: String(bundle.source_sha256),
+    receipts: stages.slice(0, 13).map((stage) => ({
+      stage_number: stage.stage_number,
+      status: stage.status,
+      duration_ms: stage.duration_ms,
+      source_sha256: stage.source_sha256,
+      customer_evidence: stage.customer_evidence,
+      reason: stage.reason ?? null,
+    })),
+  };
+  const firstPartyReceiptSha256 = sha256(canonicalEnterpriseVerifierJson(firstPartyRecord));
+  const firstPartyVerified =
+    stage14Evidence.first_party_engine_evidence_verified === true &&
+    stage14Evidence.evidence_receipt_schema === firstPartyRecord.schema &&
+    stage14Evidence.evidence_receipt_count === 13 &&
+    stage14Evidence.evidence_receipt_sha256 === firstPartyReceiptSha256 &&
+    stage14Evidence.job_binding_verified === true &&
+    stage14Evidence.source_binding_verified === true &&
+    stage14Evidence.formal_proof_receipt_verified === true &&
+    stage14Evidence.certificate_binding_verified === true &&
+    stage14Evidence.deterministic_replay_verified === true;
+  checks.first_party_engine_evidence = firstPartyVerified ? "PASSED" : "FAILED";
+
   // Recompute deterministic pricing arithmetic from immutable solution bytes.
   // Customer-provided ARR/cost/timing inputs remain assertions, not external proof.
   const deterministicFinancialClaims = verifyDeterministicFinancialClaims(artifactBytes);
   checks.deterministic_financial_claims = deterministicFinancialClaims.state;
-  // Trusted acquisition keys are public verification material, configured only in the control plane.
-  // Provenance is never promoted to factual truth; claim-specific review remains separate.
-  let factualEvidenceTrust: FactualEvidenceTrust = { issuers: {}, publisher_registry: {} };
-  try {
-    const configured = process.env.SOLVEX_EVIDENCE_ISSUER_KEYS_JSON;
-    if (configured) factualEvidenceTrust = JSON.parse(configured) as FactualEvidenceTrust;
-  } catch {
-    factualEvidenceTrust = { issuers: {}, publisher_registry: {} };
+
+  // External factual-source provenance is a separate optional evidence class.
+  // Its absence must not invalidate SOLVEX's own execution receipts. If supplied,
+  // it still requires trusted independent publishers and never proves claim truth.
+  let factualEvidence: ReturnType<typeof assessFactualEvidence> | undefined;
+  if (bundle.factual_evidence !== undefined && bundle.factual_evidence !== null) {
+    let factualEvidenceTrust: FactualEvidenceTrust = { issuers: {}, publisher_registry: {} };
+    try {
+      const configured = process.env.SOLVEX_EVIDENCE_ISSUER_KEYS_JSON;
+      if (configured) factualEvidenceTrust = JSON.parse(configured) as FactualEvidenceTrust;
+    } catch {
+      factualEvidenceTrust = { issuers: {}, publisher_registry: {} };
+    }
+    factualEvidence = assessFactualEvidence(bundle.factual_evidence, factualEvidenceTrust, {
+      tenant_id: String(bundle.tenant_id),
+      job_id: String(bundle.job_id),
+      source_sha256: String(bundle.source_sha256),
+    });
+    checks.independent_customer_evidence = factualEvidence.state === "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW" ? "PASSED" : "FAILED";
   }
-  const factualEvidence = assessFactualEvidence(bundle.factual_evidence, factualEvidenceTrust, {
-    tenant_id: String(bundle.tenant_id),
-    job_id: String(bundle.job_id),
-    source_sha256: String(bundle.source_sha256),
-  });
-  checks.independent_customer_evidence = factualEvidence.state === "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW" ? "PASSED" : "FAILED";
+
   return {
     state: "ASSESSMENT_COMPLETE",
     integrity: "VERIFIED",
@@ -206,7 +243,8 @@ export function assessEnterpriseVerificationInput(
     source_sha256: String(bundle.source_sha256),
     evidence_bundle_sha256: input.evidence_bundle_sha256,
     blockers: [
-      ...factualEvidence.blockers,
+      ...(firstPartyVerified ? [] : ["FIRST_PARTY_ENGINE_EVIDENCE_RECEIPT_INVALID"]),
+      ...(factualEvidence?.blockers ?? []),
       "FACTUAL_CLAIMS_NOT_PROVEN_BY_PROVENANCE_ALONE",
       "PRODUCTION_VERIFIER_SIGNING_CUSTODY_NOT_CONFIGURED",
       "HUMAN_RELEASE_AUTHORIZATION_NOT_GRANTED",
@@ -215,7 +253,7 @@ export function assessEnterpriseVerificationInput(
     ],
     checks,
     deterministic_financial_claims: deterministicFinancialClaims,
-    factual_evidence: factualEvidence,
+    ...(factualEvidence ? { factual_evidence: factualEvidence } : {}),
   };
 }
 
