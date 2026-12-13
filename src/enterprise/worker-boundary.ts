@@ -181,7 +181,20 @@ export async function verifyEnterpriseWorkerDispatch(
       nonceSha256,
       expiresAt: new Date(claims.exp * 1000),
     });
-  } catch {
+  } catch (error) {
+    // Emit only non-secret database diagnostics. Never log SQL text, connection
+    // strings, tenant identifiers, dispatch claims, nonce values, or tokens.
+    const databaseError = error && typeof error === "object"
+      ? error as { code?: unknown }
+      : {};
+    const sqlState = typeof databaseError.code === "string" && /^[0-9A-Z]{5}$/.test(databaseError.code)
+      ? databaseError.code
+      : null;
+    console.error("[SOLVEX-ENTERPRISE-WORKER] replay store operation failed", {
+      failure_stage: "DISPATCH_REPLAY_STORE",
+      error_name: error instanceof Error ? error.name : "UnknownError",
+      sqlstate: sqlState,
+    });
     throw new EnterpriseWorkerDispatchRejected("Dispatch replay store is unavailable; execution is blocked.");
   }
   if (!consumed) throw new EnterpriseWorkerDispatchRejected("Dispatch nonce was already used or could not be consumed.");
