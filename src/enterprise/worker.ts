@@ -182,11 +182,17 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
             THEN has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'status', 'UPDATE')
               AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'worker_id', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'worker_profile', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'started_at', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'finished_at', 'UPDATE')
               AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'source_sha256', 'UPDATE')
             ELSE false END AS can_update_job_state,
           CASE WHEN to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
             THEN has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'status', 'UPDATE')
               AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'customer_evidence', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'duration_ms', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'source_sha256', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'recorded_at', 'UPDATE')
               AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'reason', 'UPDATE')
             ELSE false END AS can_update_stage_state,
           (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS is_superuser,
