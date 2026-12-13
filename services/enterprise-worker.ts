@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, enterpriseWorkerTrustGaps, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
+import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, enterpriseWorkerTrustGaps, probeEnterpriseWorkerDatabases, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
 
 const port = Number(process.env.PORT ?? 10001);
 const workerId = process.env.SOLVEX_ENTERPRISE_WORKER_ID?.trim() ?? "";
@@ -51,7 +51,15 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/healthz") {
       if (!configured()) return json(res, 503, { status: "blocked", reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE", missing: trustGaps() });
-      return json(res, 200, { status: "configured", readiness: "NOT_LIVE_VERIFIED", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile });
+      const databaseReadiness = await probeEnterpriseWorkerDatabases();
+      if (!databaseReadiness.ready) {
+        return json(res, 503, {
+          status: "blocked",
+          reason: databaseReadiness.reason,
+          missing: databaseReadiness.missing,
+        });
+      }
+      return json(res, 200, { status: "configured", readiness: "LIVE_DATABASE_VERIFIED", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile });
     }
     if (req.method !== "POST" || req.url !== "/execute") return json(res, 404, { state: "NOT_FOUND" });
     failureStage = "WORKER_CONFIGURATION";
@@ -92,7 +100,16 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => console.log(`enterprise worker listening on ${port}`));
+server.listen(port, "0.0.0.0", () => {
+  console.log(`enterprise worker listening on ${port}`);
+  void probeEnterpriseWorkerDatabases().then(readiness => {
+    console.log("[SOLVEX-ENTERPRISE-WORKER] startup database readiness", {
+      status: readiness.ready ? "ready" : "blocked",
+      reason: readiness.reason,
+      missing: readiness.missing,
+    });
+  });
+});
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => server.close(() => process.exit(0)));
 }

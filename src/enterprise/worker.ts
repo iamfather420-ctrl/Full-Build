@@ -109,6 +109,139 @@ export function enterpriseWorkerConfigured(): boolean {
     (process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN?.trim().length ?? 0) >= 32;
 }
 
+/**
+ * Verifies that both dedicated worker database credentials reach the required
+ * production schema with their least-privilege grants. This is a read-only probe:
+ * it never consumes a dispatch nonce or reads tenant records.
+ */
+export async function probeEnterpriseWorkerDatabases(): Promise<{
+  ready: boolean;
+  reason: "ready" | "database_credentials_missing" | "database_schema_or_privileges_missing" | "database_probe_failed";
+  missing: string[];
+}> {
+  const controlUrl = process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL?.trim() ?? "";
+  const workerUrl = process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL?.trim() ?? "";
+  const missingCredentials = [
+    ...(!controlUrl ? ["SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL"] : []),
+    ...(!workerUrl ? ["SOLVEX_ENTERPRISE_WORKER_DATABASE_URL"] : []),
+  ];
+  if (missingCredentials.length > 0) {
+    return { ready: false, reason: "database_credentials_missing", missing: missingCredentials };
+  }
+
+  try {
+    const { neon } = await import("@neondatabase/serverless");
+    const controlSql = neon(controlUrl);
+    const workerSql = neon(workerUrl);
+    const [controlRows, workerRows] = await Promise.all([
+      controlSql`
+        SELECT
+          current_user AS role_name,
+          to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL AS replay_table_exists,
+          CASE WHEN to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL
+            THEN (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = to_regclass('solvex_enterprise.worker_dispatch_nonces'))
+            ELSE false END AS replay_rls_forced,
+          CASE WHEN to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.worker_dispatch_nonces', 'SELECT')
+            ELSE false END AS can_read_replay_store,
+          CASE WHEN to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.worker_dispatch_nonces', 'INSERT')
+            ELSE false END AS can_consume_replay_nonce,
+          (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS is_superuser,
+          (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user) AS bypass_rls,
+          (SELECT rolcanlogin FROM pg_roles WHERE rolname = current_user) AS can_login,
+          NOT EXISTS (
+            SELECT 1 FROM pg_auth_members
+             WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+          ) AS has_no_inherited_roles
+      `,
+      workerSql`
+        SELECT
+          current_user AS role_name,
+          to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL AS jobs_table_exists,
+          to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL AS problems_table_exists,
+          to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL AS stages_table_exists,
+          CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
+              AND to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL
+              AND to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
+            THEN (SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid IN (
+              to_regclass('solvex_enterprise.solution_jobs'),
+              to_regclass('solvex_enterprise.problem_submissions'),
+              to_regclass('solvex_enterprise.solution_job_stage_evidence')
+            ))
+            ELSE false END AS data_rls_forced,
+          CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.solution_jobs', 'SELECT')
+            ELSE false END AS can_read_jobs,
+          CASE WHEN to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.problem_submissions', 'SELECT')
+            ELSE false END AS can_read_problems,
+          CASE WHEN to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'SELECT')
+            ELSE false END AS can_read_stages,
+          CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
+            THEN has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'status', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'worker_id', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'worker_profile', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'started_at', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'finished_at', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'source_sha256', 'UPDATE')
+            ELSE false END AS can_update_job_state,
+          CASE WHEN to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
+            THEN has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'status', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'customer_evidence', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'duration_ms', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'source_sha256', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'recorded_at', 'UPDATE')
+              AND has_column_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'reason', 'UPDATE')
+            ELSE false END AS can_update_stage_state,
+          (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS is_superuser,
+          (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user) AS bypass_rls,
+          (SELECT rolcanlogin FROM pg_roles WHERE rolname = current_user) AS can_login,
+          NOT EXISTS (
+            SELECT 1 FROM pg_auth_members
+             WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+          ) AS has_no_inherited_roles
+      `,
+    ]);
+
+    const control = controlRows[0] as Record<string, unknown> | undefined;
+    const worker = workerRows[0] as Record<string, unknown> | undefined;
+    const missing: string[] = [];
+    if (control?.role_name !== "solvex_enterprise_dispatch_control") missing.push("WORKER_CONTROL_ROLE_NAME");
+    if (!control?.replay_table_exists) missing.push("WORKER_REPLAY_STORE_TABLE");
+    if (control?.replay_rls_forced !== true) missing.push("WORKER_REPLAY_STORE_RLS");
+    if (control?.can_read_replay_store !== true) missing.push("WORKER_REPLAY_STORE_SELECT");
+    if (control?.can_consume_replay_nonce !== true) missing.push("WORKER_REPLAY_STORE_INSERT");
+    if (control?.is_superuser !== false || control?.bypass_rls !== false ||
+        control?.can_login !== true || control?.has_no_inherited_roles !== true) {
+      missing.push("WORKER_CONTROL_ROLE_LEAST_PRIVILEGE");
+    }
+    if (worker?.role_name !== "solvex_enterprise_worker") missing.push("WORKER_DATA_ROLE_NAME");
+    if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists) {
+      missing.push("WORKER_DATA_SCHEMA");
+    }
+    if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
+    if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true || worker?.can_read_stages !== true) {
+      missing.push("WORKER_DATA_SELECT");
+    }
+    if (worker?.can_update_job_state !== true || worker?.can_update_stage_state !== true) {
+      missing.push("WORKER_DATA_STATE_UPDATE");
+    }
+    if (worker?.is_superuser !== false || worker?.bypass_rls !== false ||
+        worker?.can_login !== true || worker?.has_no_inherited_roles !== true) {
+      missing.push("WORKER_DATA_ROLE_LEAST_PRIVILEGE");
+    }
+    return {
+      ready: missing.length === 0,
+      reason: missing.length === 0 ? "ready" : "database_schema_or_privileges_missing",
+      missing,
+    };
+  } catch {
+    return { ready: false, reason: "database_probe_failed", missing: ["DATABASE_CONNECTIVITY"] };
+  }
+}
+
 /** Persist only the passing prefix and the first non-passing stage. Later stages are not recorded. */
 export function stagesToPersist(stages: readonly EnterpriseAnalysisStage[]): EnterpriseAnalysisStage[] {
   const persisted: EnterpriseAnalysisStage[] = [];
