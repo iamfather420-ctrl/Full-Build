@@ -124,7 +124,7 @@ function assessStage14Evidence(input: EnterpriseAnalysisInput, sourceSha256: str
     trust_configuration: "MISSING_OR_INVALID",
   });
   if (!input.jobId || !input.factualEvidence) return block("A tenant/job/source-bound factual evidence envelope is required.", {
-    provenance_verified: false, factual_verdict: "UNVERIFIED", release_authorization: "BLOCKED",
+    provenance_verified: false, factual_verdict: "UNVERIFIED", release_gate: "BLOCKED",
     evidence_envelope_present: Boolean(input.factualEvidence), job_binding_present: Boolean(input.jobId),
   });
   const assessment = assessFactualEvidence(input.factualEvidence, trust, {
