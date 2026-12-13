@@ -76,7 +76,7 @@ test("independent verifier recomputes bundle and artifact digests but never upgr
 
 test("independent verifier rejects a modified first-party engine receipt", () => {
   const input = fixture();
-  input.bundle.stages[13].customer_evidence.evidence_receipt_sha256 = "0".repeat(64);
+  (input.bundle.stages[13].customer_evidence as Record<string, unknown>).evidence_receipt_sha256 = "0".repeat(64);
   input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
   const result = assessEnterpriseVerificationInput(input, "verifier-a");
   assert.equal(result.integrity, "VERIFIED");
