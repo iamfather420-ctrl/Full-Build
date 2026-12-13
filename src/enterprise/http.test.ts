@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request } from "express";
-import { INDEPENDENT_VERIFIER_EVIDENCE_PATH, resolveEnterprisePrincipal } from "./http";
+import { INDEPENDENT_VERIFIER_EVIDENCE_PATH, enterpriseProblemIntakeCapability, resolveEnterprisePrincipal } from "./http";
 
 function request(input: {
   authenticated: boolean;
@@ -69,6 +69,13 @@ test("enterprise principal rejects missing tenant or role claims", () => {
     tenantId: "tenant-1",
     role: "",
   })), null);
+});
+
+test("problem-intake capability reflects the live database probe instead of a stale fail-closed label", () => {
+  assert.equal(enterpriseProblemIntakeCapability({ ready: true, reason: "ready" }), "TENANT_SCOPED_PERSISTENCE_READY");
+  assert.equal(enterpriseProblemIntakeCapability({ ready: false, reason: "credential_missing" }), "BLOCKED_CREDENTIAL_MISSING");
+  assert.equal(enterpriseProblemIntakeCapability({ ready: false, reason: "schema_missing" }), "BLOCKED_SCHEMA_MISSING");
+  assert.equal(enterpriseProblemIntakeCapability({ ready: false, reason: "probe_failed" }), "BLOCKED_PROBE_FAILED");
 });
 
 test("Kinetic uses the independent verifier evidence-bundle contract, not the variables/solution endpoint", () => {
