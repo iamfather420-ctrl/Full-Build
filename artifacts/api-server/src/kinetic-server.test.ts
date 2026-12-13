@@ -529,11 +529,11 @@ test("exact JIT execution authenticates, pins the digest, and reports only valid
     assert.equal(unconfigured.status, 503);
 
     process.env.SOLVEX_EXECUTION_TOKEN = "test-execution-token";
-    const mismatch = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: "0".repeat(64), record: {} }) });
+    const mismatch = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ ...binding, source, expectedSha256: "0".repeat(64), record: {} }) });
     assert.equal(mismatch.status, 409);
     assert.equal((await mismatch.json() as Record<string, unknown>).state, "ARTIFACT_DIGEST_MISMATCH");
 
-    const rejected = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ source, expectedSha256: digest, record: {} }) });
+    const rejected = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ ...binding, source, expectedSha256: digest, record: {} }) });
     const rejectedBody = await rejected.json() as Record<string, any>;
     assert.equal(rejected.status, 200);
     assert.equal(rejectedBody.state, "EXECUTED");
