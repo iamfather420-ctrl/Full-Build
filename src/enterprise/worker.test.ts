@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { enterpriseWorkerConfigured, probeEnterpriseWorkerDatabases, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
+import { enterpriseWorkerConfigured, normalizeKineticCategory, probeEnterpriseWorkerDatabases, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
 import type { EnterpriseAnalysisStage } from "./pipeline";
 
 function stage(stageNumber: number, status: EnterpriseAnalysisStage["status"]): EnterpriseAnalysisStage {
@@ -47,6 +47,14 @@ test("worker dispatch trust is unconfigured until issuer, audience, policy, allo
       else process.env[key] = previous[key];
     }
   }
+});
+
+test("Kinetic category normalization strips industry prefix and respects the 80-character contract", () => {
+  const bdcIndustry = "Industry: Business Operations / Procurement / Project Management / SME Development";
+  assert.equal(normalizeKineticCategory(bdcIndustry), "Business Operations / Procurement / Project Management / SME Development");
+  assert.ok(normalizeKineticCategory(bdcIndustry).length <= 80);
+  assert.equal(normalizeKineticCategory("   "), "business");
+  assert.equal(normalizeKineticCategory("A".repeat(90)), "A".repeat(80));
 });
 
 test("worker database readiness fails closed without both database credentials and does not require external evidence registries", async () => {

@@ -21,6 +21,22 @@ import {
   createEnterpriseCompletedJobDispatchConfirmationStore,
 } from "./solution-jobs.js";
 
+/** Kinetic accepts categories up to 80 characters. Industry labels are descriptive metadata,
+ * so remove the common field prefix and bound the value without altering the source problem.
+ */
+export function normalizeKineticCategory(value: unknown): string {
+  const normalized = (typeof value === "string" ? value : "")
+    .trim()
+    .replace(/^industry\s*:\s*/i, "")
+    .replace(/\s+/g, " ");
+  if (!normalized) return "business";
+  if (normalized.length <= 80) return normalized;
+  const bounded = normalized.slice(0, 80);
+  const boundary = bounded.lastIndexOf(" ");
+  return (boundary > 0 ? bounded.slice(0, boundary) : bounded).trim() || "business";
+}
+
+
 function canonicalWorkerEvidence(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalWorkerEvidence);
   if (value && typeof value === "object") {
@@ -307,7 +323,7 @@ export async function dispatchEnterpriseSolutionJob(
     kinetic = await runKineticEnterpriseCandidate({
       title: String(work.title),
       description: String(work.description),
-      category: String(work.industry || "business"),
+      category: normalizeKineticCategory(work.industry),
       tenantId: dispatch.claims.tenant_id,
     });
   } catch (error) {
