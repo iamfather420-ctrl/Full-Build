@@ -567,7 +567,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       const source = await loadEnterpriseWorkItem(
         { tenantId: completedDispatch.claims.tenant_id },
         completedDispatch.claims.job_id,
-        "runtime",
+        "worker",
       );
       if (!source) throw new EnterpriseSolutionJobUnavailable("SOURCE_PROBLEM_UNAVAILABLE");
       const sourceArtifact = serializeEnterpriseSourceArtifact({
