@@ -107,7 +107,7 @@ async function consumeDispatchNonce(dispatch: GuestDispatch, guestToken: string)
   const nonceHash = sha256(dispatch.nonce);
   const response = await fetch(`${base}/rpc/consume_guest_dispatch_nonce`, {
     method: "POST",
-    headers: { authorization: `Bearer ${guestToken}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${guestToken}`, "content-type": "application/json", "content-profile": "solvex_guest_api" },
     body: JSON.stringify({
       p_tenant_id: dispatch.tenant_id,
       p_nonce_hash: nonceHash,
