@@ -48,7 +48,19 @@ test("standalone worker remains blocked without dedicated identity and dispatch 
     assert.equal(execute.status, 503);
     const executeBody = await execute.json() as { state: string; missing?: string[] };
     assert.equal(executeBody.state, "WORKER_NOT_CONFIGURED");
-    assert.ok(Array.isArray(executeBody.missing) && executeBody.missing.length > 0);
+    for (const name of [
+      "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
+      "SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE",
+      "SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256",
+      "SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES",
+      "SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS",
+      "SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN",
+      "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+      "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
+      "SOLVEX_KINETIC_URL",
+      "SOLVEX_ENTERPRISE_WORKER_ID",
+      "SOLVEX_ENTERPRISE_WORKER_PROFILE",
+    ]) assert.ok(executeBody.missing?.includes(name), name);
   } finally {
     const stopped = new Promise<void>(resolve => child.once("exit", () => resolve()));
     child.kill("SIGTERM");
