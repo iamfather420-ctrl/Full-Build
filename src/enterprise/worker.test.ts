@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { enterpriseWorkerConfigured, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
+import { enterpriseWorkerConfigured, probeEnterpriseWorkerDatabases, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
 import type { EnterpriseAnalysisStage } from "./pipeline";
 
 function stage(stageNumber: number, status: EnterpriseAnalysisStage["status"]): EnterpriseAnalysisStage {
@@ -20,6 +20,8 @@ test("worker dispatch trust is unconfigured until issuer, audience, policy, allo
     "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
     "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
     "SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN",
+    "SOLVEX_FACTUAL_EVIDENCE_ISSUERS",
+    "SOLVEX_FACTUAL_EVIDENCE_PUBLISHERS",
   ] as const;
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
@@ -39,6 +41,31 @@ test("worker dispatch trust is unconfigured until issuer, audience, policy, allo
     assert.equal(enterpriseWorkerConfigured(), false);
     process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = "worker-service-token-at-least-32-bytes";
     assert.equal(enterpriseWorkerConfigured(), true);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
+
+test("worker database readiness fails closed without both database credentials and does not require external evidence registries", async () => {
+  const keys = [
+    "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+    "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
+    "SOLVEX_FACTUAL_EVIDENCE_ISSUERS",
+    "SOLVEX_FACTUAL_EVIDENCE_PUBLISHERS",
+  ] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  try {
+    const readiness = await probeEnterpriseWorkerDatabases();
+    assert.equal(readiness.ready, false);
+    assert.equal(readiness.reason, "database_credentials_missing");
+    assert.deepEqual(readiness.missing.sort(), [
+      "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
+      "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
+    ]);
   } finally {
     for (const key of keys) {
       if (previous[key] === undefined) delete process.env[key];
