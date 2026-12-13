@@ -79,3 +79,15 @@ The Neon QuickJS Function now uses this RPC with the original short-lived guest 
 The Kinetic branch now includes `POST /kinetic/guest-preview/sessions` and `POST /kinetic/guest-preview/sessions/:sessionId/runs`. The routes accept only the product UUID or test input; they derive the guest tenant from the Neon Auth Data API visitor receipt, resolve the approved catalog binding server-side, create tenant-scoped session/run rows, fetch the private artifact in Kinetic, sign the 120-second Ed25519 dispatch, call the Neon QuickJS Function, and persist the receipt. The browser never supplies a tenant ID, artifact digest, object key, or dispatch token.
 
 Route tests cover guest visitor validation, 64 KiB test-input bounds, and the disabled-by-default 503 boundary. The route code is not yet deployed or enabled. It requires the production catalog migration, a production Neon Auth/Data API setup, and Kinetic signing-key/function URL configuration before any guest session can be created.
+
+
+## Runtime integration boundary — 2026-12-13
+
+There are two separate runtime implementations in this repository; they must not be treated as interchangeable:
+
+- The development-only Neon Function `guestpreviewrun` is a standalone QuickJS WASM runtime proof. Its GitHub workflow verifies the function health endpoint and confirms `/execute` returns 503 while disabled. The current Kinetic guest-preview route does **not** call this Neon Function.
+- The current Kinetic guest-preview route uses `createGuestRunnerDispatchToken` and requires `SOLVEX_GUEST_RUNNER_URL`. It probes the private runner's `/healthz` endpoint and accepts it only when the remote Docker Engine, pinned sandbox image, and real isolated execution self-test all pass. It then sends the signed dispatch to the private runner's `/execute` endpoint. The runner implementation is `services/guest-test-runner.ts`, built by `Dockerfile.guest-test-runner`, and executes `Dockerfile.guest-sandbox`.
+
+The production-style remote Docker runner remains unprovisioned: its dedicated Docker Engine, mutual-TLS certificates, read-only artifact credentials, preloaded immutable sandbox image digest, and Kinetic signing configuration are not present in Render. No Render guest-runner service exists. The Kinetic guest execution feature must remain disabled. The Neon QuickJS Function's successful development health/disabled checks do not substitute for the remote Docker runner's live execution verification.
+
+No product is eligible for guest testing until a real private artifact exists, its digest and tenant-scoped object key are bound to the product, and the owner-controlled catalog approval is recorded.
