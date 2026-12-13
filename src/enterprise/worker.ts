@@ -27,8 +27,8 @@ import {
 export function normalizeKineticCategory(value: unknown): string {
   const normalized = (typeof value === "string" ? value : "")
     .trim()
-    .replace(/^industry\\s*:\\s*/i, "")
-    .replace(/\\s+/g, " ");
+    .replace(/^industry\s*:\s*/i, "")
+    .replace(/\s+/g, " ");
   if (!normalized) return "business";
   if (normalized.length <= 80) return normalized;
   const bounded = normalized.slice(0, 80);
