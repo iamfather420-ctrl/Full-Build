@@ -87,7 +87,7 @@ const INSTITUTIONAL_ROUTING_ALIASES: Record<string, string[]> = {
 };
 
 for (const key of HISTORICAL_KEYS) {
-  const contractId = key.name.match(/^(DH-P-\\d{3})\\s+—/)?.[1];
+  const contractId = key.name.match(/^(DH-P-\d{3})\s+—/)?.[1];
   const aliases = contractId ? INSTITUTIONAL_ROUTING_ALIASES[contractId] : undefined;
   if (aliases) key.tags = Array.from(new Set([...key.tags, ...aliases]));
 }
