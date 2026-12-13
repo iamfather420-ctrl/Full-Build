@@ -159,7 +159,7 @@ test("BDC SME procurement problem selects two explicit institutional comparison 
       "Removing Barriers to SME Participation in Major Canadian Projects",
       "Small and medium-sized Canadian businesses need to identify project opportunities, navigate procurement requirements, assess qualification and eligibility criteria, find compatible business partners, break large contracts into subcontracting opportunities, and evaluate financial and delivery risks.",
       "Compare documented capabilities, partner coordination, subcontracting pathways, and aggregated qualification assessments.",
-    ].join("\\n"),
+    ].join("\n"),
   });
   assert.notEqual(result.solutionType, "SOVEREIGN_HOLD");
   assert.match(result.primaryKey ?? "", /^DH-P-018\\b/);
