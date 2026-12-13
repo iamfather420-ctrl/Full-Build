@@ -259,12 +259,14 @@ export async function runKineticEnterpriseCandidate(input: {
     throw new KineticEnterpriseBridgeUnavailable("Kinetic JIT source readback failed tenant, delivery, size, or SHA-256 verification.");
   }
 
-  const requiredEntities = Array.isArray(artifact.requiredEntities)
-    ? artifact.requiredEntities.filter((value): value is string => typeof value === "string")
-    : [];
-  if (requiredEntities.length < 1 || requiredEntities.length > 40 ||
-      new Set(requiredEntities).size !== requiredEntities.length ||
-      requiredEntities.some(key => !/^[A-Za-z0-9_.:-]{1,128}$/.test(key) || ["__proto__", "prototype", "constructor"].includes(key))) {
+  const rawRequiredEntities = artifact.requiredEntities;
+  if (!Array.isArray(rawRequiredEntities) || rawRequiredEntities.length < 1 || rawRequiredEntities.length > 40 ||
+      rawRequiredEntities.some(value => typeof value !== "string")) {
+    throw new KineticEnterpriseBridgeUnavailable("Kinetic JIT readback omitted a bounded, valid required-entity contract.");
+  }
+  const requiredEntities = rawRequiredEntities as string[];
+  if (new Set(requiredEntities).size !== requiredEntities.length ||
+      requiredEntities.some(key => !key.trim() || key.length > 128 || ["__proto__", "prototype", "constructor"].includes(key))) {
     throw new KineticEnterpriseBridgeUnavailable("Kinetic JIT readback omitted a bounded, valid required-entity contract.");
   }
 
