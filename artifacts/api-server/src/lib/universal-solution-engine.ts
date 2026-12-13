@@ -417,6 +417,7 @@ export interface UniversalSolutionReceipt {
   solution: {
     solutionId: string;
     kind: "UNIVERSAL_CANDIDATE";
+    problemRestatement: { title: string; description: string };
     rootCauseAnalysis: string;
     architecture: string[];
     resources: string[];
@@ -544,6 +545,9 @@ export function solveUniversally(
   const solutionBody = {
     solutionId: `SOL-${sha256(`sol:${problemDigest}`).slice(0, 24)}`,
     kind: "UNIVERSAL_CANDIDATE" as const,
+    // Preserve the exact customer submission so the independent verifier can
+    // establish traceability without inferring facts or changing problem scope.
+    problemRestatement: { title: submission.title, description: submission.description },
     rootCauseAnalysis: submission.knownCauses?.length
       ? "Submitted causes are recorded as hypotheses. They are not established root causes."
       : "No cause was established. Symptom observations remain separate from root-cause hypotheses.",
