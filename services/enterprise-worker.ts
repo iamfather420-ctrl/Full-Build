@@ -100,7 +100,16 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => console.log(`enterprise worker listening on ${port}`));
+server.listen(port, "0.0.0.0", () => {
+  console.log(`enterprise worker listening on ${port}`);
+  void probeEnterpriseWorkerDatabases().then(readiness => {
+    console.log("[SOLVEX-ENTERPRISE-WORKER] startup database readiness", {
+      status: readiness.ready ? "ready" : "blocked",
+      reason: readiness.reason,
+      missing: readiness.missing,
+    });
+  });
+});
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => server.close(() => process.exit(0)));
 }
