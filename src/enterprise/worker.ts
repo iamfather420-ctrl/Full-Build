@@ -138,6 +138,9 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
         SELECT
           to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL AS replay_table_exists,
           CASE WHEN to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL
+            THEN (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = to_regclass('solvex_enterprise.worker_dispatch_nonces'))
+            ELSE false END AS replay_rls_forced,
+          CASE WHEN to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL
             THEN has_table_privilege(current_user, 'solvex_enterprise.worker_dispatch_nonces', 'SELECT')
             ELSE false END AS can_read_replay_store,
           CASE WHEN to_regclass('solvex_enterprise.worker_dispatch_nonces') IS NOT NULL
@@ -156,6 +159,15 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL AS jobs_table_exists,
           to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL AS problems_table_exists,
           to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL AS stages_table_exists,
+          CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
+              AND to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL
+              AND to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
+            THEN (SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid IN (
+              to_regclass('solvex_enterprise.solution_jobs'),
+              to_regclass('solvex_enterprise.problem_submissions'),
+              to_regclass('solvex_enterprise.solution_job_stage_evidence')
+            ))
+            ELSE false END AS data_rls_forced,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
             THEN has_table_privilege(current_user, 'solvex_enterprise.solution_jobs', 'SELECT')
             ELSE false END AS can_read_jobs,
@@ -189,6 +201,7 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
     const worker = workerRows[0] as Record<string, unknown> | undefined;
     const missing: string[] = [];
     if (!control?.replay_table_exists) missing.push("WORKER_REPLAY_STORE_TABLE");
+    if (control?.replay_rls_forced !== true) missing.push("WORKER_REPLAY_STORE_RLS");
     if (control?.can_read_replay_store !== true) missing.push("WORKER_REPLAY_STORE_SELECT");
     if (control?.can_consume_replay_nonce !== true) missing.push("WORKER_REPLAY_STORE_INSERT");
     if (control?.is_superuser !== false || control?.bypass_rls !== false ||
@@ -198,6 +211,7 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
     if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists) {
       missing.push("WORKER_DATA_SCHEMA");
     }
+    if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
     if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true || worker?.can_read_stages !== true) {
       missing.push("WORKER_DATA_SELECT");
     }
