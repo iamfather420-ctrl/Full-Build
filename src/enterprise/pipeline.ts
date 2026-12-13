@@ -1,4 +1,5 @@
 import { computeSha256 } from "../database/DatabaseSchema.js";
+import { assessFactualEvidence, factualEvidenceEnvelopeSha256, type FactualEvidenceTrust } from "./factual-evidence.js";
 import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine.js";
 import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation.js";
 import { TenantCrypto } from "../security/TenantCrypto.js";
@@ -7,6 +8,10 @@ import { ENTERPRISE_PIPELINE_STAGES, validateEnterpriseStageReceipt, type Enterp
 export interface EnterpriseAnalysisInput {
   tenantId: string;
   problemId: string;
+  /** Solution-job identity used to bind independent evidence to the exact tenant/job. */
+  jobId?: string;
+  /** Evidence envelope is untrusted input; trust anchors are loaded only from worker environment. */
+  factualEvidence?: unknown;
   title: string;
   description: string;
   industry: string;
@@ -73,6 +78,80 @@ function canonicalProblem(input: EnterpriseAnalysisInput): { payload: string; sh
     constraints: input.constraints.map(item => item.trim()),
   });
   return { payload, sha256: computeSha256(payload) };
+}
+
+/**
+ * Stage 14 trust anchors are provisioned out-of-band on the isolated worker.
+ * The evidence envelope itself is never allowed to supply issuers or publishers.
+ */
+export function loadFactualEvidenceTrustFromEnvironment(): FactualEvidenceTrust | null {
+  const issuerRaw = process.env.SOLVEX_FACTUAL_EVIDENCE_ISSUERS ?? "";
+  const publisherRaw = process.env.SOLVEX_FACTUAL_EVIDENCE_PUBLISHERS ?? "";
+  if (!issuerRaw || !publisherRaw) return null;
+  try {
+    const issuers = JSON.parse(issuerRaw) as unknown;
+    const publisher_registry = JSON.parse(publisherRaw) as unknown;
+    if (!issuers || typeof issuers !== "object" || Array.isArray(issuers) ||
+        !publisher_registry || typeof publisher_registry !== "object" || Array.isArray(publisher_registry)) return null;
+    const issuerEntries = Object.entries(issuers as Record<string, unknown>);
+    if (issuerEntries.length === 0 || issuerEntries.some(([issuer, keys]) =>
+      !/^https:\/\//.test(issuer) || !keys || typeof keys !== "object" || Array.isArray(keys) ||
+      Object.entries(keys as Record<string, unknown>).length === 0 ||
+      Object.values(keys as Record<string, unknown>).some(key => typeof key !== "string" || !key.includes("BEGIN PUBLIC KEY")))) return null;
+    const publisherEntries = Object.entries(publisher_registry as Record<string, unknown>);
+    if (publisherEntries.length < 2 || publisherEntries.some(([id, value]) =>
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id) || !value || typeof value !== "object" ||
+      Array.isArray(value) || typeof (value as Record<string, unknown>).organization_id !== "string" ||
+      !Array.isArray((value as Record<string, unknown>).allowed_hosts) ||
+      ((value as Record<string, unknown>).allowed_hosts as unknown[]).length === 0 ||
+      ((value as Record<string, unknown>).allowed_hosts as unknown[]).some(host => typeof host !== "string" || !host.trim()))) return null;
+    const minimum = Number(process.env.SOLVEX_FACTUAL_EVIDENCE_MINIMUM_PUBLISHERS ?? "2");
+    if (!Number.isInteger(minimum) || minimum < 2 || minimum > 10) return null;
+    return {
+      issuers: issuers as FactualEvidenceTrust["issuers"],
+      publisher_registry: publisher_registry as FactualEvidenceTrust["publisher_registry"],
+      minimumIndependentPublishers: minimum,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function assessStage14Evidence(input: EnterpriseAnalysisInput, sourceSha256: string): StageOutcome {
+  const trust = loadFactualEvidenceTrustFromEnvironment();
+  if (!trust) return block("Independent evidence provenance trust anchors are not configured.", {
+    provenance_verified: false, factual_verdict: "UNVERIFIED", release_authorization: "BLOCKED",
+    trust_configuration: "MISSING_OR_INVALID",
+  });
+  if (!input.jobId || !input.factualEvidence) return block("A tenant/job/source-bound factual evidence envelope is required.", {
+    provenance_verified: false, factual_verdict: "UNVERIFIED", release_authorization: "BLOCKED",
+    evidence_envelope_present: Boolean(input.factualEvidence), job_binding_present: Boolean(input.jobId),
+  });
+  const assessment = assessFactualEvidence(input.factualEvidence, trust, {
+    tenant_id: input.tenantId, job_id: input.jobId, source_sha256: sourceSha256,
+  });
+  const envelopeSha256 = factualEvidenceEnvelopeSha256(input.factualEvidence);
+  const evidence = {
+    provenance_verified: assessment.state === "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW",
+    provenance_state: assessment.state,
+    factual_verdict: assessment.factual_verdict,
+    release_authorization: assessment.release_authorization,
+    claim_count: assessment.claims.length,
+    claims: assessment.claims.map(claim => ({
+      claim_id: claim.claim_id, provenance_state: claim.state,
+      trusted_independent_publishers: claim.trusted_independent_publishers,
+      blockers: claim.blockers,
+    })),
+    evidence_envelope_sha256: envelopeSha256,
+    claim_truth_verified: false,
+    human_release_authorized: false,
+  };
+  if (assessment.state !== "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW") {
+    return block("Factual evidence provenance did not satisfy the independent trust policy.", {
+      ...evidence, blockers: assessment.blockers,
+    });
+  }
+  return pass(evidence);
 }
 
 function referencePrice(): { finalPriceCents: number; calculationSha256: string } {
@@ -301,11 +380,7 @@ export async function runEnterpriseAnalysis(
       : fail("Canonical payload changed during the analysis run.");
   });
 
-  await run(14, () => block("Independent oracle attestation is not configured for the enterprise runtime. No external probe was sent.", {
-    independent_oracle_count: 0,
-    external_probe_sent: false,
-    business_claim_proven: false,
-  }));
+  await run(14, () => assessStage14Evidence(input, canonical.sha256));
 
   await run(15, () => {
     const replay = computeSha256(canonical.payload);
