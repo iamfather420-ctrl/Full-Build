@@ -168,12 +168,13 @@ test("Stage 14 verifies independently signed source provenance but never proves 
     { evidence_id: "evidence-b", publisher: "Auditor B", publisher_id: "auditor_b", source_uri: "https://audit-b.example/report/2", content_sha256: "b".repeat(64) },
   ].map(item => {
     const expected = {
-      tenant_id: tenantId, job_id: jobId, claim_id: claimId, ...item,
-      source_class: "INDEPENDENT", retrieved_at: retrievedAt,
+      tenant_id: tenantId, job_id: jobId, claim_id: claimId,
+      evidence_id: item.evidence_id, source_uri: item.source_uri, publisher: item.publisher,
+      publisher_id: item.publisher_id, content_sha256: item.content_sha256, retrieved_at: retrievedAt,
     };
     const signed = { ...expected, issuer, kid };
     return {
-      ...expected,
+      ...expected, source_class: "INDEPENDENT",
       acquisition_receipt: {
         issuer, kid,
         signature_base64: sign(null, Buffer.from(canonical(signed)), privateKey).toString("base64"),
