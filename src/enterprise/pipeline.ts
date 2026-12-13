@@ -69,6 +69,16 @@ function fail(reason: string, evidence: Record<string, unknown> = {}): StageOutc
   return { status: "FAILED", evidence, reason: scrub(reason) };
 }
 
+function canonicalEvidenceValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalEvidenceValue);
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    return Object.fromEntries(entries.map(([key, child]) => [key, canonicalEvidenceValue(child)]));
+  }
+  return value;
+}
+
 function canonicalProblem(input: EnterpriseAnalysisInput): { payload: string; sha256: string } {
   const payload = JSON.stringify({
     title: input.title.trim(),
@@ -165,7 +175,7 @@ function assessStage14EngineEvidence(
       reason: receipt.reason ?? null,
     })),
   };
-  const receiptSha256 = computeSha256(JSON.stringify(evidenceRecord));
+  const receiptSha256 = computeSha256(JSON.stringify(canonicalEvidenceValue(evidenceRecord)));
   return pass({
     first_party_engine_evidence_verified: true,
     evidence_receipt_schema: evidenceRecord.schema,
