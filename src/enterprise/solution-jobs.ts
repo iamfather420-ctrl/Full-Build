@@ -19,7 +19,7 @@ export const ENTERPRISE_PIPELINE_STAGES = [
   "Z3 SMT Formal Theorem Verification",
   "Machine-Checked Proof Certificate Generation",
   "Deterministic Cleanroom Test Suite Execution",
-  "Independent Evidence Provenance Verification (Claim Truth Unverified)",
+  "First-Party Engine Evidence Receipt Verification (External Claim Truth Unverified)",
   "Bitrot & Replay Divergence Validation",
   "Defensible Pricing Formula v1.4 Execution",
   "Redacted Customer Evidence Generation",
