@@ -79,7 +79,8 @@ test("independent verifier rejects a modified first-party engine receipt", () =>
   (input.bundle.stages[13].customer_evidence as Record<string, unknown>).evidence_receipt_sha256 = "0".repeat(64);
   input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
   const result = assessEnterpriseVerificationInput(input, "verifier-a");
-  assert.equal(result.integrity, "VERIFIED");
+  assert.equal(result.integrity, "FAILED");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
   assert.equal(result.checks.first_party_engine_evidence, "FAILED");
   assert.ok(result.blockers.includes("FIRST_PARTY_ENGINE_EVIDENCE_RECEIPT_INVALID"));
   assert.equal(result.factual_verdict, "UNVERIFIED");
