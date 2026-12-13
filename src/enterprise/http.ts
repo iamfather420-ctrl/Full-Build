@@ -597,7 +597,7 @@ enterpriseRouter.get("/problems", async (req, res) => {
       res.status(400).json({ state: "INVALID_LIMIT", allowed: "1..100" });
       return;
     }
-    const problems = await listEnterpriseProblems({ tenantId: principal.tenantId }, limit);
+    const problems = await listEnterpriseProblems({ tenantId: principal.tenantId, userId: principal.userId }, limit);
     res.status(200).json({ state: "TENANT_SCOPED_READ", count: problems.length, problems });
   } catch (error) {
     if (error instanceof EnterprisePersistenceUnavailable) {
