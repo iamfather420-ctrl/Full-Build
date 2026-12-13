@@ -12,6 +12,19 @@ export interface KineticEnterpriseCandidate {
   jitArtifactReadbackVerified: true;
   jitArtifactSourceBytes: number;
   jitArtifactSourceSha256: string;
+  jitArtifactExecution: {
+    state: "EXECUTED";
+    tenantId: string;
+    problemId: string;
+    artifactSha256: string;
+    executionBoundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM";
+    validRecordOutcome: "PASS";
+    invalidRecordOutcome: "FAIL";
+    requiredEntityCount: number;
+    missingFieldRejected: true;
+    validDurationMs: number;
+    invalidDurationMs: number;
+  };
 }
 
 export class KineticEnterpriseBridgeUnavailable extends Error {
@@ -130,6 +143,41 @@ function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+async function executeJitProbe(input: {
+  base: URL;
+  token: string;
+  tenantId: string;
+  problemId: string;
+  source: string;
+  artifactSha256: string;
+  record: Record<string, unknown>;
+}): Promise<Record<string, unknown>> {
+  let response: Response;
+  try {
+    response = await fetch(new URL("/kinetic/jit/execute", input.base), {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${input.token}`,
+        "content-type": "application/json",
+        accept: "application/json",
+        "x-solvex-tenant-id": input.tenantId,
+      },
+      body: JSON.stringify({
+        problemId: input.problemId,
+        tenantId: input.tenantId,
+        source: input.source,
+        expectedSha256: input.artifactSha256,
+        record: input.record,
+      }),
+      signal: AbortSignal.timeout(20_000),
+      redirect: "error",
+    });
+  } catch {
+    throw new KineticEnterpriseBridgeUnavailable("Kinetic exact-artifact validator execution could not be reached; Stage 6 is blocked.");
+  }
+  return responseJson(response, 64 * 1024, "JIT validator execution");
+}
+
 /** Run Kinetic through its service-authenticated route and verify exact private JIT readback.
  * Raw source remains in worker memory and is never copied into customer evidence.
  */
@@ -211,6 +259,74 @@ export async function runKineticEnterpriseCandidate(input: {
     throw new KineticEnterpriseBridgeUnavailable("Kinetic JIT source readback failed tenant, delivery, size, or SHA-256 verification.");
   }
 
+  const requiredEntities = Array.isArray(artifact.requiredEntities)
+    ? artifact.requiredEntities.filter((value): value is string => typeof value === "string")
+    : [];
+  if (requiredEntities.length < 1 || requiredEntities.length > 40 ||
+      new Set(requiredEntities).size !== requiredEntities.length ||
+      requiredEntities.some(key => !/^[A-Za-z0-9_.:-]{1,128}$/.test(key) || ["__proto__", "prototype", "constructor"].includes(key))) {
+    throw new KineticEnterpriseBridgeUnavailable("Kinetic JIT readback omitted a bounded, valid required-entity contract.");
+  }
+
+  const completeRecord = Object.fromEntries(requiredEntities.map(key => [key, "SOLVEX_ENTERPRISE_WORKER_PROBE"]));
+  const validExecution = await executeJitProbe({
+    base, token, tenantId: input.tenantId, problemId: kineticProblemId,
+    source, artifactSha256: jitArtifactSha256, record: completeRecord,
+  });
+  const missingKey = requiredEntities[0];
+  const incompleteRecord = { ...completeRecord };
+  delete incompleteRecord[missingKey];
+  const invalidExecution = await executeJitProbe({
+    base, token, tenantId: input.tenantId, problemId: kineticProblemId,
+    source, artifactSha256: jitArtifactSha256, record: incompleteRecord,
+  });
+  const validExecutionPassed =
+    validExecution.state === "EXECUTED" &&
+    validExecution.testType === "GENERATED_VALIDATOR_CONTRACT" &&
+    validExecution.testOutcome === "PASS" &&
+    validExecution.result === "ACCEPTED" &&
+    validExecution.problemId === kineticProblemId &&
+    validExecution.tenantId === input.tenantId &&
+    validExecution.artifactSha256 === jitArtifactSha256 &&
+    validExecution.executionBoundary === "IN_PROCESS_RESTRICTED_TEMPLATE_VM" &&
+    validExecution.factualVerification === "UNVERIFIED" &&
+    validExecution.independentVerification === "UNVERIFIED" &&
+    validExecution.productionAuthorized === false &&
+    validExecution.delivery === "BLOCKED" &&
+    Array.isArray(validExecution.missing) && validExecution.missing.length === 0 &&
+    typeof validExecution.durationMs === "number" && Number.isFinite(validExecution.durationMs);
+  const missingFieldRejected =
+    invalidExecution.state === "EXECUTED" &&
+    invalidExecution.testType === "GENERATED_VALIDATOR_CONTRACT" &&
+    invalidExecution.testOutcome === "FAIL" &&
+    invalidExecution.result === "REJECTED" &&
+    invalidExecution.problemId === kineticProblemId &&
+    invalidExecution.tenantId === input.tenantId &&
+    invalidExecution.artifactSha256 === jitArtifactSha256 &&
+    invalidExecution.executionBoundary === "IN_PROCESS_RESTRICTED_TEMPLATE_VM" &&
+    invalidExecution.factualVerification === "UNVERIFIED" &&
+    invalidExecution.independentVerification === "UNVERIFIED" &&
+    invalidExecution.productionAuthorized === false &&
+    invalidExecution.delivery === "BLOCKED" &&
+    Array.isArray(invalidExecution.missing) && invalidExecution.missing.includes(missingKey) &&
+    typeof invalidExecution.durationMs === "number" && Number.isFinite(invalidExecution.durationMs);
+  if (!validExecutionPassed || !missingFieldRejected) {
+    throw new KineticEnterpriseBridgeUnavailable("Exact tenant-bound JIT validator failed its complete-record or missing-field execution probe.");
+  }
+  const jitArtifactExecution: KineticEnterpriseCandidate["jitArtifactExecution"] = {
+    state: "EXECUTED",
+    tenantId: input.tenantId,
+    problemId: kineticProblemId,
+    artifactSha256: jitArtifactSha256,
+    executionBoundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM",
+    validRecordOutcome: "PASS",
+    invalidRecordOutcome: "FAIL",
+    requiredEntityCount: requiredEntities.length,
+    missingFieldRejected: true,
+    validDurationMs: Number(validExecution.durationMs),
+    invalidDurationMs: Number(invalidExecution.durationMs),
+  };
+
   const paradoxEaterReceipt = result.paradoxEater && typeof result.paradoxEater === "object" && !Array.isArray(result.paradoxEater)
     ? result.paradoxEater as Record<string, unknown> : null;
   const tether = result.tetherNetwork && typeof result.tetherNetwork === "object" && !Array.isArray(result.tetherNetwork)
@@ -235,5 +351,6 @@ export async function runKineticEnterpriseCandidate(input: {
     jitArtifactReadbackVerified: true,
     jitArtifactSourceBytes: sourceBytes,
     jitArtifactSourceSha256: sourceSha256,
+    jitArtifactExecution,
   };
 }
