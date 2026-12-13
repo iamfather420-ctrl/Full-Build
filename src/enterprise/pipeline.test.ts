@@ -216,7 +216,7 @@ test("Stage 14 verifies SOLVEX first-party execution receipts without external p
       },
     });
     const stage14 = result.stages[13];
-    assert.equal(stage14.status, "PASSED");
+    assert.equal(stage14.status, "PASSED", JSON.stringify({ stage6: result.stages[5], stage14 }));
     assert.equal(stage14.customerEvidence.first_party_engine_evidence_verified, true);
     assert.equal(stage14.customerEvidence.evidence_receipt_schema, "solvex.first-party-engine-evidence.v1");
     assert.equal(stage14.customerEvidence.evidence_receipt_count, 13);
