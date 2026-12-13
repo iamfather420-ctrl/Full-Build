@@ -105,6 +105,7 @@ export function assessEnterpriseVerificationInput(
     source_artifact_digest: "NOT_RUN",
     evidence_bundle_digest: "NOT_RUN",
     ordered_stage_receipts: "NOT_RUN",
+    jit_artifact_execution: "NOT_RUN",
     first_party_engine_evidence: "NOT_RUN",
     independent_customer_evidence: "NOT_RUN",
     deterministic_financial_claims: "NOT_RUN",
@@ -177,6 +178,38 @@ export function assessEnterpriseVerificationInput(
     return blocked(["21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"]);
   }
   checks.ordered_stage_receipts = "PASSED";
+
+  // Stage 6 must contain a tenant-bound receipt for executing the exact generated
+  // validator artifact, including both acceptance and missing-field rejection.
+  const stage6Evidence = stages[5].customer_evidence;
+  const jitArtifactExecutionVerified =
+    stage6Evidence.customer_code_executed === false &&
+    stage6Evidence.jit_artifact_execution_verified === true &&
+    stage6Evidence.jit_artifact_execution_state === "EXECUTED" &&
+    typeof stage6Evidence.jit_artifact_sha256 === "string" &&
+    SHA256.test(stage6Evidence.jit_artifact_sha256) &&
+    typeof stage6Evidence.jit_artifact_problem_id === "string" &&
+    /^PRB-[a-f0-9]{24}$/.test(stage6Evidence.jit_artifact_problem_id) &&
+    stage6Evidence.jit_artifact_execution_boundary === "IN_PROCESS_RESTRICTED_TEMPLATE_VM" &&
+    stage6Evidence.jit_artifact_valid_record_outcome === "PASS" &&
+    stage6Evidence.jit_artifact_invalid_record_outcome === "FAIL" &&
+    Number.isSafeInteger(stage6Evidence.jit_artifact_required_entity_count) &&
+    Number(stage6Evidence.jit_artifact_required_entity_count) >= 1 &&
+    Number(stage6Evidence.jit_artifact_required_entity_count) <= 40 &&
+    stage6Evidence.jit_artifact_missing_field_rejected === true &&
+    Number.isFinite(stage6Evidence.jit_artifact_valid_duration_ms) &&
+    Number.isFinite(stage6Evidence.jit_artifact_invalid_duration_ms) &&
+    stage6Evidence.production_authorized === false &&
+    stage6Evidence.delivery === "BLOCKED";
+  checks.jit_artifact_execution = jitArtifactExecutionVerified ? "PASSED" : "FAILED";
+  if (!jitArtifactExecutionVerified) {
+    return blocked(["JIT_ARTIFACT_EXECUTION_RECEIPT_INVALID"], {
+      job_id: String(bundle.job_id),
+      source_sha256: String(bundle.source_sha256),
+      evidence_bundle_sha256: input.evidence_bundle_sha256,
+    });
+  }
+
   // Independently reconstruct the Stage 14 receipt from the persisted first-party
   // stage records. This proves SOLVEX's recorded execution chain, not outside facts.
   const stage14Evidence = stages[13].customer_evidence;
