@@ -4,6 +4,20 @@ import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumenta
 import { TenantCrypto } from "../security/TenantCrypto.js";
 import { ENTERPRISE_PIPELINE_STAGES, validateEnterpriseStageReceipt, type EnterpriseStageStatus } from "./solution-jobs.js";
 
+export interface JitArtifactExecutionEvidence {
+  state: "EXECUTED";
+  tenantId: string;
+  problemId: string;
+  artifactSha256: string;
+  executionBoundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM";
+  validRecordOutcome: "PASS";
+  invalidRecordOutcome: "FAIL";
+  requiredEntityCount: number;
+  missingFieldRejected: true;
+  validDurationMs: number;
+  invalidDurationMs: number;
+}
+
 export interface EnterpriseAnalysisInput {
   tenantId: string;
   problemId: string;
@@ -11,6 +25,9 @@ export interface EnterpriseAnalysisInput {
   jobId?: string;
   /** Evidence envelope is untrusted input; trust anchors are loaded only from worker environment. */
   factualEvidence?: unknown;
+  /** Customer code is never executed. This flag requires a separate SOLVEX-generated validator receipt. */
+  requireJitArtifactExecution?: boolean;
+  jitArtifactExecution?: JitArtifactExecutionEvidence;
   title: string;
   description: string;
   industry: string;
@@ -322,9 +339,61 @@ export async function runEnterpriseAnalysis(
     ? fail("Boundary or singularity sentinel detected.", { boundary_markers_checked: true })
     : pass({ boundary_markers_checked: true }));
 
-  await run(6, () => codeSubmitted
-    ? block("Customer source was submitted. The enterprise worker does not execute it.", { customer_code_executed: false, sandbox_started: false })
-    : pass({ customer_code_executed: false, sandbox_started: false, mode: "data_only" }));
+  await run(6, () => {
+    if (codeSubmitted) {
+      return block("Customer source was submitted. The enterprise worker does not execute customer-provided code.", {
+        customer_code_executed: false,
+        sandbox_started: false,
+        jit_artifact_execution_verified: false,
+      });
+    }
+    if (input.requireJitArtifactExecution) {
+      const execution = input.jitArtifactExecution;
+      const valid = Boolean(execution &&
+        execution.state === "EXECUTED" &&
+        execution.tenantId === input.tenantId &&
+        /^PRB-[a-f0-9]{24}$/.test(execution.problemId) &&
+        /^[a-f0-9]{64}$/.test(execution.artifactSha256) &&
+        execution.executionBoundary === "IN_PROCESS_RESTRICTED_TEMPLATE_VM" &&
+        execution.validRecordOutcome === "PASS" &&
+        execution.invalidRecordOutcome === "FAIL" &&
+        Number.isInteger(execution.requiredEntityCount) &&
+        execution.requiredEntityCount >= 1 && execution.requiredEntityCount <= 40 &&
+        execution.missingFieldRejected === true &&
+        Number.isFinite(execution.validDurationMs) && execution.validDurationMs >= 0 &&
+        Number.isFinite(execution.invalidDurationMs) && execution.invalidDurationMs >= 0);
+      if (!valid || !execution) {
+        return block("Exact tenant-bound SOLVEX JIT validator execution did not pass both bounded probes.", {
+          customer_code_executed: false,
+          sandbox_started: false,
+          jit_artifact_execution_verified: false,
+          production_authorized: false,
+          delivery: "BLOCKED",
+        });
+      }
+      return pass({
+        customer_code_executed: false,
+        sandbox_started: false,
+        mode: "generated_jit_validator",
+        jit_artifact_execution_verified: true,
+        jit_artifact_execution_state: execution.state,
+        jit_artifact_sha256: execution.artifactSha256,
+        jit_artifact_problem_id: execution.problemId,
+        jit_artifact_execution_boundary: execution.executionBoundary,
+        jit_artifact_valid_record_outcome: execution.validRecordOutcome,
+        jit_artifact_invalid_record_outcome: execution.invalidRecordOutcome,
+        jit_artifact_required_entity_count: execution.requiredEntityCount,
+        jit_artifact_missing_field_rejected: execution.missingFieldRejected,
+        jit_artifact_valid_duration_ms: execution.validDurationMs,
+        jit_artifact_invalid_duration_ms: execution.invalidDurationMs,
+        factual_verification: "UNVERIFIED",
+        independent_verification: "UNVERIFIED",
+        production_authorized: false,
+        delivery: "BLOCKED",
+      });
+    }
+    return pass({ customer_code_executed: false, sandbox_started: false, mode: "data_only" });
+  });
 
   await run(7, () => codeSubmitted
     ? block("Static typing was not run because customer source is not executed here.", { compiler_invoked: false, code_submitted: true })
