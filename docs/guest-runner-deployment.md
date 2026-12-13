@@ -7,9 +7,10 @@ The guest runner is a private execution service. Do not expose it directly to br
 1. A dedicated remote Docker Engine used only by this guest runner. It must not host production services, customer workloads, or other tenants' containers.
 2. Mutual TLS client authentication to that engine. Mount the CA certificate, client certificate, and private key only into the guest runner service.
 3. Build `Dockerfile.guest-sandbox`, push it to the trusted image registry, resolve the resulting immutable SHA-256 digest, and preload that exact digest on the dedicated Docker host.
-4. Apply migration `0012_guest_pre_purchase_isolation.sql`, then `0013_guest_runner_dispatch_nonce.sql`, on the approved database branch before enabling the service.
-5. Use a dedicated `solvex_enterprise_worker` database credential for guest-run session/run access. Do not use an owner, superuser, or RLS-bypass credential.
-6. Create a separate read-only private-object-storage credential for the guest runner. The runner does not need artifact write access.
+4. Apply migration `0012_guest_pre_purchase_isolation.sql`, then `0013_guest_runner_dispatch_nonce.sql`, on the approved database branch before enabling the service. The production branch already has the tenant-scoped guest session/run tables and nonce protection.
+5. Apply `0015_guest_test_catalog_artifact_binding.sql` before creating any approved product-to-artifact binding. This migration creates no approved rows.
+6. Use a dedicated `solvex_enterprise_worker` database credential for guest-run session/run access. Do not use an owner, superuser, or RLS-bypass credential.
+7. Create a separate read-only private-object-storage credential for the guest runner. The runner does not need artifact write access.
 
 ## Guest runner service environment
 
@@ -56,6 +57,28 @@ The artifact is fetched from the private tenant namespace and must be stored ben
 
 A successful run receipt means only that the guest artifact passed its supplied test input in this constrained environment. It is not independent verification, production authorization, approval for delivery, marketplace publication, or purchase authorization.
 
-## Current state
+## Current production state — 2026-12-13
 
-The runner source, source-tenant-bound signed dispatch, sandbox harness, policy, and CI checks are staged in the current integration pull request. CI verifies signed dispatch binding, builds the runner and sandbox images, executes a positive guest artifact test, and rejects a filesystem escape. The service is not deployed. The dedicated remote Docker engine, its mutual-TLS credentials, the pushed sandbox image digest, and production migration have not been provisioned. Guest catalog approval and guest session issuance remain separate prerequisites.
+**Public guest identity infrastructure is provisioned on Neon production.**
+- Neon Auth (Better Auth) is enabled on the production branch.
+- `https://uarefake.space` is the trusted origin; localhost origins are disabled.
+- Neon Data API is active for `solvex_guest_api`, with the `anonymous` database role and JWT role claim mapping.
+- `guest_visitors` and `guest_dispatch_nonces` tables and their RPCs are present with forced RLS. Anonymous access has SELECT only; direct anonymous INSERT, UPDATE, and DELETE are not granted.
+- SQL-level tests verified guest A can read its own visitor row, guest B cannot see guest A's row, a nonce is accepted once, nonce replay is rejected, and a tenant mismatch is rejected. Temporary test rows were removed.
+
+**The public entry is deployed.**
+- The terminal's `/guest-preview` route is linked from the home page with an unconditional “Enter as guest” action.
+- The terminal's public guest Auth and Data API environment variables point to the production Neon endpoints.
+- Terminal CI completed successfully and the Render terminal deployment is live.
+- Kinetic has the production guest Data API URL configured. `SOLVEX_GUEST_EXECUTION_ENABLED` is explicitly set to `false`; the Kinetic deployment is live.
+
+**Guest JIT execution is not provisioned and must remain disabled.**
+- No dedicated remote Docker Engine or mTLS certificates are provisioned.
+- No dedicated Render guest-runner service exists.
+- The Kinetic service does not have `SOLVEX_GUEST_RUNNER_URL`, the Ed25519 guest-runner signing configuration, or the runner sandbox policy/image configuration.
+- Runner-specific read-only artifact-storage credentials and the preloaded immutable sandbox image on a dedicated Docker host are absent.
+- The production catalog-binding table exists but has zero rows and zero approved bindings. The production `solution_job_artifacts` table currently has zero artifacts, so no real JIT artifact can be bound to a storefront product.
+
+The public guest path can create an isolated identity once the browser flow is confirmed. It cannot yet create a product test session or execute guest JIT software because no approved product/artifact binding and no verified remote runner exist. Purchase, release, source delivery, and payments remain separate and disabled.
+
+The SQL isolation and nonce tests are database-level tests using simulated JWT claims. A real browser-issued anonymous JWT and registration round-trip have not yet been confirmed. Do not describe that browser test as passed until it is observed.
