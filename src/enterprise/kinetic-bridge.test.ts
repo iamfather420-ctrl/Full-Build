@@ -24,7 +24,7 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
     "  return { ok: missing.length === 0, missing: missing.slice() };",
     "}",
     "export const deployment = { deployed: false, productionAuthorized: false };",
-  ].join("\\n");
+  ].join("\n");
   const artifactSha = createHash("sha256").update(source).digest("hex");
   let calls = 0;
   globalThis.fetch = (async (input, init) => {
