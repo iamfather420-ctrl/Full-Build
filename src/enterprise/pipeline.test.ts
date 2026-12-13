@@ -200,6 +200,20 @@ test("Stage 14 verifies SOLVEX first-party execution receipts without external p
       description: "SOLVEX must verify its own execution receipts without an external evidence publisher registry.",
       industry: "logistics",
       constraints: ["No production changes"],
+      requireJitArtifactExecution: true,
+      jitArtifactExecution: {
+        state: "EXECUTED",
+        tenantId,
+        problemId: "PRB-0123456789abcdef01234567",
+        artifactSha256: "b".repeat(64),
+        executionBoundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM",
+        validRecordOutcome: "PASS",
+        invalidRecordOutcome: "FAIL",
+        requiredEntityCount: 2,
+        missingFieldRejected: true,
+        validDurationMs: 2,
+        invalidDurationMs: 1,
+      },
     });
     const stage14 = result.stages[13];
     assert.equal(stage14.status, "PASSED");
