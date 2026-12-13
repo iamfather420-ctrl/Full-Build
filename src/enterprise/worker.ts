@@ -370,6 +370,8 @@ export async function dispatchEnterpriseSolutionJob(
     description: String(work.description),
     industry: String(work.industry),
     constraints: asConstraints(work.constraints),
+    requireJitArtifactExecution: true,
+    jitArtifactExecution: kinetic.jitArtifactExecution,
   }, {
     onStageStarted: async stageNumber => {
       await markEnterpriseStageStarted(dispatch, stageNumber);
