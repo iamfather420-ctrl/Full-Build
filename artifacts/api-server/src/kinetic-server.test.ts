@@ -150,6 +150,25 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   assert.match(unmatched.directive, /next universal trigger cycle/i);
 });
 
+test("BDC SME procurement problem selects two explicit institutional comparison lenses", () => {
+  const result = resolveHeuristic({
+    category: "Business Operations / Procurement / Project Management / SME Development",
+    entropy: 0.5,
+    ageMs: 0,
+    title: [
+      "Removing Barriers to SME Participation in Major Canadian Projects",
+      "Small and medium-sized Canadian businesses need to identify project opportunities, navigate procurement requirements, assess qualification and eligibility criteria, find compatible business partners, break large contracts into subcontracting opportunities, and evaluate financial and delivery risks.",
+      "Compare documented capabilities, partner coordination, subcontracting pathways, and aggregated qualification assessments.",
+    ].join("\n"),
+  });
+  assert.notEqual(result.solutionType, "SOVEREIGN_HOLD");
+  assert.match(result.primaryKey ?? "", /^DH-P-018\b/);
+  assert.match(result.secondaryKey ?? "", /^DH-P-019\b/);
+  assert.notEqual(result.primaryKey, result.secondaryKey);
+  assert.equal(result.confidenceSemantics, "HEURISTIC_KEY_SCORE_NOT_CALIBRATED_PROBABILITY_OR_PROOF");
+  assert.match(result.rationale, /not independent verification/i);
+});
+
 test("universal trigger evaluation runs all 120 contracts without consulting nodes", () => {
   const result = runUniversalTriggers({
     title: "Conflicting measurements",

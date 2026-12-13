@@ -74,6 +74,24 @@ const HISTORICAL_KEYS: HistoricalKey[] = [
   })),
 ];
 
+// Explicit institutional routing vocabulary for two existing, relevant DH lenses.
+// These aliases improve discovery only: they do not assert that either formal
+// paradox proves a procurement outcome or authorizes execution.
+const INSTITUTIONAL_ROUTING_ALIASES: Record<string, string[]> = {
+  // DH-P-018 models individually rational choices producing a worse collective
+  // outcome; used only as a comparison lens for partner/subcontractor coordination.
+  "DH-P-018": ["partner", "partnership", "subcontract", "subcontracting", "collaboration", "cooperation", "collective", "supplier", "coordination"],
+  // DH-P-019 models subgroup/aggregation reversals; used only as a comparison
+  // lens when qualification or capability assessments aggregate unlike SMEs.
+  "DH-P-019": ["eligibility", "qualification", "qualifications", "weighted", "aggregation", "subgroup", "capability", "assessment"],
+};
+
+for (const key of HISTORICAL_KEYS) {
+  const contractId = key.name.match(/^(DH-P-\d{3})\s+—/)?.[1];
+  const aliases = contractId ? INSTITUTIONAL_ROUTING_ALIASES[contractId] : undefined;
+  if (aliases) key.tags = Array.from(new Set([...key.tags, ...aliases]));
+}
+
 if (HISTORICAL_KEYS.length !== 120) {
   throw new Error(`KINETIC_FORMAL_REGISTRY_MISMATCH: expected 120 contracts, received ${HISTORICAL_KEYS.length}`);
 }
