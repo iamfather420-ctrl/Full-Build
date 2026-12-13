@@ -112,6 +112,35 @@ test("rejects expired, future, and overlong dispatches", async () => {
   );
 });
 
+test("logs only safe SQLSTATE diagnostics when replay storage fails", async () => {
+  const originalError = console.error;
+  let captured: Parameters<typeof console.error> | undefined;
+  console.error = (...args: Parameters<typeof console.error>) => { captured = args; };
+  try {
+    const databaseFailure = Object.assign(new Error("postgres://sensitive-connection-string must never be logged"), {
+      code: "42501",
+    });
+    const unavailable = {
+      ...trust(),
+      replayStore: { async consume() { throw databaseFailure; } },
+    };
+    await assert.rejects(
+      () => verifyEnterpriseWorkerDispatch(tokenFor(baseClaims), unavailable),
+      /replay store is unavailable/,
+    );
+    assert.ok(captured);
+    assert.equal(captured[0], "[SOLVEX-ENTERPRISE-WORKER] replay store operation failed");
+    const diagnostic = captured[1] as Record<string, unknown>;
+    assert.equal(diagnostic.failure_stage, "DISPATCH_REPLAY_STORE");
+    assert.equal(diagnostic.error_name, "Error");
+    assert.equal(diagnostic.sqlstate, "42501");
+    assert.equal("error_message" in diagnostic, false);
+    assert.doesNotMatch(JSON.stringify(captured), /sensitive-connection-string/);
+  } finally {
+    console.error = originalError;
+  }
+});
+
 test("fails closed when replay storage is unavailable or refuses the nonce", async () => {
   const unavailable = {
     ...trust(),
