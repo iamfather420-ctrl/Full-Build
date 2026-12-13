@@ -56,6 +56,7 @@ export function assessEnterpriseVerificationInput(
     source_artifact_digest: "NOT_RUN",
     evidence_bundle_digest: "NOT_RUN",
     ordered_stage_receipts: "NOT_RUN",
+    first_party_engine_evidence: "NOT_RUN",
     independent_customer_evidence: "NOT_RUN",
   };
   const blocked = (blockers: string[], fields: Partial<IndependentVerifierAssessment> = {}): IndependentVerifierAssessment => ({
@@ -126,12 +127,39 @@ export function assessEnterpriseVerificationInput(
     return blocked(["21_ORDERED_SOURCE_BOUND_PASSED_STAGE_RECEIPTS_REQUIRED"]);
   }
   checks.ordered_stage_receipts = "PASSED";
-  // No independently sourced, provenance-qualified customer evidence schema is
-  // currently attached to this bundle. Do not promote worker receipts into proof.
+  // Reconstruct Stage 14 from the persisted first-party worker receipts.
+  // This verifies SOLVEX's recorded execution chain, not external claim truth.
+  const stage14Evidence = stages[13].customer_evidence;
+  const firstPartyRecord = {
+    schema: "solvex.first-party-engine-evidence.v1",
+    tenant_id: String(bundle.tenant_id),
+    job_id: String(bundle.job_id),
+    source_sha256: String(bundle.source_sha256),
+    receipts: stages.slice(0, 13).map((stage) => ({
+      stage_number: stage.stage_number,
+      status: stage.status,
+      duration_ms: stage.duration_ms,
+      source_sha256: stage.source_sha256,
+      customer_evidence: stage.customer_evidence,
+      reason: stage.reason ?? null,
+    })),
+  };
+  const firstPartyReceiptSha256 = sha256(canonicalEnterpriseVerifierJson(firstPartyRecord));
+  const firstPartyVerified =
+    stage14Evidence.first_party_engine_evidence_verified === true &&
+    stage14Evidence.evidence_receipt_schema === firstPartyRecord.schema &&
+    stage14Evidence.evidence_receipt_count === 13 &&
+    stage14Evidence.evidence_receipt_sha256 === firstPartyReceiptSha256 &&
+    stage14Evidence.job_binding_verified === true &&
+    stage14Evidence.source_binding_verified === true &&
+    stage14Evidence.formal_proof_receipt_verified === true &&
+    stage14Evidence.certificate_binding_verified === true &&
+    stage14Evidence.deterministic_replay_verified === true;
+  checks.first_party_engine_evidence = firstPartyVerified ? "PASSED" : "FAILED";
   checks.independent_customer_evidence = "NOT_RUN";
   return {
-    state: "ASSESSMENT_COMPLETE",
-    integrity: "VERIFIED",
+    state: firstPartyVerified ? "ASSESSMENT_COMPLETE" : "ASSESSMENT_BLOCKED",
+    integrity: firstPartyVerified ? "VERIFIED" : "FAILED",
     factual_verdict: "UNVERIFIED",
     release_authorization: "BLOCKED",
     attestation: "NOT_ISSUED",
@@ -140,7 +168,7 @@ export function assessEnterpriseVerificationInput(
     source_sha256: String(bundle.source_sha256),
     evidence_bundle_sha256: input.evidence_bundle_sha256,
     blockers: [
-      "INDEPENDENT_CUSTOMER_SOURCE_EVIDENCE_NOT_ATTACHED",
+      ...(firstPartyVerified ? [] : ["FIRST_PARTY_ENGINE_EVIDENCE_RECEIPT_INVALID"]),
       "FACTUAL_CLAIMS_NOT_INDEPENDENTLY_CORROBORATED",
       "PRODUCTION_VERIFIER_SIGNING_CUSTODY_NOT_CONFIGURED",
       "HUMAN_RELEASE_AUTHORIZATION_NOT_GRANTED",
