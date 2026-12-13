@@ -73,7 +73,7 @@ async function guestVisitor(req: Request): Promise<{ token: string; visitor: Gue
   const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\/$/, "");
   const response = await fetch(`${base}/rpc/register_guest_visitor`, {
     method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json", "content-profile": "solvex_guest_api" },
     body: "{}",
     signal: AbortSignal.timeout(8000),
   });
