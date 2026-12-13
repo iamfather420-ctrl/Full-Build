@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
@@ -19,6 +20,16 @@ import {
   storeEnterpriseJobArtifact,
   createEnterpriseCompletedJobDispatchConfirmationStore,
 } from "./solution-jobs.js";
+
+function canonicalWorkerEvidence(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalWorkerEvidence);
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    return Object.fromEntries(entries.map(([key, child]) => [key, canonicalWorkerEvidence(child)]));
+  }
+  return value;
+}
 
 const AUTHORITY_FIELDS = ["tenant_id", "tenantId", "role", "imageDigest", "sourceSha256", "workerId", "worker_id", "worker_profile", "sandbox_policy_sha256"] as const;
 
@@ -195,6 +206,13 @@ export async function dispatchEnterpriseSolutionJob(
       job: blockedJob,
     };
   }
+  const persistedFirstPartyReceipts: Array<{
+    stageNumber: number;
+    status: string;
+    durationMs: number;
+    customerEvidence: Record<string, unknown>;
+    reason?: string;
+  }> = [];
   await runEnterpriseAnalysis({
     tenantId: dispatch.claims.tenant_id,
     problemId: String(work.problem_id),
@@ -224,12 +242,46 @@ export async function dispatchEnterpriseSolutionJob(
         tether_summary: kinetic.tetherSummary,
         verification_status: "NOT_VERIFIED",
       } : stage.customerEvidence;
+      let finalCustomerEvidence = customerEvidence;
+      if (stage.stageNumber === 14) {
+        if (persistedFirstPartyReceipts.length !== 13) {
+          throw new EnterpriseSolutionJobConflict("Stage 14 requires all 13 persisted first-party engine receipts.");
+        }
+        const receiptRecord = {
+          schema: "solvex.first-party-engine-evidence.v1",
+          tenant_id: dispatch.claims.tenant_id,
+          job_id: dispatch.claims.job_id,
+          source_sha256: dispatch.claims.source_sha256,
+          receipts: persistedFirstPartyReceipts.map(receipt => ({
+            stage_number: receipt.stageNumber,
+            status: receipt.status,
+            duration_ms: receipt.durationMs,
+            source_sha256: dispatch.claims.source_sha256,
+            customer_evidence: receipt.customerEvidence,
+            reason: receipt.reason ?? null,
+          })),
+        };
+        const receiptSha256 = createHash("sha256")
+          .update(JSON.stringify(canonicalWorkerEvidence(receiptRecord)))
+          .digest("hex");
+        finalCustomerEvidence = {
+          ...customerEvidence,
+          evidence_receipt_sha256: receiptSha256,
+        };
+      }
       await recordEnterpriseStageEvidence(dispatch, {
         stageNumber: stage.stageNumber,
         status: stage.status,
         durationMs: stage.durationMs,
         sourceSha256: dispatch.claims.source_sha256,
-        customerEvidence,
+        customerEvidence: finalCustomerEvidence,
+        reason: stage.reason,
+      });
+      persistedFirstPartyReceipts.push({
+        stageNumber: stage.stageNumber,
+        status: stage.status,
+        durationMs: stage.durationMs,
+        customerEvidence: finalCustomerEvidence,
         reason: stage.reason,
       });
     },

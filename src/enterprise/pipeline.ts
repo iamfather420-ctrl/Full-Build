@@ -1,5 +1,4 @@
 import { computeSha256 } from "../database/DatabaseSchema.js";
-import { assessFactualEvidence, factualEvidenceEnvelopeSha256, type FactualEvidenceTrust } from "./factual-evidence.js";
 import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine.js";
 import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation.js";
 import { TenantCrypto } from "../security/TenantCrypto.js";
@@ -70,6 +69,16 @@ function fail(reason: string, evidence: Record<string, unknown> = {}): StageOutc
   return { status: "FAILED", evidence, reason: scrub(reason) };
 }
 
+function canonicalEvidenceValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalEvidenceValue);
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    return Object.fromEntries(entries.map(([key, child]) => [key, canonicalEvidenceValue(child)]));
+  }
+  return value;
+}
+
 function canonicalProblem(input: EnterpriseAnalysisInput): { payload: string; sha256: string } {
   const payload = JSON.stringify({
     title: input.title.trim(),
@@ -81,77 +90,109 @@ function canonicalProblem(input: EnterpriseAnalysisInput): { payload: string; sh
 }
 
 /**
- * Stage 14 trust anchors are provisioned out-of-band on the isolated worker.
- * The evidence envelope itself is never allowed to supply issuers or publishers.
+ * Stage 14 verifies the first-party evidence SOLVEX itself emitted during this
+ * run. These receipts prove bounded execution and source/job binding; they do
+ * not establish the truth of external business claims or authorize release.
+ * No dispatch key or external publisher registry is needed for this check.
  */
-export function loadFactualEvidenceTrustFromEnvironment(): FactualEvidenceTrust | null {
-  const issuerRaw = process.env.SOLVEX_FACTUAL_EVIDENCE_ISSUERS ?? "";
-  const publisherRaw = process.env.SOLVEX_FACTUAL_EVIDENCE_PUBLISHERS ?? "";
-  if (!issuerRaw || !publisherRaw) return null;
-  try {
-    const issuers = JSON.parse(issuerRaw) as unknown;
-    const publisher_registry = JSON.parse(publisherRaw) as unknown;
-    if (!issuers || typeof issuers !== "object" || Array.isArray(issuers) ||
-        !publisher_registry || typeof publisher_registry !== "object" || Array.isArray(publisher_registry)) return null;
-    const issuerEntries = Object.entries(issuers as Record<string, unknown>);
-    if (issuerEntries.length === 0 || issuerEntries.some(([issuer, keys]) =>
-      !/^https:\/\//.test(issuer) || !keys || typeof keys !== "object" || Array.isArray(keys) ||
-      Object.entries(keys as Record<string, unknown>).length === 0 ||
-      Object.values(keys as Record<string, unknown>).some(key => typeof key !== "string" || !key.includes("BEGIN PUBLIC KEY")))) return null;
-    const publisherEntries = Object.entries(publisher_registry as Record<string, unknown>);
-    if (publisherEntries.length < 2 || publisherEntries.some(([id, value]) =>
-      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id) || !value || typeof value !== "object" ||
-      Array.isArray(value) || typeof (value as Record<string, unknown>).organization_id !== "string" ||
-      !Array.isArray((value as Record<string, unknown>).allowed_hosts) ||
-      ((value as Record<string, unknown>).allowed_hosts as unknown[]).length === 0 ||
-      ((value as Record<string, unknown>).allowed_hosts as unknown[]).some(host => typeof host !== "string" || !host.trim()))) return null;
-    const minimum = Number(process.env.SOLVEX_FACTUAL_EVIDENCE_MINIMUM_PUBLISHERS ?? "2");
-    if (!Number.isInteger(minimum) || minimum < 2 || minimum > 10) return null;
-    return {
-      issuers: issuers as FactualEvidenceTrust["issuers"],
-      publisher_registry: publisher_registry as FactualEvidenceTrust["publisher_registry"],
-      minimumIndependentPublishers: minimum,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function assessStage14Evidence(input: EnterpriseAnalysisInput, sourceSha256: string): StageOutcome {
-  const trust = loadFactualEvidenceTrustFromEnvironment();
-  if (!trust) return block("Independent evidence provenance trust anchors are not configured.", {
-    provenance_verified: false, factual_verdict: "UNVERIFIED", release_gate: "BLOCKED",
-    trust_configuration: "MISSING_OR_INVALID",
-  });
-  if (!input.jobId || !input.factualEvidence) return block("A tenant/job/source-bound factual evidence envelope is required.", {
-    provenance_verified: false, factual_verdict: "UNVERIFIED", release_gate: "BLOCKED",
-    evidence_envelope_present: Boolean(input.factualEvidence), job_binding_present: Boolean(input.jobId),
-  });
-  const assessment = assessFactualEvidence(input.factualEvidence, trust, {
-    tenant_id: input.tenantId, job_id: input.jobId, source_sha256: sourceSha256,
-  });
-  const envelopeSha256 = factualEvidenceEnvelopeSha256(input.factualEvidence);
-  const evidence = {
-    provenance_verified: assessment.state === "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW",
-    provenance_state: assessment.state,
-    factual_verdict: assessment.factual_verdict,
-    release_gate: assessment.release_authorization,
-    claim_count: assessment.claims.length,
-    claims: assessment.claims.map(claim => ({
-      claim_id: claim.claim_id, provenance_state: claim.state,
-      trusted_independent_publishers: claim.trusted_independent_publishers,
-      blockers: claim.blockers,
-    })),
-    evidence_envelope_sha256: envelopeSha256,
-    claim_truth_verified: false,
-    human_release_authorized: false,
-  };
-  if (assessment.state !== "PROVENANCE_VERIFIED_PENDING_CLAIM_REVIEW") {
-    return block("Factual evidence provenance did not satisfy the independent trust policy.", {
-      ...evidence, blockers: assessment.blockers,
+function assessStage14EngineEvidence(
+  input: EnterpriseAnalysisInput,
+  sourceSha256: string,
+  priorStages: readonly EnterpriseAnalysisStage[],
+): StageOutcome {
+  if (!input.jobId || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.jobId)) {
+    return block("A valid job identity is required to bind first-party engine evidence.", {
+      first_party_engine_evidence_verified: false,
+      factual_verdict: "UNVERIFIED",
+      release_gate: "BLOCKED",
+      job_binding_present: false,
     });
   }
-  return pass(evidence);
+  if (priorStages.length !== 13) {
+    return block("The complete ordered set of 13 preceding engine receipts is required.", {
+      first_party_engine_evidence_verified: false,
+      expected_receipt_count: 13,
+      observed_receipt_count: priorStages.length,
+      factual_verdict: "UNVERIFIED",
+      release_gate: "BLOCKED",
+    });
+  }
+
+  let receipts: EnterpriseAnalysisStage[];
+  try {
+    receipts = priorStages.map((stage, index) => {
+      const receipt = validateEnterpriseStageReceipt({
+        stageNumber: stage.stageNumber,
+        status: stage.status,
+        durationMs: stage.durationMs,
+        sourceSha256,
+        customerEvidence: stage.customerEvidence,
+        reason: stage.reason,
+      });
+      if (receipt.stageNumber !== index + 1 || receipt.status !== "PASSED" ||
+          receipt.sourceSha256 !== sourceSha256) {
+        throw new Error("Prior stage receipt is incomplete, out of order, blocked, or bound to another source.");
+      }
+      return { ...stage, sourceSha256: receipt.sourceSha256 };
+    });
+  } catch {
+    return block("One or more first-party engine receipts failed order, status, schema, or source-binding validation.", {
+      first_party_engine_evidence_verified: false,
+      factual_verdict: "UNVERIFIED",
+      release_gate: "BLOCKED",
+    });
+  }
+
+  const z3 = receipts[10].customerEvidence;
+  const certificate = receipts[11].customerEvidence;
+  const replay = receipts[12].customerEvidence;
+  if (z3.authentic_execution !== true || z3.solver_result !== "unsat" ||
+      typeof z3.certificate_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(z3.certificate_sha256) ||
+      certificate.machine_checked !== true || certificate.certificate_sha256 !== z3.certificate_sha256 ||
+      replay.deterministic !== true || replay.payload_sha256 !== sourceSha256 ||
+      replay.replay_sha256 !== sourceSha256) {
+    return block("The internal formal-proof, certificate-binding, or deterministic-replay receipts are incomplete.", {
+      first_party_engine_evidence_verified: false,
+      formal_proof_receipt_verified: false,
+      certificate_binding_verified: false,
+      deterministic_replay_verified: false,
+      factual_verdict: "UNVERIFIED",
+      release_gate: "BLOCKED",
+    });
+  }
+
+  const evidenceRecord = {
+    schema: "solvex.first-party-engine-evidence.v1",
+    tenant_id: input.tenantId,
+    job_id: input.jobId,
+    source_sha256: sourceSha256,
+    receipts: receipts.map(receipt => ({
+      stage_number: receipt.stageNumber,
+      status: receipt.status,
+      duration_ms: receipt.durationMs,
+      source_sha256: sourceSha256,
+      customer_evidence: receipt.customerEvidence,
+      reason: receipt.reason ?? null,
+    })),
+  };
+  const receiptSha256 = computeSha256(JSON.stringify(canonicalEvidenceValue(evidenceRecord)));
+  return pass({
+    first_party_engine_evidence_verified: true,
+    evidence_receipt_schema: evidenceRecord.schema,
+    evidence_receipt_count: receipts.length,
+    evidence_receipt_sha256: receiptSha256,
+    job_binding_verified: true,
+    source_binding_verified: true,
+    formal_proof_receipt_verified: true,
+    certificate_binding_verified: true,
+    deterministic_replay_verified: true,
+    factual_verdict: "UNVERIFIED",
+    external_factual_claims_proven: false,
+    claim_truth_verified: false,
+    release_gate: "BLOCKED",
+    human_release_authorized: false,
+    evidence_scope: "SOLVEX_FIRST_PARTY_EXECUTION_AND_INTEGRITY_ONLY",
+  });
 }
 
 function referencePrice(): { finalPriceCents: number; calculationSha256: string } {
@@ -380,7 +421,7 @@ export async function runEnterpriseAnalysis(
       : fail("Canonical payload changed during the analysis run.");
   });
 
-  await run(14, () => assessStage14Evidence(input, canonical.sha256));
+  await run(14, () => assessStage14EngineEvidence(input, canonical.sha256, stages));
 
   await run(15, () => {
     const replay = computeSha256(canonical.payload);

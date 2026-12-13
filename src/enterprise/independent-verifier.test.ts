@@ -25,6 +25,31 @@ function fixture() {
       recorded_at: "2026-12-03T00:00:00.000Z",
     })),
   };
+  const firstPartyRecord = {
+    schema: "solvex.first-party-engine-evidence.v1",
+    tenant_id: bundle.tenant_id,
+    job_id: bundle.job_id,
+    source_sha256: bundle.source_sha256,
+    receipts: bundle.stages.slice(0, 13).map(stage => ({
+      stage_number: stage.stage_number,
+      status: stage.status,
+      duration_ms: stage.duration_ms,
+      source_sha256: stage.source_sha256,
+      customer_evidence: stage.customer_evidence,
+      reason: stage.reason,
+    })),
+  };
+  bundle.stages[13].customer_evidence = {
+    first_party_engine_evidence_verified: true,
+    evidence_receipt_schema: firstPartyRecord.schema,
+    evidence_receipt_count: 13,
+    evidence_receipt_sha256: sha(canonicalEnterpriseVerifierJson(firstPartyRecord)),
+    job_binding_verified: true,
+    source_binding_verified: true,
+    formal_proof_receipt_verified: true,
+    certificate_binding_verified: true,
+    deterministic_replay_verified: true,
+  };
   const evidenceBundleSha = sha(canonicalEnterpriseVerifierJson(bundle));
   return {
     bundle,
@@ -41,10 +66,25 @@ test("independent verifier recomputes bundle and artifact digests but never upgr
   assert.equal(result.release_authorization, "BLOCKED");
   assert.equal(result.attestation, "NOT_ISSUED");
   assert.equal(result.checks.ordered_stage_receipts, "PASSED");
+  assert.equal(result.checks.first_party_engine_evidence, "PASSED");
+  assert.equal(result.checks.independent_customer_evidence, "NOT_RUN");
   assert.equal(result.checks.deterministic_financial_claims, "PASSED");
   assert.equal(result.deterministic_financial_claims?.state, "PASSED");
   assert.equal(result.deterministic_financial_claims?.checks.length, 3);
   assert.equal(result.deterministic_financial_claims?.customerInputs, "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED");
+});
+
+test("independent verifier rejects a modified first-party engine receipt", () => {
+  const input = fixture();
+  (input.bundle.stages[13].customer_evidence as Record<string, unknown>).evidence_receipt_sha256 = "0".repeat(64);
+  input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.integrity, "FAILED");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.first_party_engine_evidence, "FAILED");
+  assert.ok(result.blockers.includes("FIRST_PARTY_ENGINE_EVIDENCE_RECEIPT_INVALID"));
+  assert.equal(result.factual_verdict, "UNVERIFIED");
+  assert.equal(result.release_authorization, "BLOCKED");
 });
 
 test("independent verifier blocks source artifact tampering", () => {
@@ -79,6 +119,22 @@ test("independent verifier catches altered pricing arithmetic without promoting 
   input.bundle.artifact.artifact_sha256 = input.bundle.source_sha256;
   input.bundle.artifact.size_bytes = bytes.length;
   for (const stage of input.bundle.stages) stage.source_sha256 = input.bundle.source_sha256;
+  const firstPartyRecord = {
+    schema: "solvex.first-party-engine-evidence.v1",
+    tenant_id: input.bundle.tenant_id,
+    job_id: input.bundle.job_id,
+    source_sha256: input.bundle.source_sha256,
+    receipts: input.bundle.stages.slice(0, 13).map(stage => ({
+      stage_number: stage.stage_number,
+      status: stage.status,
+      duration_ms: stage.duration_ms,
+      source_sha256: stage.source_sha256,
+      customer_evidence: stage.customer_evidence,
+      reason: stage.reason,
+    })),
+  };
+  (input.bundle.stages[13].customer_evidence as Record<string, unknown>).evidence_receipt_sha256 =
+    sha(canonicalEnterpriseVerifierJson(firstPartyRecord));
   input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
   const result = assessEnterpriseVerificationInput(input, "verifier-a");
   assert.equal(result.integrity, "VERIFIED");
