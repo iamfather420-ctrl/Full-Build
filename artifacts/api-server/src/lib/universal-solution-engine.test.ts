@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { app } from "../kinetic-server";
+import { assessProblemSolution } from "../../../../src/enterprise/independent-verifier";
 import {
   assessUniversalCandidate,
   coerceUniversalSubmission,
@@ -39,6 +40,18 @@ test("a customer-provided problem does not invoke a domain-specific adapter", ()
   assert.equal(receipt.domainAdapter.invoked, false);
   assert.equal(receipt.verification.factualVerification, "UNVERIFIED");
   assert.equal(receipt.authorization.releaseStatus, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+});
+
+test("generated universal candidate passes the independent problem-solution traceability contract", () => {
+  const title = "SAP On-Prem to vendor SaaS bidirectional integration";
+  const description = "Enterprise client blocking a $150,000/year contract because custom bidirectional data integration between legacy SAP On-Prem ERP and vendor SaaS is unresolved. Supplied financial baseline: $150,000 stuck annual contract value, $50,000 estimated internal development cost, six-week timeline bottleneck. Required deliverable: serverless JIT middleware REST API connector with bidirectional schema mapping and payload verification sandbox. Proposed commercial terms: $15,000 upfront and $2,500 monthly managed API retainer. Treat all figures as customer-supplied and unverified. Do not connect to or modify customer systems."; 
+  const receipt = solveUniversally({ title, description, tenantId: "tenant:verifier-contract", fixtureClass: "SYNTHETIC" });
+  const assessment = assessProblemSolution({ variables: { title, description }, solution: receipt.solution }, "verifier-test");
+  assert.equal(assessment.state, "ASSESSMENT_COMPLETE", JSON.stringify(assessment));
+  assert.equal(assessment.integrity, "VERIFIED");
+  assert.equal(assessment.factual_verdict, "UNVERIFIED");
+  assert.equal(assessment.release_authorization, "BLOCKED");
+  assert.equal(assessment.attestation, "NOT_ISSUED");
 });
 
 test("malformed intake is rejected and secrets are redacted", () => {

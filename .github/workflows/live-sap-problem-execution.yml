@@ -56,6 +56,25 @@ jobs:
             sleep 10
           done
           test "$ready" -eq 1
+      - name: Wait for independent verifier readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          verifier="https://solvex-independent-verifier.onrender.com"
+          ready=0
+          for attempt in $(seq 1 18); do
+            status="$(curl --silent --show-error --output verifier-health.json --write-out '%{http_code}' --max-time 20 "$verifier/healthz" 2>/dev/null || true)"
+            if [ "$status" = "200" ] && node -e 'const fs=require("node:fs"); const x=JSON.parse(fs.readFileSync("verifier-health.json","utf8")); process.exit(x.status === "READY_FOR_INTEGRITY_ASSESSMENT" && x.signing === "DISABLED" && x.factual_verification === "NOT_CONFIGURED" ? 0 : 1)'; then
+              echo "Independent verifier is ready for integrity assessment; signing remains disabled."
+              cat verifier-health.json
+              ready=1
+              break
+            fi
+            echo "Waiting for independent verifier readiness: HTTP=${status:-unavailable} attempt=$attempt/18"
+            if [ -f verifier-health.json ]; then cat verifier-health.json; fi
+            sleep 10
+          done
+          test "$ready" -eq 1
       - name: Submit the selected B2B problem to live Kinetic
         shell: bash
         env:
@@ -108,7 +127,10 @@ jobs:
           if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Factual verification boundary changed unexpectedly');
           if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Release boundary was not blocked');
           if (r.paradoxExecution?.releaseAuthorization !== 'BLOCKED' || r.paradoxExecution?.verification !== 'NOT_VERIFIED') throw new Error('Source-backed paradox execution receipt lost its blocked release boundary');
-          if (r.remoteVerifier?.submitted !== true || r.remoteVerifier?.accepted !== true) throw new Error('Independent verifier did not accept the assessment request');
+          if (r.remoteVerifier?.submitted !== true || r.remoteVerifier?.accepted !== true) {
+            console.error('Independent verifier rejection details:', JSON.stringify(r.remoteVerifier ?? null, null, 2));
+            throw new Error('Independent verifier did not accept the assessment request');
+          }
           if (r.remoteVerifier?.assessment?.integrity !== 'VERIFIED') throw new Error('Independent verifier did not verify structural integrity');
           if (r.remoteVerifier?.assessment?.factual_verdict !== 'UNVERIFIED') throw new Error('Factual claims must remain unverified without external evidence');
           if (r.remoteVerifier?.assessment?.release_authorization !== 'BLOCKED' || r.remoteVerifier?.assessment?.attestation !== 'NOT_ISSUED') throw new Error('Independent verifier release boundary was not fail-closed');
