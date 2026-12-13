@@ -64,6 +64,14 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
 export const enterpriseRouter = Router();
 export const INDEPENDENT_VERIFIER_EVIDENCE_PATH = "/verify-evidence";
 
+export function enterpriseProblemIntakeCapability(
+  probe: Awaited<ReturnType<typeof probeEnterpriseDatabase>>,
+): string {
+  return probe.ready
+    ? "TENANT_SCOPED_PERSISTENCE_READY"
+    : `BLOCKED_${probe.reason.toUpperCase()}`;
+}
+
 async function requestIndependentIntegrityAssessment(principal: EnterprisePrincipal, jobId: string) {
   const baseUrl = process.env.SOLVEX_INDEPENDENT_VERIFIER_URL?.trim();
   const token = process.env.SOLVEX_INDEPENDENT_VERIFIER_TOKEN ?? "";
@@ -378,6 +386,7 @@ enterpriseRouter.get("/readyz", async (_req, res) => {
   res.status(ready ? 200 : 503).json({
     status: ready ? "ready" : "not_ready",
     reason: !probe.ready ? probe.reason : worker.status !== "CONFIGURED" ? worker.state : undefined,
+    intake: { status: probe.ready ? "ready" : "not_ready", reason: probe.reason },
     database: { connected: probe.ready },
     worker,
     publication: "NOT_AUTHORIZED",
@@ -390,7 +399,7 @@ enterpriseRouter.get("/readyz", async (_req, res) => {
  * active-membership boundary. A queued solution job is not a worker execution,
  * verified solution, marketplace authorization, or deployment permission.
  */
-enterpriseRouter.get("/session", (req, res) => {
+enterpriseRouter.get("/session", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Pragma", "no-cache");
@@ -401,13 +410,15 @@ enterpriseRouter.get("/session", (req, res) => {
     });
     return;
   }
+  const intakeProbe = await probeEnterpriseDatabase();
   res.status(200).json({
     state: "AUTHENTICATED_TENANT_BOUNDARY_ACTIVE",
     user_id: principal.userId,
     tenant_id: principal.tenantId,
     role: principal.role,
     capabilities: {
-      problem_intake: "IMPLEMENTED_FAIL_CLOSED_REQUIRES_ENTERPRISE_DATABASE_CREDENTIAL_AND_MIGRATION",
+      problem_intake: enterpriseProblemIntakeCapability(intakeProbe),
+      problem_intake_ready: intakeProbe.ready,
       solution_job_queue: "IMPLEMENTED_HUMAN_REVIEW_REQUIRED",
       worker_dispatch: enterpriseWorkerRemoteConfigured() ? "CONFIGURED_FAIL_CLOSED" : "NOT_CONFIGURED",
       solution_generation: "TENANT_SCOPED_ANALYSIS_EXTERNAL_GATES_BLOCK",
