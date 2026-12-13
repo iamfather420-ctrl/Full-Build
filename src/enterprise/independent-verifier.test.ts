@@ -25,6 +25,23 @@ function fixture() {
       recorded_at: "2026-12-03T00:00:00.000Z",
     })),
   };
+  bundle.stages[5].customer_evidence = {
+    customer_code_executed: false,
+    sandbox_started: false,
+    jit_artifact_execution_verified: true,
+    jit_artifact_execution_state: "EXECUTED",
+    jit_artifact_sha256: "a".repeat(64),
+    jit_artifact_problem_id: "PRB-0123456789abcdef01234567",
+    jit_artifact_execution_boundary: "IN_PROCESS_RESTRICTED_TEMPLATE_VM",
+    jit_artifact_valid_record_outcome: "PASS",
+    jit_artifact_invalid_record_outcome: "FAIL",
+    jit_artifact_required_entity_count: 2,
+    jit_artifact_missing_field_rejected: true,
+    jit_artifact_valid_duration_ms: 2,
+    jit_artifact_invalid_duration_ms: 1,
+    production_authorized: false,
+    delivery: "BLOCKED",
+  };
   const firstPartyRecord = {
     schema: "solvex.first-party-engine-evidence.v1",
     tenant_id: bundle.tenant_id,
@@ -66,12 +83,23 @@ test("independent verifier recomputes bundle and artifact digests but never upgr
   assert.equal(result.release_authorization, "BLOCKED");
   assert.equal(result.attestation, "NOT_ISSUED");
   assert.equal(result.checks.ordered_stage_receipts, "PASSED");
+  assert.equal(result.checks.jit_artifact_execution, "PASSED");
   assert.equal(result.checks.first_party_engine_evidence, "PASSED");
   assert.equal(result.checks.independent_customer_evidence, "NOT_RUN");
   assert.equal(result.checks.deterministic_financial_claims, "PASSED");
   assert.equal(result.deterministic_financial_claims?.state, "PASSED");
   assert.equal(result.deterministic_financial_claims?.checks.length, 3);
   assert.equal(result.deterministic_financial_claims?.customerInputs, "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED");
+});
+
+test("independent verifier blocks a missing exact JIT execution receipt", () => {
+  const input = fixture();
+  delete (input.bundle.stages[5].customer_evidence as Record<string, unknown>).jit_artifact_execution_verified;
+  input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.jit_artifact_execution, "FAILED");
+  assert.ok(result.blockers.includes("JIT_ARTIFACT_EXECUTION_RECEIPT_INVALID"));
 });
 
 test("independent verifier rejects a modified first-party engine receipt", () => {
