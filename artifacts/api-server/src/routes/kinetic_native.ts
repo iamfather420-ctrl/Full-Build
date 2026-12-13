@@ -665,6 +665,18 @@ const handleKineticExecution = async (req: Request, res: Response) => {
       paradoxEater: paradoxEater.receipt,
       tetherNetwork,
       paradoxExecution,
+      routingAssessment: {
+        solutionType: heuristic.solutionType,
+        primaryKey: heuristic.primaryKey ?? null,
+        secondaryKey: heuristic.secondaryKey ?? null,
+        executionPath: heuristic.executionPath,
+      },
+      activationDiagnostics: {
+        activatedParadoxCount: paradoxExecution.activatedParadoxIds.length,
+        executedParadoxCount: paradoxExecution.executedParadoxIds.length,
+        failedParadoxIds: paradoxExecution.failedParadoxIds,
+        sourceBackedTrackCount: paradoxExecution.tracks.length,
+      },
       solutionGenerated: false,
       jitGenerated: false,
       releaseAuthorized: false,

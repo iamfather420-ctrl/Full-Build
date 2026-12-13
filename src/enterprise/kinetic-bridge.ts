@@ -24,6 +24,13 @@ export class KineticEnterpriseBridgeUnavailable extends Error {
 function kineticFailureDiagnostics(payload: Record<string, unknown>, httpStatus: number): Record<string, unknown> {
   const raw = payload.paradoxExecution && typeof payload.paradoxExecution === "object" && !Array.isArray(payload.paradoxExecution)
     ? payload.paradoxExecution as Record<string, unknown> : null;
+  const routing = payload.routingAssessment && typeof payload.routingAssessment === "object" && !Array.isArray(payload.routingAssessment)
+    ? payload.routingAssessment as Record<string, unknown> : null;
+  const tether = payload.tetherNetwork && typeof payload.tetherNetwork === "object" && !Array.isArray(payload.tetherNetwork)
+    ? payload.tetherNetwork as Record<string, unknown> : null;
+  const activations = Array.isArray(tether?.paradox_activations) ? tether.paradox_activations : [];
+  const events = tether?.tether_bubble && typeof tether.tether_bubble === "object" && !Array.isArray(tether.tether_bubble)
+    ? (tether.tether_bubble as Record<string, unknown>).events : undefined;
   const tracks = Array.isArray(raw?.tracks) ? raw.tracks.slice(0, 12).map((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return null;
     const track = item as Record<string, unknown>;
@@ -51,6 +58,17 @@ function kineticFailureDiagnostics(payload: Record<string, unknown>, httpStatus:
     state: typeof payload.state === "string" ? payload.state : undefined,
     status: typeof payload.status === "string" ? payload.status : undefined,
     reason: typeof payload.reason === "string" ? payload.reason.slice(0, 240) : undefined,
+    routingAssessment: routing ? {
+      solutionType: typeof routing.solutionType === "string" ? routing.solutionType : undefined,
+      primaryKey: typeof routing.primaryKey === "string" ? routing.primaryKey : null,
+      secondaryKey: typeof routing.secondaryKey === "string" ? routing.secondaryKey : null,
+      executionPath: Array.isArray(routing.executionPath)
+        ? routing.executionPath.filter((v): v is string => typeof v === "string").slice(0, 12) : [],
+    } : undefined,
+    activationDiagnostics: {
+      activatedParadoxCount: activations.filter((item) => item && typeof item === "object" && (item as Record<string, unknown>).status === "ACTIVATED").length,
+      sourceEventCount: Array.isArray(events) ? events.length : undefined,
+    },
     paradoxExecution: raw ? {
       contract: typeof raw.contract === "string" ? raw.contract : undefined,
       status: typeof raw.status === "string" ? raw.status : undefined,

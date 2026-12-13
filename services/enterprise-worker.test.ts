@@ -46,7 +46,9 @@ test("standalone worker remains blocked without dedicated identity and dispatch 
     ]) assert.ok(blocked.missing.includes(name), name);
     const execute = await fetch(`http://127.0.0.1:${port}/execute`, { method: "POST", headers: { authorization: "Bearer invalid" } });
     assert.equal(execute.status, 503);
-    assert.deepEqual(await execute.json(), { state: "WORKER_NOT_CONFIGURED" });
+    const executeBody = await execute.json() as { state: string; missing?: string[] };
+    assert.equal(executeBody.state, "WORKER_NOT_CONFIGURED");
+    assert.ok(Array.isArray(executeBody.missing) && executeBody.missing.length > 0);
   } finally {
     const stopped = new Promise<void>(resolve => child.once("exit", () => resolve()));
     child.kill("SIGTERM");

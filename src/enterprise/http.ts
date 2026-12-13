@@ -22,7 +22,13 @@ import {
   validateEnterpriseSolutionReview,
   getEnterpriseSourceArtifactForVerifier,
   recordEnterpriseIntegrityAssessment,
+  recordEnterpriseVerifierAttestation,
 } from "./solution-jobs.js";
+import {
+  createNeonEnterpriseVerifierReplayStore,
+  verifyEnterpriseVerifierAttestation,
+  type EnterpriseVerifierTrust,
+} from "./verifier-boundary.js";
 import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, probeEnterpriseWorkerReadiness, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
 import { createEnterpriseWorkerDispatchToken } from "./worker-dispatch-issuer.js";
 
@@ -56,6 +62,7 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
 }
 
 export const enterpriseRouter = Router();
+export const INDEPENDENT_VERIFIER_EVIDENCE_PATH = "/verify-evidence";
 
 async function requestIndependentIntegrityAssessment(principal: EnterprisePrincipal, jobId: string) {
   const baseUrl = process.env.SOLVEX_INDEPENDENT_VERIFIER_URL?.trim();
@@ -67,7 +74,7 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
     { tenantId: principal.tenantId }, jobId,
   );
   let endpoint: URL;
-  try { endpoint = new URL("/verify", baseUrl); }
+  try { endpoint = new URL(INDEPENDENT_VERIFIER_EVIDENCE_PATH, baseUrl); }
   catch { throw new EnterpriseSolutionJobUnavailable("Independent verifier URL is invalid."); }
   const response = await fetch(endpoint, {
     method: "POST",
@@ -85,7 +92,11 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
   if (!response.ok) {
     throw new EnterpriseSolutionJobUnavailable(`Independent verifier returned HTTP ${response.status}; assessment is not confirmed.`);
   }
-  const assessment = await response.json() as Record<string, unknown>;
+  const envelope = await response.json() as Record<string, unknown>;
+  const assessment = envelope.assessment && typeof envelope.assessment === "object" && !Array.isArray(envelope.assessment)
+    ? envelope.assessment as Record<string, unknown> : envelope;
+  const signedAttestationToken = typeof envelope.signed_attestation_token === "string"
+    ? envelope.signed_attestation_token : null;
   if (assessment.state !== "ASSESSMENT_COMPLETE" ||
       assessment.integrity !== "VERIFIED" ||
       assessment.factual_verdict !== "UNVERIFIED" ||
@@ -96,7 +107,37 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
       assessment.evidence_bundle_sha256 !== input.evidenceBundleSha256) {
     throw new EnterpriseSolutionJobUnavailable("Independent verifier response failed tenant/job/digest/status binding checks.");
   }
-  return assessment;
+  return {
+    assessment,
+    signedAttestationToken,
+    signingStatus: typeof envelope.signing_status === "string" ? envelope.signing_status : "NOT_ISSUED",
+  };
+}
+
+async function enterpriseVerifierTrust(): Promise<EnterpriseVerifierTrust> {
+  const issuer = process.env.SOLVEX_ENTERPRISE_VERIFIER_ISSUER?.trim() ?? "";
+  const audience = process.env.SOLVEX_ENTERPRISE_VERIFIER_AUDIENCE?.trim() ?? "";
+  const encodedKeys = process.env.SOLVEX_ENTERPRISE_VERIFIER_PUBLIC_KEYS_JSON ?? "";
+  const allowedVerifierProfiles = (process.env.SOLVEX_ENTERPRISE_VERIFIER_ALLOWED_PROFILES ?? "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  if (!issuer || !audience || !encodedKeys || allowedVerifierProfiles.length === 0) {
+    throw new EnterpriseSolutionJobUnavailable("Independent verifier trust roots and immutable profile allowlist are not configured.");
+  }
+  let publicKeys: unknown;
+  try { publicKeys = JSON.parse(encodedKeys); }
+  catch { throw new EnterpriseSolutionJobUnavailable("Independent verifier public-key trust configuration is invalid JSON."); }
+  if (!publicKeys || typeof publicKeys !== "object" || Array.isArray(publicKeys) ||
+      Object.entries(publicKeys as Record<string, unknown>).length === 0 ||
+      Object.values(publicKeys as Record<string, unknown>).some(value => typeof value !== "string" || !value.includes("BEGIN PUBLIC KEY"))) {
+    throw new EnterpriseSolutionJobUnavailable("Independent verifier public-key trust configuration is invalid.");
+  }
+  return {
+    issuer,
+    audience,
+    publicKeys: publicKeys as Record<string, string>,
+    allowedVerifierProfiles,
+    replayStore: await createNeonEnterpriseVerifierReplayStore(),
+  };
 }
 
 
@@ -817,19 +858,32 @@ enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req
     return;
   }
   try {
-    const assessment = await requestIndependentIntegrityAssessment(principal, req.params.jobId);
+    const verifierResult = await requestIndependentIntegrityAssessment(principal, req.params.jobId);
     const persistence = await recordEnterpriseIntegrityAssessment({
       tenantId: principal.tenantId,
       jobId: req.params.jobId,
-      assessment: assessment as Parameters<typeof recordEnterpriseIntegrityAssessment>[0]["assessment"],
+      assessment: verifierResult.assessment as Parameters<typeof recordEnterpriseIntegrityAssessment>[0]["assessment"],
     });
+    let signedVerification: Record<string, unknown> = {
+      status: "NOT_ISSUED",
+      reason: verifierResult.signingStatus,
+    };
+    if (verifierResult.signedAttestationToken) {
+      const verified = await verifyEnterpriseVerifierAttestation(
+        verifierResult.signedAttestationToken,
+        await enterpriseVerifierTrust(),
+      );
+      const signedRecord = await recordEnterpriseVerifierAttestation(verified);
+      signedVerification = { status: "PERSISTED", id: signedRecord.id, verdict: signedRecord.verdict };
+    }
     res.status(200).json({
       state: "INDEPENDENT_INTEGRITY_ASSESSMENT_COMPLETE",
-      assessment,
+      assessment: verifierResult.assessment,
       persistence: { status: "PERSISTED", id: persistence.id },
+      signed_verification: signedVerification,
       factual_verification: "UNVERIFIED",
       release_authorization: "BLOCKED",
-      production_signature: "NOT_ISSUED",
+      production_signature: signedVerification.status === "PERSISTED" ? "INTEGRITY_ATTESTATION_ISSUED" : "NOT_ISSUED",
     });
   } catch (error) {
     if (error instanceof EnterpriseSolutionJobUnavailable) {
