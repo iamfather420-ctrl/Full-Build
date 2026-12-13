@@ -192,7 +192,7 @@ test("Stage 14 verifies independently signed source provenance but never proves 
     assert.equal(result.stages[13].status, "PASSED");
     assert.equal(result.stages[13].customerEvidence.provenance_verified, true);
     assert.equal(result.stages[13].customerEvidence.factual_verdict, "UNVERIFIED");
-    assert.equal(result.stages[13].customerEvidence.release_authorization, "BLOCKED");
+    assert.equal(result.stages[13].customerEvidence.release_gate, "BLOCKED");
     assert.equal(result.stages[13].customerEvidence.claim_truth_verified, false);
     assert.equal(result.publicationAuthorized, false);
     assert.equal(result.businessClaimProven, false);
