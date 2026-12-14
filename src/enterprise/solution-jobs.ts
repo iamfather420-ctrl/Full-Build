@@ -482,6 +482,44 @@ export async function createEnterpriseCustomerGuestTestGrant(
   };
 }
 
+/** Revoke a customer's own short-lived Stage 4 grant immediately. */
+export async function revokeEnterpriseCustomerGuestTestGrant(
+  principal: { tenantId: string; userId: string },
+  jobId: string,
+  grantId: string,
+) {
+  const sql = await database();
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    revoked AS (
+      UPDATE solvex_enterprise.guest_test_grants g
+         SET status = 'revoked',
+             revoked_at = NOW(),
+             revocation_reason = 'Customer revoked the Stage 4 guest test grant.'
+        FROM solvex_enterprise.solution_jobs j
+        JOIN solvex_enterprise.problem_submissions p
+          ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+        CROSS JOIN tenant_context
+       WHERE g.tenant_id = tenant_context.tenant_id
+         AND g.id = ${grantId}::uuid
+         AND g.solution_job_id = j.id
+         AND j.tenant_id = g.tenant_id
+         AND j.id = ${jobId}::uuid
+         AND g.authorized_by = ${principal.userId}
+         AND p.submitted_by = ${principal.userId}
+         AND g.status = 'active'
+       RETURNING g.id, g.revoked_at
+    )
+    SELECT id, revoked_at FROM revoked
+  `);
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("The guest test grant is not active or does not belong to this submitting customer and job.");
+  }
+  return { grantId: String(rows[0].id), revokedAt: rows[0].revoked_at };
+}
+
 /** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
 export function serializeEnterpriseSourceArtifact(input: { title: string; description: string; industry: string; constraints: string[] }): Buffer {
   return Buffer.from(JSON.stringify({ title: input.title, description: input.description, industry: input.industry, constraints: input.constraints }), "utf8");
