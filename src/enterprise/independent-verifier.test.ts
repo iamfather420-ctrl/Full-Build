@@ -145,6 +145,17 @@ test("independent verifier requires a persisted Stage 4 receipt for the exact ca
   assert.ok(result.blockers.includes("CUSTOMER_STAGE4_TEST_RECEIPT_INVALID_OR_ARTIFACT_MISMATCH"));
 });
 
+test("independent verifier rejects a Stage 4 receipt bound to another candidate", () => {
+  const input = fixture();
+  input.bundle.customer_test.candidate_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  input.bundle.customer_test.receipt.candidateId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.customer_stage4_test, "FAILED");
+  assert.ok(result.blockers.includes("CUSTOMER_STAGE4_TEST_RECEIPT_INVALID_OR_ARTIFACT_MISMATCH"));
+});
+
 test("independent verifier recomputes exact JIT candidate bytes and digest", () => {
   const input = fixture();
   input.jit_candidate_base64 = Buffer.from("tampered candidate").toString("base64");
