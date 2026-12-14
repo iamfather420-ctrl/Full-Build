@@ -4,6 +4,7 @@ import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVer
 import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store.js";
 import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
 import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
+import { issueGuestTestGrantToken } from "./guest-test-grants.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -344,6 +345,142 @@ export async function getEnterpriseSolutionJob(
      GROUP BY j.id
   `);
   return rows[0] ?? null;
+}
+
+/** Issue a short-lived, bounded Stage 4 test grant to the customer who submitted this job. */
+export async function createEnterpriseCustomerGuestTestGrant(
+  principal: { tenantId: string; userId: string },
+  jobId: string,
+) {
+  const policySha256 = process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim().toLowerCase() ?? "";
+  if (!/^[a-f0-9]{64}$/.test(policySha256)) {
+    throw new EnterpriseSolutionJobUnavailable("Guest sandbox policy digest is not configured; customer testing remains unavailable.");
+  }
+  const sql = await database();
+  const tenantContext = sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`;
+  const eligible = await withTenantContext(sql, tenantContext, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT j.id AS job_id, j.tenant_id, a.id AS artifact_id,
+           a.artifact_sha256, a.object_key, a.storage_profile
+      FROM solvex_enterprise.solution_jobs j
+      JOIN solvex_enterprise.problem_submissions p
+        ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+      JOIN solvex_enterprise.solution_job_artifacts a
+        ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+       AND a.artifact_sha256 = j.source_sha256
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${jobId}::uuid
+       AND j.status = 'REVIEW_REQUIRED'
+       AND j.created_by = ${principal.userId}
+       AND p.submitted_by = ${principal.userId}
+       AND a.content_type = 'text/plain'
+       AND EXISTS (
+         SELECT 1 FROM solvex_enterprise.problem_reviews r
+          WHERE r.tenant_id = j.tenant_id AND r.problem_id = j.problem_id
+            AND r.reviewed_by = ${principal.userId}
+            AND r.decision = 'CUSTOMER_ACCEPTED_FOR_TRIAL'
+       )
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+             WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+               AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence s
+          WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+            AND (s.status <> 'PASSED' OR s.source_sha256 IS DISTINCT FROM j.source_sha256)
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_verifications v
+          WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
+       )
+     LIMIT 1
+  `);
+  if (eligible.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("Customer testing requires the submitting customer, a completed JIT artifact, 21 passed stage receipts, and no prior independent verification.");
+  }
+  const artifact = eligible[0] as Record<string, unknown>;
+  const grantId = randomUUID();
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+  const issued = issueGuestTestGrantToken({
+    tenantId: principal.tenantId,
+    grantId,
+    jobId: String(artifact.job_id),
+    artifactId: String(artifact.artifact_id),
+    artifactSha256: String(artifact.artifact_sha256),
+    expiresAt: expiresAt.toISOString(),
+  });
+  await withTenantContext(sql, tenantContext, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    expired AS (
+      UPDATE solvex_enterprise.guest_test_grants
+         SET status = 'expired'
+       WHERE tenant_id = ${principal.tenantId}
+         AND solution_job_id = ${jobId}::uuid
+         AND status = 'active'
+         AND expires_at <= NOW()
+      RETURNING id
+    ),
+    inserted AS (
+      INSERT INTO solvex_enterprise.guest_test_grants
+        (id, tenant_id, solution_job_id, artifact_id, artifact_sha256,
+         object_key, storage_profile, artifact_format, runtime_policy_sha256,
+         token_sha256, authorized_by, status, max_runs, runs_used, expires_at)
+      SELECT ${grantId}::uuid, j.tenant_id, j.id, a.id, a.artifact_sha256,
+             a.object_key, a.storage_profile, 'node-esm-default-function-v1',
+             ${policySha256}, ${issued.tokenHash}, ${principal.userId},
+             'active', 3, 0, ${expiresAt.toISOString()}::timestamptz
+        FROM solvex_enterprise.solution_jobs j
+        JOIN solvex_enterprise.problem_submissions p
+          ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+        JOIN solvex_enterprise.solution_job_artifacts a
+          ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
+         AND a.id = ${artifact.artifact_id}::uuid
+         AND a.artifact_sha256 = ${artifact.artifact_sha256}
+        CROSS JOIN tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${jobId}::uuid
+         AND j.status = 'REVIEW_REQUIRED'
+         AND j.created_by = ${principal.userId}
+         AND p.submitted_by = ${principal.userId}
+         AND a.content_type = 'text/plain'
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_verifications v
+            WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
+         )
+       ON CONFLICT (tenant_id, solution_job_id) WHERE status = 'active' DO NOTHING
+       RETURNING id
+    )
+    SELECT id FROM inserted
+  `);
+  const insertedRows = await withTenantContext(sql, tenantContext, sql`
+    SELECT id FROM solvex_enterprise.guest_test_grants
+     WHERE tenant_id = ${principal.tenantId}
+       AND id = ${grantId}::uuid
+       AND token_sha256 = ${issued.tokenHash}
+  `);
+  if (insertedRows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("An active customer test grant already exists or the job changed before grant issuance.");
+  }
+  return {
+    state: "CUSTOMER_GUEST_TEST_GRANT_CREATED",
+    grantId,
+    jobId: String(artifact.job_id),
+    artifactSha256: String(artifact.artifact_sha256),
+    grantToken: issued.token,
+    expiresAt: expiresAt.toISOString(),
+    maxRuns: 3,
+    trialStage: 4,
+    independentVerification: "NOT_PERFORMED",
+    purchaseAuthorized: false,
+    publicationAuthorized: false,
+    releaseAuthorized: false,
+    paymentsEnabled: false,
+    sourceDownloadAllowed: false,
+  };
 }
 
 /** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
