@@ -277,8 +277,10 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asy
     json(res, 400, { state: "INVALID_GUEST_PROBLEM", reason: error instanceof Error ? error.message : "INVALID_REQUEST" });
     return;
   }
+  let submissionReserved = false;
   try {
     await reserveGuestWorkspaceSubmission(sql, visitor);
+    submissionReserved = true;
     const result = await runGuestProblemThroughExistingEngine(visitor.tenant_id, {
       title: input.title, description: input.description, constraints: input.constraints,
     });
@@ -320,9 +322,20 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asy
   } catch (error) {
     const message = error instanceof Error ? error.message : "GUEST_PROBLEM_PROCESSING_FAILED";
     const limited = message.includes("LIMIT") || message.includes("EXPIRED");
+    let problemRecordId: string | null = null;
+    if (submissionReserved && !limited) {
+      try {
+        problemRecordId = await persistGuestWorkspaceProblem(
+          sql, visitor, input, null, "FAILED",
+          { state: "GUEST_PROBLEM_PROCESSING_FAILED", reason: "The existing engine did not return a complete processing receipt.", releaseAuthorized: false },
+        );
+      } catch { /* no receipt is claimed if durable persistence itself failed */ }
+    }
     json(res, limited ? 429 : 503, {
       state: limited ? "GUEST_WORKSPACE_LIMIT_REACHED" : "GUEST_PROBLEM_PROCESSING_UNAVAILABLE",
-      reason: message, releaseAuthorized: false,
+      problemRecordId,
+      reason: message,
+      releaseAuthorized: false,
     });
   }
 });
