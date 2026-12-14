@@ -247,3 +247,41 @@ test("Stage 6 records exact generated JIT acceptance and missing-field rejection
   assert.equal(result.stages[5].customerEvidence.delivery, "BLOCKED");
 });
 
+
+
+test("enterprise pipeline runs three ordered sets of seven and records blocked downstream sets", async () => {
+  const setEvents: string[] = [];
+  const result = await runEnterpriseAnalysis({
+    tenantId: "tenant-set-runner",
+    problemId: "00000000-0000-4000-8000-000000000077",
+    title: "Review submitted implementation",
+    description: "Please inspect this source: ```ts\nexport const value = 1;\n```",
+    industry: "logistics",
+    constraints: [],
+  }, {
+    onStageSetStarted: async (setNumber, firstStage, lastStage) => {
+      setEvents.push(`START_SET:${setNumber}:${firstStage}-${lastStage}`);
+    },
+    onStageSetCompleted: async stageSet => {
+      setEvents.push(`RECEIPT_SET:${stageSet.setNumber}:${stageSet.status}`);
+    },
+  });
+
+  assert.equal(result.stages.length, 21);
+  assert.deepEqual(result.stageSets.map(set => [set.setNumber, set.firstStage, set.lastStage, set.totalStages]), [
+    [1, 1, 7, 7],
+    [2, 8, 14, 7],
+    [3, 15, 21, 7],
+  ]);
+  assert.deepEqual(result.stageSets.map(set => set.status), ["BLOCKED", "BLOCKED", "BLOCKED"]);
+  assert.deepEqual(setEvents, [
+    "START_SET:1:1-7",
+    "RECEIPT_SET:1:BLOCKED",
+    "RECEIPT_SET:2:BLOCKED",
+    "RECEIPT_SET:3:BLOCKED",
+  ]);
+  assert.equal(result.stages[5].status, "BLOCKED");
+  assert.equal(result.stages[6].customerEvidence.not_executed, true);
+  assert.equal(result.stages[7].customerEvidence.not_executed, true);
+  assert.equal(result.stages[20].customerEvidence.not_executed, true);
+});
