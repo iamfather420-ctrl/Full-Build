@@ -330,6 +330,9 @@ export async function getEnterpriseSolutionJob(
     )
     SELECT j.id, j.problem_id, j.status, j.created_by, j.worker_id, j.worker_profile,
            j.source_sha256, j.created_at, j.started_at, j.finished_at,
+           jit_candidate.id AS jit_candidate_id,
+           jit_candidate.candidate_sha256 AS jit_candidate_sha256,
+           jit_candidate.artifact_format AS jit_candidate_format,
            COALESCE(jsonb_agg(jsonb_build_object(
              'stage_number', s.stage_number, 'stage_name', s.stage_name,
              'status', s.status, 'duration_ms', s.duration_ms,
@@ -341,6 +344,15 @@ export async function getEnterpriseSolutionJob(
       CROSS JOIN tenant_context
       LEFT JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+      LEFT JOIN LATERAL (
+        SELECT c.id, c.candidate_sha256, c.artifact_format
+          FROM solvex_enterprise.solution_job_jit_candidates c
+         WHERE c.tenant_id = j.tenant_id
+           AND c.solution_job_id = j.id
+           AND c.source_sha256 = j.source_sha256
+         ORDER BY c.created_at DESC
+         LIMIT 1
+      ) jit_candidate ON TRUE
      WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${jobId}::uuid
      GROUP BY j.id
   `);
