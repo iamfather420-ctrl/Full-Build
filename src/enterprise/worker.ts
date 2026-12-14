@@ -363,7 +363,7 @@ export async function dispatchEnterpriseSolutionJob(
     customerEvidence: Record<string, unknown>;
     reason?: string;
   }> = [];
-  await runEnterpriseAnalysis({
+  const enterpriseAnalysis = await runEnterpriseAnalysis({
     tenantId: dispatch.claims.tenant_id,
     problemId: String(work.problem_id),
     jobId: dispatch.claims.job_id,
@@ -442,6 +442,7 @@ export async function dispatchEnterpriseSolutionJob(
   const blocked = job?.status === "BLOCKED" || job?.status === "FAILED";
   return {
     state: blocked ? "SOLUTION_JOB_BLOCKED" : "SOLUTION_JOB_SCORED",
+    stage_sets: enterpriseAnalysis.stageSets,
     kinetic_solution_sha256: kinetic.solutionSha256,
     kinetic_problem_id: kinetic.kineticProblemId,
     kinetic_job_id: kinetic.kineticJobId,
