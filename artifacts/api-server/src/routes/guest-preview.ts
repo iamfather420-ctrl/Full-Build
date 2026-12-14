@@ -339,12 +339,18 @@ function guestPrincipal(visitor: GuestVisitor): { tenantId: string; userId: stri
 }
 
 router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/catalog", async (req, res) => {
+  let visitor: GuestVisitor;
   try {
-    const { visitor } = await guestVisitor(req);
-    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id) {
-      json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND" });
-      return;
-    }
+    visitor = (await guestVisitor(req)).visitor;
+  } catch {
+    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED", solutions: [] });
+    return;
+  }
+  if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id) {
+    json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND" });
+    return;
+  }
+  try {
     const sql = await enterpriseSql();
     const rows = await sql`
       SELECT p.id::text AS "productId", p.sku, p.name
