@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ENTERPRISE_PIPELINE_STAGES,
+  ENTERPRISE_STAGE_RECEIPT_SOURCE_STATUS,
   isEnterpriseSolutionReviewer,
   validateEnterpriseReview,
   validateEnterpriseSolutionReview,
@@ -95,4 +96,9 @@ test("source artifact serialization is deterministic and binds the exact persist
   assert.deepEqual(first, second);
   assert.equal(first.toString("utf8"), JSON.stringify(input));
   assert.deepEqual(JSON.parse(first.toString("utf8")), input);
+});
+
+
+test("stage completion receipts require the stage's persisted RUNNING state", () => {
+  assert.equal(ENTERPRISE_STAGE_RECEIPT_SOURCE_STATUS, "RUNNING");
 });
