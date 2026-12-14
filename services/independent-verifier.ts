@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { assessProblemSolution } from "../src/enterprise/independent-verifier.js";
+import { assessEnterpriseVerificationInput, assessProblemSolution } from "../src/enterprise/independent-verifier.js";
 
 const port = Number(process.env.PORT ?? 10002);
 const verifierId = process.env.SOLVEX_VERIFIER_ID?.trim() ?? "";
@@ -59,11 +59,19 @@ const server = createServer(async (req, res) => {
       signing: "DISABLED",
     });
   }
-  if (req.method !== "POST" || req.url !== "/verify") return json(res, 404, { state: "NOT_FOUND" });
+  if (req.method !== "POST" || (req.url !== "/verify" && req.url !== "/verify-evidence")) return json(res, 404, { state: "NOT_FOUND" });
   if (!configured()) return json(res, 503, { state: "VERIFIER_NOT_CONFIGURED" });
   if (!authorized(req)) return json(res, 401, { state: "VERIFIER_AUTHENTICATION_REQUIRED" });
   try {
     const input = await readBody(req);
+    if (req.url === "/verify-evidence") {
+      const assessment = assessEnterpriseVerificationInput(input, verifierId);
+      return json(res, assessment.state === "ASSESSMENT_COMPLETE" ? 200 : 422, {
+        assessment,
+        signed_attestation_token: null,
+        signing_status: "NOT_CONFIGURED",
+      });
+    }
     const assessment = assessProblemSolution(input, verifierId);
     return json(res, assessment.state === "ASSESSMENT_COMPLETE" ? 200 : 422, assessment);
   } catch {
