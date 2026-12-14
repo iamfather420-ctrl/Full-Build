@@ -364,7 +364,7 @@ $verify$;
 DROP SEQUENCE solvex_enterprise.__default_acl_probe_seq;
 
 -- Apply the customer-owned Stage 4 schema only on this pinned disposable Neon branch.
-\\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
+\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
 
 DO $verify$
 BEGIN
