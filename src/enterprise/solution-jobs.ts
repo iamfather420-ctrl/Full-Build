@@ -4,6 +4,7 @@ import { assertVerifiedEnterpriseVerifierAttestation, type VerifiedEnterpriseVer
 import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } from "./artifact-store.js";
 import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
 import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
+import { issueGuestTestGrantToken } from "./guest-test-grants.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -329,6 +330,9 @@ export async function getEnterpriseSolutionJob(
     )
     SELECT j.id, j.problem_id, j.status, j.created_by, j.worker_id, j.worker_profile,
            j.source_sha256, j.created_at, j.started_at, j.finished_at,
+           jit_candidate.id AS jit_candidate_id,
+           jit_candidate.candidate_sha256 AS jit_candidate_sha256,
+           jit_candidate.artifact_format AS jit_candidate_format,
            COALESCE(jsonb_agg(jsonb_build_object(
              'stage_number', s.stage_number, 'stage_name', s.stage_name,
              'status', s.status, 'duration_ms', s.duration_ms,
@@ -340,10 +344,214 @@ export async function getEnterpriseSolutionJob(
       CROSS JOIN tenant_context
       LEFT JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+      LEFT JOIN LATERAL (
+        SELECT c.id, c.candidate_sha256, c.artifact_format
+          FROM solvex_enterprise.solution_job_jit_candidates c
+         WHERE c.tenant_id = j.tenant_id
+           AND c.solution_job_id = j.id
+           AND c.source_sha256 = j.source_sha256
+         ORDER BY c.created_at DESC
+         LIMIT 1
+      ) jit_candidate ON TRUE
      WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${jobId}::uuid
-     GROUP BY j.id
+     GROUP BY j.id, jit_candidate.id, jit_candidate.candidate_sha256, jit_candidate.artifact_format
   `);
   return rows[0] ?? null;
+}
+
+/** Issue a short-lived, bounded Stage 4 test grant to the customer who submitted this job. */
+export async function createEnterpriseCustomerGuestTestGrant(
+  principal: { tenantId: string; userId: string },
+  jobId: string,
+) {
+  if (process.env.SOLVEX_GUEST_EXECUTION_ENABLED !== "true") {
+    throw new EnterpriseSolutionJobUnavailable("Guest execution is not enabled; no customer test grant will be issued.");
+  }
+  const policySha256 = process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim().toLowerCase() ?? "";
+  if (!/^[a-f0-9]{64}$/.test(policySha256)) {
+    throw new EnterpriseSolutionJobUnavailable("Guest sandbox policy digest is not configured; customer testing remains unavailable.");
+  }
+  const sql = await database();
+  const eligible = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT j.id AS job_id, j.tenant_id, c.id AS candidate_id,
+           c.candidate_sha256 AS artifact_sha256, c.object_key, c.storage_profile
+      FROM solvex_enterprise.solution_jobs j
+      JOIN solvex_enterprise.problem_submissions p
+        ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+      JOIN solvex_enterprise.solution_job_jit_candidates c
+        ON c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+       AND c.source_sha256 = j.source_sha256
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${jobId}::uuid
+       AND j.status = 'REVIEW_REQUIRED'
+       AND j.created_by = ${principal.userId}
+       AND p.submitted_by = ${principal.userId}
+       AND c.content_type = 'text/plain'
+       AND c.artifact_format = 'node-esm-default-function-v1'
+       AND c.runtime_policy_sha256 = ${policySha256}
+       AND EXISTS (
+         SELECT 1 FROM solvex_enterprise.problem_reviews r
+          WHERE r.tenant_id = j.tenant_id AND r.problem_id = j.problem_id
+            AND r.reviewed_by = ${principal.userId}
+            AND r.decision = 'CUSTOMER_ACCEPTED_FOR_TRIAL'
+       )
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+             WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+               AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence s
+          WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+            AND (s.status <> 'PASSED' OR s.source_sha256 IS DISTINCT FROM j.source_sha256)
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_verifications v
+          WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
+       )
+     LIMIT 1
+  `);
+  if (eligible.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("Customer testing requires the submitting customer, a completed JIT artifact, 21 passed stage receipts, and no prior independent verification.");
+  }
+  const artifact = eligible[0] as Record<string, unknown>;
+  const grantId = randomUUID();
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+  const issued = issueGuestTestGrantToken({
+    tenantId: principal.tenantId,
+    grantId,
+    jobId: String(artifact.job_id),
+    candidateId: String(artifact.candidate_id),
+    artifactSha256: String(artifact.artifact_sha256),
+    expiresAt: expiresAt.toISOString(),
+  });
+  await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    expired AS (
+      UPDATE solvex_enterprise.guest_test_grants
+         SET status = 'expired'
+       WHERE tenant_id = ${principal.tenantId}
+         AND solution_job_id = ${jobId}::uuid
+         AND status = 'active'
+         AND expires_at <= NOW()
+      RETURNING id
+    ),
+    inserted AS (
+      INSERT INTO solvex_enterprise.guest_test_grants
+        (id, tenant_id, solution_job_id, candidate_id, artifact_sha256,
+         object_key, storage_profile, artifact_format, runtime_policy_sha256,
+         token_sha256, authorized_by, status, max_runs, runs_used, expires_at)
+      SELECT ${grantId}::uuid, j.tenant_id, j.id, c.id, c.candidate_sha256,
+             c.object_key, c.storage_profile, c.artifact_format,
+             c.runtime_policy_sha256, ${issued.tokenHash}, ${principal.userId},
+             'active', 3, 0, ${expiresAt.toISOString()}::timestamptz
+        FROM solvex_enterprise.solution_jobs j
+        JOIN solvex_enterprise.problem_submissions p
+          ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+        JOIN solvex_enterprise.solution_job_jit_candidates c
+          ON c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+         AND c.id = ${artifact.candidate_id}::uuid
+         AND c.candidate_sha256 = ${artifact.artifact_sha256}
+         AND c.source_sha256 = j.source_sha256
+        CROSS JOIN tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${jobId}::uuid
+         AND j.status = 'REVIEW_REQUIRED'
+         AND j.created_by = ${principal.userId}
+         AND p.submitted_by = ${principal.userId}
+         AND c.content_type = 'text/plain'
+         AND c.artifact_format = 'node-esm-default-function-v1'
+         AND EXISTS (
+           SELECT 1 FROM solvex_enterprise.problem_reviews r
+            WHERE r.tenant_id = j.tenant_id AND r.problem_id = j.problem_id
+              AND r.reviewed_by = ${principal.userId}
+              AND r.decision = 'CUSTOMER_ACCEPTED_FOR_TRIAL'
+         )
+         AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+               WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                 AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence s
+            WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+              AND (s.status <> 'PASSED' OR s.source_sha256 IS DISTINCT FROM j.source_sha256)
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_verifications v
+            WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
+         )
+       ON CONFLICT (tenant_id, solution_job_id) WHERE status = 'active' DO NOTHING
+       RETURNING id
+    )
+    SELECT id FROM inserted
+  `);
+  const insertedRows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+    SELECT id FROM solvex_enterprise.guest_test_grants
+     WHERE tenant_id = ${principal.tenantId}
+       AND id = ${grantId}::uuid
+       AND token_sha256 = ${issued.tokenHash}
+  `);
+  if (insertedRows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("An active customer test grant already exists or the job changed before grant issuance.");
+  }
+  return {
+    state: "CUSTOMER_GUEST_TEST_GRANT_CREATED",
+    grantId,
+    jobId: String(artifact.job_id),
+    candidateId: String(artifact.candidate_id),
+    artifactSha256: String(artifact.artifact_sha256),
+    grantToken: issued.token,
+    expiresAt: expiresAt.toISOString(),
+    maxRuns: 3,
+    trialStage: 4,
+    independentVerification: "NOT_PERFORMED",
+    purchaseAuthorized: false,
+    publicationAuthorized: false,
+    releaseAuthorized: false,
+    paymentsEnabled: false,
+    sourceDownloadAllowed: false,
+  };
+}
+
+/** Revoke a customer's own short-lived Stage 4 grant immediately. */
+export async function revokeEnterpriseCustomerGuestTestGrant(
+  principal: { tenantId: string; userId: string },
+  jobId: string,
+  grantId: string,
+) {
+  const sql = await database();
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    revoked AS (
+      UPDATE solvex_enterprise.guest_test_grants g
+         SET status = 'revoked',
+             revoked_at = NOW(),
+             revocation_reason = 'Customer revoked the Stage 4 guest test grant.'
+        FROM solvex_enterprise.solution_jobs j
+        JOIN solvex_enterprise.problem_submissions p
+          ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+        CROSS JOIN tenant_context
+       WHERE g.tenant_id = tenant_context.tenant_id
+         AND g.id = ${grantId}::uuid
+         AND g.solution_job_id = j.id
+         AND j.tenant_id = g.tenant_id
+         AND j.id = ${jobId}::uuid
+         AND g.authorized_by = ${principal.userId}
+         AND p.submitted_by = ${principal.userId}
+         AND g.status = 'active'
+       RETURNING g.id, g.revoked_at
+    )
+    SELECT id, revoked_at FROM revoked
+  `);
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("The guest test grant is not active or does not belong to this submitting customer and job.");
+  }
+  return { grantId: String(rows[0].id), revokedAt: rows[0].revoked_at };
 }
 
 /** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
@@ -435,9 +643,9 @@ function canonicalEvidenceJson(value: unknown): string {
 }
 
 /**
- * Internal verifier input. It contains the persisted stage receipts only; the
- * enterprise source artifact is not currently stored, so this bundle alone is
- * not sufficient to independently verify generated solution code.
+ * Stage 5 verifier input. It binds the exact private source artifact, all 21
+ * persisted enterprise stage receipts, and the successful Stage 4 customer-test
+ * receipt for that same immutable artifact digest.
  */
 export async function getEnterpriseEvidenceBundleForVerifier(
   principal: { tenantId: string },
@@ -453,6 +661,23 @@ export async function getEnterpriseEvidenceBundleForVerifier(
            p.title AS problem_title, p.description AS problem_description,
            p.industry AS problem_industry, p.constraints AS problem_constraints,
            a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
+           candidate.id AS jit_candidate_id,
+           candidate.object_key AS jit_candidate_object_key,
+           candidate.storage_profile AS jit_candidate_storage_profile,
+           candidate.candidate_sha256 AS jit_candidate_sha256,
+           candidate.content_type AS jit_candidate_content_type,
+           candidate.artifact_format AS jit_candidate_artifact_format,
+           candidate.runtime_policy_sha256 AS jit_candidate_policy_sha256,
+           candidate.size_bytes AS jit_candidate_size_bytes,
+           customer_test.id AS customer_test_receipt_id,
+           customer_test.grant_id AS customer_test_grant_id,
+           customer_test.candidate_id AS customer_test_candidate_id,
+           customer_test.guest_run_id AS customer_test_guest_run_id,
+           customer_test.artifact_sha256 AS customer_test_artifact_sha256,
+           customer_test.outcome AS customer_test_outcome,
+           customer_test.passed AS customer_test_passed,
+           customer_test.receipt AS customer_test_receipt,
+           customer_test.created_at AS customer_test_created_at,
            s.stage_number, s.stage_name, s.status, s.duration_ms,
            s.source_sha256 AS stage_source_sha256,
            s.customer_evidence, s.reason, s.recorded_at
@@ -463,6 +688,23 @@ export async function getEnterpriseEvidenceBundleForVerifier(
       JOIN solvex_enterprise.solution_job_artifacts a
         ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
        AND a.artifact_sha256 = j.source_sha256
+      JOIN solvex_enterprise.solution_job_jit_candidates candidate
+        ON candidate.tenant_id = j.tenant_id
+       AND candidate.solution_job_id = j.id
+       AND candidate.source_sha256 = j.source_sha256
+      JOIN LATERAL (
+        SELECT t.id, t.grant_id, t.candidate_id, t.guest_run_id, t.artifact_sha256, t.outcome,
+               t.passed, t.receipt, t.created_at
+          FROM solvex_enterprise.solution_job_customer_test_receipts t
+         WHERE t.tenant_id = j.tenant_id
+           AND t.solution_job_id = j.id
+           AND t.candidate_id = candidate.id
+           AND t.artifact_sha256 = candidate.candidate_sha256
+           AND t.outcome = 'SUCCEEDED'
+           AND t.passed = TRUE
+         ORDER BY t.created_at DESC
+         LIMIT 1
+      ) customer_test ON TRUE
       JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
      WHERE j.tenant_id = tenant_context.tenant_id
@@ -493,6 +735,29 @@ export async function getEnterpriseEvidenceBundleForVerifier(
       artifact_sha256: String(first.artifact_sha256),
       content_type: String(first.content_type),
       size_bytes: Number(first.size_bytes),
+    },
+    jit_candidate: {
+      candidate_id: String(first.jit_candidate_id),
+      object_key: String(first.jit_candidate_object_key),
+      storage_profile: String(first.jit_candidate_storage_profile),
+      artifact_sha256: String(first.jit_candidate_sha256),
+      content_type: String(first.jit_candidate_content_type),
+      artifact_format: String(first.jit_candidate_artifact_format),
+      runtime_policy_sha256: String(first.jit_candidate_policy_sha256),
+      size_bytes: Number(first.jit_candidate_size_bytes),
+    },
+    customer_test: {
+      receipt_id: String(first.customer_test_receipt_id),
+      grant_id: String(first.customer_test_grant_id),
+      candidate_id: String(first.customer_test_candidate_id),
+      guest_run_id: String(first.customer_test_guest_run_id),
+      artifact_sha256: String(first.customer_test_artifact_sha256),
+      outcome: String(first.customer_test_outcome),
+      passed: first.customer_test_passed === true,
+      receipt: first.customer_test_receipt,
+      created_at: first.customer_test_created_at instanceof Date
+        ? first.customer_test_created_at.toISOString()
+        : new Date(String(first.customer_test_created_at)).toISOString(),
     },
     stages: rows.map((row: Record<string, unknown>) => ({
       stage_number: Number(row.stage_number),
@@ -1038,6 +1303,105 @@ export async function storeEnterpriseJobArtifact(
 
 
 /**
+ * Persist the exact Kinetic JIT source as a separate private candidate artifact.
+ * The source/problem evidence artifact remains distinct and is never used as executable input.
+ */
+export async function storeEnterpriseJobJitCandidate(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  content: Uint8Array,
+  expectedCandidateSha256: string,
+) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  const candidateSha256 = createHash("sha256").update(content).digest("hex");
+  if (content.length < 1 || content.length > 192 * 1024 ||
+      !/^[a-f0-9]{64}$/.test(expectedCandidateSha256) ||
+      candidateSha256 !== expectedCandidateSha256) {
+    throw new EnterpriseSolutionJobConflict("JIT candidate bytes do not match the exact Kinetic artifact digest.");
+  }
+  const policySha256 = process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim().toLowerCase() ?? "";
+  if (!/^[a-f0-9]{64}$/.test(policySha256)) {
+    throw new EnterpriseSolutionJobUnavailable("Guest sandbox policy digest is unavailable; JIT candidate persistence is blocked.");
+  }
+  const sql = await database();
+  const eligible = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+    )
+    SELECT j.id
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${claims.job_id}::uuid
+       AND j.status = 'REVIEW_REQUIRED'
+       AND j.worker_id = ${claims.worker_id}
+       AND j.source_sha256 = ${claims.source_sha256}
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+             WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+               AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_jit_candidates c
+          WHERE c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+       )
+  `);
+  if (eligible.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("JIT candidate cannot be persisted outside the completed signed job and its 21 exact stage receipts.");
+  }
+  const metadata = await createS3EnterpriseArtifactStore().put({
+    tenantId: claims.tenant_id,
+    jobId: claims.job_id,
+    content,
+    contentType: "text/plain",
+  });
+  if (metadata.artifactSha256 !== candidateSha256) {
+    throw new EnterpriseSolutionJobConflict("Private JIT candidate storage returned a digest mismatch.");
+  }
+  const candidateId = randomUUID();
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+    ),
+    inserted AS (
+      INSERT INTO solvex_enterprise.solution_job_jit_candidates
+        (id, tenant_id, solution_job_id, source_sha256, candidate_sha256,
+         object_key, storage_profile, content_type, artifact_format,
+         runtime_policy_sha256, size_bytes, created_by)
+      SELECT ${candidateId}::uuid, j.tenant_id, j.id, j.source_sha256,
+             ${candidateSha256}, ${metadata.objectKey}, ${metadata.storageProfile},
+             'text/plain', 'node-esm-default-function-v1', ${policySha256},
+             ${metadata.sizeBytes}, ${claims.worker_id}
+        FROM solvex_enterprise.solution_jobs j
+        CROSS JOIN tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${claims.job_id}::uuid
+         AND j.status = 'REVIEW_REQUIRED'
+         AND j.worker_id = ${claims.worker_id}
+         AND j.source_sha256 = ${claims.source_sha256}
+         AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+               WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                 AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_jit_candidates c
+            WHERE c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+         )
+      RETURNING id
+    )
+    SELECT id FROM inserted
+  `);
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("JIT candidate metadata was not committed under the signed job boundary.");
+  }
+  return {
+    candidateId,
+    candidateSha256,
+    sourceSha256: claims.source_sha256,
+    objectKey: metadata.objectKey,
+    storageProfile: metadata.storageProfile,
+    runtimePolicySha256: policySha256,
+    sizeBytes: metadata.sizeBytes,
+  };
+}
+
+/**
  * Fetches the exact immutable solution bytes for independent inspection.
  * A metadata-only bundle is not a verification input: the verifier must receive
  * these bytes and recompute the digest itself before evaluating the solution.
@@ -1073,12 +1437,33 @@ export async function getEnterpriseSourceArtifactForVerifier(
     artifactSha256: artifact.artifact_sha256,
     sizeBytes: artifact.size_bytes,
   });
+  const jitCandidate = bundle.jit_candidate;
+  if (jitCandidate.content_type !== "text/plain" ||
+      jitCandidate.artifact_format !== "node-esm-default-function-v1" ||
+      !/^[a-f0-9]{64}$/.test(jitCandidate.runtime_policy_sha256)) {
+    throw new EnterpriseSolutionJobConflict("Stage 5 candidate metadata is not an approved executable artifact format.");
+  }
+  const jitCandidateBytes = await createS3EnterpriseArtifactStore().get({
+    tenantId: bundle.tenant_id,
+    objectKey: jitCandidate.object_key,
+    expectedSha256: jitCandidate.artifact_sha256,
+  });
+  const actualCandidateSha256 = createHash("sha256").update(jitCandidateBytes).digest("hex");
+  if (jitCandidateBytes.length !== jitCandidate.size_bytes ||
+      actualCandidateSha256 !== jitCandidate.artifact_sha256 ||
+      bundle.customer_test.artifact_sha256 !== actualCandidateSha256 ||
+      bundle.customer_test.candidate_id !== jitCandidate.candidate_id) {
+    throw new EnterpriseSolutionJobConflict("Stage 5 candidate bytes do not match the exact artifact tested in Stage 4.");
+  }
   return {
     bundle,
     evidenceBundleSha256,
     sourceArtifact: bytes,
     sourceSha256: actualSha256,
     sourceSizeBytes: bytes.length,
+    jitCandidate: jitCandidateBytes,
+    jitCandidateSha256: actualCandidateSha256,
+    jitCandidateSizeBytes: jitCandidateBytes.length,
     verificationInputComplete: true as const,
   };
 }
