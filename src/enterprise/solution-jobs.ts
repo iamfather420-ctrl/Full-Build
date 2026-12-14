@@ -43,6 +43,25 @@ export class EnterpriseSolutionJobUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "EnterpriseSolutionJobUnavailable"; }
 }
 
+async function guestRunnerExecutionVerified(): Promise<boolean> {
+  if (process.env.SOLVEX_GUEST_EXECUTION_ENABLED !== "true") return false;
+  const configuredUrl = process.env.SOLVEX_GUEST_RUNNER_URL?.trim() ?? "";
+  if (!configuredUrl) return false;
+  try {
+    const base = new URL(configuredUrl);
+    const response = await fetch(new URL("/healthz", base), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    const health = await response.json().catch(() => null) as Record<string, unknown> | null;
+    return response.status === 200 && health?.status === "execution_verified" &&
+      health.readiness === "EXECUTION_VERIFIED" && health.executionProbe === "PASS" &&
+      Array.isArray(health.missing) && health.missing.length === 0;
+  } catch {
+    return false;
+  }
+}
+
 async function database(scope: "runtime" | "worker" = "runtime") {
   const url = scope === "worker"
     ? process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL
@@ -357,9 +376,10 @@ export async function getEnterpriseSolutionJob(
      GROUP BY j.id, jit_candidate.id, jit_candidate.candidate_sha256, jit_candidate.artifact_format
   `);
   const job = rows[0] ?? null;
+  const guestTestAvailable = job ? await guestRunnerExecutionVerified() : false;
   return job ? {
     ...job,
-    guest_test_available: process.env.SOLVEX_GUEST_EXECUTION_ENABLED === "true",
+    guest_test_available: guestTestAvailable,
   } : null;
 }
 
@@ -368,8 +388,8 @@ export async function createEnterpriseCustomerGuestTestGrant(
   principal: { tenantId: string; userId: string },
   jobId: string,
 ) {
-  if (process.env.SOLVEX_GUEST_EXECUTION_ENABLED !== "true") {
-    throw new EnterpriseSolutionJobUnavailable("Guest execution is not enabled; no customer test grant will be issued.");
+  if (!await guestRunnerExecutionVerified()) {
+    throw new EnterpriseSolutionJobUnavailable("Guest runner is not EXECUTION_VERIFIED with executionProbe PASS; no customer test grant will be issued.");
   }
   const policySha256 = process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim().toLowerCase() ?? "";
   if (!/^[a-f0-9]{64}$/.test(policySha256)) {
