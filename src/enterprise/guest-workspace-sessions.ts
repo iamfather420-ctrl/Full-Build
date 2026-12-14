@@ -54,11 +54,11 @@ export function validateGuestWorkspaceProblem(value: unknown): GuestWorkspacePro
   const description = typeof body.description === "string" ? body.description.trim() : "";
   const rawConstraints = body.constraints === undefined ? [] : body.constraints;
   if (title.length < 1 || title.length > 160) throw new TypeError("Title must be 1–160 characters.");
-  if (industry.length < 1 || industry.length > 120) throw new TypeError("Industry must be 1–120 characters.");
-  if (description.length < 20 || description.length > 20000) throw new TypeError("Description must be 20–20,000 characters.");
-  if (!Array.isArray(rawConstraints) || rawConstraints.length > 40 ||
+  if (industry.length < 1 || industry.length > 80) throw new TypeError("Industry must be 1–120 characters.");
+  if (description.length < 20 || description.length > 12000) throw new TypeError("Description must be 20–20,000 characters.");
+  if (!Array.isArray(rawConstraints) || rawConstraints.length > 16 ||
       rawConstraints.some(item => typeof item !== "string" || item.trim().length < 1 || item.trim().length > 300)) {
-    throw new TypeError("Constraints must contain at most 40 strings of 1–300 characters.");
+    throw new TypeError("Constraints must contain at most 16 strings of 1–300 characters.");
   }
   return { title, industry, description, constraints: rawConstraints.map(item => item.trim()) };
 }
