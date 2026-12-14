@@ -4,6 +4,7 @@ import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
 import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest-runner-dispatch.js";
 import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
+import { withTenantContext } from "../../../../src/enterprise/tenant-context.js";
 
 type GuestVisitor = { id: string; tenant_id: string; expires_at: string };
 type CatalogBinding = {
@@ -111,7 +112,7 @@ async function approvedCustomerGrant(
   claims: ReturnType<typeof parseGuestTestGrantToken>["claims"],
   tokenHash: string,
 ): Promise<CatalogBinding | null> {
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenantId}, true) AS tenant_id
     )
@@ -171,7 +172,7 @@ async function persistCustomerTestReceipt(
   outcome: "SUCCEEDED" | "FAILED" | "BLOCKED",
 ): Promise<void> {
   if (!binding.grant_id || !binding.solution_job_id) return;
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)
     ),
@@ -195,7 +196,7 @@ async function persistCustomerTestReceipt(
 }
 
 async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string, receipt: Record<string, unknown>, status: "succeeded" | "failed" | "blocked"): Promise<void> {
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${tenantId}, true)
     ),
@@ -260,7 +261,7 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
     const expiry = new Date(Math.min(Date.now() + 15 * 60 * 1000, Date.parse(visitor.expires_at), grantExpiry));
     const tokenHash = sha256(`${visitor.id}:${sessionId}:${binding.product_id}`);
     const rows = grantClaims && binding.grant_id && binding.solution_job_id
-      ? await sql`
+      ? await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`
           WITH tenant_context AS MATERIALIZED (
             SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
           ),
@@ -282,7 +283,7 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
           )
           SELECT id, expires_at, max_runs FROM inserted
         `
-      : await sql`
+      : await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`
           WITH tenant_context AS MATERIALIZED (
             SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
           ),
@@ -381,7 +382,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
   const runId = randomUUID();
   let binding: CatalogBinding | null = null;
   try {
-    const rows = await sql`
+    const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`
       WITH tenant_context AS MATERIALIZED (
         SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
       ),
@@ -459,7 +460,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
     };
 
     if (binding.grant_id && binding.solution_job_id && binding.grant_token_sha256) {
-      const reserved = await sql`
+      const reserved = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)`, sql`
         WITH tenant_context AS MATERIALIZED (
           SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)
         ),
