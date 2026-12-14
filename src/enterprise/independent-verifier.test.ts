@@ -15,6 +15,27 @@ function fixture() {
     source_sha256: sourceSha,
     problem: { title: "Test problem", description: "A sufficiently detailed test problem", industry: "test", constraints: [] },
     artifact: { object_key: "tenant-a/job/source.json", storage_profile: "private", artifact_sha256: sourceSha, content_type: "application/json", size_bytes: artifact.length },
+    customer_test: {
+      receipt_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      grant_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      guest_run_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      artifact_sha256: sourceSha,
+      outcome: "SUCCEEDED",
+      passed: true,
+      receipt: {
+        solutionJobId: "123e4567-e89b-42d3-a456-426614174000",
+        grantId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        trialStage: 4,
+        artifactSha256: sourceSha,
+        passed: true,
+        status: "SUCCEEDED",
+        independentVerification: "NOT_PERFORMED",
+        purchaseAuthorized: false,
+        releaseAuthorized: false,
+        sourceDownloadAllowed: false,
+      },
+      created_at: "2026-12-03T00:00:00.000Z",
+    },
     stages: Array.from({ length: 21 }, (_, i) => ({
       stage_number: i + 1, stage_name: `stage-${i + 1}`, status: "PASSED",
       duration_ms: 1, source_sha256: sourceSha, customer_evidence: {}, reason: null,
@@ -61,9 +82,20 @@ test("independent verifier recomputes bundle and artifact digests but never upgr
   assert.equal(result.factual_verdict, "UNVERIFIED");
   assert.equal(result.release_authorization, "BLOCKED");
   assert.equal(result.attestation, "NOT_ISSUED");
+  assert.equal(result.checks.customer_stage4_test, "PASSED");
   assert.equal(result.checks.ordered_stage_receipts, "PASSED");
   assert.equal(result.checks.first_party_engine_evidence, "PASSED");
   assert.equal(result.checks.independent_customer_evidence, "NOT_RUN");
+});
+
+test("independent verifier requires Stage 4 receipt to match the exact Stage 5 artifact digest", () => {
+  const input = fixture();
+  input.bundle.customer_test.receipt.artifactSha256 = "0".repeat(64);
+  input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.customer_stage4_test, "FAILED");
+  assert.ok(result.blockers.includes("CUSTOMER_STAGE4_TEST_RECEIPT_INVALID_OR_ARTIFACT_MISMATCH"));
 });
 
 test("independent verifier blocks a modified first-party engine receipt", () => {
