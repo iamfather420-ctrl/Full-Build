@@ -35,6 +35,7 @@ export interface IndependentVerifierAssessment {
   verifier_id: string;
   job_id?: string;
   source_sha256?: string;
+  jit_candidate_sha256?: string;
   evidence_bundle_sha256?: string;
   blockers: string[];
   checks: Record<string, "PASSED" | "FAILED" | "NOT_RUN">;
