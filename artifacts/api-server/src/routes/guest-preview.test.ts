@@ -4,6 +4,9 @@ import express from "express";
 import test from "node:test";
 import guestPreviewRouter, { isGuestRunnerExecutionVerified, parseGuestVisitorResponse, validateGuestTestInput } from "./guest-preview.js";
 import { issueGuestTestGrantToken, parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
+import {
+  issueGuestWorkspaceToken, parseGuestWorkspaceToken, validateGuestWorkspaceProblem,
+} from "../../../../src/enterprise/guest-workspace-sessions.js";
 
 test("accepts only a complete, unexpired Neon guest visitor receipt", () => {
   const visitor = parseGuestVisitorResponse([{
@@ -112,4 +115,33 @@ test("requires an execution-verified remote sandbox before guest runs can be que
   assert.equal(isGuestRunnerExecutionVerified(200, { ...ready, executionProbe: "BLOCKED" }), false);
   assert.equal(isGuestRunnerExecutionVerified(200, { ...ready, missing: ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"] }), false);
   assert.equal(isGuestRunnerExecutionVerified(200, { status: "configured_sandbox_image_available", readiness: "NOT_EXECUTION_VERIFIED" }), false);
+});
+
+test("anonymous guest workspace token is opaque, short-lived, and database-bound by its hash", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const tenantId = "guest:22222222-2222-4222-8222-222222222222";
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const issued = issueGuestWorkspaceToken({ v: 1, id, tenantId, expiresAt });
+  const parsed = parseGuestWorkspaceToken(issued.token);
+  assert.equal(parsed.claims.id, id);
+  assert.equal(parsed.claims.tenantId, tenantId);
+  assert.equal(parsed.tokenSha256, issued.tokenSha256);
+  assert.notEqual(parseGuestWorkspaceToken(issued.token + "x").tokenSha256, issued.tokenSha256);
+  assert.throws(() => parseGuestWorkspaceToken("not-a-session"));
+  assert.throws(() => issueGuestWorkspaceToken({ v: 1, id, tenantId, expiresAt: new Date(Date.now() - 1000).toISOString() }));
+});
+
+test("anonymous guest problem input enforces the existing problem intake limits", () => {
+  const value = validateGuestWorkspaceProblem({
+    title: "Invoice reconciliation",
+    industry: "Finance",
+    description: "Reconcile incoming invoices against purchase orders.",
+    constraints: ["No production writes", "Keep existing ERP integration"],
+  });
+  assert.equal(value.title, "Invoice reconciliation");
+  assert.equal(value.constraints.length, 2);
+  assert.throws(() => validateGuestWorkspaceProblem({ title: "", industry: "Finance", description: "too short" }));
+  assert.throws(() => validateGuestWorkspaceProblem({
+    title: "Invoice reconciliation", industry: "Finance", description: "x".repeat(20001),
+  }));
 });
