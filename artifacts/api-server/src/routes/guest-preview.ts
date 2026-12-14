@@ -455,6 +455,66 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asyn
   }
 });
 
+export function buildGuestJobDiagnostics(job: unknown): Record<string, unknown> {
+  if (!job || typeof job !== "object" || Array.isArray(job)) {
+    return { state: "JOB_DIAGNOSTICS_UNAVAILABLE", stageCount: 21, releaseAuthorized: false };
+  }
+  const value = job as Record<string, unknown>;
+  const rawStages = Array.isArray(value.stages) ? value.stages : [];
+  const stages = rawStages.filter((item): item is Record<string, unknown> =>
+    Boolean(item) && typeof item === "object" && !Array.isArray(item));
+  const count = (status: string) => stages.filter(stage => stage.status === status).length;
+  const firstUnfinished = stages.find(stage => ["BLOCKED", "FAILED", "RUNNING"].includes(String(stage.status)));
+  let failure: Record<string, unknown> | null = null;
+  if (firstUnfinished) {
+    const evidence = firstUnfinished.customer_evidence && typeof firstUnfinished.customer_evidence === "object"
+      ? firstUnfinished.customer_evidence as Record<string, unknown> : {};
+    const stageNumber = Number(firstUnfinished.stage_number);
+    const errorCode = typeof evidence.solver_error_code === "string" && /^[A-Z0-9_]{3,80}$/.test(evidence.solver_error_code)
+      ? evidence.solver_error_code
+      : stageNumber === 11 && String(firstUnfinished.reason ?? "").toLowerCase().includes("z3")
+        ? "Z3_EXECUTION_ERROR_UNCLASSIFIED" : "STAGE_EXECUTION_BLOCKED";
+    failure = {
+      stageNumber,
+      stageName: typeof firstUnfinished.stage_name === "string" ? firstUnfinished.stage_name : `Stage ${stageNumber}`,
+      status: String(firstUnfinished.status),
+      errorCode,
+      errorCategory: typeof evidence.solver_error_category === "string" ? evidence.solver_error_category : "EXECUTION",
+      retryable: evidence.solver_retryable === true,
+      message: typeof evidence.diagnostic_message === "string"
+        ? evidence.diagnostic_message.slice(0, 240)
+        : stageNumber === 11
+          ? "The formal solver did not complete. No proof was accepted; later stages were not executed."
+          : typeof firstUnfinished.reason === "string"
+            ? firstUnfinished.reason.slice(0, 240)
+            : "This stage did not complete. Later stages were not executed.",
+    };
+  }
+  const nextStage = firstUnfinished ? Number(firstUnfinished.stage_number) : count("PASSED") + 1;
+  return {
+    state: firstUnfinished ? "EXECUTION_INTERRUPTED" : count("PASSED") === 21 ? "ALL_STAGES_PASSED" : "EXECUTION_IN_PROGRESS",
+    jobStatus: typeof value.status === "string" ? value.status : "UNKNOWN",
+    stageCount: 21,
+    passedStages: count("PASSED"),
+    failedStages: count("FAILED"),
+    blockedStages: count("BLOCKED"),
+    runningStages: count("RUNNING"),
+    notStartedStages: count("NOT_STARTED"),
+    firstUnfinishedStage: Number.isInteger(nextStage) && nextStage >= 1 && nextStage <= 21 ? nextStage : null,
+    failure,
+    recovery: {
+      state: "PRESERVED_NO_AUTOMATIC_RETRY",
+      resumeFromStage: Number.isInteger(nextStage) && nextStage >= 1 && nextStage <= 21 ? nextStage : null,
+      priorPassedStagesPreserved: true,
+      automaticRetry: false,
+      operatorRecoveryRequired: true,
+    },
+    businessClaimProven: false,
+    purchaseAuthorized: false,
+    releaseAuthorized: false,
+  };
+}
+
 router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemId", async (req, res) => {
   try {
     const { visitor } = await guestVisitor(req);
@@ -485,6 +545,7 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:probl
         jitCandidateSha256: job.jit_candidate_sha256 ?? null,
         jitCandidateFormat: job.jit_candidate_format ?? null,
         stages: job.stages, guestTestAvailable: job.guest_test_available === true,
+        diagnostics: buildGuestJobDiagnostics(job),
       } : null,
       purchaseAuthorized: false, publicationAuthorized: false, releaseAuthorized: false,
     });
