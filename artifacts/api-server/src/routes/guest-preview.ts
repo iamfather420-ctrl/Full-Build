@@ -6,6 +6,24 @@ import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest
 import { executeQuickJsGuestArtifact } from "../../../../src/security/QuickJsGuestSandbox.js";
 import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
 import { withTenantContext } from "../../../../src/enterprise/tenant-context.js";
+import {
+  createGuestWorkspaceSession, resolveGuestWorkspaceSession, reserveGuestWorkspaceSubmission,
+} from "../../../../src/enterprise/guest-workspace-sessions.js";
+import {
+  createEnterpriseProblem, validateEnterpriseProblem, listEnterpriseProblems,
+  EnterprisePersistenceUnavailable,
+} from "../../../../src/enterprise/persistence.js";
+import {
+  authorizeEnterpriseCustomerTrial, createEnterpriseSolutionJob, getEnterpriseSolutionJob,
+  loadEnterpriseWorkItem, reserveEnterpriseSolutionJobDispatch, blockEnterpriseSolutionJobDispatch,
+  createEnterpriseCustomerGuestTestGrant, getEnterpriseCustomerEvidence, recordEnterpriseIntegrityAssessment, recordEnterpriseVerifierAttestation, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
+} from "../../../../src/enterprise/solution-jobs.js";
+import {
+  probeEnterpriseWorkerReadiness, dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError,
+} from "../../../../src/enterprise/worker.js";
+import { createEnterpriseWorkerDispatchToken } from "../../../../src/enterprise/worker-dispatch-issuer.js";
+import { requestIndependentIntegrityAssessment, enterpriseVerifierTrust, mayRequestIndependentAssessment } from "../../../../src/enterprise/http.js";
+import { verifyEnterpriseVerifierAttestation } from "../../../../src/enterprise/verifier-boundary.js";
 
 type GuestVisitor = { id: string; tenant_id: string; expires_at: string };
 type CatalogBinding = {
@@ -77,6 +95,11 @@ export function parseGuestVisitorResponse(value: unknown): GuestVisitor {
 }
 async function guestVisitor(req: Request): Promise<{ token: string; visitor: GuestVisitor }> {
   const token = req.header("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
+  if (token.startsWith("sgw1.")) {
+    const sql = await enterpriseSql();
+    const session = await resolveGuestWorkspaceSession(sql, token);
+    return { token, visitor: session };
+  }
   if (token.length < 100 || token.length > 8192) throw new Error("GUEST_IDENTITY_REQUIRED");
   const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\/$/, "");
   const response = await fetch(`${base}/rpc/register_guest_visitor`, {
@@ -222,6 +245,391 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
   const resultRows = rows as unknown as Record<string, unknown>[];
   if (resultRows.length !== 1) throw new Error("GUEST_RUN_RECEIPT_PERSISTENCE_FAILED");
 }
+
+router.post("/kinetic/guest-preview/workspace-sessions", async (_req, res) => {
+  try {
+    const sql = await enterpriseSql();
+    const created = await createGuestWorkspaceSession(sql);
+    json(res, 201, {
+      state: "ANONYMOUS_WORKSPACE_SESSION_CREATED",
+      sessionId: created.session.id,
+      sessionToken: created.token,
+      expiresAt: created.session.expires_at,
+      accountRequired: false,
+      identityCreated: false,
+      purchaseAuthorized: false,
+      releaseAuthorized: false,
+    });
+  } catch (error) {
+    console.error("[GUEST-WORKSPACE] session creation unavailable", {
+      reason: error instanceof Error ? error.message : "unknown",
+    });
+    json(res, 503, { state: "ANONYMOUS_WORKSPACE_SESSION_UNAVAILABLE", accountRequired: false, releaseAuthorized: false });
+  }
+});
+
+async function startGuestCustomerTrial(
+  principal: { tenantId: string; userId: string },
+  problemId: string,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const readiness = await probeEnterpriseWorkerReadiness();
+  if (readiness.status !== "CONFIGURED") {
+    return { status: 503, body: {
+      state: "CUSTOMER_TRIAL_WORKER_NOT_READY", problemId,
+      workerState: readiness.state, workerMissing: readiness.missing,
+      trialAuthorized: false, productionReleaseAuthorized: false, deliveryAuthorized: false,
+    } };
+  }
+  await authorizeEnterpriseCustomerTrial(principal, problemId);
+  const job = await createEnterpriseSolutionJob(principal, problemId);
+  if (job.status !== "QUEUED") {
+    return { status: 200, body: {
+      state: "CUSTOMER_TRIAL_ALREADY_ACTIVE", problemId, jobId: String(job.id),
+      jobStatus: String(job.status), trialScope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+      productionReleaseAuthorized: false, publicationAuthorized: false,
+      deliveryAuthorized: false, paymentsEnabled: false,
+    } };
+  }
+  const workItem = await loadEnterpriseWorkItem({ tenantId: principal.tenantId }, String(job.id), "runtime");
+  if (!workItem) {
+    return { status: 503, body: {
+      state: "CUSTOMER_TRIAL_QUEUED_WORK_ITEM_UNAVAILABLE", problemId,
+      jobId: String(job.id), productionReleaseAuthorized: false, deliveryAuthorized: false,
+    } };
+  }
+  const dispatch = createEnterpriseWorkerDispatchToken({
+    tenantId: principal.tenantId,
+    jobId: String(job.id),
+    workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
+  });
+  await reserveEnterpriseSolutionJobDispatch({
+    tenantId: principal.tenantId, jobId: String(job.id),
+    workerId: dispatch.claims.worker_id, workerProfile: dispatch.claims.worker_profile,
+    sourceSha256: dispatch.claims.source_sha256,
+  });
+  void dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id)).catch(async error => {
+    const failure = error instanceof EnterpriseRemoteWorkerDispatchError
+      ? { workerStatus: error.status, workerState: error.state, workerFailureStage: error.failureStage }
+      : { workerState: "WORKER_DISPATCH_UNCONFIRMED" };
+    console.error("[GUEST-WORKSPACE] enterprise worker dispatch failed", { ...failure, jobId: job.id });
+    try {
+      await blockEnterpriseSolutionJobDispatch({
+        tenantId: principal.tenantId, jobId: String(job.id),
+        workerId: dispatch.claims.worker_id, sourceSha256: dispatch.claims.source_sha256,
+      });
+    } catch (blockError) {
+      console.error("[GUEST-WORKSPACE] could not persist worker dispatch block", {
+        jobId: job.id, reason: blockError instanceof Error ? blockError.message : "unknown",
+      });
+    }
+  });
+  return { status: 202, body: {
+    state: "CUSTOMER_TRIAL_DISPATCHED", problemId, jobId: String(job.id),
+    jobStatus: "RUNNING", workerDispatch: "ACCEPTED_FOR_EXECUTION",
+    pipelineStagesInitialized: job.initialized_stages,
+    trialScope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+    productionReleaseAuthorized: false, publicationAuthorized: false,
+    deliveryAuthorized: false, paymentsEnabled: false,
+  } };
+}
+
+function guestPrincipal(visitor: GuestVisitor): { tenantId: string; userId: string } {
+  // This actor reference is derived from the short-lived session, not a user account or login.
+  return { tenantId: visitor.tenant_id, userId: `guest-session:${visitor.id}` };
+}
+
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/catalog", async (req, res) => {
+  let visitor: GuestVisitor;
+  try {
+    visitor = (await guestVisitor(req)).visitor;
+  } catch {
+    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED", solutions: [] });
+    return;
+  }
+  if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id) {
+    json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND" });
+    return;
+  }
+  try {
+    const sql = await enterpriseSql();
+    const rows = await sql`
+      SELECT p.id::text AS "productId", p.sku, p.name
+        FROM solvex_enterprise.guest_test_catalog_bindings c
+        JOIN storefront.products p ON p.id = c.product_id
+       WHERE c.approval_status = 'approved'
+         AND c.revoked_at IS NULL
+         AND p.is_active = TRUE
+       ORDER BY p.name ASC
+       LIMIT 50
+    `;
+    json(res, 200, {
+      state: "APPROVED_GUEST_TEST_CATALOG",
+      solutions: rows.map(row => ({
+        productId: String(row.productId),
+        sku: String(row.sku),
+        name: String(row.name),
+      })),
+      accountRequired: false,
+      purchaseAuthorized: false,
+      releaseAuthorized: false,
+    });
+  } catch {
+    json(res, 503, { state: "GUEST_TEST_CATALOG_UNAVAILABLE", solutions: [] });
+  }
+});
+
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", async (req, res) => {
+  let visitor: GuestVisitor;
+  let sql: SqlClient;
+  try {
+    visitor = (await guestVisitor(req)).visitor;
+    sql = await enterpriseSql();
+  } catch {
+    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED", releaseAuthorized: false });
+    return;
+  }
+  if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id) {
+    json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND", releaseAuthorized: false });
+    return;
+  }
+  let input: ReturnType<typeof validateEnterpriseProblem>;
+  try { input = validateEnterpriseProblem(req.body); }
+  catch (error) {
+    json(res, 400, { state: "INVALID_GUEST_PROBLEM", reason: error instanceof Error ? error.message : "INVALID_REQUEST" });
+    return;
+  }
+  const principal = guestPrincipal(visitor);
+  try {
+    await reserveGuestWorkspaceSubmission(sql, visitor);
+    const problem = await createEnterpriseProblem(principal, input);
+    let trial: { status: number; body: Record<string, unknown> };
+    try {
+      trial = await startGuestCustomerTrial(principal, problem.id);
+    } catch (error) {
+      const conflict = error instanceof EnterpriseSolutionJobConflict;
+      const unavailable = error instanceof EnterpriseSolutionJobUnavailable || error instanceof EnterprisePersistenceUnavailable;
+      trial = { status: conflict ? 409 : 503, body: {
+        state: conflict ? "CUSTOMER_TRIAL_NOT_STARTED" : unavailable ? "CUSTOMER_TRIAL_BLOCKED" : "CUSTOMER_TRIAL_NOT_CONFIRMED",
+        problemId: problem.id,
+        reason: error instanceof Error ? error.message : "CUSTOMER_TRIAL_NOT_CONFIRMED",
+        productionReleaseAuthorized: false,
+      } };
+    }
+    json(res, trial.status, {
+      ...trial.body,
+      problem: {
+        id: problem.id, title: problem.title, industry: problem.industry,
+        status: problem.status, createdAt: problem.created_at,
+      },
+      accountRequired: false, identityCreated: false,
+      purchaseAuthorized: false, releaseAuthorized: false,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "GUEST_PROBLEM_PERSISTENCE_FAILED";
+    const limited = message.includes("LIMIT") || message.includes("EXPIRED");
+    json(res, limited ? 429 : 503, {
+      state: limited ? "GUEST_WORKSPACE_LIMIT_REACHED" : "GUEST_PROBLEM_PERSISTENCE_BLOCKED",
+      reason: message, releaseAuthorized: false,
+    });
+  }
+});
+
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id) {
+      json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND" });
+      return;
+    }
+    const problems = await listEnterpriseProblems(guestPrincipal(visitor), 20);
+    json(res, 200, {
+      state: "GUEST_WORKSPACE_PROBLEM_HISTORY",
+      problems: problems.map(problem => ({
+        id: problem.id, title: problem.title, industry: problem.industry,
+        status: problem.status, createdAt: problem.created_at,
+        jobId: problem.solution_job_id ?? null, jobStatus: problem.solution_job_status ?? null,
+      })),
+    });
+  } catch {
+    json(res, 503, { state: "GUEST_WORKSPACE_PROBLEM_HISTORY_UNAVAILABLE" });
+  }
+});
+
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemId", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.problemId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const problems = await listEnterpriseProblems(principal, 20);
+    const problem = problems.find(item => item.id === req.params.problemId);
+    if (!problem) {
+      json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
+      return;
+    }
+    const job = problem.solution_job_id
+      ? await getEnterpriseSolutionJob({ tenantId: visitor.tenant_id }, problem.solution_job_id)
+      : null;
+    json(res, 200, {
+      state: "GUEST_WORKSPACE_PROBLEM_READBACK",
+      problem: {
+        id: problem.id, title: problem.title, industry: problem.industry,
+        status: problem.status, createdAt: problem.created_at,
+      },
+      job: job ? {
+        id: String(job.id), status: String(job.status),
+        sourceSha256: job.source_sha256 ?? null,
+        jitCandidateId: job.jit_candidate_id ?? null,
+        jitCandidateSha256: job.jit_candidate_sha256 ?? null,
+        jitCandidateFormat: job.jit_candidate_format ?? null,
+        stages: job.stages, guestTestAvailable: job.guest_test_available === true,
+      } : null,
+      purchaseAuthorized: false, publicationAuthorized: false, releaseAuthorized: false,
+    });
+  } catch {
+    json(res, 503, { state: "GUEST_WORKSPACE_READBACK_UNAVAILABLE" });
+  }
+});
+
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemId/customer-trial", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.problemId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const problems = await listEnterpriseProblems(principal, 20);
+    if (!problems.some(item => item.id === req.params.problemId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
+      return;
+    }
+    const trial = await startGuestCustomerTrial(principal, req.params.problemId);
+    json(res, trial.status, { ...trial.body, accountRequired: false, releaseAuthorized: false });
+  } catch (error) {
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    json(res, conflict ? 409 : 503, {
+      state: conflict ? "CUSTOMER_TRIAL_NOT_STARTED" : "CUSTOMER_TRIAL_BLOCKED",
+      reason: error instanceof Error ? error.message : "CUSTOMER_TRIAL_NOT_CONFIRMED",
+      releaseAuthorized: false,
+    });
+  }
+});
+
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/guest-test-grants", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const problems = await listEnterpriseProblems(principal, 20);
+    if (!problems.some(item => item.solution_job_id === req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const grant = await createEnterpriseCustomerGuestTestGrant(principal, req.params.jobId);
+    json(res, 201, { ...grant, accountRequired: false });
+  } catch (error) {
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    json(res, conflict ? 409 : 503, {
+      state: conflict ? "CUSTOMER_GUEST_TEST_GRANT_BLOCKED" : "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE",
+      reason: error instanceof Error ? error.message : "GUEST_TEST_GRANT_NOT_CONFIRMED",
+      releaseAuthorized: false,
+    });
+  }
+});
+
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/customer-evidence", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const problems = await listEnterpriseProblems(principal, 20);
+    if (!problems.some(item => item.solution_job_id === req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const evidence = await getEnterpriseCustomerEvidence({ tenantId: visitor.tenant_id }, req.params.jobId);
+    if (!evidence) {
+      json(res, 409, {
+        state: "CUSTOMER_EVIDENCE_NOT_RELEASED",
+        required: ["PERSISTED_SOURCE_ARTIFACT", "INDEPENDENT_VERIFIER_ATTESTATION", "HUMAN_REVIEW_ACCEPTED", "ALL_21_STAGE_RECEIPTS_PASSED"],
+        publicationAuthorized: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
+    json(res, 200, evidence);
+  } catch (error) {
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    json(res, conflict ? 409 : 503, {
+      state: conflict ? "CUSTOMER_EVIDENCE_NOT_RELEASED" : "CUSTOMER_EVIDENCE_READ_NOT_CONFIRMED",
+      reason: error instanceof Error ? error.message : "unknown",
+      publicationAuthorized: false,
+      releaseAuthorized: false,
+    });
+  }
+});
+
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/independent-assessment", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND", releaseAuthorization: "BLOCKED" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const job = await getEnterpriseSolutionJob({ tenantId: visitor.tenant_id }, req.params.jobId);
+    if (!job || !mayRequestIndependentAssessment("CUSTOMER", principal.userId, String(job.created_by ?? ""))) {
+      json(res, 403, { state: "CUSTOMER_JOB_OWNERSHIP_REQUIRED", releaseAuthorization: "BLOCKED" });
+      return;
+    }
+    const verifierResult = await requestIndependentIntegrityAssessment({
+      ...principal,
+      role: "CUSTOMER",
+    }, req.params.jobId);
+    const persistence = await recordEnterpriseIntegrityAssessment({
+      tenantId: principal.tenantId,
+      jobId: req.params.jobId,
+      assessment: verifierResult.assessment as Parameters<typeof recordEnterpriseIntegrityAssessment>[0]["assessment"],
+    });
+    let signedVerification: Record<string, unknown> = {
+      status: "NOT_ISSUED",
+      reason: verifierResult.signingStatus,
+    };
+    if (verifierResult.signedAttestationToken) {
+      const verified = await verifyEnterpriseVerifierAttestation(
+        verifierResult.signedAttestationToken,
+        await enterpriseVerifierTrust(),
+      );
+      const signedRecord = await recordEnterpriseVerifierAttestation(verified);
+      signedVerification = { status: "PERSISTED", id: signedRecord.id, verdict: signedRecord.verdict };
+    }
+    json(res, 200, {
+      state: "INDEPENDENT_INTEGRITY_ASSESSMENT_COMPLETE",
+      assessment: verifierResult.assessment,
+      persistence: { status: "PERSISTED", id: persistence.id },
+      signedVerification,
+      factualVerification: "UNVERIFIED",
+      releaseAuthorization: "BLOCKED",
+      productionSignature: signedVerification.status === "PERSISTED" ? "INTEGRITY_ATTESTATION_ISSUED" : "NOT_ISSUED",
+    });
+  } catch (error) {
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    json(res, conflict ? 409 : 503, {
+      state: conflict ? "INDEPENDENT_ASSESSMENT_INPUT_INCOMPLETE" : "INDEPENDENT_ASSESSMENT_BLOCKED",
+      reason: error instanceof Error ? error.message : "INDEPENDENT_ASSESSMENT_NOT_CONFIRMED",
+      releaseAuthorization: "BLOCKED",
+    });
+  }
+});
 
 router.post("/kinetic/guest-preview/identity", async (req, res) => {
   try {

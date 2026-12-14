@@ -30,6 +30,7 @@ END $$;
 \i packages/db/migrations/0012_guest_pre_purchase_isolation.sql
 \i packages/db/migrations/0013_guest_runner_dispatch_nonce.sql
 \i packages/db/migrations/0014_guest_runner_least_privilege.sql
+\i packages/db/migrations/0019_anonymous_guest_workspace.sql
 
 -- Reproduce the legacy production default ACL before creating the mesh tables.
 -- Migration 010 must revoke this from every service role.
@@ -63,7 +64,8 @@ DECLARE
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
-    'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs'
+    'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs',
+    'guest_workspace_sessions'
   ];
   role_name TEXT;
 BEGIN
@@ -236,7 +238,11 @@ BEGIN
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_stage_evidence','tenant_id','UPDATE')
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_stage_evidence','solution_job_id','UPDATE')
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','object_key','UPDATE')
-     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','verdict','UPDATE') THEN
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','verdict','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','submission_count','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','last_seen_at','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','tenant_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','token_sha256','UPDATE') THEN
     RAISE EXCEPTION 'Runtime column-level UPDATE grants are missing or overbroad.';
   END IF;
 
@@ -255,6 +261,7 @@ BEGIN
           OR (table_name = 'business_node_messages' AND column_name IN ('delivered_at'))
           OR (table_name = 'guest_test_sessions' AND column_name IN ('status','runs_used','revoked_at'))
           OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt'))
+          OR (table_name = 'guest_workspace_sessions' AND column_name IN ('submission_count','last_seen_at'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
@@ -289,7 +296,9 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','INSERT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','INSERT') THEN
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','INSERT') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
 END $$;

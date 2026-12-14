@@ -4,6 +4,9 @@ import express from "express";
 import test from "node:test";
 import guestPreviewRouter, { isGuestRunnerExecutionVerified, parseGuestVisitorResponse, validateGuestTestInput } from "./guest-preview.js";
 import { issueGuestTestGrantToken, parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
+import {
+  issueGuestWorkspaceToken, parseGuestWorkspaceToken,
+} from "../../../../src/enterprise/guest-workspace-sessions.js";
 
 test("accepts only a complete, unexpired Neon guest visitor receipt", () => {
   const visitor = parseGuestVisitorResponse([{
@@ -69,6 +72,23 @@ test("guest identity proxy is mounted and rejects requests without a signed gues
   }
 });
 
+test("approved guest catalog requires the anonymous workspace session", async () => {
+  const app = express();
+  app.use(express.json({ limit: "64kb" }));
+  app.use(guestPreviewRouter);
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/guest-preview/workspace-sessions/11111111-1111-4111-8111-111111111111/catalog`);
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).state, "ANONYMOUS_WORKSPACE_SESSION_REQUIRED");
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
 test("guest session and run endpoints remain fail-closed while execution is disabled", async () => {
   const prior = process.env.SOLVEX_GUEST_EXECUTION_ENABLED;
   process.env.SOLVEX_GUEST_EXECUTION_ENABLED = "false";
@@ -112,4 +132,45 @@ test("requires an execution-verified remote sandbox before guest runs can be que
   assert.equal(isGuestRunnerExecutionVerified(200, { ...ready, executionProbe: "BLOCKED" }), false);
   assert.equal(isGuestRunnerExecutionVerified(200, { ...ready, missing: ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"] }), false);
   assert.equal(isGuestRunnerExecutionVerified(200, { status: "configured_sandbox_image_available", readiness: "NOT_EXECUTION_VERIFIED" }), false);
+});
+
+test("anonymous guest workspace token is opaque, short-lived, and database-bound by its hash", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const tenantId = "guest:22222222-2222-4222-8222-222222222222";
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const issued = issueGuestWorkspaceToken({ v: 1, id, tenantId, expiresAt });
+  const parsed = parseGuestWorkspaceToken(issued.token);
+  assert.equal(parsed.claims.id, id);
+  assert.equal(parsed.claims.tenantId, tenantId);
+  assert.equal(parsed.tokenSha256, issued.tokenSha256);
+  assert.notEqual(parseGuestWorkspaceToken(issued.token + "x").tokenSha256, issued.tokenSha256);
+  assert.throws(() => parseGuestWorkspaceToken("not-a-session"));
+  assert.throws(() => issueGuestWorkspaceToken({ v: 1, id, tenantId, expiresAt: new Date(Date.now() - 1000).toISOString() }));
+});
+
+test("anonymous workspace session route does not require Neon Auth and fails closed without enterprise persistence", async () => {
+  const prior = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  delete process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  const app = express();
+  app.use(express.json({ limit: "64kb" }));
+  app.use(guestPreviewRouter);
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/guest-preview/workspace-sessions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.state, "ANONYMOUS_WORKSPACE_SESSION_UNAVAILABLE");
+    assert.equal(body.identityCreated, undefined);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (prior === undefined) delete process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+    else process.env.SOLVEX_ENTERPRISE_DATABASE_URL = prior;
+  }
 });

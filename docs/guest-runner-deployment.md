@@ -1,17 +1,20 @@
 # SOLVEX guest runner deployment contract
 
-The guest runner is a private execution service. Do not expose it directly to browsers. Only the Kinetic control plane may call `POST /execute`, using a signed, one-time Ed25519 dispatch.
+The guest runner is a private execution service. It is never exposed to browsers. Only the Kinetic control plane may call `POST /execute`, using a signed, one-time Ed25519 dispatch.
 
 ## Required infrastructure
 
 1. A dedicated remote Docker Engine used only by this guest runner. It must not host production services, customer workloads, or other tenants' containers.
 2. Mutual TLS client authentication to that engine. Mount the CA certificate, client certificate, and private key only into the guest runner service.
 3. Build `Dockerfile.guest-sandbox`, push it to the trusted image registry, resolve the resulting immutable SHA-256 digest, and preload that exact digest on the dedicated Docker host.
-4. Apply migration `0012_guest_pre_purchase_isolation.sql`, then `0013_guest_runner_dispatch_nonce.sql`, on the approved database branch before enabling the service. The production branch already has the tenant-scoped guest session/run tables and nonce protection.
+4. Apply migrations `0012_guest_pre_purchase_isolation.sql` and `0013_guest_runner_dispatch_nonce.sql` on the approved database branch.
 5. Apply `0015_guest_test_catalog_artifact_binding.sql` before creating any approved product-to-artifact binding. This migration creates no approved rows.
-6. Apply `0018_customer_job_bound_guest_testing.sql` before enabling customer-owned Stage 4 trials. It adds short-lived tenant-scoped grants, exact-artifact bindings, durable customer test receipts, and extends the review decision constraint for explicit customer-trial consent; it does not enable execution or authorize release.
-7. Use a dedicated `solvex_enterprise_worker` database credential for guest-run session/run access. Do not use an owner, superuser, or RLS-bypass credential.
-8. Create a separate read-only private-object-storage credential for the guest runner. The runner does not need artifact write access.
+6. Apply `0018_customer_job_bound_guest_testing.sql` before enabling customer-owned Stage 4 trials. It adds short-lived tenant-scoped grants, exact-artifact bindings, durable customer test receipts, and explicit customer-trial consent. It does not enable execution or authorize release.
+7. Apply `0019_anonymous_guest_workspace.sql` before deploying the anonymous workspace API in PR #422. This adds only the short-lived opaque workspace-session table with forced RLS and narrow runtime grants. It creates no Neon Auth user, guest identity, OTP, membership, or login.
+8. Use a dedicated `solvex_enterprise_worker` database credential for guest-run session/run access. Do not use an owner, superuser, or RLS-bypass credential.
+9. Create a separate read-only private-object-storage credential for the guest runner. The runner does not need artifact write access.
+
+Apply migrations in numeric order on the approved database branch. Validate each migration and forced-RLS behavior on a disposable branch before production. Do not enable execution merely because migrations apply.
 
 ## Guest runner service environment
 
@@ -33,7 +36,7 @@ The guest runner is a private execution service. Do not expose it directly to br
 - `DOCKER_TLS_VERIFY=1`
 - `DOCKER_CERT_PATH`: mounted directory containing `ca.pem`, `cert.pem`, and `key.pem`.
 
-The service refuses execution without remote Docker mutual TLS. Its `/healthz` endpoint also checks that the Docker engine responds and the exact pinned sandbox image is already present. The runner uses `--pull=never`; it does not fetch or execute mutable image tags at request time.
+The service refuses execution without remote Docker mutual TLS. Its `/healthz` endpoint checks that the Docker engine responds and the exact pinned sandbox image is already present. The runner uses `--pull=never`; it does not fetch or execute mutable image tags at request time.
 
 ## Kinetic control-plane environment
 
@@ -60,38 +63,38 @@ A successful run receipt means only that the guest artifact passed its supplied 
 
 **Enterprise JIT candidate and source-evidence artifacts are separate.** The JSON source-evidence record in `solution_job_artifacts` is never executed. The exact Kinetic JIT source is transported only between trusted services, digest-checked, and stored privately in `solution_job_jit_candidates`. Stage 4 grants bind to that candidate ID, digest, and policy. Stage 5 retrieves and re-hashes those same candidate bytes and requires the persisted Stage 4 receipt to match. Candidate source is never returned to the browser.
 
+## Account-free pre-purchase workspace
+
+PR #422 adds a separate anonymous workspace session path. It issues a short-lived opaque bearer token and persists only its hash in `solvex_enterprise.guest_workspace_sessions`. It does not create a Neon Auth user, legacy guest visitor, OTP, tenant membership, or login. The workspace is limited to five problem submissions per two-hour session. Customer problems and JIT jobs continue through the existing tenant-scoped enterprise tables and worker pipeline.
+
+The old Neon Auth/guest-visitor route remains a legacy compatibility path. Do not mistake its setup or successful identity tests for proof that the new account-free workspace is live. The new path requires migration `0019_anonymous_guest_workspace.sql`, the backend release, and a successful browser/API test of session creation, problem submission, status polling, and evidence readback.
+
+The catalog endpoint returns only active storefront products with approved, non-revoked test bindings, and only public product ID, SKU, and name. It must not expose artifact locations, hashes, private variables, or customer evidence. A storefront product without an approved exact-artifact binding is not testable.
+
 ## Current production state — 2026-12-14
 
-**Public guest identity infrastructure is provisioned on Neon production.**
-- Neon Auth (Better Auth) is enabled on the production branch.
-- `https://uarefake.space` is the trusted origin; localhost origins are disabled.
-- Neon Data API is active for `solvex_guest_api`, with the `anonymous` database role and JWT role claim mapping.
-- `guest_visitors` and `guest_dispatch_nonces` tables and their RPCs are present with forced RLS. Anonymous access has SELECT only; direct anonymous INSERT, UPDATE, and DELETE are not granted.
-- SQL-level tests verified guest A can read its own visitor row, guest B cannot see guest A's row, a nonce is accepted once, nonce replay is rejected, and a tenant mismatch is rejected. Temporary test rows were removed.
+**Verified from the current Render service inventory and configuration:**
+- The public site, terminal, Kinetic control plane, enterprise worker, and independent verifier are existing Render services.
+- The terminal Render service is connected to `iamfather420-ctrl/solvex-terminal-ui` on `main`.
+- Kinetic is connected to `iamfather420-ctrl/Full-Build` on `main`.
+- The enterprise worker and independent verifier are separate services. Do not repurpose either as the guest runner.
+- No dedicated guest-runner service appears in the current Render service inventory.
+- The guest-runner deployment prerequisites described above are not yet configured or execution-verified. Kinetic guest execution must remain disabled and fail-closed until they are.
 
-**The public entry is deployed.**
-- The terminal's `/guest-preview` route is linked from the home page with an unconditional “Enter as guest” action.
-- The terminal's public guest Auth and Data API environment variables point to the production Neon endpoints.
-- Terminal CI completed successfully and the Render terminal deployment is live.
+**Current experiment branches (not production):**
+- `.com` PR #13 routes both primary desktop/mobile entry actions to the same `https://uarefake.space/guest-preview?source=uarefake.com` destination. Its build workflows passed.
+- `.space` PR #54 contains the simplified account-free customer workspace. Terminal CI passed.
+- Backend PR #422 contains the anonymous workspace API, approved catalog endpoint, and migration `0019`. Disposable Neon isolation, guest-runner validation, 120-case verification, formal-evidence, and worker-integration workflows passed; the main backend build/enterprise CI run was still pending at the time of this update.
+- These PRs have not been merged or deployed. Migration `0019` has not been applied to production Neon. No production Render service settings or secrets were changed.
 
-**Customer-owned Stage 4 remains deliberately disabled.**
-- Kinetic has the pinned sandbox policy digest configured and `SOLVEX_GUEST_EXECUTION_ENABLED=false`.
-- Production migration `0018_customer_job_bound_guest_testing.sql` is still pending; it must be applied before deploying code that reads the candidate/grant/receipt tables.
-- No dedicated guest-runner service or isolated remote Docker Engine with mTLS is provisioned.
-- No production runner health check has returned `EXECUTION_VERIFIED` with `executionProbe=PASS`.
-- Do not enable guest execution until all runner configuration, image digest, storage access, signing keys, and execution probes are verified.
-- Kinetic continues to return `GUEST_PREVIEW_DISABLED` while the flag is false.
+**Guest JIT execution remains blocked until all of the following are true:**
+- Dedicated remote Docker Engine and mTLS certificates exist and are tested.
+- Dedicated guest-runner service is provisioned privately and its read-only artifact-storage access is configured.
+- Immutable sandbox image is built, digest-pinned, and preloaded on that dedicated Docker host.
+- Runner public verification keys and Kinetic private signing configuration are installed in their respective services.
+- Kinetic receives the private runner URL and all matching issuer/audience/image/policy settings.
+- The runner `/healthz` returns `EXECUTION_VERIFIED` and `executionProbe=PASS` from Kinetic's network.
+- A positive and negative end-to-end artifact execution test passes, including replay rejection and tenant isolation.
+- Approved catalog bindings exist for actual approved artifacts. A product listing alone is not an executable artifact.
 
-**Commercial and release gates remain separate.** Stage 4 success does not issue an independent attestation or authorize purchase, payment, publication, or release.
-- Kinetic has the production guest Data API URL configured. `SOLVEX_GUEST_EXECUTION_ENABLED` is explicitly set to `false`; the Kinetic deployment is live.
-
-**Guest JIT execution is not provisioned and must remain disabled.**
-- No dedicated remote Docker Engine or mTLS certificates are provisioned.
-- No dedicated Render guest-runner service exists.
-- The Kinetic service still lacks `SOLVEX_GUEST_RUNNER_URL`, the Ed25519 guest-runner signing configuration, and the sandbox image/allowlist. The pinned `SOLVEX_GUEST_SANDBOX_POLICY_SHA256` is configured.
-- Runner-specific read-only artifact-storage credentials and the preloaded immutable sandbox image on a dedicated Docker host are absent.
-- The production catalog-binding table exists but has zero rows and zero approved bindings. The production `solution_job_artifacts` table currently has zero artifacts, so no real JIT artifact can be bound to a storefront product.
-
-The public guest path can create an isolated identity once the browser flow is confirmed. It cannot yet create a product test session or execute guest JIT software because no approved product/artifact binding and no verified remote runner exist. Purchase, release, source delivery, and payments remain separate and disabled.
-
-The SQL isolation and nonce tests are database-level tests using simulated JWT claims. A real browser-issued anonymous JWT and registration round-trip have not yet been confirmed. Do not describe that browser test as passed until it is observed.
+Do not set `SOLVEX_GUEST_EXECUTION_ENABLED=true` until every condition above is observed and recorded. A CI sandbox contract test is not a production execution test. A Stage 4 pass is not independent verification, approval for delivery, marketplace publication, purchase, payment, or release.
