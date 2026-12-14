@@ -226,7 +226,7 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
 router.post("/kinetic/guest-preview/identity", async (req, res) => {
   try {
     const { token, visitor } = await guestVisitor(req);
-    const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\\/$/, "");
+    const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\/$/, "");
     const verifyResponse = await fetch(
       `${base}/guest_visitors?select=id,tenant_id,expires_at&limit=1`,
       {
