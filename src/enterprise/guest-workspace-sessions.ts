@@ -190,7 +190,7 @@ export async function persistGuestWorkspaceProblem(
   sql: SqlClient,
   session: GuestWorkspaceSession,
   input: GuestWorkspaceProblemInput,
-  engineProblemId: string,
+  engineProblemId: string | null,
   status: "PROCESSED" | "BLOCKED" | "FAILED",
   engineReceipt: Record<string, unknown>,
   artifact?: { id: string; sha256: string; source: string },
@@ -295,4 +295,57 @@ export async function persistGuestWorkspaceRun(
   `);
   if (rows.length !== 1) throw new Error("GUEST_WORKSPACE_RUN_PERSISTENCE_FAILED");
   return id;
+}
+
+export async function listGuestWorkspaceProblems(sql: SqlClient, session: GuestWorkspaceSession): Promise<GuestWorkspaceProblemRow[]> {
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${session.tenant_id}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${session.tenant_id}, true) AS tenant_id
+    )
+    SELECT p.id, p.engine_problem_id, p.title, p.industry, p.description, p.constraints,
+           p.status, p.engine_receipt, p.jit_artifact_id, p.jit_sha256, p.jit_source, p.created_at
+      FROM solvex_enterprise.guest_workspace_problems p
+      CROSS JOIN tenant_context
+     WHERE p.session_id = ${session.id}::uuid
+       AND p.tenant_id = tenant_context.tenant_id
+     ORDER BY p.created_at DESC
+     LIMIT 20
+  `);
+  return rows.map((row: Record<string, unknown>) => ({
+    id: String(row.id),
+    engine_problem_id: row.engine_problem_id ? String(row.engine_problem_id) : "",
+    title: String(row.title),
+    industry: String(row.industry),
+    description: String(row.description),
+    constraints: Array.isArray(row.constraints) ? row.constraints as string[] : [],
+    status: String(row.status),
+    engine_receipt: row.engine_receipt as Record<string, unknown>,
+    jit_artifact_id: row.jit_artifact_id ? String(row.jit_artifact_id) : null,
+    jit_sha256: row.jit_sha256 ? String(row.jit_sha256) : null,
+    jit_source: row.jit_source ? String(row.jit_source) : null,
+    created_at: new Date(String(row.created_at)).toISOString(),
+  }));
+}
+
+export async function listGuestWorkspaceRuns(sql: SqlClient, session: GuestWorkspaceSession, problemRecordId: string) {
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${session.tenant_id}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${session.tenant_id}, true) AS tenant_id
+    )
+    SELECT r.id, r.artifact_sha256, r.status, r.receipt, r.created_at
+      FROM solvex_enterprise.guest_workspace_runs r
+      CROSS JOIN tenant_context
+     WHERE r.session_id = ${session.id}::uuid
+       AND r.problem_record_id = ${problemRecordId}::uuid
+       AND r.tenant_id = tenant_context.tenant_id
+     ORDER BY r.created_at DESC
+     LIMIT 20
+  `);
+  return rows.map((row: Record<string, unknown>) => ({
+    id: String(row.id),
+    artifactSha256: String(row.artifact_sha256),
+    status: String(row.status),
+    receipt: row.receipt as Record<string, unknown>,
+    createdAt: new Date(String(row.created_at)).toISOString(),
+  }));
 }
