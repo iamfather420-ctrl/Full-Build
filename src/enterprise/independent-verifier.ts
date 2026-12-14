@@ -75,9 +75,9 @@ export function assessEnterpriseVerificationInput(
   });
   if (!record(input) || !record(input.bundle) ||
       typeof input.source_artifact_base64 !== "string" ||
-      typeof input.jit_candidate_base64 !== "string" || input.jit_candidate_base64.length > 256 * 1024 ||
+      typeof input.jit_candidate_base64 !== "string" || input.jit_candidate_base64.length > 14 * 1024 * 1024 ||
       typeof input.jit_candidate_sha256 !== "string" || !SHA256.test(input.jit_candidate_sha256) ||
-      !Number.isSafeInteger(input.jit_candidate_size_bytes) || Number(input.jit_candidate_size_bytes) < 1 || Number(input.jit_candidate_size_bytes) > 192 * 1024 ||
+      !Number.isSafeInteger(input.jit_candidate_size_bytes) || Number(input.jit_candidate_size_bytes) < 1 || Number(input.jit_candidate_size_bytes) > 10 * 1024 * 1024 ||
       typeof input.evidence_bundle_sha256 !== "string" ||
       !SHA256.test(input.evidence_bundle_sha256) ||
       typeof verifierId !== "string" || !verifierId.trim()) {
