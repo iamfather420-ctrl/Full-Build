@@ -33,6 +33,8 @@ export const ENTERPRISE_PIPELINE_STAGES = [
 export type EnterpriseReviewDecision = "ACCEPT_FOR_ANALYSIS" | "RETURN_FOR_REVISION" | "CLOSE";
 export type EnterpriseSolutionReviewDecision = "ACCEPT_FOR_CUSTOMER_REVIEW" | "REJECT";
 export type EnterpriseStageStatus = "PASSED" | "FAILED" | "BLOCKED";
+export const ENTERPRISE_STAGE_RECEIPT_SOURCE_STATUS = "RUNNING" as const;
+
 export type EnterpriseJobStatus = "QUEUED" | "RUNNING" | "BLOCKED" | "FAILED" | "REVIEW_REQUIRED" | "HUMAN_REVIEW_ACCEPTED" | "HUMAN_REVIEW_REJECTED";
 
 export class EnterpriseSolutionJobConflict extends Error {
@@ -1203,7 +1205,7 @@ export async function recordEnterpriseStageEvidence(
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${receiptInput.stageNumber}
-         AND s.status = 'NOT_STARTED'
+         AND s.status = ${ENTERPRISE_STAGE_RECEIPT_SOURCE_STATUS}
          AND NOT EXISTS (
            SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence prior
             WHERE prior.tenant_id = s.tenant_id
