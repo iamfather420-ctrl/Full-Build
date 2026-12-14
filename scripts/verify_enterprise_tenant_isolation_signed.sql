@@ -20,6 +20,12 @@ BEGIN
       FROM pg_roles WHERE rolname=current_user) THEN
     RAISE EXCEPTION 'Isolation role is overprivileged';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+     WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+  ) THEN
+    RAISE EXCEPTION 'Isolation role must not inherit privileges through role membership';
+  END IF;
 
   token_a := solvex_private.issue_ci_isolation_token('tenant-enterprise-demo');
   token_b := solvex_private.issue_ci_isolation_token('tenant-isolation-test-b');
