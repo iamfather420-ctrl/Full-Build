@@ -46,7 +46,8 @@ fi
 # The test identity is deliberately separate from the database owner. It is
 # LOGIN, non-superuser, non-owner, non-BYPASSRLS, and cannot create roles/dbs.
 psql "$SOLVEX_STAGE19_RENDER_ADMIN_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 \
-  --set=role_password="$SOLVEX_STAGE19_RENDER_ISOLATION_ROLE_PASSWORD" <<'SQL'
+  <<'SQL'
+\\getenv role_password SOLVEX_STAGE19_RENDER_ISOLATION_ROLE_PASSWORD
 SELECT format(
   'CREATE ROLE solvex_ci_isolation WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L',
   :'role_password'
