@@ -82,7 +82,7 @@ test("a submitting customer may request Stage 5 for their own job without review
   assert.equal(mayRequestIndependentAssessment("CUSTOMER", "user-1", "user-1"), true);
   assert.equal(mayRequestIndependentAssessment("CUSTOMER", "user-1", "user-2"), false);
   assert.equal(mayRequestIndependentAssessment("CUSTOMER", "user-1", null), false);
-  assert.equal(mayRequestIndependentAssessment("REVIEWER", "reviewer-1", null), true);
+  assert.equal(mayRequestIndependentAssessment("ADMIN", "admin-1", null), true);
 });
 
 test("Kinetic uses the independent verifier evidence-bundle contract, not the variables/solution endpoint", () => {
