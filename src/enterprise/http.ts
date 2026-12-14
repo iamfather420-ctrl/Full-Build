@@ -66,6 +66,17 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
 export const enterpriseRouter = Router();
 export const INDEPENDENT_VERIFIER_EVIDENCE_PATH = "/verify-evidence";
 
+/** Requesting an assessment is not reviewer authority or release authorization. */
+export function mayRequestIndependentAssessment(
+  role: string,
+  principalUserId: string,
+  jobCreatedBy: string | null | undefined,
+): boolean {
+  return isEnterpriseSolutionReviewer(role) || (
+    Boolean(principalUserId) && jobCreatedBy === principalUserId
+  );
+}
+
 export function enterpriseProblemIntakeCapability(
   probe: Awaited<ReturnType<typeof probeEnterpriseDatabase>>,
 ): string {
@@ -935,15 +946,12 @@ enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req
     // The submitting customer may request Stage 5 for their own job after Stage 4.
     // This permission only initiates independent assessment; it never grants review,
     // approval, purchase, publication, or release authority.
-    if (!isEnterpriseSolutionReviewer(principal.role)) {
-      const ownedJob = await getEnterpriseSolutionJob(
-        { tenantId: principal.tenantId },
-        req.params.jobId,
-      );
-      if (!ownedJob || ownedJob.created_by !== principal.userId) {
-        res.status(403).json({ state: "CUSTOMER_JOB_OWNERSHIP_REQUIRED" });
-        return;
-      }
+    const ownedJob = isEnterpriseSolutionReviewer(principal.role)
+      ? null
+      : await getEnterpriseSolutionJob({ tenantId: principal.tenantId }, req.params.jobId);
+    if (!mayRequestIndependentAssessment(principal.role, principal.userId, ownedJob?.created_by)) {
+      res.status(403).json({ state: "CUSTOMER_JOB_OWNERSHIP_REQUIRED" });
+      return;
     }
     const verifierResult = await requestIndependentIntegrityAssessment(principal, req.params.jobId);
     const persistence = await recordEnterpriseIntegrityAssessment({
