@@ -65,6 +65,9 @@ const server = createServer(async (req, res) => {
   try {
     const input = await readBody(req);
     if (req.url === "/verify-evidence") {
+      // Integrity-only Stage 5 response. This endpoint deliberately issues no
+      // signing token; production release remains blocked until separate trust
+      // provisioning and human authorization are completed.
       const assessment = assessEnterpriseVerificationInput(input, verifierId);
       return json(res, assessment.state === "ASSESSMENT_COMPLETE" ? 200 : 422, {
         assessment,
