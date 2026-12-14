@@ -605,8 +605,12 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         throw new EnterpriseSolutionJobUnavailable("Worker did not return the bounded private JIT candidate source.");
       }
       const candidateBytes = Buffer.from(candidateBase64, "base64");
-      if (candidateBytes.toString("base64") !== candidateBase64 ||
-          createHash("sha256").update(candidateBytes).digest("hex") !== result.kinetic_jit_artifact_sha256) {
+      const candidateDigest = createHash("sha256").update(candidateBytes).digest("hex");
+      if (candidateBytes.length > 192 * 1024 ||
+          candidateBytes.length !== Number(result.jit_artifact_source_bytes) ||
+          candidateBytes.toString("base64") !== candidateBase64 ||
+          candidateDigest !== result.kinetic_jit_artifact_sha256 ||
+          candidateDigest !== result.jit_artifact_source_sha256) {
         throw new EnterpriseSolutionJobConflict("Worker JIT candidate source does not match the exact Kinetic artifact digest.");
       }
       const storedCandidate = await storeEnterpriseJobJitCandidate(
