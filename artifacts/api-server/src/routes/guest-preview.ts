@@ -528,9 +528,12 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/cus
     }
     json(res, 200, evidence);
   } catch (error) {
-    json(res, 503, {
-      state: "CUSTOMER_EVIDENCE_READ_NOT_CONFIRMED",
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    json(res, conflict ? 409 : 503, {
+      state: conflict ? "CUSTOMER_EVIDENCE_NOT_RELEASED" : "CUSTOMER_EVIDENCE_READ_NOT_CONFIRMED",
       reason: error instanceof Error ? error.message : "unknown",
+      publicationAuthorized: false,
+      releaseAuthorized: false,
     });
   }
 });
