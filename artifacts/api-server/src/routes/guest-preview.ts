@@ -86,7 +86,7 @@ async function guestVisitor(req: Request): Promise<{ token: string; visitor: Gue
     signal: AbortSignal.timeout(8000),
   });
   const payload = await response.json().catch(() => null);
-  if (!response.ok) throw new Error("GUEST_IDENTITY_REJECTED");
+  if (!response.ok) throw new Error(`GUEST_IDENTITY_REJECTED_HTTP_${response.status}`);
   return { token, visitor: parseGuestVisitorResponse(payload) };
 }
 async function enterpriseSql(): Promise<SqlClient> {
@@ -222,6 +222,53 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
   const resultRows = rows as unknown as Record<string, unknown>[];
   if (resultRows.length !== 1) throw new Error("GUEST_RUN_RECEIPT_PERSISTENCE_FAILED");
 }
+
+router.post("/kinetic/guest-preview/identity", async (req, res) => {
+  try {
+    const { token, visitor } = await guestVisitor(req);
+    const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\/$/, "");
+    const verifyResponse = await fetch(
+      `${base}/guest_visitors?select=id,tenant_id,expires_at&limit=1`,
+      {
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/json",
+          "accept-profile": "solvex_guest_api",
+        },
+        signal: AbortSignal.timeout(8000),
+        cache: "no-store",
+      },
+    );
+    const verifyBody = await verifyResponse.json().catch(() => null);
+    if (!verifyResponse.ok) {
+      json(res, 503, {
+        state: verifyResponse.status === 404 ? "GUEST_VISITOR_READBACK_ENDPOINT_NOT_FOUND" :
+          verifyResponse.status === 402 ? "GUEST_IDENTITY_QUOTA_EXCEEDED" : "GUEST_VISITOR_READBACK_FAILED",
+        releaseAuthorized: false,
+      });
+      return;
+    }
+    const ownRows = Array.isArray(verifyBody) ? verifyBody as GuestVisitor[] : [];
+    if (!ownRows.some((row) => row.id === visitor.id && row.tenant_id === visitor.tenant_id)) {
+      json(res, 403, { state: "GUEST_VISITOR_RLS_READBACK_FAILED", releaseAuthorized: false });
+      return;
+    }
+    json(res, 200, { visitor });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "GUEST_IDENTITY_REQUIRED") {
+      json(res, 401, { state: "GUEST_IDENTITY_REQUIRED", releaseAuthorized: false });
+      return;
+    }
+    const upstream404 = message.includes("GUEST_IDENTITY_REJECTED_HTTP_404");
+    const upstream402 = message.includes("GUEST_IDENTITY_REJECTED_HTTP_402");
+    json(res, 503, {
+      state: upstream404 ? "GUEST_IDENTITY_ENDPOINT_NOT_FOUND" :
+        upstream402 ? "GUEST_IDENTITY_QUOTA_EXCEEDED" : "GUEST_IDENTITY_REGISTRATION_FAILED",
+      releaseAuthorized: false,
+    });
+  }
+});
 
 router.post("/kinetic/guest-preview/sessions", async (req, res) => {
   if (process.env.SOLVEX_GUEST_EXECUTION_ENABLED !== "true") {

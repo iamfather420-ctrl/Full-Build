@@ -48,6 +48,27 @@ test("bounds guest test input to a JSON object of at most 64 KiB", () => {
   assert.throws(() => validateGuestTestInput({ payload: "x".repeat(70_000) }));
 });
 
+test("guest identity proxy is mounted and rejects requests without a signed guest token", async () => {
+  const app = express();
+  app.use(express.json({ limit: "64kb" }));
+  app.use(guestPreviewRouter);
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/guest-preview/identity`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).state, "GUEST_IDENTITY_REQUIRED");
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
 test("guest session and run endpoints remain fail-closed while execution is disabled", async () => {
   const prior = process.env.SOLVEX_GUEST_EXECUTION_ENABLED;
   process.env.SOLVEX_GUEST_EXECUTION_ENABLED = "false";
