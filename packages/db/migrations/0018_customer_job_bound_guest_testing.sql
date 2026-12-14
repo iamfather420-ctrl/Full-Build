@@ -134,5 +134,9 @@ BEGIN
     GRANT SELECT ON solvex_enterprise.solution_job_customer_test_receipts
       TO solvex_enterprise_verifier;
   END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier_control') THEN
+    GRANT SELECT ON solvex_enterprise.solution_job_customer_test_receipts
+      TO solvex_enterprise_verifier_control;
+  END IF;
 END
 $$;
