@@ -12,6 +12,10 @@ function fixture() {
     arithmetic: { firstYearTotalUsd: 45000, firstYearPriceVsInternalBuildEstimateDifferenceUsd: 5000, firstYearPriceAsPercentOfAtRiskArr: 30 }
   } }));
   const sourceSha = sha(artifact);
+  const candidate = Buffer.from("export default async function(input) { return { ok: true, value: input.value }; }");
+  const candidateSha = sha(candidate);
+  const candidateId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const grantId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   const bundle = {
     tenant_id: "tenant-a",
     job_id: "123e4567-e89b-42d3-a456-426614174000",
@@ -19,6 +23,39 @@ function fixture() {
     source_sha256: sourceSha,
     problem: { title: "Test problem", description: "A sufficiently detailed test problem", industry: "test", constraints: [] },
     artifact: { object_key: "tenant-a/job/source.json", storage_profile: "private", artifact_sha256: sourceSha, content_type: "application/json", size_bytes: artifact.length },
+    jit_candidate: {
+      candidate_id: candidateId,
+      object_key: "tenant-a/job/candidate.js",
+      storage_profile: "private",
+      artifact_sha256: candidateSha,
+      content_type: "text/plain",
+      artifact_format: "node-esm-default-function-v1",
+      runtime_policy_sha256: "e".repeat(64),
+      size_bytes: candidate.length,
+    },
+    customer_test: {
+      receipt_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      grant_id: grantId,
+      candidate_id: candidateId,
+      guest_run_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      artifact_sha256: candidateSha,
+      outcome: "SUCCEEDED",
+      passed: true,
+      receipt: {
+        solutionJobId: "123e4567-e89b-42d3-a456-426614174000",
+        grantId,
+        candidateId,
+        trialStage: 4,
+        artifactSha256: candidateSha,
+        passed: true,
+        status: "SUCCEEDED",
+        independentVerification: "NOT_PERFORMED",
+        purchaseAuthorized: false,
+        releaseAuthorized: false,
+        sourceDownloadAllowed: false,
+      },
+      created_at: "2026-12-03T00:00:00.000Z",
+    },
     stages: Array.from({ length: 21 }, (_, i) => ({
       stage_number: i + 1, stage_name: `stage-${i + 1}`, status: "PASSED",
       duration_ms: 1, source_sha256: sourceSha, customer_evidence: {}, reason: null,
@@ -72,6 +109,9 @@ function fixture() {
     bundle,
     evidence_bundle_sha256: evidenceBundleSha,
     source_artifact_base64: artifact.toString("base64"),
+    jit_candidate_base64: candidate.toString("base64"),
+    jit_candidate_sha256: candidateSha,
+    jit_candidate_size_bytes: candidate.length,
   };
 }
 
@@ -82,6 +122,9 @@ test("independent verifier recomputes bundle and artifact digests but never upgr
   assert.equal(result.factual_verdict, "UNVERIFIED");
   assert.equal(result.release_authorization, "BLOCKED");
   assert.equal(result.attestation, "NOT_ISSUED");
+  assert.equal(result.checks.jit_candidate_digest, "PASSED");
+  assert.equal(result.checks.customer_stage4_test, "PASSED");
+  assert.equal(result.jit_candidate_sha256, sha(Buffer.from("export default async function(input) { return { ok: true, value: input.value }; }")));
   assert.equal(result.checks.ordered_stage_receipts, "PASSED");
   assert.equal(result.checks.jit_artifact_execution, "PASSED");
   assert.equal(result.checks.first_party_engine_evidence, "PASSED");
@@ -90,6 +133,36 @@ test("independent verifier recomputes bundle and artifact digests but never upgr
   assert.equal(result.deterministic_financial_claims?.state, "PASSED");
   assert.equal(result.deterministic_financial_claims?.checks.length, 3);
   assert.equal(result.deterministic_financial_claims?.customerInputs, "CUSTOMER_ASSERTED_NOT_INDEPENDENTLY_VERIFIED");
+});
+
+test("independent verifier requires a persisted Stage 4 receipt for the exact candidate", () => {
+  const input = fixture();
+  input.bundle.customer_test.receipt.artifactSha256 = "0".repeat(64);
+  input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.customer_stage4_test, "FAILED");
+  assert.ok(result.blockers.includes("CUSTOMER_STAGE4_TEST_RECEIPT_INVALID_OR_ARTIFACT_MISMATCH"));
+});
+
+test("independent verifier rejects a Stage 4 receipt bound to another candidate", () => {
+  const input = fixture();
+  input.bundle.customer_test.candidate_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  input.bundle.customer_test.receipt.candidateId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  input.evidence_bundle_sha256 = sha(canonicalEnterpriseVerifierJson(input.bundle));
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.customer_stage4_test, "FAILED");
+  assert.ok(result.blockers.includes("CUSTOMER_STAGE4_TEST_RECEIPT_INVALID_OR_ARTIFACT_MISMATCH"));
+});
+
+test("independent verifier recomputes exact JIT candidate bytes and digest", () => {
+  const input = fixture();
+  input.jit_candidate_base64 = Buffer.from("tampered candidate").toString("base64");
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.jit_candidate_digest, "FAILED");
+  assert.ok(result.blockers.includes("JIT_CANDIDATE_DIGEST_OR_POLICY_MISMATCH"));
 });
 
 test("independent verifier blocks a missing exact JIT execution receipt", () => {
