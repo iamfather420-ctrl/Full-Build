@@ -12,6 +12,7 @@ import {
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
   createEnterpriseCustomerGuestTestGrant,
+  revokeEnterpriseCustomerGuestTestGrant,
   loadEnterpriseWorkItem,
   reserveEnterpriseSolutionJobDispatch,
   blockEnterpriseSolutionJobDispatch,
@@ -457,6 +458,40 @@ enterpriseRouter.post("/solution-jobs/:jobId/guest-test-grants", async (req, res
       return;
     }
     res.status(503).json({ state: "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE" });
+  }
+});
+
+enterpriseRouter.post("/solution-jobs/:jobId/guest-test-grants/:grantId/revoke", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId) || !RESOURCE_ID.test(req.params.grantId)) {
+    res.status(400).json({ state: "INVALID_GUEST_TEST_GRANT_ID" });
+    return;
+  }
+  try {
+    const result = await revokeEnterpriseCustomerGuestTestGrant(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.jobId,
+      req.params.grantId,
+    );
+    res.status(200).json({
+      state: "CUSTOMER_GUEST_TEST_GRANT_REVOKED",
+      grant_id: result.grantId,
+      revoked_at: result.revokedAt,
+      execution_authorized: false,
+      release_authorized: false,
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "CUSTOMER_GUEST_TEST_GRANT_NOT_ACTIVE", reason: error.message });
+      return;
+    }
+    res.status(503).json({ state: "CUSTOMER_GUEST_TEST_GRANT_REVOCATION_UNAVAILABLE" });
   }
 });
 
