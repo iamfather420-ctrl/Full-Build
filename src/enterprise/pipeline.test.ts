@@ -42,6 +42,8 @@ test("a business problem is scored without publishing or proving the claim", asy
     const bounds = result.stages[10].customerEvidence;
     assert.equal(bounds.business_claim_proven, false);
     assert.equal(bounds.claim_scope, "intake_bounds_only");
+    assert.equal(bounds.solver_failure_code, null);
+    assert.equal(bounds.authentic_execution, true);
   } finally {
     if (previous === undefined) delete process.env.SOLVEX_TENANT_ROOT_KEY;
     else process.env.SOLVEX_TENANT_ROOT_KEY = previous;
