@@ -18,6 +18,7 @@ import {
   startEnterpriseSolutionJob,
   serializeEnterpriseSourceArtifact,
   storeEnterpriseJobArtifact,
+  storeEnterpriseJobJitCandidate,
   createEnterpriseCompletedJobDispatchConfirmationStore,
 } from "./solution-jobs.js";
 
@@ -445,6 +446,9 @@ export async function dispatchEnterpriseSolutionJob(
     kinetic_problem_id: kinetic.kineticProblemId,
     kinetic_job_id: kinetic.kineticJobId,
     kinetic_jit_artifact_sha256: kinetic.jitArtifactSha256,
+    jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
+    jit_artifact_source_bytes: kinetic.jitArtifactSourceBytes,
+    jit_artifact_source_base64: Buffer.from(kinetic.jitArtifactSource, "utf8").toString("base64"),
     kinetic_candidate_attached_to_evidence: true,
     publication_authorized: false,
     marketplace_authorized: false,
@@ -595,11 +599,31 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         constraints: asConstraints(source.constraints),
       });
       const storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
+      const candidateBase64 = typeof result.jit_artifact_source_base64 === "string"
+        ? result.jit_artifact_source_base64 : "";
+      if (!candidateBase64 || candidateBase64.length > 300_000) {
+        throw new EnterpriseSolutionJobUnavailable("Worker did not return the bounded private JIT candidate source.");
+      }
+      const candidateBytes = Buffer.from(candidateBase64, "base64");
+      if (candidateBytes.toString("base64") !== candidateBase64 ||
+          createHash("sha256").update(candidateBytes).digest("hex") !== result.kinetic_jit_artifact_sha256) {
+        throw new EnterpriseSolutionJobConflict("Worker JIT candidate source does not match the exact Kinetic artifact digest.");
+      }
+      const storedCandidate = await storeEnterpriseJobJitCandidate(
+        completedDispatch,
+        candidateBytes,
+        String(result.kinetic_jit_artifact_sha256),
+      );
+      const { jit_artifact_source_base64: _privateSource, ...customerSafeResult } = result;
       return {
-        ...result,
+        ...customerSafeResult,
         source_artifact_persisted: true,
         source_artifact_status: "PERSISTED",
         source_artifact_sha256: storedArtifact.artifactSha256,
+        jit_candidate_persisted: true,
+        jit_candidate_status: "PERSISTED",
+        jit_candidate_id: storedCandidate.candidateId,
+        jit_candidate_sha256: storedCandidate.candidateSha256,
         independent_verification: "NOT_PERFORMED",
       };
     } catch (error) {
@@ -608,11 +632,14 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         : error instanceof EnterpriseSolutionJobUnavailable
           ? error.message
           : "SOURCE_ARTIFACT_STORAGE_UNAVAILABLE";
+      const { jit_artifact_source_base64: _privateSource, ...customerSafeResult } = result;
       return {
-        ...result,
+        ...customerSafeResult,
         source_artifact_persisted: false,
         source_artifact_status: "BLOCKED",
         source_artifact_block_reason: reason,
+        jit_candidate_persisted: false,
+        jit_candidate_status: "BLOCKED",
         independent_verification: "NOT_PERFORMED",
       };
     }
