@@ -927,15 +927,24 @@ enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req
     res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
     return;
   }
-  if (!isEnterpriseSolutionReviewer(principal.role)) {
-    res.status(403).json({ state: "INDEPENDENT_ASSESSMENT_AUTHORITY_REQUIRED" });
-    return;
-  }
   if (!RESOURCE_ID.test(req.params.jobId)) {
     res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
     return;
   }
   try {
+    // The submitting customer may request Stage 5 for their own job after Stage 4.
+    // This permission only initiates independent assessment; it never grants review,
+    // approval, purchase, publication, or release authority.
+    if (!isEnterpriseSolutionReviewer(principal.role)) {
+      const ownedJob = await getEnterpriseSolutionJob(
+        { tenantId: principal.tenantId },
+        req.params.jobId,
+      );
+      if (!ownedJob || ownedJob.created_by !== principal.userId) {
+        res.status(403).json({ state: "CUSTOMER_JOB_OWNERSHIP_REQUIRED" });
+        return;
+      }
+    }
     const verifierResult = await requestIndependentIntegrityAssessment(principal, req.params.jobId);
     const persistence = await recordEnterpriseIntegrityAssessment({
       tenantId: principal.tenantId,
