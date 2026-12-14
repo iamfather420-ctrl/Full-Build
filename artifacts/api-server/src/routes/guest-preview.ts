@@ -7,12 +7,21 @@ import { executeQuickJsGuestArtifact } from "../../../../src/security/QuickJsGue
 import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
 import { withTenantContext } from "../../../../src/enterprise/tenant-context.js";
 import {
-  createGuestWorkspaceSession, resolveGuestWorkspaceSession, validateGuestWorkspaceProblem,
-  reserveGuestWorkspaceSubmission, persistGuestWorkspaceProblem, getGuestWorkspaceProblem,
-  listGuestWorkspaceProblems, reserveGuestWorkspaceRun, persistGuestWorkspaceRun, listGuestWorkspaceRuns,
+  createGuestWorkspaceSession, resolveGuestWorkspaceSession, reserveGuestWorkspaceSubmission,
 } from "../../../../src/enterprise/guest-workspace-sessions.js";
-import { executeGeneratedValidator } from "../lib/universal-solution-engine.js";
-import { runGuestProblemThroughExistingEngine } from "./kinetic_native.js";
+import {
+  createEnterpriseProblem, validateEnterpriseProblem, listEnterpriseProblems,
+  EnterprisePersistenceUnavailable,
+} from "../../../../src/enterprise/persistence.js";
+import {
+  authorizeEnterpriseCustomerTrial, createEnterpriseSolutionJob, getEnterpriseSolutionJob,
+  loadEnterpriseWorkItem, reserveEnterpriseSolutionJobDispatch, blockEnterpriseSolutionJobDispatch,
+  createEnterpriseCustomerGuestTestGrant, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
+} from "../../../../src/enterprise/solution-jobs.js";
+import {
+  probeEnterpriseWorkerReadiness, dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError,
+} from "../../../../src/enterprise/worker.js";
+import { createEnterpriseWorkerDispatchToken } from "../../../../src/enterprise/worker-dispatch-issuer.js";
 
 type GuestVisitor = { id: string; tenant_id: string; expires_at: string };
 type CatalogBinding = {
@@ -257,6 +266,116 @@ router.post("/kinetic/guest-preview/workspace-sessions", async (_req, res) => {
   }
 });
 
+async function startGuestCustomerTrial(
+  principal: { tenantId: string; userId: string },
+  problemId: string,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const readiness = await probeEnterpriseWorkerReadiness();
+  if (readiness.status !== "CONFIGURED") {
+    return {
+      status: 503,
+      body: {
+        state: "CUSTOMER_TRIAL_WORKER_NOT_READY",
+        problemId,
+        workerState: readiness.state,
+        workerMissing: readiness.missing,
+        trialAuthorized: false,
+        productionReleaseAuthorized: false,
+        deliveryAuthorized: false,
+      },
+    };
+  }
+
+  await authorizeEnterpriseCustomerTrial(principal, problemId);
+  const job = await createEnterpriseSolutionJob(principal, problemId);
+  if (job.status !== "QUEUED") {
+    return {
+      status: 200,
+      body: {
+        state: "CUSTOMER_TRIAL_ALREADY_ACTIVE",
+        problemId,
+        jobId: String(job.id),
+        jobStatus: String(job.status),
+        trialScope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+        productionReleaseAuthorized: false,
+        publicationAuthorized: false,
+        deliveryAuthorized: false,
+        paymentsEnabled: false,
+      },
+    };
+  }
+
+  const workItem = await loadEnterpriseWorkItem({ tenantId: principal.tenantId }, String(job.id), "runtime");
+  if (!workItem) {
+    return {
+      status: 503,
+      body: {
+        state: "CUSTOMER_TRIAL_QUEUED_WORK_ITEM_UNAVAILABLE",
+        problemId,
+        jobId: String(job.id),
+        productionReleaseAuthorized: false,
+        deliveryAuthorized: false,
+      },
+    };
+  }
+
+  const dispatch = createEnterpriseWorkerDispatchToken({
+    tenantId: principal.tenantId,
+    jobId: String(job.id),
+    workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
+  });
+  await reserveEnterpriseSolutionJobDispatch({
+    tenantId: principal.tenantId,
+    jobId: String(job.id),
+    workerId: dispatch.claims.worker_id,
+    workerProfile: dispatch.claims.worker_profile,
+    sourceSha256: dispatch.claims.source_sha256,
+  });
+
+  void dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id)).catch(async error => {
+    const failure = error instanceof EnterpriseRemoteWorkerDispatchError
+      ? { workerStatus: error.status, workerState: error.state, workerFailureStage: error.failureStage }
+      : { workerState: "WORKER_DISPATCH_UNCONFIRMED" };
+    console.error("[GUEST-WORKSPACE] enterprise worker dispatch failed", { ...failure, jobId: job.id });
+    try {
+      await blockEnterpriseSolutionJobDispatch({
+        tenantId: principal.tenantId,
+        jobId: String(job.id),
+        workerId: dispatch.claims.worker_id,
+        sourceSha256: dispatch.claims.source_sha256,
+      });
+    } catch (blockError) {
+      console.error("[GUEST-WORKSPACE] could not persist worker dispatch block", {
+        jobId: job.id,
+        reason: blockError instanceof Error ? blockError.message : "unknown",
+      });
+    }
+  });
+
+  return {
+    status: 202,
+    body: {
+      state: "CUSTOMER_TRIAL_DISPATCHED",
+      problemId,
+      jobId: String(job.id),
+      jobStatus: "RUNNING",
+      workerDispatch: "ACCEPTED_FOR_EXECUTION",
+      pipelineStagesInitialized: job.initialized_stages,
+      trialScope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+      productionReleaseAuthorized: false,
+      publicationAuthorized: false,
+      deliveryAuthorized: false,
+      paymentsEnabled: false,
+    },
+  };
+}
+
+function guestPrincipal(visitor: GuestVisitor): { tenantId: string; userId: string } {
+  // This actor reference is derived from the short-lived session and is not a user account,
+  // Neon identity, membership, or login.
+  return { tenantId: visitor.tenant_id, userId: `guest-session:${visitor.id}` };
+}
+
 router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", async (req, res) => {
   let visitor: GuestVisitor;
   let sql: SqlClient;
@@ -271,69 +390,48 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asy
     json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND", releaseAuthorized: false });
     return;
   }
-  let input: ReturnType<typeof validateGuestWorkspaceProblem>;
-  try { input = validateGuestWorkspaceProblem(req.body); }
+  let input: ReturnType<typeof validateEnterpriseProblem>;
+  try { input = validateEnterpriseProblem(req.body); }
   catch (error) {
     json(res, 400, { state: "INVALID_GUEST_PROBLEM", reason: error instanceof Error ? error.message : "INVALID_REQUEST" });
     return;
   }
-  let submissionReserved = false;
+  const principal = guestPrincipal(visitor);
   try {
     await reserveGuestWorkspaceSubmission(sql, visitor);
-    submissionReserved = true;
-    const result = await runGuestProblemThroughExistingEngine(visitor.tenant_id, {
-      title: input.title, description: input.description, constraints: input.constraints,
-    });
-    const jit = result.jitArtifact && typeof result.jitArtifact === "object"
-      ? result.jitArtifact as Record<string, unknown> : null;
-    const source = typeof jit?.source === "string" ? jit.source : "";
-    const digest = typeof jit?.sha256 === "string" ? jit.sha256.toLowerCase() : "";
-    const engineProblemId = typeof result.problemId === "string" && /^PRB-[a-f0-9]{24}$/.test(result.problemId)
-      ? result.problemId : null;
-    const artifactId = typeof jit?.artifactId === "string" && jit.artifactId.trim() ? jit.artifactId : null;
-    const artifactValid = Boolean(engineProblemId && artifactId && source &&
-      Buffer.byteLength(source, "utf8") <= 65536 && /^[a-f0-9]{64}$/.test(digest) && sha256(source) === digest);
-    const sanitized = {
-      ...result,
-      jitArtifact: jit ? {
-        artifactId: typeof jit.artifactId === "string" ? jit.artifactId : null,
-        sha256: artifactValid ? digest : null,
-        productionAuthorized: false,
-        source: undefined,
-      } : null,
-    };
-    const blocked = result.state === "ENGINE_INTEGRITY_FAILURE" || !artifactValid;
-    const status = blocked ? "BLOCKED" : result.success === true ? "PROCESSED" : "FAILED";
-    const problemRecordId = await persistGuestWorkspaceProblem(
-      sql, visitor, input, engineProblemId, status, sanitized,
-      artifactValid ? { id: artifactId!, sha256: digest, source } : undefined,
-    );
-    json(res, status === "PROCESSED" ? 200 : 409, {
-      state: status === "PROCESSED" ? "GUEST_PROBLEM_PROCESSED" : status === "BLOCKED" ? "GUEST_PROBLEM_BLOCKED" : "GUEST_PROBLEM_FAILED",
-      problemRecordId, engineProblemId, status,
-      solution: result.solution ?? null,
-      paradoxExecution: result.paradoxExecution ?? null,
-      sandboxVerification: result.sandboxVerification ?? null,
-      independentVerifier: result.remoteVerifier ?? { submitted: false, accepted: false, reason: "NOT_REPORTED" },
-      jitArtifact: artifactValid ? { artifactId: jit?.artifactId ?? null, sha256: digest, sourceReturned: false } : null,
-      receipt: sanitized,
-      purchaseAuthorized: false, publicationAuthorized: false, releaseAuthorized: false, sourceDownloadAllowed: false,
+    const problem = await createEnterpriseProblem(principal, input);
+    let trial: { status: number; body: Record<string, unknown> };
+    try {
+      trial = await startGuestCustomerTrial(principal, problem.id);
+    } catch (error) {
+      const conflict = error instanceof EnterpriseSolutionJobConflict;
+      const unavailable = error instanceof EnterpriseSolutionJobUnavailable || error instanceof EnterprisePersistenceUnavailable;
+      trial = {
+        status: conflict ? 409 : 503,
+        body: {
+          state: conflict ? "CUSTOMER_TRIAL_NOT_STARTED" : unavailable ? "CUSTOMER_TRIAL_BLOCKED" : "CUSTOMER_TRIAL_NOT_CONFIRMED",
+          problemId: problem.id,
+          reason: error instanceof Error ? error.message : "CUSTOMER_TRIAL_NOT_CONFIRMED",
+          productionReleaseAuthorized: false,
+        },
+      };
+    }
+    json(res, trial.status, {
+      ...trial.body,
+      problem: {
+        id: problem.id, title: problem.title, industry: problem.industry,
+        status: problem.status, createdAt: problem.created_at,
+      },
+      accountRequired: false,
+      identityCreated: false,
+      purchaseAuthorized: false,
+      releaseAuthorized: false,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "GUEST_PROBLEM_PROCESSING_FAILED";
+    const message = error instanceof Error ? error.message : "GUEST_PROBLEM_PERSISTENCE_FAILED";
     const limited = message.includes("LIMIT") || message.includes("EXPIRED");
-    let problemRecordId: string | null = null;
-    if (submissionReserved && !limited) {
-      try {
-        problemRecordId = await persistGuestWorkspaceProblem(
-          sql, visitor, input, null, "FAILED",
-          { state: "GUEST_PROBLEM_PROCESSING_FAILED", reason: "The existing engine did not return a complete processing receipt.", releaseAuthorized: false },
-        );
-      } catch { /* no receipt is claimed if durable persistence itself failed */ }
-    }
     json(res, limited ? 429 : 503, {
-      state: limited ? "GUEST_WORKSPACE_LIMIT_REACHED" : "GUEST_PROBLEM_PROCESSING_UNAVAILABLE",
-      problemRecordId,
+      state: limited ? "GUEST_WORKSPACE_LIMIT_REACHED" : "GUEST_PROBLEM_PERSISTENCE_BLOCKED",
       reason: message,
       releaseAuthorized: false,
     });
@@ -347,15 +445,13 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asyn
       json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND" });
       return;
     }
-    const sql = await enterpriseSql();
-    const problems = await listGuestWorkspaceProblems(sql, visitor);
+    const problems = await listEnterpriseProblems(guestPrincipal(visitor), 20);
     json(res, 200, {
       state: "GUEST_WORKSPACE_PROBLEM_HISTORY",
       problems: problems.map(problem => ({
-        id: problem.id, engineProblemId: problem.engine_problem_id || null,
-        title: problem.title, industry: problem.industry, status: problem.status,
-        createdAt: problem.created_at, receipt: problem.engine_receipt,
-        jitArtifact: problem.jit_sha256 ? { artifactId: problem.jit_artifact_id, sha256: problem.jit_sha256 } : null,
+        id: problem.id, title: problem.title, industry: problem.industry,
+        status: problem.status, createdAt: problem.created_at,
+        jobId: problem.solution_job_id ?? null, jobStatus: problem.solution_job_status ?? null,
       })),
     });
   } catch {
@@ -363,104 +459,94 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asyn
   }
 });
 
-router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemRecordId", async (req, res) => {
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemId", async (req, res) => {
   try {
     const { visitor } = await guestVisitor(req);
-    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.problemRecordId)) {
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.problemId)) {
       json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
       return;
     }
-    const sql = await enterpriseSql();
-    const problem = await getGuestWorkspaceProblem(sql, visitor, req.params.problemRecordId);
+    const principal = guestPrincipal(visitor);
+    const problems = await listEnterpriseProblems(principal, 20);
+    const problem = problems.find(item => item.id === req.params.problemId);
     if (!problem) {
       json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
       return;
     }
-    const runs = await listGuestWorkspaceRuns(sql, visitor, problem.id);
+    const job = problem.solution_job_id
+      ? await getEnterpriseSolutionJob({ tenantId: visitor.tenant_id }, problem.solution_job_id)
+      : null;
     json(res, 200, {
       state: "GUEST_WORKSPACE_PROBLEM_READBACK",
       problem: {
-        id: problem.id, engineProblemId: problem.engine_problem_id || null,
-        title: problem.title, industry: problem.industry, status: problem.status,
-        createdAt: problem.created_at, receipt: problem.engine_receipt,
-        jitArtifact: problem.jit_sha256 ? { artifactId: problem.jit_artifact_id, sha256: problem.jit_sha256, sourceReturned: false } : null,
+        id: problem.id, title: problem.title, industry: problem.industry,
+        status: problem.status, createdAt: problem.created_at,
       },
-      runs,
+      job: job ? {
+        id: String(job.id),
+        status: String(job.status),
+        sourceSha256: job.source_sha256 ?? null,
+        jitCandidateId: job.jit_candidate_id ?? null,
+        jitCandidateSha256: job.jit_candidate_sha256 ?? null,
+        jitCandidateFormat: job.jit_candidate_format ?? null,
+        stages: job.stages,
+        guestTestAvailable: job.guest_test_available === true,
+      } : null,
+      purchaseAuthorized: false,
+      publicationAuthorized: false,
+      releaseAuthorized: false,
     });
   } catch {
     json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED" });
   }
 });
 
-router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemRecordId/runs", async (req, res) => {
-  let visitor: GuestVisitor;
-  let sql: SqlClient;
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemId/customer-trial", async (req, res) => {
   try {
-    visitor = (await guestVisitor(req)).visitor;
-    sql = await enterpriseSql();
-  } catch {
-    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED", releaseAuthorized: false });
-    return;
-  }
-  if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.problemRecordId)) {
-    json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND", releaseAuthorized: false });
-    return;
-  }
-  let record: Record<string, unknown>;
-  try { record = validateGuestTestInput(req.body?.record); }
-  catch (error) {
-    json(res, 400, { state: "INVALID_GUEST_JIT_TEST_INPUT", reason: error instanceof Error ? error.message : "INVALID_INPUT", releaseAuthorized: false });
-    return;
-  }
-  try {
-    const problem = await getGuestWorkspaceProblem(sql, visitor, req.params.problemRecordId);
-    if (!problem || problem.status !== "PROCESSED" || !problem.jit_source || !problem.jit_sha256) {
-      json(res, 409, { state: "GUEST_JIT_ARTIFACT_NOT_AVAILABLE", executionAttempted: false, releaseAuthorized: false });
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.problemId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
       return;
     }
-    if (sha256(problem.jit_source) !== problem.jit_sha256) {
-      json(res, 409, { state: "GUEST_JIT_ARTIFACT_DIGEST_MISMATCH", executionAttempted: false, releaseAuthorized: false });
+    const principal = guestPrincipal(visitor);
+    const problems = await listEnterpriseProblems(principal, 20);
+    if (!problems.some(item => item.id === req.params.problemId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
       return;
     }
-    await reserveGuestWorkspaceRun(sql, visitor);
-    const startedAt = Date.now();
-    let validation: { ok: boolean; missing: string[] };
-    try {
-      validation = executeGeneratedValidator(problem.jit_source, record);
-    } catch (error) {
-      const receipt = {
-        contract: "SOLVEX_GUEST_JIT_TEST_RECEIPT_V1", state: "BLOCKED",
-        problemRecordId: problem.id, artifactSha256: problem.jit_sha256,
-        executionBoundary: "RESTRICTED_NODE_VM", executionAttempted: true,
-        reason: error instanceof Error ? error.message : "JIT_EXECUTION_REFUSED",
-        independentVerification: "NOT_PERFORMED", purchaseAuthorized: false,
-        releaseAuthorized: false, sourceDownloadAllowed: false,
-      };
-      const runId = await persistGuestWorkspaceRun(sql, visitor, problem.id, problem.jit_sha256, "BLOCKED", receipt);
-      json(res, 422, { state: "GUEST_JIT_TEST_BLOCKED", runId, receipt });
-      return;
-    }
-    const receipt = {
-      contract: "SOLVEX_GUEST_JIT_TEST_RECEIPT_V1", state: "EXECUTED",
-      problemRecordId: problem.id, engineProblemId: problem.engine_problem_id || null,
-      artifactId: problem.jit_artifact_id, artifactSha256: problem.jit_sha256,
-      executionBoundary: "RESTRICTED_NODE_VM", executionAttempted: true,
-      testOutcome: validation.ok ? "PASS" : "FAIL", missing: validation.missing,
-      durationMs: Math.max(0, Date.now() - startedAt),
-      independentVerification: "NOT_PERFORMED", purchaseAuthorized: false,
-      releaseAuthorized: false, sourceDownloadAllowed: false,
-    };
-    const runId = await persistGuestWorkspaceRun(
-      sql, visitor, problem.id, problem.jit_sha256,
-      validation.ok ? "PASSED" : "FAILED", receipt,
-    );
-    json(res, 200, { state: "GUEST_JIT_TEST_COMPLETED", runId, receipt });
+    const trial = await startGuestCustomerTrial(principal, req.params.problemId);
+    json(res, trial.status, { ...trial.body, accountRequired: false, releaseAuthorized: false });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "GUEST_JIT_TEST_FAILED";
-    const limited = message.includes("LIMIT") || message.includes("EXPIRED");
-    json(res, limited ? 429 : 503, {
-      state: limited ? "GUEST_WORKSPACE_LIMIT_REACHED" : "GUEST_JIT_TEST_UNAVAILABLE",
-      reason: message, executionAttempted: false, releaseAuthorized: false,
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    json(res, conflict ? 409 : 503, {
+      state: conflict ? "CUSTOMER_TRIAL_NOT_STARTED" : "CUSTOMER_TRIAL_BLOCKED",
+      reason: error instanceof Error ? error.message : "CUSTOMER_TRIAL_NOT_CONFIRMED",
+      releaseAuthorized: false,
+    });
+  }
+});
+
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/guest-test-grants", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const problems = await listEnterpriseProblems(principal, 20);
+    if (!problems.some(item => item.solution_job_id === req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const grant = await createEnterpriseCustomerGuestTestGrant(principal, req.params.jobId);
+    json(res, 201, { ...grant, accountRequired: false });
+  } catch (error) {
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    json(res, conflict ? 409 : 503, {
+      state: conflict ? "CUSTOMER_GUEST_TEST_GRANT_BLOCKED" : "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE",
+      reason: error instanceof Error ? error.message : "GUEST_TEST_GRANT_NOT_CONFIRMED",
+      releaseAuthorized: false,
     });
   }
 });
