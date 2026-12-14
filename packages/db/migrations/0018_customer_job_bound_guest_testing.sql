@@ -62,6 +62,7 @@ CREATE INDEX IF NOT EXISTS guest_test_grants_expiry_idx
   ON solvex_enterprise.guest_test_grants (tenant_id, expires_at);
 
 ALTER TABLE solvex_enterprise.guest_test_sessions
+  ADD COLUMN IF NOT EXISTS candidate_id UUID,
   ADD COLUMN IF NOT EXISTS grant_id UUID,
   ADD COLUMN IF NOT EXISTS solution_job_id UUID,
   ADD COLUMN IF NOT EXISTS source_tenant_id TEXT,
