@@ -130,3 +130,30 @@ test("anonymous guest workspace token is opaque, short-lived, and database-bound
   assert.throws(() => parseGuestWorkspaceToken("not-a-session"));
   assert.throws(() => issueGuestWorkspaceToken({ v: 1, id, tenantId, expiresAt: new Date(Date.now() - 1000).toISOString() }));
 });
+
+test("anonymous workspace session route does not require Neon Auth and fails closed without enterprise persistence", async () => {
+  const prior = process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  delete process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+  const app = express();
+  app.use(express.json({ limit: "64kb" }));
+  app.use(guestPreviewRouter);
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/guest-preview/workspace-sessions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.state, "ANONYMOUS_WORKSPACE_SESSION_UNAVAILABLE");
+    assert.equal(body.identityCreated, undefined);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (prior === undefined) delete process.env.SOLVEX_ENTERPRISE_DATABASE_URL;
+    else process.env.SOLVEX_ENTERPRISE_DATABASE_URL = prior;
+  }
+});
