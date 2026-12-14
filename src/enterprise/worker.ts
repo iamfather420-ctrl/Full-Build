@@ -581,6 +581,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     throw new EnterpriseSolutionJobUnavailable("Remote worker response failed the fail-closed result contract.");
   }
   if (result.state === "SOLUTION_JOB_SCORED") {
+    let storedArtifact: Awaited<ReturnType<typeof storeEnterpriseJobArtifact>> | null = null;
     try {
       const completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
       if (completedDispatch.claims.job_id !== jobId) {
@@ -598,7 +599,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         industry: String(source.industry),
         constraints: asConstraints(source.constraints),
       });
-      const storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
+      storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
       const candidateBase64 = typeof result.jit_artifact_source_base64 === "string"
         ? result.jit_artifact_source_base64 : "";
       if (!candidateBase64 || candidateBase64.length > 300_000) {
@@ -639,8 +640,9 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       const { jit_artifact_source_base64: _privateSource, ...customerSafeResult } = result;
       return {
         ...customerSafeResult,
-        source_artifact_persisted: false,
-        source_artifact_status: "BLOCKED",
+        source_artifact_persisted: storedArtifact !== null,
+        source_artifact_status: storedArtifact ? "PERSISTED" : "BLOCKED",
+        ...(storedArtifact ? { source_artifact_sha256: storedArtifact.artifactSha256 } : {}),
         source_artifact_block_reason: reason,
         jit_candidate_persisted: false,
         jit_candidate_status: "BLOCKED",
