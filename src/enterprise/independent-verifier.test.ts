@@ -8,6 +8,9 @@ const sha = (value: Uint8Array | string) => createHash("sha256").update(value).d
 function fixture() {
   const artifact = Buffer.from(JSON.stringify({ title: "Candidate", status: "DRAFT" }));
   const sourceSha = sha(artifact);
+  const candidate = Buffer.from("export default async function(input) { return { ok: true, value: input.value }; }");
+  const candidateSha = sha(candidate);
+  const candidateId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
   const bundle = {
     tenant_id: "tenant-a",
     job_id: "123e4567-e89b-42d3-a456-426614174000",
@@ -15,18 +18,30 @@ function fixture() {
     source_sha256: sourceSha,
     problem: { title: "Test problem", description: "A sufficiently detailed test problem", industry: "test", constraints: [] },
     artifact: { object_key: "tenant-a/job/source.json", storage_profile: "private", artifact_sha256: sourceSha, content_type: "application/json", size_bytes: artifact.length },
+    jit_candidate: {
+      candidate_id: candidateId,
+      object_key: "tenant-a/job/candidate.js",
+      storage_profile: "private",
+      artifact_sha256: candidateSha,
+      content_type: "text/plain",
+      artifact_format: "node-esm-default-function-v1",
+      runtime_policy_sha256: "e".repeat(64),
+      size_bytes: candidate.length,
+    },
     customer_test: {
       receipt_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       grant_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      candidate_id: candidateId,
       guest_run_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-      artifact_sha256: sourceSha,
+      artifact_sha256: candidateSha,
       outcome: "SUCCEEDED",
       passed: true,
       receipt: {
         solutionJobId: "123e4567-e89b-42d3-a456-426614174000",
         grantId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        candidateId,
         trialStage: 4,
-        artifactSha256: sourceSha,
+        artifactSha256: candidateSha,
         passed: true,
         status: "SUCCEEDED",
         independentVerification: "NOT_PERFORMED",
@@ -72,6 +87,9 @@ function fixture() {
     bundle,
     evidence_bundle_sha256: evidenceBundleSha,
     source_artifact_base64: artifact.toString("base64"),
+    jit_candidate_base64: candidate.toString("base64"),
+    jit_candidate_sha256: candidateSha,
+    jit_candidate_size_bytes: candidate.length,
   };
 }
 
