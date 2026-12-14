@@ -159,7 +159,7 @@ async function approvedCustomerGrant(
           WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
        )
      LIMIT 1
-  `;
+  `);
   const resultRows = rows as unknown as Record<string, unknown>[];
   return resultRows.length === 1 ? resultRows[0] as unknown as CatalogBinding : null;
 }
