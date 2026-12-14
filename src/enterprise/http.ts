@@ -107,6 +107,9 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
       bundle: input.bundle,
       evidence_bundle_sha256: input.evidenceBundleSha256,
       source_artifact_base64: Buffer.from(input.sourceArtifact).toString("base64"),
+      jit_candidate_base64: Buffer.from(input.jitCandidate).toString("base64"),
+      jit_candidate_sha256: input.jitCandidateSha256,
+      jit_candidate_size_bytes: input.jitCandidateSizeBytes,
     }),
     signal: AbortSignal.timeout(20_000),
   });
@@ -125,6 +128,7 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
       assessment.attestation !== "NOT_ISSUED" ||
       assessment.job_id !== jobId ||
       assessment.source_sha256 !== input.sourceSha256 ||
+      assessment.jit_candidate_sha256 !== input.jitCandidateSha256 ||
       assessment.evidence_bundle_sha256 !== input.evidenceBundleSha256) {
     throw new EnterpriseSolutionJobUnavailable("Independent verifier response failed tenant/job/digest/status binding checks.");
   }
