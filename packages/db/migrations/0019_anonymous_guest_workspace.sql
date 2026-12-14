@@ -43,7 +43,7 @@ BEGIN
     GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_runtime;
     REVOKE UPDATE ON solvex_enterprise.guest_workspace_sessions FROM solvex_enterprise_runtime;
     GRANT SELECT, INSERT ON solvex_enterprise.guest_workspace_sessions TO solvex_enterprise_runtime;
-    GRANT UPDATE (status, submission_count, last_seen_at)
+    GRANT UPDATE (submission_count, last_seen_at)
       ON solvex_enterprise.guest_workspace_sessions TO solvex_enterprise_runtime;
   END IF;
 END $$;
