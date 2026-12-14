@@ -364,21 +364,22 @@ export async function createEnterpriseCustomerGuestTestGrant(
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
-    SELECT j.id AS job_id, j.tenant_id, a.id AS artifact_id,
-           a.artifact_sha256, a.object_key, a.storage_profile
+    SELECT j.id AS job_id, j.tenant_id, c.id AS candidate_id,
+           c.candidate_sha256 AS artifact_sha256, c.object_key, c.storage_profile
       FROM solvex_enterprise.solution_jobs j
       JOIN solvex_enterprise.problem_submissions p
         ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
-      JOIN solvex_enterprise.solution_job_artifacts a
-        ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
-       AND a.artifact_sha256 = j.source_sha256
+      JOIN solvex_enterprise.solution_job_jit_candidates c
+        ON c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+       AND c.source_sha256 = j.source_sha256
       CROSS JOIN tenant_context
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${jobId}::uuid
        AND j.status = 'REVIEW_REQUIRED'
        AND j.created_by = ${principal.userId}
        AND p.submitted_by = ${principal.userId}
-       AND a.content_type = 'text/plain'
+       AND c.content_type = 'text/plain'
+       AND c.artifact_format = 'node-esm-default-function-v1'
        AND EXISTS (
          SELECT 1 FROM solvex_enterprise.problem_reviews r
           WHERE r.tenant_id = j.tenant_id AND r.problem_id = j.problem_id
@@ -409,7 +410,8 @@ export async function createEnterpriseCustomerGuestTestGrant(
     tenantId: principal.tenantId,
     grantId,
     jobId: String(artifact.job_id),
-    artifactId: String(artifact.artifact_id),
+    candidateId: String(artifact.candidate_id),
+    candidateId: String(artifact.candidate_id),
     artifactSha256: String(artifact.artifact_sha256),
     expiresAt: expiresAt.toISOString(),
   });
@@ -428,27 +430,29 @@ export async function createEnterpriseCustomerGuestTestGrant(
     ),
     inserted AS (
       INSERT INTO solvex_enterprise.guest_test_grants
-        (id, tenant_id, solution_job_id, artifact_id, artifact_sha256,
+        (id, tenant_id, solution_job_id, candidate_id, artifact_sha256,
          object_key, storage_profile, artifact_format, runtime_policy_sha256,
          token_sha256, authorized_by, status, max_runs, runs_used, expires_at)
-      SELECT ${grantId}::uuid, j.tenant_id, j.id, a.id, a.artifact_sha256,
-             a.object_key, a.storage_profile, 'node-esm-default-function-v1',
+      SELECT ${grantId}::uuid, j.tenant_id, j.id, c.id, c.candidate_sha256,
+             c.object_key, c.storage_profile, c.artifact_format,
              ${policySha256}, ${issued.tokenHash}, ${principal.userId},
              'active', 3, 0, ${expiresAt.toISOString()}::timestamptz
         FROM solvex_enterprise.solution_jobs j
         JOIN solvex_enterprise.problem_submissions p
           ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
-        JOIN solvex_enterprise.solution_job_artifacts a
-          ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
-         AND a.id = ${artifact.artifact_id}::uuid
-         AND a.artifact_sha256 = ${artifact.artifact_sha256}
+        JOIN solvex_enterprise.solution_job_jit_candidates c
+          ON c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+         AND c.id = ${artifact.candidate_id}::uuid
+         AND c.candidate_sha256 = ${artifact.artifact_sha256}
+         AND c.source_sha256 = j.source_sha256
         CROSS JOIN tenant_context
        WHERE j.tenant_id = tenant_context.tenant_id
          AND j.id = ${jobId}::uuid
          AND j.status = 'REVIEW_REQUIRED'
          AND j.created_by = ${principal.userId}
          AND p.submitted_by = ${principal.userId}
-         AND a.content_type = 'text/plain'
+         AND c.content_type = 'text/plain'
+         AND c.artifact_format = 'node-esm-default-function-v1'
          AND EXISTS (
            SELECT 1 FROM solvex_enterprise.problem_reviews r
             WHERE r.tenant_id = j.tenant_id AND r.problem_id = j.problem_id
@@ -1259,6 +1263,105 @@ export async function storeEnterpriseJobArtifact(
   });
 }
 
+
+/**
+ * Persist the exact Kinetic JIT source as a separate private candidate artifact.
+ * The source/problem evidence artifact remains distinct and is never used as executable input.
+ */
+export async function storeEnterpriseJobJitCandidate(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  content: Uint8Array,
+  expectedCandidateSha256: string,
+) {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  const candidateSha256 = createHash("sha256").update(content).digest("hex");
+  if (content.length < 1 || content.length > 10 * 1024 * 1024 ||
+      !/^[a-f0-9]{64}$/.test(expectedCandidateSha256) ||
+      candidateSha256 !== expectedCandidateSha256) {
+    throw new EnterpriseSolutionJobConflict("JIT candidate bytes do not match the exact Kinetic artifact digest.");
+  }
+  const policySha256 = process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim().toLowerCase() ?? "";
+  if (!/^[a-f0-9]{64}$/.test(policySha256)) {
+    throw new EnterpriseSolutionJobUnavailable("Guest sandbox policy digest is unavailable; JIT candidate persistence is blocked.");
+  }
+  const sql = await database();
+  const eligible = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+    )
+    SELECT j.id
+      FROM solvex_enterprise.solution_jobs j
+      CROSS JOIN tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${claims.job_id}::uuid
+       AND j.status = 'REVIEW_REQUIRED'
+       AND j.worker_id = ${claims.worker_id}
+       AND j.source_sha256 = ${claims.source_sha256}
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+             WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+               AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_jit_candidates c
+          WHERE c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+       )
+  `);
+  if (eligible.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("JIT candidate cannot be persisted outside the completed signed job and its 21 exact stage receipts.");
+  }
+  const metadata = await createS3EnterpriseArtifactStore().put({
+    tenantId: claims.tenant_id,
+    jobId: claims.job_id,
+    content,
+    contentType: "text/plain",
+  });
+  if (metadata.artifactSha256 !== candidateSha256) {
+    throw new EnterpriseSolutionJobConflict("Private JIT candidate storage returned a digest mismatch.");
+  }
+  const candidateId = randomUUID();
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
+    ),
+    inserted AS (
+      INSERT INTO solvex_enterprise.solution_job_jit_candidates
+        (id, tenant_id, solution_job_id, source_sha256, candidate_sha256,
+         object_key, storage_profile, content_type, artifact_format,
+         runtime_policy_sha256, size_bytes, created_by)
+      SELECT ${candidateId}::uuid, j.tenant_id, j.id, j.source_sha256,
+             ${candidateSha256}, ${metadata.objectKey}, ${metadata.storageProfile},
+             'text/plain', 'node-esm-default-function-v1', ${policySha256},
+             ${metadata.sizeBytes}, ${claims.worker_id}
+        FROM solvex_enterprise.solution_jobs j
+        CROSS JOIN tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${claims.job_id}::uuid
+         AND j.status = 'REVIEW_REQUIRED'
+         AND j.worker_id = ${claims.worker_id}
+         AND j.source_sha256 = ${claims.source_sha256}
+         AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+               WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                 AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_jit_candidates c
+            WHERE c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+         )
+      RETURNING id
+    )
+    SELECT id FROM inserted
+  `);
+  if (rows.length !== 1) {
+    throw new EnterpriseSolutionJobConflict("JIT candidate metadata was not committed under the signed job boundary.");
+  }
+  return {
+    candidateId,
+    candidateSha256,
+    sourceSha256: claims.source_sha256,
+    objectKey: metadata.objectKey,
+    storageProfile: metadata.storageProfile,
+    runtimePolicySha256: policySha256,
+    sizeBytes: metadata.sizeBytes,
+  };
+}
 
 /**
  * Fetches the exact immutable solution bytes for independent inspection.
