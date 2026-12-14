@@ -1,6 +1,19 @@
 -- Customer-owned, job-bound Stage 4 guest testing and durable receipt bridge to Stage 5.
 -- Additive only. This migration does not create grants, run customer code, or enable execution.
 
+-- The existing customer-trial flow records explicit submitter consent in problem_reviews.
+-- Extend the existing decision constraint to include that distinct consent marker.
+ALTER TABLE solvex_enterprise.problem_reviews
+  DROP CONSTRAINT IF EXISTS problem_reviews_decision_check;
+ALTER TABLE solvex_enterprise.problem_reviews
+  ADD CONSTRAINT problem_reviews_decision_check
+  CHECK (decision IN (
+    'ACCEPT_FOR_ANALYSIS',
+    'RETURN_FOR_REVISION',
+    'CLOSE',
+    'CUSTOMER_ACCEPTED_FOR_TRIAL'
+  ));
+
 DO $$
 BEGIN
   IF NOT EXISTS (
