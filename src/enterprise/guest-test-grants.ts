@@ -5,7 +5,7 @@ export interface GuestTestGrantClaims {
   tenantId: string;
   grantId: string;
   jobId: string;
-  artifactId: string;
+  candidateId: string;
   artifactSha256: string;
   expiresAt: string;
 }
@@ -20,7 +20,7 @@ export function issueGuestTestGrantToken(input: Omit<GuestTestGrantClaims, "v">)
   claims: GuestTestGrantClaims;
 } {
   if (!TENANT.test(input.tenantId) || !UUID.test(input.grantId) ||
-      !UUID.test(input.jobId) || !UUID.test(input.artifactId) ||
+      !UUID.test(input.jobId) || !UUID.test(input.candidateId) ||
       !SHA256.test(input.artifactSha256) ||
       !Number.isFinite(Date.parse(input.expiresAt)) ||
       Date.parse(input.expiresAt) <= Date.now()) {
@@ -61,13 +61,13 @@ export function parseGuestTestGrantToken(token: unknown): {
     throw new TypeError("Guest test grant token claims are invalid.");
   }
   const claims = value as Record<string, unknown>;
-  const expected = ["artifactId", "artifactSha256", "expiresAt", "grantId", "jobId", "tenantId", "v"].sort();
+  const expected = ["candidateId", "artifactSha256", "expiresAt", "grantId", "jobId", "tenantId", "v"].sort();
   const actual = Object.keys(claims).sort();
   if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index]) ||
       claims.v !== 1 || typeof claims.tenantId !== "string" || !TENANT.test(claims.tenantId) ||
       typeof claims.grantId !== "string" || !UUID.test(claims.grantId) ||
       typeof claims.jobId !== "string" || !UUID.test(claims.jobId) ||
-      typeof claims.artifactId !== "string" || !UUID.test(claims.artifactId) ||
+      typeof claims.candidateId !== "string" || !UUID.test(claims.candidateId) ||
       typeof claims.artifactSha256 !== "string" || !SHA256.test(claims.artifactSha256) ||
       typeof claims.expiresAt !== "string" || !Number.isFinite(Date.parse(claims.expiresAt)) ||
       Date.parse(claims.expiresAt) <= Date.now()) {
