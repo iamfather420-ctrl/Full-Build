@@ -457,10 +457,14 @@ export async function runEnterpriseAnalysis(
     };
     const evidence = {
       solver_result: proof.solver_result,
+      solver_failure_code: proof.failure_code ?? null,
       certificate_sha256: proof.certificate_sha256,
       claim_scope: "intake_bounds_only",
       business_claim_proven: false,
       authentic_execution: isAuthenticZ3ExecutionReceipt(proof),
+      ...(proof.solver_result === "error" ? {
+        customer_next_action: "This run is safely blocked because the formal solver did not complete. Retry after solver availability is restored; no business claim was proven.",
+      } : {}),
     };
     if (proof.solver_result === "error") return block("Z3 did not execute the intake-bounds query.", evidence);
     if (!isAuthenticZ3ExecutionReceipt(proof) || !proof.proved) return fail("Intake-bounds SMT query was not proved.", evidence);

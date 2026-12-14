@@ -7,6 +7,8 @@ export interface Z3ProofResult {
   claim: string;
   smt_lib_script: string;
   solver_result: 'unsat' | 'sat' | 'unknown' | 'error';
+  /** Sanitized, customer-safe classification; raw runtime errors remain private. */
+  failure_code?: string;
   proved: boolean;
   explanation: string;
   counterexample_model?: Record<string, string>;
@@ -18,6 +20,15 @@ export interface Z3ProofResult {
 }
 
 const authenticExecutionReceipts = new WeakSet<object>();
+
+function classifySolverFailure(message?: string): string | undefined {
+  if (!message) return undefined;
+  if (/SharedArrayBuffer|worker[_ -]?threads?|thread/i.test(message)) return "SOLVER_RUNTIME_THREAD_UNAVAILABLE";
+  if (/WebAssembly|\\bWASM\\b|instantiate|compile|memory access out of bounds/i.test(message)) return "SOLVER_WASM_INITIALIZATION_FAILED";
+  if (/module not found|cannot find (?:package|module)|failed to resolve|package subpath/i.test(message)) return "SOLVER_DEPENDENCY_UNAVAILABLE";
+  if (/timeout|timed out/i.test(message)) return "SOLVER_EXECUTION_TIMEOUT";
+  return "SOLVER_EXECUTION_FAILED";
+}
 
 export function isAuthenticZ3ExecutionReceipt(result: Z3ProofResult): boolean {
   return Boolean(result && authenticExecutionReceipts.has(result as object) && Object.isFrozen(result));
@@ -321,6 +332,7 @@ export class Z3FormalProofEngine {
       claim,
       smt_lib_script: smtScript.trim(),
       solver_result: solverResult,
+      failure_code: classifySolverFailure(errorMessage),
       proved,
       explanation,
       counterexample_model: counterexample ? Object.freeze({ ...counterexample }) : undefined,
