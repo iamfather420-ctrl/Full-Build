@@ -9,7 +9,8 @@ The guest runner is a private execution service. Do not expose it directly to br
 3. Build `Dockerfile.guest-sandbox`, push it to the trusted image registry, resolve the resulting immutable SHA-256 digest, and preload that exact digest on the dedicated Docker host.
 4. Apply migration `0012_guest_pre_purchase_isolation.sql`, then `0013_guest_runner_dispatch_nonce.sql`, on the approved database branch before enabling the service. The production branch already has the tenant-scoped guest session/run tables and nonce protection.
 5. Apply `0015_guest_test_catalog_artifact_binding.sql` before creating any approved product-to-artifact binding. This migration creates no approved rows.
-6. Use a dedicated `solvex_enterprise_worker` database credential for guest-run session/run access. Do not use an owner, superuser, or RLS-bypass credential.
+6. Apply `0018_customer_job_bound_guest_testing.sql` before enabling customer-owned Stage 4 trials. It adds short-lived tenant-scoped grants, exact-artifact bindings, durable customer test receipts, and the customer-trial consent decision; it does not enable execution or authorize release.
+7. Use a dedicated `solvex_enterprise_worker` database credential for guest-run session/run access. Do not use an owner, superuser, or RLS-bypass credential.
 7. Create a separate read-only private-object-storage credential for the guest runner. The runner does not need artifact write access.
 
 ## Guest runner service environment
