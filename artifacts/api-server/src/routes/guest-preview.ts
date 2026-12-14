@@ -25,7 +25,7 @@ const router = Router();
 type SqlClient = ReturnType<typeof neon>;
 const QUICKJS_POLICY_SHA256 = "86f56bd7bec525327bf272f9169b3f320ec910d6aa53b7a00bff95bc547ab6ad";
 const MAX_GUEST_INPUT_BYTES = 64 * 1024;
-const MAX_GUEST_ARTIFACT_BYTES = 1024 * 1024;
+const MAX_GUEST_ARTIFACT_BYTES = 10 * 1024 * 1024;
 
 function required(name: string): string {
   const value = process.env[name]?.trim() ?? "";
