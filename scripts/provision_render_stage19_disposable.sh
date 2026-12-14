@@ -21,6 +21,10 @@ if [[ "${SOLVEX_STAGE19_RENDER_ADMIN_DATABASE_URL}" == *"***"* ]]; then
   echo "REFUSED: database URL is masked or incomplete" >&2
   exit 2
 fi
+if [[ "${SOLVEX_STAGE19_RENDER_ADMIN_DATABASE_URL}" != *"dpg-dcg6eqrl550s73eg4uvg-a"* ]]; then
+  echo "REFUSED: connection URL does not identify the approved Render Postgres resource" >&2
+  exit 3
+fi
 if [[ "${SOLVEX_STAGE19_RENDER_ISOLATION_ROLE_PASSWORD}" == *$'\n'* ]]; then
   echo "REFUSED: role password must be a single line" >&2
   exit 2
