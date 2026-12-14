@@ -8,7 +8,6 @@ services:
     plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile.guest-test-runner
     dockerContext: .
-    healthCheckPath: /healthz
     autoDeployTrigger: commit
     envVars:
       - key: PORT
