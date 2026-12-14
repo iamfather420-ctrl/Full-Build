@@ -366,6 +366,13 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       paymentsEnabled: false,
       createdAt: new Date().toISOString(),
     };
+    await persistRunReceipt(
+      sql,
+      visitor.tenant_id,
+      runId,
+      receipt,
+      receipt.passed ? "succeeded" : "failed",
+    );
     json(res, 200, {
       state: "GUEST_PREVIEW_COMPLETE",
       receipt,
