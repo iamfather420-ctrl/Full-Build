@@ -1,5 +1,7 @@
-# Standalone SOLVEX enterprise worker. Deploy separately from the web application.
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
+# Standalone SOLVEX enterprise worker. Keep Z3 execution on Node.js:
+# z3-solver's Emscripten pthread runtime is not compatible with Bun workers.
+FROM node:22-slim
+COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 
 WORKDIR /app
 ENV NODE_ENV=production
@@ -11,8 +13,15 @@ COPY packages ./packages
 RUN bun install --frozen-lockfile --production
 COPY src ./src
 COPY services ./services
+COPY scripts/verify_z3_runtime.mjs ./scripts/verify_z3_runtime.mjs
 
-# Network policy and resource limits remain deployment-level acceptance gates.
-USER bun
+# Do not ship a worker image unless the real Z3 WASM solver runs under Node.
+RUN node scripts/verify_z3_runtime.mjs
+
+# Bundle the existing worker TypeScript entrypoint; keep npm dependencies
+# external so Node loads the production z3-solver package in its native runtime.
+RUN bun build services/enterprise-worker.ts --target=node --packages=external --outfile=dist/enterprise-worker.js
+
+USER node
 EXPOSE 10001
-CMD ["bun", "services/enterprise-worker.ts"]
+CMD ["node", "dist/enterprise-worker.js"]
