@@ -116,6 +116,15 @@ test("independent verifier requires Stage 4 receipt to match the exact Stage 5 a
   assert.ok(result.blockers.includes("CUSTOMER_STAGE4_TEST_RECEIPT_INVALID_OR_ARTIFACT_MISMATCH"));
 });
 
+test("independent verifier recomputes the exact JIT candidate bytes before accepting Stage 4", () => {
+  const input = fixture();
+  input.jit_candidate_base64 = Buffer.from("export default async function() { return false; }").toString("base64");
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.jit_candidate_digest, "FAILED");
+  assert.ok(result.blockers.includes("JIT_CANDIDATE_DIGEST_OR_POLICY_MISMATCH"));
+});
+
 test("independent verifier blocks a modified first-party engine receipt", () => {
   const input = fixture();
   (input.bundle.stages[13].customer_evidence as Record<string, unknown>).evidence_receipt_sha256 = "0".repeat(64);
