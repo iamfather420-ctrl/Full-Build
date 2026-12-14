@@ -272,13 +272,13 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
           inserted AS (
             INSERT INTO solvex_enterprise.guest_test_sessions
               (id, tenant_id, product_id, artifact_sha256, token_hash, status,
-               expires_at, max_runs, runs_used, grant_id, solution_job_id,
+               expires_at, max_runs, runs_used, grant_id, solution_job_id, candidate_id,
                source_tenant_id, artifact_object_key, storage_profile,
                artifact_format, runtime_policy_sha256, grant_token_sha256)
             SELECT ${sessionId}::uuid, ${visitor.tenant_id}, ${binding.product_id},
                    ${binding.artifact_sha256}, ${tokenHash}, 'active',
                    ${expiry.toISOString()}::timestamptz, ${Number(binding.max_guest_runs)}, 0,
-                   ${binding.grant_id}::uuid, ${binding.solution_job_id}::uuid,
+                   ${binding.grant_id}::uuid, ${binding.solution_job_id}::uuid, ${binding.candidate_id}::uuid,
                    ${binding.source_tenant_id}, ${binding.artifact_object_key},
                    ${binding.storage_profile}, ${binding.artifact_format},
                    ${binding.runtime_policy_sha256}, ${binding.grant_token_sha256}
@@ -397,7 +397,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
                COALESCE(s.artifact_format, c.artifact_format) AS artifact_format,
                COALESCE(s.runtime_policy_sha256, c.runtime_policy_sha256) AS runtime_policy_sha256,
                COALESCE(s.max_runs, c.max_guest_runs) AS max_guest_runs,
-               s.grant_id, s.solution_job_id, s.grant_token_sha256,
+               s.grant_id, s.solution_job_id, s.candidate_id, s.grant_token_sha256,
                s.storage_profile
           FROM solvex_enterprise.guest_test_sessions s
           LEFT JOIN solvex_enterprise.guest_test_catalog_bindings c
@@ -439,7 +439,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       SELECT i.id AS run_id, c.session_id, c.tenant_id, c.product_id,
              c.source_tenant_id, c.artifact_sha256, c.artifact_object_key,
              c.artifact_format, c.runtime_policy_sha256, c.grant_id,
-             c.solution_job_id, c.grant_token_sha256, c.storage_profile
+             c.solution_job_id, c.candidate_id, c.grant_token_sha256, c.storage_profile
         FROM inserted i
         JOIN candidate c ON c.session_id = i.session_id
     `);
@@ -459,6 +459,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       max_guest_runs: 0,
       grant_id: row.grant_id ? String(row.grant_id) : undefined,
       solution_job_id: row.solution_job_id ? String(row.solution_job_id) : undefined,
+      candidate_id: row.candidate_id ? String(row.candidate_id) : undefined,
       grant_token_sha256: row.grant_token_sha256 ? String(row.grant_token_sha256) : undefined,
       storage_profile: row.storage_profile ? String(row.storage_profile) : undefined,
     };
@@ -480,11 +481,17 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
              AND g.artifact_sha256 = ${binding.artifact_sha256}
              AND g.status = 'active' AND g.revoked_at IS NULL
              AND g.expires_at > NOW() AND g.runs_used < g.max_runs
+             AND g.candidate_id = ${binding.candidate_id}::uuid
              AND EXISTS (
-               SELECT 1 FROM solvex_enterprise.solution_jobs j
+               SELECT 1
+                 FROM solvex_enterprise.solution_jobs j
+                 JOIN solvex_enterprise.solution_job_jit_candidates c
+                   ON c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
                 WHERE j.tenant_id = g.tenant_id AND j.id = g.solution_job_id
                   AND j.status = 'REVIEW_REQUIRED'
-                  AND j.source_sha256 = g.artifact_sha256
+                  AND j.source_sha256 = c.source_sha256
+                  AND c.id = g.candidate_id
+                  AND c.candidate_sha256 = g.artifact_sha256
              )
           RETURNING g.id
         )
