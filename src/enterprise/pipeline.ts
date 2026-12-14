@@ -358,7 +358,7 @@ export async function runEnterpriseAnalysis(
       totalStages: 7,
     };
     stageSets.push(summary);
-    if (priorSetsPassed) await callbacks.onStageSetCompleted?.(summary);
+    await callbacks.onStageSetCompleted?.(summary);
     return summary;
   };
 
