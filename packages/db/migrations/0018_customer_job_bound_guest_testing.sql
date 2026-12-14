@@ -162,6 +162,9 @@ BEGIN
   END IF;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_runtime') THEN
+    REVOKE ALL PRIVILEGES ON solvex_enterprise.solution_job_jit_candidates,
+      solvex_enterprise.guest_test_grants,
+      solvex_enterprise.solution_job_customer_test_receipts FROM solvex_enterprise_runtime;
     GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_runtime;
     GRANT SELECT, INSERT ON solvex_enterprise.solution_job_jit_candidates TO solvex_enterprise_runtime;
     GRANT SELECT, INSERT ON solvex_enterprise.guest_test_grants TO solvex_enterprise_runtime;
@@ -172,20 +175,35 @@ BEGIN
   END IF;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_worker') THEN
+    REVOKE ALL PRIVILEGES ON solvex_enterprise.solution_job_jit_candidates,
+      solvex_enterprise.guest_test_grants,
+      solvex_enterprise.solution_job_customer_test_receipts FROM solvex_enterprise_worker;
     GRANT SELECT ON solvex_enterprise.solution_job_jit_candidates
       TO solvex_enterprise_worker;
   END IF;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier') THEN
+    REVOKE ALL PRIVILEGES ON solvex_enterprise.solution_job_jit_candidates,
+      solvex_enterprise.guest_test_grants,
+      solvex_enterprise.solution_job_customer_test_receipts FROM solvex_enterprise_verifier;
     GRANT SELECT ON solvex_enterprise.solution_job_jit_candidates,
       solvex_enterprise.solution_job_customer_test_receipts
       TO solvex_enterprise_verifier;
   END IF;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier_control') THEN
+    REVOKE ALL PRIVILEGES ON solvex_enterprise.solution_job_jit_candidates,
+      solvex_enterprise.guest_test_grants,
+      solvex_enterprise.solution_job_customer_test_receipts FROM solvex_enterprise_verifier_control;
     GRANT SELECT ON solvex_enterprise.solution_job_jit_candidates,
       solvex_enterprise.solution_job_customer_test_receipts
       TO solvex_enterprise_verifier_control;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_dispatch_control') THEN
+    REVOKE ALL PRIVILEGES ON solvex_enterprise.solution_job_jit_candidates,
+      solvex_enterprise.guest_test_grants,
+      solvex_enterprise.solution_job_customer_test_receipts FROM solvex_enterprise_dispatch_control;
   END IF;
 END
 $$;
