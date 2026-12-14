@@ -103,7 +103,7 @@ async function approvedCatalogBinding(sql: SqlClient, productId: string): Promis
        AND c.revoked_at IS NULL
        AND p.is_active = TRUE
      LIMIT 1
-  `;
+  `);
   const resultRows = rows as unknown as Record<string, unknown>[];
   return resultRows.length === 1 ? resultRows[0] as unknown as CatalogBinding : null;
 }
@@ -190,7 +190,7 @@ async function persistCustomerTestReceipt(
       RETURNING id
     )
     SELECT id FROM inserted
-  `;
+  `);
   const resultRows = rows as unknown as Record<string, unknown>[];
   if (resultRows.length !== 1) throw new Error("CUSTOMER_TEST_RECEIPT_PERSISTENCE_FAILED");
 }
@@ -212,7 +212,7 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
        RETURNING id
     )
     SELECT id FROM updated
-  `;
+  `);
   const resultRows = rows as unknown as Record<string, unknown>[];
   if (resultRows.length !== 1) throw new Error("GUEST_RUN_RECEIPT_PERSISTENCE_FAILED");
 }
@@ -282,7 +282,7 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
             RETURNING id, expires_at, max_runs
           )
           SELECT id, expires_at, max_runs FROM inserted
-        `
+        `)
       : await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`
           WITH tenant_context AS MATERIALIZED (
             SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
@@ -297,7 +297,7 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
             RETURNING id, expires_at, max_runs
           )
           SELECT id, expires_at, max_runs FROM inserted
-        `;
+        `);
     const sessionRows = rows as unknown as Record<string, unknown>[];
     if (sessionRows.length !== 1) throw new Error("GUEST_SESSION_NOT_CREATED");
     json(res, 201, {
@@ -438,7 +438,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
              c.solution_job_id, c.grant_token_sha256, c.storage_profile
         FROM inserted i
         JOIN candidate c ON c.session_id = i.session_id
-    `;
+    `);
     const runRows = rows as unknown as Record<string, unknown>[];
     if (runRows.length !== 1) {
       json(res, 404, { state: "GUEST_SESSION_NOT_FOUND_OR_EXPIRED", releaseAuthorized: false });
@@ -485,7 +485,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
           RETURNING g.id
         )
         SELECT id FROM updated
-      `;
+      `);
       if (reserved.length !== 1) throw new Error("CUSTOMER_GUEST_TEST_GRANT_REVOKED_OR_EXHAUSTED");
     }
 
