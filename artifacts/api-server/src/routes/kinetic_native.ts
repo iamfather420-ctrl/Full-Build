@@ -249,6 +249,59 @@ function universalSandboxPacket(
   };
 }
 
+/** Shared customer problem pipeline used by authenticated and anonymous pre-purchase entry. */
+export async function runGuestProblemThroughExistingEngine(
+  tenantId: string,
+  input: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const submission = coerceUniversalSubmission({ ...input, tenantId });
+  const routingAssessment = resolveHeuristic({
+    title: `${submission.title}\n\n${submission.description}`,
+    category: submission.category ?? "unspecified",
+    entropy: 0,
+    ageMs: 0,
+  });
+  const paradoxEater = ingestWithParadoxEater(
+    { title: submission.title, description: submission.description, category: submission.category ?? "unspecified" },
+    submission.hypotheses ?? [],
+    resolverSelectedParadoxIds(routingAssessment),
+  );
+  const paradoxExecution = await executeActivatedParadoxes(tenantId, paradoxEater.tetherNetwork);
+  if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
+    return {
+      state: "ENGINE_INTEGRITY_FAILURE",
+      success: false,
+      status: "PARADOX_ENGINE_NOT_EXECUTED",
+      solutionGenerated: false,
+      jitGenerated: false,
+      releaseAuthorized: false,
+      paradoxExecution,
+      paradoxEater: paradoxEater.receipt,
+      tetherNetwork: paradoxEater.tetherNetwork,
+    };
+  }
+  const receipt = solveUniversally(submission, paradoxEater);
+  const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
+  const sandboxVerification = await verifySolutionOnly(universalSandboxPacket(
+    { title: submission.title, description: submission.description, category: submission.category },
+    receipt.solution,
+    receipt.decomposition.unknowns,
+    receipt.decomposition.capabilitiesRequired,
+  ));
+  return {
+    ...receipt,
+    success: sandboxVerification.accepted,
+    status: sandboxVerification.accepted
+      ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
+      : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED",
+    paradoxExecution,
+    engineRun: "SOURCE_BACKED_PARADOX_PATHWAYS_EXECUTED_THEN_SANDBOX_REPORTED",
+    remoteVerifier,
+    sandboxVerification,
+    learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
+  };
+}
+
 router.post("/kinetic/jit/execute", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   // The worker may execute only a source artifact already read back from this
