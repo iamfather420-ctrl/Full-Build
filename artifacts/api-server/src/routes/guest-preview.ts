@@ -175,7 +175,7 @@ async function persistCustomerTestReceipt(
   receipt: Record<string, unknown>,
   outcome: "SUCCEEDED" | "FAILED" | "BLOCKED",
 ): Promise<void> {
-  if (!binding.grant_id || !binding.solution_job_id) return;
+  if (!binding.grant_id || !binding.solution_job_id || !binding.candidate_id) return;
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)
