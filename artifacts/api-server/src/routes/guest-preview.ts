@@ -286,10 +286,11 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asy
       ? result.jitArtifact as Record<string, unknown> : null;
     const source = typeof jit?.source === "string" ? jit.source : "";
     const digest = typeof jit?.sha256 === "string" ? jit.sha256.toLowerCase() : "";
-    const artifactValid = Boolean(source && Buffer.byteLength(source, "utf8") <= 65536 &&
-      /^[a-f0-9]{64}$/.test(digest) && sha256(source) === digest);
     const engineProblemId = typeof result.problemId === "string" && /^PRB-[a-f0-9]{24}$/.test(result.problemId)
       ? result.problemId : null;
+    const artifactId = typeof jit?.artifactId === "string" && jit.artifactId.trim() ? jit.artifactId : null;
+    const artifactValid = Boolean(engineProblemId && artifactId && source &&
+      Buffer.byteLength(source, "utf8") <= 65536 && /^[a-f0-9]{64}$/.test(digest) && sha256(source) === digest);
     const sanitized = {
       ...result,
       jitArtifact: jit ? {
@@ -303,7 +304,7 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asy
     const status = blocked ? "BLOCKED" : result.success === true ? "PROCESSED" : "FAILED";
     const problemRecordId = await persistGuestWorkspaceProblem(
       sql, visitor, input, engineProblemId, status, sanitized,
-      artifactValid ? { id: String(jit?.artifactId ?? engineProblemId ?? "jit-candidate"), sha256: digest, source } : undefined,
+      artifactValid ? { id: artifactId!, sha256: digest, source } : undefined,
     );
     json(res, status === "PROCESSED" ? 200 : 409, {
       state: status === "PROCESSED" ? "GUEST_PROBLEM_PROCESSED" : status === "BLOCKED" ? "GUEST_PROBLEM_BLOCKED" : "GUEST_PROBLEM_FAILED",
