@@ -65,7 +65,7 @@ DECLARE
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs',
-    'guest_workspace_sessions','guest_workspace_problems','guest_workspace_runs'
+    'guest_workspace_sessions'
   ];
   role_name TEXT;
 BEGIN
