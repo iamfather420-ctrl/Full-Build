@@ -394,8 +394,23 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.solution_job_jit_candidates','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.solution_job_customer_test_receipts','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.solution_job_jit_candidates','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.solution_job_customer_test_receipts','SELECT') THEN
-    RAISE EXCEPTION 'Stage 4/5 least-privilege database grants are incomplete.';
+     OR NOT has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.solution_job_customer_test_receipts','SELECT')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','DELETE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_grants','DELETE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_grants','token_sha256','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_grants','artifact_sha256','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_customer_test_receipts','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_customer_test_receipts','DELETE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.guest_test_grants','SELECT')
+     OR has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.solution_job_jit_candidates','INSERT')
+     OR has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.guest_test_grants','SELECT')
+     OR has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.guest_test_grants','SELECT')
+     OR has_table_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.solution_job_jit_candidates','SELECT')
+     OR has_table_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.guest_test_grants','SELECT')
+     OR has_table_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.solution_job_customer_test_receipts','SELECT') THEN
+    RAISE EXCEPTION 'Stage 4/5 least-privilege database grants are incomplete or overbroad.';
   END IF;
 END
 $verify$;
