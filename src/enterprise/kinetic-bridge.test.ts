@@ -131,6 +131,7 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
     assert.equal(result.jitArtifactReadbackVerified, true);
     assert.equal(result.jitArtifactSourceBytes, Buffer.byteLength(source));
     assert.equal(result.jitArtifactSourceSha256, artifactSha);
+    assert.equal(result.jitArtifactSource, source);
     assert.deepEqual(result.jitArtifactExecution, {
       state: "EXECUTED",
       tenantId: "tenant:verified-business",
