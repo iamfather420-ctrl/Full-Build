@@ -42,14 +42,29 @@ export interface EnterpriseAnalysisStage {
   reason?: string;
 }
 
+export interface EnterpriseAnalysisStageSet {
+  setNumber: 1 | 2 | 3;
+  name: string;
+  firstStage: number;
+  lastStage: number;
+  status: EnterpriseStageStatus;
+  completedStages: number;
+  totalStages: 7;
+}
+
 export interface EnterpriseAnalysisResult {
   sourceSha256: string;
   stages: EnterpriseAnalysisStage[];
+  stageSets: EnterpriseAnalysisStageSet[];
   publicationAuthorized: false;
   businessClaimProven: false;
 }
 
 export interface EnterpriseAnalysisCallbacks {
+  /** Persist RUNNING before a seven-stage set begins. */
+  onStageSetStarted?: (setNumber: 1 | 2 | 3, firstStage: number, lastStage: number) => Promise<void>;
+  /** Persist the completed/blocked set summary after its seven ordered receipts exist. */
+  onStageSetCompleted?: (stageSet: EnterpriseAnalysisStageSet) => Promise<void>;
   /** Persist RUNNING before the stage begins. */
   onStageStarted?: (stageNumber: number) => Promise<void>;
   /** Persist the signed-digest-bound result before the next stage begins. */
@@ -284,6 +299,12 @@ export async function runEnterpriseAnalysis(
   let theorem: { proved: boolean; solverResult: string; certificateSha256: string } | undefined;
   let haltedAt: number | undefined;
   const stages: EnterpriseAnalysisStage[] = [];
+  const stageSets: EnterpriseAnalysisStageSet[] = [];
+  const setDefinitions = [
+    { setNumber: 1 as const, name: "Intake & solution construction", firstStage: 1, lastStage: 7 },
+    { setNumber: 2 as const, name: "Safety & formal verification", firstStage: 8, lastStage: 14 },
+    { setNumber: 3 as const, name: "Evidence & release integrity", firstStage: 15, lastStage: 21 },
+  ];
 
   const run = async (stageNumber: number, execute: () => Promise<StageOutcome> | StageOutcome) => {
     const started = Date.now();
@@ -308,7 +329,41 @@ export async function runEnterpriseAnalysis(
     return sealed;
   };
 
-  await run(1, () => {
+  const runSet = async (
+    definition: typeof setDefinitions[number],
+    execute: () => Promise<void>,
+  ): Promise<EnterpriseAnalysisStageSet> => {
+    const priorSetsPassed = stageSets.every(stageSet => stageSet.status === "PASSED");
+    if (priorSetsPassed) {
+      await callbacks.onStageSetStarted?.(definition.setNumber, definition.firstStage, definition.lastStage);
+    }
+    const before = stages.length;
+    await execute();
+    const setStages = stages.slice(before);
+    const hasFailure = setStages.some(stage => stage.status === "FAILED");
+    const complete = setStages.length === 7 &&
+      setStages.every((stage, index) => stage.stageNumber === definition.firstStage + index);
+    const status: EnterpriseStageStatus = hasFailure
+      ? "FAILED"
+      : complete && setStages.every(stage => stage.status === "PASSED")
+        ? "PASSED"
+        : "BLOCKED";
+    const summary: EnterpriseAnalysisStageSet = {
+      setNumber: definition.setNumber,
+      name: definition.name,
+      firstStage: definition.firstStage,
+      lastStage: definition.lastStage,
+      status,
+      completedStages: setStages.length,
+      totalStages: 7,
+    };
+    stageSets.push(summary);
+    if (priorSetsPassed) await callbacks.onStageSetCompleted?.(summary);
+    return summary;
+  };
+
+  await runSet(setDefinitions[0], async () => {
+    await run(1, () => {
     const again = computeSha256(canonical.payload);
     return again === canonical.sha256 && canonical.payload.length > 0 && canonical.payload.length <= 100_000
       ? pass({ payload_sha256: canonical.sha256, bytes: new TextEncoder().encode(canonical.payload).length, customer_text_stored_in_evidence: false })
@@ -399,6 +454,9 @@ export async function runEnterpriseAnalysis(
     ? block("Static typing was not run because customer source is not executed here.", { compiler_invoked: false, code_submitted: true })
     : pass({ compiler_invoked: false, code_submitted: false, check: "no_customer_code_admitted" }));
 
+  });
+
+  await runSet(setDefinitions[1], async () => {
   await run(8, async () => {
     if (codeSubmitted) return block("Memory telemetry for customer code was not collected because that code was not executed.", { customer_code_executed: false });
     const snapshot = await MemorySafetyInstrumentation.snapshot(256 * 1024 * 1024);
@@ -420,19 +478,6 @@ export async function runEnterpriseAnalysis(
   const sentinel = await run(9, () => DIVERGENCE.test(corpus)
     ? fail("Divergence sentinel detected in the submitted problem.", { sentinel_detected: true })
     : pass({ sentinel_detected: false, payload_sha256: canonical.sha256 }));
-
-  if (sentinel.status === "FAILED") {
-    for (let stageNumber = 10; stageNumber <= 21; stageNumber += 1) {
-      const started = Date.now();
-      stages.push(seal(
-        block("Not executed: stage 9 fail-closed circuit breaker halted the pipeline.", { not_executed: true }),
-        stageNumber,
-        canonical.sha256,
-        started,
-      ));
-    }
-    return { sourceSha256: canonical.sha256, stages, publicationAuthorized: false, businessClaimProven: false };
-  }
 
   await run(10, () => input.constraints.length <= 40
     ? pass({ finite: true, constraint_count: input.constraints.length, rank_bound: 40 })
@@ -492,6 +537,9 @@ export async function runEnterpriseAnalysis(
 
   await run(14, () => assessStage14EngineEvidence(input, canonical.sha256, stages));
 
+  });
+
+  await runSet(setDefinitions[2], async () => {
   await run(15, () => {
     const replay = computeSha256(canonical.payload);
     return replay === canonical.sha256
@@ -594,12 +642,15 @@ export async function runEnterpriseAnalysis(
         });
   });
 
+  });
+
   if (stages.length !== ENTERPRISE_PIPELINE_STAGES.length) {
     throw new Error("Enterprise analysis did not account for every pipeline stage.");
   }
   return {
     sourceSha256: canonical.sha256,
     stages,
+    stageSets,
     publicationAuthorized: false,
     businessClaimProven: false,
   };
