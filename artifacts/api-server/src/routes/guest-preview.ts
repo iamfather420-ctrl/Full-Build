@@ -206,7 +206,7 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
              receipt = ${JSON.stringify(receipt)}::jsonb
        WHERE id = ${runId}::uuid
          AND tenant_id = ${tenantId}
-         AND status IN ('queued','running')
+         AND (status IN ('queued','running') OR status = ${status})
          AND EXISTS (SELECT 1 FROM tenant_context)
        RETURNING id
     )
@@ -243,8 +243,12 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
     const binding = grantClaims
       ? await approvedCustomerGrant(sql, grantClaims.claims, grantClaims.tokenHash)
       : await approvedCatalogBinding(sql, req.body.productId);
-    if (!binding || binding.artifact_format !== "quickjs-function-body-v1" ||
-        binding.runtime_policy_sha256 !== QUICKJS_POLICY_SHA256 ||
+    const supportedArtifact = grantClaims
+      ? binding?.artifact_format === "node-esm-default-function-v1" &&
+        binding.runtime_policy_sha256 === required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256")
+      : binding?.artifact_format === "quickjs-function-body-v1" &&
+        binding.runtime_policy_sha256 === QUICKJS_POLICY_SHA256;
+    if (!binding || !supportedArtifact ||
         !/^[a-f0-9]{64}$/.test(binding.artifact_sha256) ||
         !Number.isInteger(Number(binding.max_guest_runs)) ||
         Number(binding.max_guest_runs) < 1 || Number(binding.max_guest_runs) > 20) {
