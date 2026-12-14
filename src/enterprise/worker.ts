@@ -636,7 +636,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         ? "COMPLETED_JOB_OR_SOURCE_DIGEST_MISMATCH"
         : error instanceof EnterpriseSolutionJobUnavailable
           ? error.message
-          : "SOURCE_ARTIFACT_STORAGE_UNAVAILABLE";
+          : storedArtifact ? "JIT_CANDIDATE_STORAGE_UNAVAILABLE" : "SOURCE_ARTIFACT_STORAGE_UNAVAILABLE";
       const { jit_artifact_source_base64: _privateSource, ...customerSafeResult } = result;
       return {
         ...customerSafeResult,
