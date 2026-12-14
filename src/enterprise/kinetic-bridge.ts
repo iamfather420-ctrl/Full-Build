@@ -12,6 +12,7 @@ export interface KineticEnterpriseCandidate {
   jitArtifactReadbackVerified: true;
   jitArtifactSourceBytes: number;
   jitArtifactSourceSha256: string;
+  jitArtifactSource: string;
   jitArtifactExecution: {
     state: "EXECUTED";
     tenantId: string;
@@ -353,6 +354,7 @@ export async function runKineticEnterpriseCandidate(input: {
     jitArtifactReadbackVerified: true,
     jitArtifactSourceBytes: sourceBytes,
     jitArtifactSourceSha256: sourceSha256,
+    jitArtifactSource: source,
     jitArtifactExecution,
   };
 }

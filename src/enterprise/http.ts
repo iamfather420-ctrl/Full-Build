@@ -11,6 +11,8 @@ import {
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
+  createEnterpriseCustomerGuestTestGrant,
+  revokeEnterpriseCustomerGuestTestGrant,
   loadEnterpriseWorkItem,
   reserveEnterpriseSolutionJobDispatch,
   blockEnterpriseSolutionJobDispatch,
@@ -64,6 +66,17 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
 export const enterpriseRouter = Router();
 export const INDEPENDENT_VERIFIER_EVIDENCE_PATH = "/verify-evidence";
 
+/** Requesting an assessment is not reviewer authority or release authorization. */
+export function mayRequestIndependentAssessment(
+  role: string,
+  principalUserId: string,
+  jobCreatedBy: string | null | undefined,
+): boolean {
+  return isEnterpriseSolutionReviewer(role) || (
+    Boolean(principalUserId) && jobCreatedBy === principalUserId
+  );
+}
+
 export function enterpriseProblemIntakeCapability(
   probe: Awaited<ReturnType<typeof probeEnterpriseDatabase>>,
 ): string {
@@ -94,6 +107,9 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
       bundle: input.bundle,
       evidence_bundle_sha256: input.evidenceBundleSha256,
       source_artifact_base64: Buffer.from(input.sourceArtifact).toString("base64"),
+      jit_candidate_base64: Buffer.from(input.jitCandidate).toString("base64"),
+      jit_candidate_sha256: input.jitCandidateSha256,
+      jit_candidate_size_bytes: input.jitCandidateSizeBytes,
     }),
     signal: AbortSignal.timeout(20_000),
   });
@@ -112,6 +128,7 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
       assessment.attestation !== "NOT_ISSUED" ||
       assessment.job_id !== jobId ||
       assessment.source_sha256 !== input.sourceSha256 ||
+      assessment.jit_candidate_sha256 !== input.jitCandidateSha256 ||
       assessment.evidence_bundle_sha256 !== input.evidenceBundleSha256) {
     throw new EnterpriseSolutionJobUnavailable("Independent verifier response failed tenant/job/digest/status binding checks.");
   }
@@ -426,6 +443,71 @@ enterpriseRouter.get("/session", async (req, res) => {
       publication: "NOT_AUTHORIZED",
     },
   });
+});
+
+enterpriseRouter.post("/solution-jobs/:jobId/guest-test-grants", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const grant = await createEnterpriseCustomerGuestTestGrant(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.jobId,
+    );
+    res.status(201).json(grant);
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "CUSTOMER_GUEST_TEST_GRANT_BLOCKED", reason: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE", reason: error.message });
+      return;
+    }
+    res.status(503).json({ state: "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE" });
+  }
+});
+
+enterpriseRouter.post("/solution-jobs/:jobId/guest-test-grants/:grantId/revoke", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId) || !RESOURCE_ID.test(req.params.grantId)) {
+    res.status(400).json({ state: "INVALID_GUEST_TEST_GRANT_ID" });
+    return;
+  }
+  try {
+    const result = await revokeEnterpriseCustomerGuestTestGrant(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.jobId,
+      req.params.grantId,
+    );
+    res.status(200).json({
+      state: "CUSTOMER_GUEST_TEST_GRANT_REVOKED",
+      grant_id: result.grantId,
+      revoked_at: result.revokedAt,
+      execution_authorized: false,
+      release_authorized: false,
+    });
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "CUSTOMER_GUEST_TEST_GRANT_NOT_ACTIVE", reason: error.message });
+      return;
+    }
+    res.status(503).json({ state: "CUSTOMER_GUEST_TEST_GRANT_REVOCATION_UNAVAILABLE" });
+  }
 });
 
 enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) => {
@@ -860,15 +942,21 @@ enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req
     res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
     return;
   }
-  if (!isEnterpriseSolutionReviewer(principal.role)) {
-    res.status(403).json({ state: "INDEPENDENT_ASSESSMENT_AUTHORITY_REQUIRED" });
-    return;
-  }
   if (!RESOURCE_ID.test(req.params.jobId)) {
     res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
     return;
   }
   try {
+    // The submitting customer may request Stage 5 for their own job after Stage 4.
+    // This permission only initiates independent assessment; it never grants review,
+    // approval, purchase, publication, or release authority.
+    const ownedJob = isEnterpriseSolutionReviewer(principal.role)
+      ? null
+      : await getEnterpriseSolutionJob({ tenantId: principal.tenantId }, req.params.jobId);
+    if (!mayRequestIndependentAssessment(principal.role, principal.userId, ownedJob?.created_by)) {
+      res.status(403).json({ state: "CUSTOMER_JOB_OWNERSHIP_REQUIRED" });
+      return;
+    }
     const verifierResult = await requestIndependentIntegrityAssessment(principal, req.params.jobId);
     const persistence = await recordEnterpriseIntegrityAssessment({
       tenantId: principal.tenantId,

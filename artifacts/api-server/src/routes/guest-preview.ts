@@ -3,6 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
 import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest-runner-dispatch.js";
+import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
+import { withTenantContext } from "../../../../src/enterprise/tenant-context.js";
 
 type GuestVisitor = { id: string; tenant_id: string; expires_at: string };
 type CatalogBinding = {
@@ -13,13 +15,18 @@ type CatalogBinding = {
   artifact_format: string;
   runtime_policy_sha256: string;
   max_guest_runs: number;
+  grant_id?: string;
+  solution_job_id?: string;
+  candidate_id?: string;
+  grant_token_sha256?: string;
+  storage_profile?: string;
 };
 
 const router = Router();
 type SqlClient = ReturnType<typeof neon>;
 const QUICKJS_POLICY_SHA256 = "86f56bd7bec525327bf272f9169b3f320ec910d6aa53b7a00bff95bc547ab6ad";
 const MAX_GUEST_INPUT_BYTES = 64 * 1024;
-const MAX_GUEST_ARTIFACT_BYTES = 1024 * 1024;
+const MAX_GUEST_ARTIFACT_BYTES = 10 * 1024 * 1024;
 
 function required(name: string): string {
   const value = process.env[name]?.trim() ?? "";
@@ -101,8 +108,100 @@ async function approvedCatalogBinding(sql: SqlClient, productId: string): Promis
   const resultRows = rows as unknown as Record<string, unknown>[];
   return resultRows.length === 1 ? resultRows[0] as unknown as CatalogBinding : null;
 }
+async function approvedCustomerGrant(
+  sql: SqlClient,
+  claims: ReturnType<typeof parseGuestTestGrantToken>["claims"],
+  tokenHash: string,
+): Promise<CatalogBinding | null> {
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${claims.tenantId}, true) AS tenant_id
+    )
+    SELECT 'job:' || j.id::text AS product_id,
+           g.tenant_id AS source_tenant_id,
+           g.artifact_sha256,
+           g.object_key AS artifact_object_key,
+           g.artifact_format,
+           g.runtime_policy_sha256,
+           g.max_runs AS max_guest_runs,
+           g.id::text AS grant_id,
+           j.id::text AS solution_job_id,
+           g.candidate_id::text AS candidate_id,
+           g.token_sha256 AS grant_token_sha256,
+           g.storage_profile
+      FROM solvex_enterprise.guest_test_grants g
+      JOIN solvex_enterprise.solution_jobs j
+        ON j.tenant_id = g.tenant_id AND j.id = g.solution_job_id
+      JOIN solvex_enterprise.problem_submissions p
+        ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
+      JOIN solvex_enterprise.solution_job_jit_candidates c
+        ON c.tenant_id = g.tenant_id AND c.solution_job_id = g.solution_job_id
+       AND c.id = g.candidate_id AND c.candidate_sha256 = g.artifact_sha256
+       AND c.object_key = g.object_key AND c.storage_profile = g.storage_profile
+       AND c.runtime_policy_sha256 = g.runtime_policy_sha256
+       AND c.source_sha256 = j.source_sha256
+      CROSS JOIN tenant_context
+     WHERE g.tenant_id = tenant_context.tenant_id
+       AND g.id = ${claims.grantId}::uuid
+       AND g.token_sha256 = ${tokenHash}
+       AND g.solution_job_id = ${claims.jobId}::uuid
+       AND g.candidate_id = ${claims.candidateId}::uuid
+       AND g.artifact_sha256 = ${claims.artifactSha256}
+       AND g.status = 'active' AND g.revoked_at IS NULL
+       AND g.expires_at > NOW()
+       AND g.expires_at = ${claims.expiresAt}::timestamptz
+       AND j.status = 'REVIEW_REQUIRED'
+       AND j.source_sha256 = c.source_sha256
+       AND j.created_by = g.authorized_by
+       AND p.submitted_by = g.authorized_by
+       AND c.content_type = 'text/plain'
+       AND c.artifact_format = 'node-esm-default-function-v1'
+       AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+             WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+               AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+       AND NOT EXISTS (
+         SELECT 1 FROM solvex_enterprise.solution_job_verifications v
+          WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
+       )
+     LIMIT 1
+  `);
+  const resultRows = rows as unknown as Record<string, unknown>[];
+  return resultRows.length === 1 ? resultRows[0] as unknown as CatalogBinding : null;
+}
+async function persistCustomerTestReceipt(
+  sql: SqlClient,
+  binding: CatalogBinding,
+  sessionId: string,
+  runId: string,
+  receipt: Record<string, unknown>,
+  outcome: "SUCCEEDED" | "FAILED" | "BLOCKED",
+): Promise<void> {
+  if (!binding.grant_id || !binding.solution_job_id || !binding.candidate_id) return;
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)
+    ),
+    inserted AS (
+      INSERT INTO solvex_enterprise.solution_job_customer_test_receipts
+        (id, tenant_id, solution_job_id, grant_id, candidate_id, artifact_sha256,
+         guest_session_id, guest_run_id, outcome, passed, receipt)
+      SELECT ${randomUUID()}::uuid, ${binding.source_tenant_id},
+             ${binding.solution_job_id}::uuid, ${binding.grant_id}::uuid,
+             ${binding.candidate_id}::uuid, ${binding.artifact_sha256}, ${sessionId}::uuid, ${runId}::uuid,
+             ${outcome}, ${outcome === "SUCCEEDED" && receipt.passed === true},
+             ${JSON.stringify(receipt)}::jsonb
+        FROM tenant_context
+      ON CONFLICT (tenant_id, guest_run_id) DO NOTHING
+      RETURNING id
+    )
+    SELECT id FROM inserted
+  `);
+  const resultRows = rows as unknown as Record<string, unknown>[];
+  if (resultRows.length !== 1) throw new Error("CUSTOMER_TEST_RECEIPT_PERSISTENCE_FAILED");
+}
+
 async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string, receipt: Record<string, unknown>, status: "succeeded" | "failed" | "blocked"): Promise<void> {
-  const rows = await sql`
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${tenantId}, true)
     ),
@@ -118,7 +217,7 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
        RETURNING id
     )
     SELECT id FROM updated
-  `;
+  `);
   const resultRows = rows as unknown as Record<string, unknown>[];
   if (resultRows.length !== 1) throw new Error("GUEST_RUN_RECEIPT_PERSISTENCE_FAILED");
 }
@@ -128,17 +227,34 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
     json(res, 503, { state: "GUEST_PREVIEW_DISABLED", executionEnabled: false, releaseAuthorized: false });
     return;
   }
-  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
-      Object.keys(req.body).sort().join(",") !== "productId" || !isUuid(req.body.productId)) {
+  const productRequest = req.body && typeof req.body === "object" && !Array.isArray(req.body) &&
+    Object.keys(req.body).sort().join(",") === "productId" && isUuid(req.body.productId);
+  const grantRequest = req.body && typeof req.body === "object" && !Array.isArray(req.body) &&
+    Object.keys(req.body).sort().join(",") === "grantToken" && typeof req.body.grantToken === "string";
+  if (!productRequest && !grantRequest) {
     json(res, 400, { state: "INVALID_GUEST_SESSION_REQUEST", releaseAuthorized: false });
     return;
+  }
+  let grantClaims: ReturnType<typeof parseGuestTestGrantToken> | null = null;
+  if (grantRequest) {
+    try { grantClaims = parseGuestTestGrantToken(req.body.grantToken); }
+    catch {
+      json(res, 400, { state: "INVALID_CUSTOMER_GUEST_TEST_GRANT", releaseAuthorized: false });
+      return;
+    }
   }
   try {
     const { visitor } = await guestVisitor(req);
     const sql = await enterpriseSql();
-    const binding = await approvedCatalogBinding(sql, req.body.productId);
-    if (!binding || binding.artifact_format !== "quickjs-function-body-v1" ||
-        binding.runtime_policy_sha256 !== QUICKJS_POLICY_SHA256 ||
+    const binding = grantClaims
+      ? await approvedCustomerGrant(sql, grantClaims.claims, grantClaims.tokenHash)
+      : await approvedCatalogBinding(sql, req.body.productId);
+    const supportedArtifact = grantClaims
+      ? binding?.artifact_format === "node-esm-default-function-v1" &&
+        binding.runtime_policy_sha256 === required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256")
+      : binding?.artifact_format === "quickjs-function-body-v1" &&
+        binding.runtime_policy_sha256 === QUICKJS_POLICY_SHA256;
+    if (!binding || !supportedArtifact ||
         !/^[a-f0-9]{64}$/.test(binding.artifact_sha256) ||
         !Number.isInteger(Number(binding.max_guest_runs)) ||
         Number(binding.max_guest_runs) < 1 || Number(binding.max_guest_runs) > 20) {
@@ -146,32 +262,60 @@ router.post("/kinetic/guest-preview/sessions", async (req, res) => {
       return;
     }
     const sessionId = randomUUID();
-    const expiry = new Date(Math.min(Date.now() + 15 * 60 * 1000, Date.parse(visitor.expires_at)));
+    const grantExpiry = grantClaims ? Date.parse(grantClaims.claims.expiresAt) : Number.POSITIVE_INFINITY;
+    const expiry = new Date(Math.min(Date.now() + 15 * 60 * 1000, Date.parse(visitor.expires_at), grantExpiry));
     const tokenHash = sha256(`${visitor.id}:${sessionId}:${binding.product_id}`);
-    const rows = await sql`
-      WITH tenant_context AS MATERIALIZED (
-        SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
-      ),
-      inserted AS (
-        INSERT INTO solvex_enterprise.guest_test_sessions
-          (id, tenant_id, product_id, artifact_sha256, token_hash, status, expires_at, max_runs, runs_used)
-        SELECT ${sessionId}::uuid, ${visitor.tenant_id}, ${binding.product_id}::uuid,
-               ${binding.artifact_sha256}, ${tokenHash}, 'active',
-               ${expiry.toISOString()}::timestamptz, ${Number(binding.max_guest_runs)}, 0
-          FROM tenant_context
-        RETURNING id, expires_at, max_runs
-      )
-      SELECT id, expires_at, max_runs FROM inserted
-    `;
+    const rows = grantClaims && binding.grant_id && binding.solution_job_id
+      ? await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`
+          WITH tenant_context AS MATERIALIZED (
+            SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
+          ),
+          inserted AS (
+            INSERT INTO solvex_enterprise.guest_test_sessions
+              (id, tenant_id, product_id, artifact_sha256, token_hash, status,
+               expires_at, max_runs, runs_used, grant_id, solution_job_id, candidate_id,
+               source_tenant_id, artifact_object_key, storage_profile,
+               artifact_format, runtime_policy_sha256, grant_token_sha256)
+            SELECT ${sessionId}::uuid, ${visitor.tenant_id}, ${binding.product_id},
+                   ${binding.artifact_sha256}, ${tokenHash}, 'active',
+                   ${expiry.toISOString()}::timestamptz, ${Number(binding.max_guest_runs)}, 0,
+                   ${binding.grant_id}::uuid, ${binding.solution_job_id}::uuid, ${binding.candidate_id}::uuid,
+                   ${binding.source_tenant_id}, ${binding.artifact_object_key},
+                   ${binding.storage_profile}, ${binding.artifact_format},
+                   ${binding.runtime_policy_sha256}, ${binding.grant_token_sha256}
+              FROM tenant_context
+            RETURNING id, expires_at, max_runs
+          )
+          SELECT id, expires_at, max_runs FROM inserted
+        `)
+      : await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`
+          WITH tenant_context AS MATERIALIZED (
+            SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
+          ),
+          inserted AS (
+            INSERT INTO solvex_enterprise.guest_test_sessions
+              (id, tenant_id, product_id, artifact_sha256, token_hash, status, expires_at, max_runs, runs_used)
+            SELECT ${sessionId}::uuid, ${visitor.tenant_id}, ${binding.product_id}::uuid,
+                   ${binding.artifact_sha256}, ${tokenHash}, 'active',
+                   ${expiry.toISOString()}::timestamptz, ${Number(binding.max_guest_runs)}, 0
+              FROM tenant_context
+            RETURNING id, expires_at, max_runs
+          )
+          SELECT id, expires_at, max_runs FROM inserted
+        `);
     const sessionRows = rows as unknown as Record<string, unknown>[];
     if (sessionRows.length !== 1) throw new Error("GUEST_SESSION_NOT_CREATED");
     json(res, 201, {
       state: "GUEST_TEST_SESSION_CREATED",
       sessionId: String(sessionRows[0].id),
       productId: binding.product_id,
+      jobId: binding.solution_job_id ?? null,
+      grantId: binding.grant_id ?? null,
       expiresAt: new Date(String(sessionRows[0].expires_at)).toISOString(),
       maxRuns: Number(sessionRows[0].max_runs),
       executionEnabled: true,
+      trialStage: binding.grant_id ? 4 : undefined,
+      independentVerification: "NOT_PERFORMED",
       purchaseAuthorized: false,
       releaseAuthorized: false,
       sourceDownloadAllowed: false,
@@ -243,27 +387,36 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
   const runId = randomUUID();
   let binding: CatalogBinding | null = null;
   try {
-    const rows = await sql`
+    const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`
       WITH tenant_context AS MATERIALIZED (
         SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)
       ),
       candidate AS MATERIALIZED (
         SELECT s.id AS session_id, s.tenant_id, s.product_id, s.artifact_sha256,
-               c.source_tenant_id, c.artifact_object_key, c.artifact_format,
-               c.runtime_policy_sha256, c.max_guest_runs
+               COALESCE(s.source_tenant_id, c.source_tenant_id) AS source_tenant_id,
+               COALESCE(s.artifact_object_key, c.artifact_object_key) AS artifact_object_key,
+               COALESCE(s.artifact_format, c.artifact_format) AS artifact_format,
+               COALESCE(s.runtime_policy_sha256, c.runtime_policy_sha256) AS runtime_policy_sha256,
+               COALESCE(s.max_runs, c.max_guest_runs) AS max_guest_runs,
+               s.grant_id, s.solution_job_id, s.candidate_id, s.grant_token_sha256,
+               s.storage_profile
           FROM solvex_enterprise.guest_test_sessions s
-          JOIN solvex_enterprise.guest_test_catalog_bindings c
-            ON c.product_id = s.product_id AND c.artifact_sha256 = s.artifact_sha256
-          JOIN storefront.products p ON p.id = s.product_id
+          LEFT JOIN solvex_enterprise.guest_test_catalog_bindings c
+            ON s.grant_id IS NULL
+           AND c.product_id::text = s.product_id
+           AND c.artifact_sha256 = s.artifact_sha256
+          LEFT JOIN storefront.products p
+            ON s.grant_id IS NULL AND p.id::text = s.product_id
           CROSS JOIN tenant_context
          WHERE s.id = ${sessionId}::uuid
            AND s.tenant_id = ${visitor.tenant_id}
            AND s.status = 'active'
            AND s.expires_at > NOW()
            AND s.runs_used < s.max_runs
-           AND c.approval_status = 'approved'
-           AND c.revoked_at IS NULL
-           AND p.is_active = TRUE
+           AND (
+             s.grant_id IS NOT NULL
+             OR (c.approval_status = 'approved' AND c.revoked_at IS NULL AND p.is_active = TRUE)
+           )
          FOR UPDATE OF s
       ),
       session_bump AS (
@@ -286,10 +439,11 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       )
       SELECT i.id AS run_id, c.session_id, c.tenant_id, c.product_id,
              c.source_tenant_id, c.artifact_sha256, c.artifact_object_key,
-             c.artifact_format, c.runtime_policy_sha256
+             c.artifact_format, c.runtime_policy_sha256, c.grant_id,
+             c.solution_job_id, c.candidate_id, c.grant_token_sha256, c.storage_profile
         FROM inserted i
         JOIN candidate c ON c.session_id = i.session_id
-    `;
+    `);
     const runRows = rows as unknown as Record<string, unknown>[];
     if (runRows.length !== 1) {
       json(res, 404, { state: "GUEST_SESSION_NOT_FOUND_OR_EXPIRED", releaseAuthorized: false });
@@ -304,7 +458,48 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       artifact_format: String(row.artifact_format),
       runtime_policy_sha256: String(row.runtime_policy_sha256),
       max_guest_runs: 0,
+      grant_id: row.grant_id ? String(row.grant_id) : undefined,
+      solution_job_id: row.solution_job_id ? String(row.solution_job_id) : undefined,
+      candidate_id: row.candidate_id ? String(row.candidate_id) : undefined,
+      grant_token_sha256: row.grant_token_sha256 ? String(row.grant_token_sha256) : undefined,
+      storage_profile: row.storage_profile ? String(row.storage_profile) : undefined,
     };
+
+    if (binding.grant_id && binding.solution_job_id && binding.grant_token_sha256) {
+      const reserved = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)`, sql`
+        WITH tenant_context AS MATERIALIZED (
+          SELECT set_config('app.tenant_id', ${binding.source_tenant_id}, true)
+        ),
+        updated AS (
+          UPDATE solvex_enterprise.guest_test_grants g
+             SET runs_used = g.runs_used + 1,
+                 status = CASE WHEN g.runs_used + 1 >= g.max_runs THEN 'consumed' ELSE 'active' END
+            FROM tenant_context
+           WHERE g.tenant_id = tenant_context.tenant_id
+             AND g.id = ${binding.grant_id}::uuid
+             AND g.solution_job_id = ${binding.solution_job_id}::uuid
+             AND g.token_sha256 = ${binding.grant_token_sha256}
+             AND g.artifact_sha256 = ${binding.artifact_sha256}
+             AND g.status = 'active' AND g.revoked_at IS NULL
+             AND g.expires_at > NOW() AND g.runs_used < g.max_runs
+             AND g.candidate_id = ${binding.candidate_id}::uuid
+             AND EXISTS (
+               SELECT 1
+                 FROM solvex_enterprise.solution_jobs j
+                 JOIN solvex_enterprise.solution_job_jit_candidates c
+                   ON c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+                WHERE j.tenant_id = g.tenant_id AND j.id = g.solution_job_id
+                  AND j.status = 'REVIEW_REQUIRED'
+                  AND j.source_sha256 = c.source_sha256
+                  AND c.id = g.candidate_id
+                  AND c.candidate_sha256 = g.artifact_sha256
+             )
+          RETURNING g.id
+        )
+        SELECT id FROM updated
+      `);
+      if (reserved.length !== 1) throw new Error("CUSTOMER_GUEST_TEST_GRANT_REVOKED_OR_EXHAUSTED");
+    }
 
     const store = createS3EnterpriseArtifactStore("SOLVEX_ENTERPRISE_ARTIFACT");
     const artifactBytes = await store.get({
@@ -348,6 +543,10 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       sessionId,
       runId,
       productId: binding.product_id,
+      solutionJobId: binding.solution_job_id ?? null,
+      grantId: binding.grant_id ?? null,
+      candidateId: binding.candidate_id ?? null,
+      trialStage: binding.grant_id ? 4 : null,
       artifactSha256: binding.artifact_sha256,
       runtimePolicySha256: binding.runtime_policy_sha256,
       status: runnerReceipt.passed === true ? "SUCCEEDED" : "FAILED",
@@ -373,6 +572,14 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       receipt,
       receipt.passed ? "succeeded" : "failed",
     );
+    await persistCustomerTestReceipt(
+      sql,
+      binding,
+      sessionId,
+      runId,
+      receipt,
+      receipt.passed ? "SUCCEEDED" : "FAILED",
+    );
     json(res, 200, {
       state: "GUEST_PREVIEW_COMPLETE",
       receipt,
@@ -393,7 +600,10 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       releaseAuthorized: false, purchaseAuthorized: false,
       sourceDownloadAllowed: false, createdAt: new Date().toISOString(),
     };
-    try { await persistRunReceipt(sql, visitor.tenant_id, runId, receipt, "blocked"); } catch { /* fail closed; no success response */ }
+    try {
+      await persistRunReceipt(sql, visitor.tenant_id, runId, receipt, "blocked");
+      await persistCustomerTestReceipt(sql, binding ?? {} as CatalogBinding, sessionId, runId, receipt, "BLOCKED");
+    } catch { /* fail closed; no success response */ }
     json(res, 503, { state: "GUEST_PREVIEW_FAILED", receipt, releaseAuthorized: false });
   }
 });

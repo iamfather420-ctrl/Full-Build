@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request } from "express";
-import { INDEPENDENT_VERIFIER_EVIDENCE_PATH, enterpriseProblemIntakeCapability, resolveEnterprisePrincipal } from "./http";
+import { INDEPENDENT_VERIFIER_EVIDENCE_PATH, enterpriseProblemIntakeCapability, mayRequestIndependentAssessment, resolveEnterprisePrincipal } from "./http";
 
 function request(input: {
   authenticated: boolean;
@@ -76,6 +76,13 @@ test("problem-intake capability reflects the live database probe instead of a st
   assert.equal(enterpriseProblemIntakeCapability({ ready: false, reason: "credential_missing" }), "BLOCKED_CREDENTIAL_MISSING");
   assert.equal(enterpriseProblemIntakeCapability({ ready: false, reason: "schema_missing" }), "BLOCKED_SCHEMA_MISSING");
   assert.equal(enterpriseProblemIntakeCapability({ ready: false, reason: "probe_failed" }), "BLOCKED_PROBE_FAILED");
+});
+
+test("a submitting customer may request Stage 5 for their own job without reviewer or release authority", () => {
+  assert.equal(mayRequestIndependentAssessment("CUSTOMER", "user-1", "user-1"), true);
+  assert.equal(mayRequestIndependentAssessment("CUSTOMER", "user-1", "user-2"), false);
+  assert.equal(mayRequestIndependentAssessment("CUSTOMER", "user-1", null), false);
+  assert.equal(mayRequestIndependentAssessment("ADMIN", "admin-1", null), true);
 });
 
 test("Kinetic uses the independent verifier evidence-bundle contract, not the variables/solution endpoint", () => {
