@@ -338,6 +338,40 @@ function guestPrincipal(visitor: GuestVisitor): { tenantId: string; userId: stri
   return { tenantId: visitor.tenant_id, userId: `guest-session:${visitor.id}` };
 }
 
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/catalog", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id) {
+      json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND" });
+      return;
+    }
+    const sql = await enterpriseSql();
+    const rows = await sql`
+      SELECT p.id::text AS "productId", p.sku, p.name
+        FROM solvex_enterprise.guest_test_catalog_bindings c
+        JOIN storefront.products p ON p.id = c.product_id
+       WHERE c.approval_status = 'approved'
+         AND c.revoked_at IS NULL
+         AND p.is_active = TRUE
+       ORDER BY p.name ASC
+       LIMIT 50
+    `;
+    json(res, 200, {
+      state: "APPROVED_GUEST_TEST_CATALOG",
+      solutions: rows.map(row => ({
+        productId: String(row.productId),
+        sku: String(row.sku),
+        name: String(row.name),
+      })),
+      accountRequired: false,
+      purchaseAuthorized: false,
+      releaseAuthorized: false,
+    });
+  } catch {
+    json(res, 503, { state: "GUEST_TEST_CATALOG_UNAVAILABLE", solutions: [] });
+  }
+});
+
 router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", async (req, res) => {
   let visitor: GuestVisitor;
   let sql: SqlClient;
