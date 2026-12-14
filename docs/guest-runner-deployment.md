@@ -88,7 +88,7 @@ A successful run receipt means only that the guest artifact passed its supplied 
 **Guest JIT execution is not provisioned and must remain disabled.**
 - No dedicated remote Docker Engine or mTLS certificates are provisioned.
 - No dedicated Render guest-runner service exists.
-- The Kinetic service does not have `SOLVEX_GUEST_RUNNER_URL`, the Ed25519 guest-runner signing configuration, or the runner sandbox policy/image configuration.
+- The Kinetic service still lacks `SOLVEX_GUEST_RUNNER_URL`, the Ed25519 guest-runner signing configuration, and the sandbox image/allowlist. The pinned `SOLVEX_GUEST_SANDBOX_POLICY_SHA256` is configured.
 - Runner-specific read-only artifact-storage credentials and the preloaded immutable sandbox image on a dedicated Docker host are absent.
 - The production catalog-binding table exists but has zero rows and zero approved bindings. The production `solution_job_artifacts` table currently has zero artifacts, so no real JIT artifact can be bound to a storefront product.
 
