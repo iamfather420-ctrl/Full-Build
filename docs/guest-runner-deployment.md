@@ -10,7 +10,7 @@ The guest runner is a private execution service. It is never exposed to browsers
 4. Apply migrations `0012_guest_pre_purchase_isolation.sql` and `0013_guest_runner_dispatch_nonce.sql` on the approved database branch.
 5. Apply `0015_guest_test_catalog_artifact_binding.sql` before creating any approved product-to-artifact binding. This migration creates no approved rows.
 6. Apply `0018_customer_job_bound_guest_testing.sql` before enabling customer-owned Stage 4 trials. It adds short-lived tenant-scoped grants, exact-artifact bindings, durable customer test receipts, and explicit customer-trial consent. It does not enable execution or authorize release.
-7. Apply `0019_anonymous_guest_workspace.sql` before deploying the anonymous workspace API in PR #422. This adds only the short-lived opaque workspace-session table with forced RLS and narrow runtime grants. It creates no Neon Auth user, guest identity, OTP, membership, or login.
+7. Apply `0019_anonymous_guest_workspace.sql` and then `0020_anonymous_guest_workspace_acl.sql` before deploying the anonymous workspace API. Migration 0019 creates only the short-lived opaque workspace-session table with forced RLS. Migration 0020 removes inherited broad privileges and grants the runtime role only SELECT, INSERT, and UPDATE of the submission and last-seen counters. Neither migration creates a Neon Auth user, guest identity, OTP, membership, or login.
 8. Use a dedicated `solvex_enterprise_worker` database credential for guest-run session/run access. Do not use an owner, superuser, or RLS-bypass credential.
 9. Create a separate read-only private-object-storage credential for the guest runner. The runner does not need artifact write access.
 
@@ -65,27 +65,32 @@ A successful run receipt means only that the guest artifact passed its supplied 
 
 ## Account-free pre-purchase workspace
 
-PR #422 adds a separate anonymous workspace session path. It issues a short-lived opaque bearer token and persists only its hash in `solvex_enterprise.guest_workspace_sessions`. It does not create a Neon Auth user, legacy guest visitor, OTP, tenant membership, or login. The workspace is limited to five problem submissions per two-hour session. Customer problems and JIT jobs continue through the existing tenant-scoped enterprise tables and worker pipeline.
+The account-free workspace uses a short-lived opaque bearer token and persists only its hash in `solvex_enterprise.guest_workspace_sessions`. It does not create a Neon Auth user, legacy guest visitor, OTP, tenant membership, or login. The workspace is limited to five problem submissions per two-hour session. Customer problems and JIT jobs continue through the existing tenant-scoped enterprise tables and worker pipeline.
 
-The old Neon Auth/guest-visitor route remains a legacy compatibility path. Do not mistake its setup or successful identity tests for proof that the new account-free workspace is live. The new path requires migration `0019_anonymous_guest_workspace.sql`, the backend release, and a successful browser/API test of session creation, problem submission, status polling, and evidence readback.
+The old Neon Auth/guest-visitor route remains a legacy compatibility path. Do not mistake its setup or successful identity tests for proof that the new account-free workspace is live. A production browser/API test must confirm session creation, problem submission, status polling, and evidence readback.
 
 The catalog endpoint returns only active storefront products with approved, non-revoked test bindings, and only public product ID, SKU, and name. It must not expose artifact locations, hashes, private variables, or customer evidence. A storefront product without an approved exact-artifact binding is not testable.
 
 ## Current production state — 2026-12-14
 
-**Verified from the current Render service inventory and configuration:**
+**Verified production database state:**
+- Project `soft-grass-12820689`, default branch `production` (`br-super-bonus-aytupyu5`), is the production database used for the enterprise schema.
+- Migration `0019_anonymous_guest_workspace.sql` has been applied. The `solvex_enterprise.guest_workspace_sessions` table exists with RLS enabled and forced.
+- Migration `0020_anonymous_guest_workspace_acl.sql` has been applied. The runtime role can SELECT and INSERT, and update only `submission_count` and `last_seen_at`; it cannot DELETE, TRUNCATE, or update token hash/tenant identity fields.
+- No Neon Auth user or account is created by this anonymous workspace path.
+
+**Verified Render service topology:**
 - The public site, terminal, Kinetic control plane, enterprise worker, and independent verifier are existing Render services.
 - The terminal Render service is connected to `iamfather420-ctrl/solvex-terminal-ui` on `main`.
 - Kinetic is connected to `iamfather420-ctrl/Full-Build` on `main`.
 - The enterprise worker and independent verifier are separate services. Do not repurpose either as the guest runner.
 - No dedicated guest-runner service appears in the current Render service inventory.
-- The guest-runner deployment prerequisites described above are not yet configured or execution-verified. Kinetic guest execution must remain disabled and fail-closed until they are.
+- The Kinetic deploy for the merged anonymous workspace backend was observed entering `build_in_progress`; it must be confirmed live and healthy before declaring the backend released.
 
-**Current experiment branches (not production):**
-- `.com` PR #13 routes both primary desktop/mobile entry actions to the same `https://uarefake.space/guest-preview?source=uarefake.com` destination. Its build workflows passed.
-- `.space` PR #54 contains the simplified account-free customer workspace. Terminal CI passed.
-- Backend PR #422 contains the anonymous workspace API, approved catalog endpoint, and migration `0019`. Disposable Neon isolation, guest-runner validation, 120-case verification, formal-evidence, and worker-integration workflows passed; the main backend build/enterprise CI run was still pending at the time of this update.
-- These PRs have not been merged or deployed. Migration `0019` has not been applied to production Neon. No production Render service settings or secrets were changed.
+**Merged/release sequence:**
+- Backend PR #422 has been merged to `Full-Build/main`. Its Kinetic Render deployment was triggered automatically by the existing Render auto-deploy configuration.
+- Terminal PR #54 and public-site PR #13 must be merged only after the backend is live and healthy; their existing Render auto-deploy configuration will deploy from `main`.
+- The account-free UI rollout is not complete until the terminal and public-site deployments are both live and the browser/API round-trip is observed.
 
 **Guest JIT execution remains blocked until all of the following are true:**
 - Dedicated remote Docker Engine and mTLS certificates exist and are tested.
