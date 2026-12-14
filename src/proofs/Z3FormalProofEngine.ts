@@ -15,6 +15,30 @@ export interface Z3ProofResult {
   execution_time_ms: number;
   certificate_sha256: string;
   timestamp: number;
+  error_code?: string;
+  error_category?: string;
+  retryable?: boolean;
+}
+
+function classifyZ3ExecutionError(error: unknown): { code: string; category: string; retryable: boolean } {
+  const value = error && typeof error === "object" ? error as { code?: unknown; name?: unknown; message?: unknown } : {};
+  const code = typeof value.code === "string" ? value.code : "";
+  const name = typeof value.name === "string" ? value.name : "";
+  const message = typeof value.message === "string" ? value.message : String(error);
+  const combined = `${code} ${name} ${message}`.toLowerCase();
+  if (code === "ERR_MODULE_NOT_FOUND" || /cannot find package|module not found|failed to resolve.*z3-solver/.test(combined)) {
+    return { code: "Z3_DEPENDENCY_UNAVAILABLE", category: "RUNTIME_DEPENDENCY", retryable: false };
+  }
+  if (/worker_threads|worker is not defined|worker.*unsupported|webassembly.*unsupported|wasm.*unsupported/.test(combined)) {
+    return { code: "Z3_RUNTIME_UNSUPPORTED", category: "RUNTIME_COMPATIBILITY", retryable: false };
+  }
+  if (/parse error|parser error|invalid.*smt|unexpected token|syntax error/.test(combined)) {
+    return { code: "Z3_SMT_INPUT_INVALID", category: "SMT_INPUT", retryable: false };
+  }
+  if (/eagain|temporarily unavailable|resource temporarily unavailable|timed out|timeout|out of memory|enomem/.test(combined)) {
+    return { code: "Z3_RUNTIME_TRANSIENT", category: "RUNTIME_RESOURCE", retryable: true };
+  }
+  return { code: "Z3_EXECUTION_FAILED", category: "RUNTIME_EXECUTION", retryable: false };
 }
 
 const authenticExecutionReceipts = new WeakSet<object>();
@@ -239,6 +263,7 @@ export class Z3FormalProofEngine {
     let solverResult: Z3ProofResult['solver_result'] = 'error';
     let counterexample: Record<string, string> | undefined;
     let errorMessage: string | undefined;
+    let errorDiagnostic: { code: string; category: string; retryable: boolean } | undefined;
     const solverEngine = 'Microsoft Research Z3 WASM (z3-solver)';
     const solverVersion = 'z3-solver package version resolved by lockfile';
 
@@ -275,6 +300,11 @@ export class Z3FormalProofEngine {
       // Missing WASM, malformed SMT, and runtime exceptions fail closed.
       solverResult = 'error';
       errorMessage = err?.message || String(err);
+      errorDiagnostic = classifyZ3ExecutionError(err);
+      console.error("[SOLVEX-Z3] formal solver execution failed", {
+        theoremId, errorCode: errorDiagnostic.code, errorCategory: errorDiagnostic.category,
+        errorName: typeof err?.name === "string" ? err.name : "Error",
+      });
     } finally {
       // Z3's Node worker threads keep the process alive unless explicitly stopped.
       // Shutdown is process hygiene. A cleanup failure must not erase a solver result
@@ -310,8 +340,12 @@ export class Z3FormalProofEngine {
       proved,
       smtScript,
       errorMessage: errorMessage || null,
+      errorCode: errorDiagnostic?.code || null,
+      errorCategory: errorDiagnostic?.category || null,
+      retryable: errorDiagnostic?.retryable ?? false,
       durationMs,
-      timestamp
+      timestamp,
+      ...(errorDiagnostic ? { error_code: errorDiagnostic.code, error_category: errorDiagnostic.category, retryable: errorDiagnostic.retryable } : {}),
     };
 
     const receipt: Z3ProofResult = {
