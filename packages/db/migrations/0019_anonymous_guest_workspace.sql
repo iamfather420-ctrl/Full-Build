@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.guest_workspace_problems (
   jit_source TEXT CHECK (jit_source IS NULL OR octet_length(jit_source) BETWEEN 1 AND 65536),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT guest_workspace_problems_tenant_id_id_unique UNIQUE (tenant_id, id),
   CONSTRAINT guest_workspace_problems_session_fk
     FOREIGN KEY (tenant_id, session_id)
     REFERENCES solvex_enterprise.guest_workspace_sessions (tenant_id, id),
