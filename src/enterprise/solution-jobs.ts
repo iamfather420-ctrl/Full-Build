@@ -354,7 +354,7 @@ export async function getEnterpriseSolutionJob(
          LIMIT 1
       ) jit_candidate ON TRUE
      WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${jobId}::uuid
-     GROUP BY j.id
+     GROUP BY j.id, jit_candidate.id, jit_candidate.candidate_sha256, jit_candidate.artifact_format
   `);
   return rows[0] ?? null;
 }
