@@ -642,6 +642,7 @@ export async function getEnterpriseEvidenceBundleForVerifier(
            p.industry AS problem_industry, p.constraints AS problem_constraints,
            a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
            customer_test.id AS customer_test_receipt_id,
+           customer_test.grant_id AS customer_test_grant_id,
            customer_test.guest_run_id AS customer_test_guest_run_id,
            customer_test.artifact_sha256 AS customer_test_artifact_sha256,
            customer_test.outcome AS customer_test_outcome,
@@ -659,7 +660,7 @@ export async function getEnterpriseEvidenceBundleForVerifier(
         ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
        AND a.artifact_sha256 = j.source_sha256
       JOIN LATERAL (
-        SELECT t.id, t.guest_run_id, t.artifact_sha256, t.outcome,
+        SELECT t.id, t.grant_id, t.guest_run_id, t.artifact_sha256, t.outcome,
                t.passed, t.receipt, t.created_at
           FROM solvex_enterprise.solution_job_customer_test_receipts t
          WHERE t.tenant_id = j.tenant_id
@@ -703,6 +704,7 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     },
     customer_test: {
       receipt_id: String(first.customer_test_receipt_id),
+      grant_id: String(first.customer_test_grant_id),
       guest_run_id: String(first.customer_test_guest_run_id),
       artifact_sha256: String(first.customer_test_artifact_sha256),
       outcome: String(first.customer_test_outcome),
