@@ -55,6 +55,7 @@ export function assessEnterpriseVerificationInput(
     tenant_job_binding: "NOT_RUN",
     source_artifact_digest: "NOT_RUN",
     evidence_bundle_digest: "NOT_RUN",
+    customer_stage4_test: "NOT_RUN",
     ordered_stage_receipts: "NOT_RUN",
     first_party_engine_evidence: "NOT_RUN",
     independent_customer_evidence: "NOT_RUN",
@@ -115,6 +116,42 @@ export function assessEnterpriseVerificationInput(
     return blocked(["EVIDENCE_BUNDLE_DIGEST_MISMATCH"]);
   }
   checks.evidence_bundle_digest = "PASSED";
+
+  // Stage 5 must independently inspect the persisted Stage 4 customer test receipt
+  // and confirm it belongs to this exact immutable artifact, not merely this job.
+  const customerTest = bundle.customer_test;
+  const customerTestReceipt = record(customerTest) ? customerTest.receipt : null;
+  const customerStage4Verified =
+    record(customerTest) &&
+    typeof customerTest.receipt_id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(customerTest.receipt_id) &&
+    typeof customerTest.guest_run_id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(customerTest.guest_run_id) &&
+    typeof customerTest.grant_id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(customerTest.grant_id) &&
+    customerTest.artifact_sha256 === bundle.source_sha256 &&
+    customerTest.outcome === "SUCCEEDED" &&
+    customerTest.passed === true &&
+    record(customerTestReceipt) &&
+    customerTestReceipt.solutionJobId === bundle.job_id &&
+    customerTestReceipt.grantId === customerTest.grant_id &&
+    customerTestReceipt.trialStage === 4 &&
+    customerTestReceipt.artifactSha256 === bundle.source_sha256 &&
+    customerTestReceipt.passed === true &&
+    customerTestReceipt.status === "SUCCEEDED" &&
+    customerTestReceipt.independentVerification === "NOT_PERFORMED" &&
+    customerTestReceipt.purchaseAuthorized === false &&
+    customerTestReceipt.releaseAuthorized === false &&
+    customerTestReceipt.sourceDownloadAllowed === false;
+  checks.customer_stage4_test = customerStage4Verified ? "PASSED" : "FAILED";
+  if (!customerStage4Verified) {
+    return blocked(["CUSTOMER_STAGE4_TEST_RECEIPT_INVALID_OR_ARTIFACT_MISMATCH"], {
+      job_id: String(bundle.job_id),
+      source_sha256: String(bundle.source_sha256),
+      evidence_bundle_sha256: input.evidence_bundle_sha256,
+    });
+  }
+
   if (stages.length !== 21 || stages.some((stage, index) =>
     !record(stage) ||
     stage.stage_number !== index + 1 ||
