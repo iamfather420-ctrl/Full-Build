@@ -113,7 +113,7 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
              receipt = ${JSON.stringify(receipt)}::jsonb
        WHERE id = ${runId}::uuid
          AND tenant_id = ${tenantId}
-         AND (status IN ('queued','running') OR status = ${status})
+         AND status IN ('queued','running')
          AND EXISTS (SELECT 1 FROM tenant_context)
        RETURNING id
     )
