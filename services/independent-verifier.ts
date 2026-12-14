@@ -41,7 +41,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   for await (const chunk of req) {
     const part = Buffer.from(chunk);
     size += part.length;
-    if (size > 1024 * 1024 * 1024) throw new Error("Request exceeds 28 MiB.");
+    if (size > 28 * 1024 * 1024) throw new Error("Request exceeds 28 MiB.");
     chunks.push(part);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
