@@ -461,8 +461,14 @@ export async function runEnterpriseAnalysis(
       claim_scope: "intake_bounds_only",
       business_claim_proven: false,
       authentic_execution: isAuthenticZ3ExecutionReceipt(proof),
+      ...(proof.solver_result === "error" ? {
+        solver_error_code: proof.error_code ?? "Z3_EXECUTION_FAILED",
+        solver_error_category: proof.error_category ?? "RUNTIME_EXECUTION",
+        solver_retryable: proof.retryable === true,
+        diagnostic_message: "The formal solver did not complete. No proof was accepted and downstream stages remain blocked.",
+      } : {}),
     };
-    if (proof.solver_result === "error") return block("Z3 did not execute the intake-bounds query.", evidence);
+    if (proof.solver_result === "error") return block("Formal solver execution did not complete; no proof was accepted.", evidence);
     if (!isAuthenticZ3ExecutionReceipt(proof) || !proof.proved) return fail("Intake-bounds SMT query was not proved.", evidence);
     return pass(evidence);
   });
