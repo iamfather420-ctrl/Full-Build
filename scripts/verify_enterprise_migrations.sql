@@ -63,8 +63,7 @@ DECLARE
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
-    'solution_job_integrity_assessments','solution_job_jit_candidates','guest_test_grants',
-    'solution_job_customer_test_receipts','guest_test_sessions','guest_test_runs'
+    'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs'
   ];
   role_name TEXT;
 BEGIN
