@@ -11,6 +11,7 @@ import {
   EnterpriseSolutionJobConflict,
   EnterpriseSolutionJobUnavailable,
   getEnterpriseSolutionJob,
+  createEnterpriseCustomerGuestTestGrant,
   loadEnterpriseWorkItem,
   reserveEnterpriseSolutionJobDispatch,
   blockEnterpriseSolutionJobDispatch,
@@ -426,6 +427,37 @@ enterpriseRouter.get("/session", async (req, res) => {
       publication: "NOT_AUTHORIZED",
     },
   });
+});
+
+enterpriseRouter.post("/solution-jobs/:jobId/guest-test-grants", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  if (!principal) {
+    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+    return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" });
+    return;
+  }
+  try {
+    const grant = await createEnterpriseCustomerGuestTestGrant(
+      { tenantId: principal.tenantId, userId: principal.userId },
+      req.params.jobId,
+    );
+    res.status(201).json(grant);
+  } catch (error) {
+    if (error instanceof EnterpriseSolutionJobConflict) {
+      res.status(409).json({ state: "CUSTOMER_GUEST_TEST_GRANT_BLOCKED", reason: error.message });
+      return;
+    }
+    if (error instanceof EnterpriseSolutionJobUnavailable) {
+      res.status(503).json({ state: "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE", reason: error.message });
+      return;
+    }
+    res.status(503).json({ state: "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE" });
+  }
 });
 
 enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) => {
