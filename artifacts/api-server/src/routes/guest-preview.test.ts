@@ -29,7 +29,7 @@ test("customer guest-test grant tokens are opaque tenant-scoped bearer grants", 
     tenantId: "tenant:customer-a",
     grantId: "11111111-1111-4111-8111-111111111111",
     jobId: "22222222-2222-4222-8222-222222222222",
-    artifactId: "33333333-3333-4333-8333-333333333333",
+    candidateId: "33333333-3333-4333-8333-333333333333",
     artifactSha256: "a".repeat(64),
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
   });
