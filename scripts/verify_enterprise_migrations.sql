@@ -296,7 +296,9 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.business_node_audit','INSERT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','INSERT') THEN
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','INSERT') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
 END $$;
