@@ -138,6 +138,7 @@ async function approvedCustomerGrant(
         ON c.tenant_id = g.tenant_id AND c.solution_job_id = g.solution_job_id
        AND c.id = g.candidate_id AND c.candidate_sha256 = g.artifact_sha256
        AND c.object_key = g.object_key AND c.storage_profile = g.storage_profile
+       AND c.runtime_policy_sha256 = g.runtime_policy_sha256
        AND c.source_sha256 = j.source_sha256
       CROSS JOIN tenant_context
      WHERE g.tenant_id = tenant_context.tenant_id
