@@ -103,7 +103,7 @@ async function approvedCatalogBinding(sql: SqlClient, productId: string): Promis
        AND c.revoked_at IS NULL
        AND p.is_active = TRUE
      LIMIT 1
-  `);
+  `;
   const resultRows = rows as unknown as Record<string, unknown>[];
   return resultRows.length === 1 ? resultRows[0] as unknown as CatalogBinding : null;
 }
