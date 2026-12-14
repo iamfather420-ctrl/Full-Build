@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import express from "express";
 import test from "node:test";
-import guestPreviewRouter, { isGuestRunnerExecutionVerified, parseGuestVisitorResponse, validateGuestTestInput } from "./guest-preview.js";
+import guestPreviewRouter, { buildGuestJobDiagnostics, isGuestRunnerExecutionVerified, parseGuestVisitorResponse, validateGuestTestInput } from "./guest-preview.js";
 import { issueGuestTestGrantToken, parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
 import {
   issueGuestWorkspaceToken, parseGuestWorkspaceToken,
@@ -49,6 +49,70 @@ test("bounds guest test input to a JSON object of at most 64 KiB", () => {
   assert.deepEqual(validateGuestTestInput({ amount: 42 }), { amount: 42 });
   assert.throws(() => validateGuestTestInput(["not", "an", "object"]));
   assert.throws(() => validateGuestTestInput({ payload: "x".repeat(70_000) }));
+});
+
+
+test("guest job diagnostics expose a safe failure summary without internal worker details", () => {
+  const diagnostics = buildGuestJobDiagnostics({
+    status: "BLOCKED",
+    worker_id: "internal-worker-secret",
+    stages: [
+      ...Array.from({ length: 10 }, (_, index) => ({
+        stage_number: index + 1, stage_name: `Stage ${index + 1}`, status: "PASSED",
+        customer_evidence: {}, reason: null,
+      })),
+      {
+        stage_number: 11,
+        stage_name: "Stage 11: Z3 SMT Formal Theorem Verification",
+        status: "BLOCKED",
+        reason: "Formal solver execution did not complete; no proof was accepted.",
+        customer_evidence: {
+          solver_result: "error",
+          solver_error_code: "Z3_RUNTIME_UNSUPPORTED",
+          solver_error_category: "RUNTIME_COMPATIBILITY",
+          solver_retryable: false,
+          diagnostic_message: "The formal solver did not complete. No proof was accepted and downstream stages remain blocked.",
+        },
+      },
+      ...Array.from({ length: 10 }, (_, index) => ({
+        stage_number: index + 12, stage_name: `Stage ${index + 12}`, status: "NOT_STARTED",
+        customer_evidence: {}, reason: null,
+      })),
+    ],
+  });
+  assert.equal(diagnostics.state, "EXECUTION_INTERRUPTED");
+  assert.equal(diagnostics.passedStages, 10);
+  assert.equal(diagnostics.blockedStages, 1);
+  assert.equal(diagnostics.notStartedStages, 10);
+  assert.equal(diagnostics.firstUnfinishedStage, 11);
+  assert.deepEqual(diagnostics.failure, {
+    stageNumber: 11,
+    stageName: "Stage 11: Z3 SMT Formal Theorem Verification",
+    status: "BLOCKED",
+    errorCode: "Z3_RUNTIME_UNSUPPORTED",
+    errorCategory: "RUNTIME_COMPATIBILITY",
+    retryable: false,
+    message: "The formal solver did not complete. No proof was accepted and downstream stages remain blocked.",
+  });
+  assert.equal((diagnostics.recovery as Record<string, unknown>).priorPassedStagesPreserved, true);
+  assert.equal((diagnostics.recovery as Record<string, unknown>).automaticRetry, false);
+  assert.equal(JSON.stringify(diagnostics).includes("internal-worker-secret"), false);
+  assert.equal(JSON.stringify(diagnostics).includes("solver_error"), false);
+  assert.equal(diagnostics.businessClaimProven, false);
+  assert.equal(diagnostics.releaseAuthorized, false);
+});
+
+test("guest diagnostics preserve legacy Stage 11 failures with an explicit unclassified code", () => {
+  const diagnostics = buildGuestJobDiagnostics({
+    status: "BLOCKED",
+    stages: [{
+      stage_number: 11, stage_name: "Stage 11: Z3 SMT Formal Theorem Verification",
+      status: "BLOCKED", reason: "Z3 did not execute the intake-bounds query.",
+      customer_evidence: { solver_result: "error", authentic_execution: false },
+    }],
+  });
+  assert.equal((diagnostics.failure as Record<string, unknown>).errorCode, "Z3_EXECUTION_ERROR_UNCLASSIFIED");
+  assert.equal((diagnostics.recovery as Record<string, unknown>).resumeFromStage, 11);
 });
 
 test("guest identity proxy is mounted and rejects requests without a signed guest token", async () => {
