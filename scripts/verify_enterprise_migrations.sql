@@ -388,6 +388,9 @@ BEGIN
   IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','INSERT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_grants','INSERT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_customer_test_receipts','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.solution_job_jit_candidates','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.solution_job_customer_test_receipts','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.solution_job_jit_candidates','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.solution_job_customer_test_receipts','SELECT') THEN
     RAISE EXCEPTION 'Stage 4/5 least-privilege database grants are incomplete.';
