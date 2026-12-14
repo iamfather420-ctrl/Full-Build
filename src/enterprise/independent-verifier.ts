@@ -74,9 +74,9 @@ export function assessEnterpriseVerificationInput(
   });
   if (!record(input) || !record(input.bundle) ||
       typeof input.source_artifact_base64 !== "string" ||
-      typeof input.jit_candidate_base64 !== "string" ||
+      typeof input.jit_candidate_base64 !== "string" || input.jit_candidate_base64.length > 256 * 1024 ||
       typeof input.jit_candidate_sha256 !== "string" || !SHA256.test(input.jit_candidate_sha256) ||
-      !Number.isSafeInteger(input.jit_candidate_size_bytes) ||
+      !Number.isSafeInteger(input.jit_candidate_size_bytes) || Number(input.jit_candidate_size_bytes) < 1 || Number(input.jit_candidate_size_bytes) > 192 * 1024 ||
       typeof input.evidence_bundle_sha256 !== "string" ||
       !SHA256.test(input.evidence_bundle_sha256) ||
       typeof verifierId !== "string" || !verifierId.trim()) {
@@ -157,6 +157,7 @@ export function assessEnterpriseVerificationInput(
     typeof customerTest.grant_id === "string" &&
     typeof customerTest.candidate_id === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(customerTest.grant_id) &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(customerTest.candidate_id) &&
     customerTest.candidate_id === jitCandidate.candidate_id &&
     customerTest.artifact_sha256 === jitCandidate.artifact_sha256 &&
     customerTest.outcome === "SUCCEEDED" &&
