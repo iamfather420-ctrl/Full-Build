@@ -16,12 +16,14 @@ import {
 import {
   authorizeEnterpriseCustomerTrial, createEnterpriseSolutionJob, getEnterpriseSolutionJob,
   loadEnterpriseWorkItem, reserveEnterpriseSolutionJobDispatch, blockEnterpriseSolutionJobDispatch,
-  createEnterpriseCustomerGuestTestGrant, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
+  createEnterpriseCustomerGuestTestGrant, recordEnterpriseIntegrityAssessment, recordEnterpriseVerifierAttestation, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
 } from "../../../../src/enterprise/solution-jobs.js";
 import {
   probeEnterpriseWorkerReadiness, dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError,
 } from "../../../../src/enterprise/worker.js";
 import { createEnterpriseWorkerDispatchToken } from "../../../../src/enterprise/worker-dispatch-issuer.js";
+import { requestIndependentIntegrityAssessment, enterpriseVerifierTrust, mayRequestIndependentAssessment } from "../../../../src/enterprise/http.js";
+import { verifyEnterpriseVerifierAttestation } from "../../../../src/enterprise/verifier-boundary.js";
 
 type GuestVisitor = { id: string; tenant_id: string; expires_at: string };
 type CatalogBinding = {
@@ -607,6 +609,59 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/gu
       state: conflict ? "CUSTOMER_GUEST_TEST_GRANT_BLOCKED" : "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE",
       reason: error instanceof Error ? error.message : "GUEST_TEST_GRANT_NOT_CONFIRMED",
       releaseAuthorized: false,
+    });
+  }
+});
+
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/independent-assessment", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND", releaseAuthorization: "BLOCKED" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const job = await getEnterpriseSolutionJob({ tenantId: visitor.tenant_id }, req.params.jobId);
+    if (!job || !mayRequestIndependentAssessment("CUSTOMER", principal.userId, String(job.created_by ?? ""))) {
+      json(res, 403, { state: "CUSTOMER_JOB_OWNERSHIP_REQUIRED", releaseAuthorization: "BLOCKED" });
+      return;
+    }
+    const verifierResult = await requestIndependentIntegrityAssessment({
+      ...principal,
+      role: "CUSTOMER",
+    }, req.params.jobId);
+    const persistence = await recordEnterpriseIntegrityAssessment({
+      tenantId: principal.tenantId,
+      jobId: req.params.jobId,
+      assessment: verifierResult.assessment as Parameters<typeof recordEnterpriseIntegrityAssessment>[0]["assessment"],
+    });
+    let signedVerification: Record<string, unknown> = {
+      status: "NOT_ISSUED",
+      reason: verifierResult.signingStatus,
+    };
+    if (verifierResult.signedAttestationToken) {
+      const verified = await verifyEnterpriseVerifierAttestation(
+        verifierResult.signedAttestationToken,
+        await enterpriseVerifierTrust(),
+      );
+      const signedRecord = await recordEnterpriseVerifierAttestation(verified);
+      signedVerification = { status: "PERSISTED", id: signedRecord.id, verdict: signedRecord.verdict };
+    }
+    json(res, 200, {
+      state: "INDEPENDENT_INTEGRITY_ASSESSMENT_COMPLETE",
+      assessment: verifierResult.assessment,
+      persistence: { status: "PERSISTED", id: persistence.id },
+      signedVerification,
+      factualVerification: "UNVERIFIED",
+      releaseAuthorization: "BLOCKED",
+      productionSignature: signedVerification.status === "PERSISTED" ? "INTEGRITY_ATTESTATION_ISSUED" : "NOT_ISSUED",
+    });
+  } catch (error) {
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    json(res, conflict ? 409 : 503, {
+      state: conflict ? "INDEPENDENT_ASSESSMENT_INPUT_INCOMPLETE" : "INDEPENDENT_ASSESSMENT_BLOCKED",
+      reason: error instanceof Error ? error.message : "INDEPENDENT_ASSESSMENT_NOT_CONFIRMED",
+      releaseAuthorization: "BLOCKED",
     });
   }
 });
