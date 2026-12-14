@@ -60,7 +60,8 @@ DECLARE
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
-    'solution_job_integrity_assessments'
+    'solution_job_integrity_assessments','solution_job_jit_candidates','guest_test_grants',
+    'solution_job_customer_test_receipts','guest_test_sessions','guest_test_runs'
   ];
   role_name TEXT;
 BEGIN
@@ -361,6 +362,35 @@ BEGIN
 END
 $verify$;
 DROP SEQUENCE solvex_enterprise.__default_acl_probe_seq;
+
+-- Apply the customer-owned Stage 4 schema only on this pinned disposable Neon branch.
+\\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
+
+DO $verify$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'solvex_enterprise'
+       AND c.relname IN (
+         'solution_job_jit_candidates',
+         'guest_test_grants',
+         'solution_job_customer_test_receipts'
+       )
+       AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
+  ) THEN
+    RAISE EXCEPTION 'Stage 4 customer artifact/grant/receipt tables must enforce tenant RLS.';
+  END IF;
+  IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_grants','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_customer_test_receipts','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.solution_job_jit_candidates','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.solution_job_customer_test_receipts','SELECT') THEN
+    RAISE EXCEPTION 'Stage 4/5 least-privilege database grants are incomplete.';
+  END IF;
+END
+$verify$;
 COMMIT;
 
 SELECT
