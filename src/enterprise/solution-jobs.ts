@@ -357,8 +357,7 @@ export async function createEnterpriseCustomerGuestTestGrant(
     throw new EnterpriseSolutionJobUnavailable("Guest sandbox policy digest is not configured; customer testing remains unavailable.");
   }
   const sql = await database();
-  const tenantContext = sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`;
-  const eligible = await withTenantContext(sql, tenantContext, sql`
+  const eligible = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
@@ -411,7 +410,7 @@ export async function createEnterpriseCustomerGuestTestGrant(
     artifactSha256: String(artifact.artifact_sha256),
     expiresAt: expiresAt.toISOString(),
   });
-  await withTenantContext(sql, tenantContext, sql`
+  await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     ),
@@ -456,7 +455,7 @@ export async function createEnterpriseCustomerGuestTestGrant(
     )
     SELECT id FROM inserted
   `);
-  const insertedRows = await withTenantContext(sql, tenantContext, sql`
+  const insertedRows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     SELECT id FROM solvex_enterprise.guest_test_grants
      WHERE tenant_id = ${principal.tenantId}
        AND id = ${grantId}::uuid
