@@ -356,7 +356,11 @@ export async function getEnterpriseSolutionJob(
      WHERE j.tenant_id = tenant_context.tenant_id AND j.id = ${jobId}::uuid
      GROUP BY j.id, jit_candidate.id, jit_candidate.candidate_sha256, jit_candidate.artifact_format
   `);
-  return rows[0] ?? null;
+  const job = rows[0] ?? null;
+  return job ? {
+    ...job,
+    guest_test_available: process.env.SOLVEX_GUEST_EXECUTION_ENABLED === "true",
+  } : null;
 }
 
 /** Issue a short-lived, bounded Stage 4 test grant to the customer who submitted this job. */
