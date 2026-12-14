@@ -589,6 +589,13 @@ export async function getEnterpriseEvidenceBundleForVerifier(
            p.title AS problem_title, p.description AS problem_description,
            p.industry AS problem_industry, p.constraints AS problem_constraints,
            a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
+           customer_test.id AS customer_test_receipt_id,
+           customer_test.guest_run_id AS customer_test_guest_run_id,
+           customer_test.artifact_sha256 AS customer_test_artifact_sha256,
+           customer_test.outcome AS customer_test_outcome,
+           customer_test.passed AS customer_test_passed,
+           customer_test.receipt AS customer_test_receipt,
+           customer_test.created_at AS customer_test_created_at,
            s.stage_number, s.stage_name, s.status, s.duration_ms,
            s.source_sha256 AS stage_source_sha256,
            s.customer_evidence, s.reason, s.recorded_at
@@ -599,6 +606,18 @@ export async function getEnterpriseEvidenceBundleForVerifier(
       JOIN solvex_enterprise.solution_job_artifacts a
         ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
        AND a.artifact_sha256 = j.source_sha256
+      JOIN LATERAL (
+        SELECT t.id, t.guest_run_id, t.artifact_sha256, t.outcome,
+               t.passed, t.receipt, t.created_at
+          FROM solvex_enterprise.solution_job_customer_test_receipts t
+         WHERE t.tenant_id = j.tenant_id
+           AND t.solution_job_id = j.id
+           AND t.artifact_sha256 = j.source_sha256
+           AND t.outcome = 'SUCCEEDED'
+           AND t.passed = TRUE
+         ORDER BY t.created_at DESC
+         LIMIT 1
+      ) customer_test ON TRUE
       JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
      WHERE j.tenant_id = tenant_context.tenant_id
@@ -629,6 +648,17 @@ export async function getEnterpriseEvidenceBundleForVerifier(
       artifact_sha256: String(first.artifact_sha256),
       content_type: String(first.content_type),
       size_bytes: Number(first.size_bytes),
+    },
+    customer_test: {
+      receipt_id: String(first.customer_test_receipt_id),
+      guest_run_id: String(first.customer_test_guest_run_id),
+      artifact_sha256: String(first.customer_test_artifact_sha256),
+      outcome: String(first.customer_test_outcome),
+      passed: first.customer_test_passed === true,
+      receipt: first.customer_test_receipt,
+      created_at: first.customer_test_created_at instanceof Date
+        ? first.customer_test_created_at.toISOString()
+        : new Date(String(first.customer_test_created_at)).toISOString(),
     },
     stages: rows.map((row: Record<string, unknown>) => ({
       stage_number: Number(row.stage_number),
