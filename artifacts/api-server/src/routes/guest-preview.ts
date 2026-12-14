@@ -16,7 +16,7 @@ import {
 import {
   authorizeEnterpriseCustomerTrial, createEnterpriseSolutionJob, getEnterpriseSolutionJob,
   loadEnterpriseWorkItem, reserveEnterpriseSolutionJobDispatch, blockEnterpriseSolutionJobDispatch,
-  createEnterpriseCustomerGuestTestGrant, recordEnterpriseIntegrityAssessment, recordEnterpriseVerifierAttestation, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
+  createEnterpriseCustomerGuestTestGrant, getEnterpriseCustomerEvidence, recordEnterpriseIntegrityAssessment, recordEnterpriseVerifierAttestation, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
 } from "../../../../src/enterprise/solution-jobs.js";
 import {
   probeEnterpriseWorkerReadiness, dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError,
@@ -609,6 +609,38 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/gu
       state: conflict ? "CUSTOMER_GUEST_TEST_GRANT_BLOCKED" : "CUSTOMER_GUEST_TEST_GRANT_UNAVAILABLE",
       reason: error instanceof Error ? error.message : "GUEST_TEST_GRANT_NOT_CONFIRMED",
       releaseAuthorized: false,
+    });
+  }
+});
+
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/customer-evidence", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const problems = await listEnterpriseProblems(principal, 20);
+    if (!problems.some(item => item.solution_job_id === req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const evidence = await getEnterpriseCustomerEvidence({ tenantId: visitor.tenant_id }, req.params.jobId);
+    if (!evidence) {
+      json(res, 409, {
+        state: "CUSTOMER_EVIDENCE_NOT_RELEASED",
+        required: ["PERSISTED_SOURCE_ARTIFACT", "INDEPENDENT_VERIFIER_ATTESTATION", "HUMAN_REVIEW_ACCEPTED", "ALL_21_STAGE_RECEIPTS_PASSED"],
+        publicationAuthorized: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
+    json(res, 200, evidence);
+  } catch (error) {
+    json(res, 503, {
+      state: "CUSTOMER_EVIDENCE_READ_NOT_CONFIRMED",
+      reason: error instanceof Error ? error.message : "unknown",
     });
   }
 });
