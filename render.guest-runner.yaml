@@ -1,0 +1,49 @@
+services:
+  - type: pserv
+    name: solvex-guest-test-runner
+    runtime: docker
+    repo: https://github.com/iamfather420-ctrl/Full-Build
+    branch: provision-guest-runner-private-service
+    region: ohio
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.guest-test-runner
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: PORT
+        value: "10002"
+      - key: NODE_ENV
+        value: production
+      - key: SOLVEX_GUEST_RUNNER_DATABASE_URL
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ISSUER
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_AUDIENCE
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_PUBLIC_KEYS
+        sync: false
+      - key: SOLVEX_GUEST_SANDBOX_POLICY_SHA256
+        value: 39c3fca73f6d26e8f5200d45dd67dc517dbc264907292df6fc0a753993c40f40
+      - key: SOLVEX_GUEST_SANDBOX_IMAGE
+        sync: false
+      - key: SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_REGION
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE
+        sync: false
+      - key: DOCKER_HOST
+        sync: false
+      - key: DOCKER_TLS_VERIFY
+        value: "1"
+      - key: DOCKER_CERT_PATH
+        value: /etc/secrets
