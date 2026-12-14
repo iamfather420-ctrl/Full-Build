@@ -69,7 +69,7 @@
     "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts",
     "start:enterprise": "tsx server-enterprise.ts",
     "start:kinetic": "tsx artifacts/api-server/src/kinetic-server.ts",
-    "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts artifacts/api-server/src/lib/solution-sandbox-verification.test.ts artifacts/api-server/src/routes/public-inquiries.test.ts artifacts/api-server/src/routes/admin-inquiries.test.ts artifacts/api-server/src/routes/guest-preview.test.ts",
+    "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts artifacts/api-server/src/lib/solution-sandbox-verification.test.ts artifacts/api-server/src/routes/public-inquiries.test.ts artifacts/api-server/src/routes/admin-inquiries.test.ts artifacts/api-server/src/routes/guest-preview.test.ts src/security/QuickJsGuestSandbox.test.ts",
     "test:universal-system-connector": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-system-connector.test.ts",
     "test:universal-engine": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-solution-engine.test.ts",
     "test:catalog-tracks": "tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts",
