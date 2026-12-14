@@ -98,10 +98,13 @@ BEGIN
      )
      AND c.relkind IN ('r','p')
      AND c.relrowsecurity AND c.relforcerowsecurity;
-  SELECT (rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
-          AND NOT rolcreaterole AND NOT rolcreatedb)
+  SELECT (r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls
+          AND NOT r.rolcreaterole AND NOT r.rolcreatedb
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid
+          ))
     INTO role_ok
-    FROM pg_roles WHERE rolname = 'solvex_ci_isolation';
+    FROM pg_roles r WHERE r.rolname = 'solvex_ci_isolation';
   IF table_count <> 9 THEN
     RAISE EXCEPTION 'Expected nine forced-RLS enterprise tables; found %', table_count;
   END IF;
