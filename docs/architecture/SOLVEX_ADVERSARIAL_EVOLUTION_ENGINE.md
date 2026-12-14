@@ -50,3 +50,8 @@ The first adapters should cover:
 - Proof-closure gaps, missing stage receipts, and simulated-success paths.
 
 The current implementation provides bounded orchestration, target registration, finding lifecycle, evidence hashing, and a five-probe contract pack for enrollment injection, database least privilege, heartbeat replay, bounded Kinetic rate limiting, and independent-verifier stage receipts. Concrete harness bindings to the real disposable fixtures, persistent evidence ledger, independent verifier integration, scheduling, and reviewed repair-PR workflow remain subsequent build stages.
+
+
+## Current implementation limits
+
+The current TypeScript engine is an in-process orchestration contract, not a deployed security scanner or an authorization service. `authorized: true` is an operator-supplied assertion checked by the local registry; it is not a cryptographic authorization token or proof of control over the named environment. The current tests use mocked harnesses and prove lifecycle behavior only. They do not demonstrate that any live SOLVEX control resisted an attack. Target registration is in-memory, receipts are not durably persisted, and probe timeout cancellation depends on each harness honoring its `AbortSignal`. AEE must remain disabled for production and must not be described as independently verifying SOLVEX until signed authorization, isolated disposable-target binding, durable evidence, and independent verifier integration exist.
