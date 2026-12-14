@@ -411,7 +411,6 @@ export async function createEnterpriseCustomerGuestTestGrant(
     grantId,
     jobId: String(artifact.job_id),
     candidateId: String(artifact.candidate_id),
-    candidateId: String(artifact.candidate_id),
     artifactSha256: String(artifact.artifact_sha256),
     expiresAt: expiresAt.toISOString(),
   });
@@ -489,6 +488,7 @@ export async function createEnterpriseCustomerGuestTestGrant(
     state: "CUSTOMER_GUEST_TEST_GRANT_CREATED",
     grantId,
     jobId: String(artifact.job_id),
+    candidateId: String(artifact.candidate_id),
     artifactSha256: String(artifact.artifact_sha256),
     grantToken: issued.token,
     expiresAt: expiresAt.toISOString(),
