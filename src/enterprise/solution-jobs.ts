@@ -392,6 +392,7 @@ export async function createEnterpriseCustomerGuestTestGrant(
        AND p.submitted_by = ${principal.userId}
        AND c.content_type = 'text/plain'
        AND c.artifact_format = 'node-esm-default-function-v1'
+       AND c.runtime_policy_sha256 = ${policySha256}
        AND EXISTS (
          SELECT 1 FROM solvex_enterprise.problem_reviews r
           WHERE r.tenant_id = j.tenant_id AND r.problem_id = j.problem_id
@@ -446,7 +447,7 @@ export async function createEnterpriseCustomerGuestTestGrant(
          token_sha256, authorized_by, status, max_runs, runs_used, expires_at)
       SELECT ${grantId}::uuid, j.tenant_id, j.id, c.id, c.candidate_sha256,
              c.object_key, c.storage_profile, c.artifact_format,
-             ${policySha256}, ${issued.tokenHash}, ${principal.userId},
+             c.runtime_policy_sha256, ${issued.tokenHash}, ${principal.userId},
              'active', 3, 0, ${expiresAt.toISOString()}::timestamptz
         FROM solvex_enterprise.solution_jobs j
         JOIN solvex_enterprise.problem_submissions p
