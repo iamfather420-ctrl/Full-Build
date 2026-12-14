@@ -54,6 +54,7 @@ export function assessEnterpriseVerificationInput(
     input_shape: "NOT_RUN",
     tenant_job_binding: "NOT_RUN",
     source_artifact_digest: "NOT_RUN",
+    jit_candidate_digest: "NOT_RUN",
     evidence_bundle_digest: "NOT_RUN",
     customer_stage4_test: "NOT_RUN",
     ordered_stage_receipts: "NOT_RUN",
@@ -73,6 +74,9 @@ export function assessEnterpriseVerificationInput(
   });
   if (!record(input) || !record(input.bundle) ||
       typeof input.source_artifact_base64 !== "string" ||
+      typeof input.jit_candidate_base64 !== "string" ||
+      typeof input.jit_candidate_sha256 !== "string" || !SHA256.test(input.jit_candidate_sha256) ||
+      !Number.isSafeInteger(input.jit_candidate_size_bytes) ||
       typeof input.evidence_bundle_sha256 !== "string" ||
       !SHA256.test(input.evidence_bundle_sha256) ||
       typeof verifierId !== "string" || !verifierId.trim()) {
@@ -80,13 +84,14 @@ export function assessEnterpriseVerificationInput(
   }
   const bundle = input.bundle;
   const artifact = bundle.artifact;
+  const jitCandidate = bundle.jit_candidate;
   const stages = bundle.stages;
   checks.input_shape = "PASSED";
   if (typeof bundle.tenant_id !== "string" || !bundle.tenant_id.trim() ||
       typeof bundle.job_id !== "string" || !bundle.job_id.trim() ||
       typeof bundle.worker_id !== "string" || !bundle.worker_id.trim() ||
       verifierId === bundle.worker_id ||
-      !record(artifact) || !Array.isArray(stages) ||
+      !record(artifact) || !record(jitCandidate) || !Array.isArray(stages) ||
       typeof bundle.source_sha256 !== "string" || !SHA256.test(bundle.source_sha256) ||
       artifact.artifact_sha256 !== bundle.source_sha256 ||
       !Number.isSafeInteger(artifact.size_bytes) || Number(artifact.size_bytes) < 1 ||
@@ -111,6 +116,28 @@ export function assessEnterpriseVerificationInput(
     return blocked(["SOURCE_ARTIFACT_DIGEST_OR_SIZE_MISMATCH"]);
   }
   checks.source_artifact_digest = "PASSED";
+  let jitCandidateBytes: Buffer;
+  try {
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(input.jit_candidate_base64)) {
+      return blocked(["JIT_CANDIDATE_ENCODING_INVALID"]);
+    }
+    jitCandidateBytes = Buffer.from(input.jit_candidate_base64, "base64");
+  } catch {
+    return blocked(["JIT_CANDIDATE_ENCODING_INVALID"]);
+  }
+  const candidateDigest = sha256(jitCandidateBytes);
+  if (jitCandidateBytes.length !== Number(input.jit_candidate_size_bytes) ||
+      jitCandidateBytes.length !== Number(jitCandidate.size_bytes) ||
+      candidateDigest !== input.jit_candidate_sha256 ||
+      candidateDigest !== jitCandidate.artifact_sha256 ||
+      jitCandidate.content_type !== "text/plain" ||
+      jitCandidate.artifact_format !== "node-esm-default-function-v1" ||
+      typeof jitCandidate.runtime_policy_sha256 !== "string" ||
+      !SHA256.test(jitCandidate.runtime_policy_sha256)) {
+    checks.jit_candidate_digest = "FAILED";
+    return blocked(["JIT_CANDIDATE_DIGEST_OR_POLICY_MISMATCH"]);
+  }
+  checks.jit_candidate_digest = "PASSED";
   if (sha256(canonicalEnterpriseVerifierJson(bundle)) !== input.evidence_bundle_sha256) {
     checks.evidence_bundle_digest = "FAILED";
     return blocked(["EVIDENCE_BUNDLE_DIGEST_MISMATCH"]);
@@ -128,15 +155,18 @@ export function assessEnterpriseVerificationInput(
     typeof customerTest.guest_run_id === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(customerTest.guest_run_id) &&
     typeof customerTest.grant_id === "string" &&
+    typeof customerTest.candidate_id === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(customerTest.grant_id) &&
-    customerTest.artifact_sha256 === bundle.source_sha256 &&
+    customerTest.candidate_id === jitCandidate.candidate_id &&
+    customerTest.artifact_sha256 === jitCandidate.artifact_sha256 &&
     customerTest.outcome === "SUCCEEDED" &&
     customerTest.passed === true &&
     record(customerTestReceipt) &&
     customerTestReceipt.solutionJobId === bundle.job_id &&
     customerTestReceipt.grantId === customerTest.grant_id &&
+    customerTestReceipt.candidateId === customerTest.candidate_id &&
     customerTestReceipt.trialStage === 4 &&
-    customerTestReceipt.artifactSha256 === bundle.source_sha256 &&
+    customerTestReceipt.artifactSha256 === jitCandidate.artifact_sha256 &&
     customerTestReceipt.passed === true &&
     customerTestReceipt.status === "SUCCEEDED" &&
     customerTestReceipt.independentVerification === "NOT_PERFORMED" &&
@@ -203,6 +233,7 @@ export function assessEnterpriseVerificationInput(
     verifier_id: verifierId,
     job_id: String(bundle.job_id),
     source_sha256: String(bundle.source_sha256),
+    jit_candidate_sha256: candidateDigest,
     evidence_bundle_sha256: input.evidence_bundle_sha256,
     blockers: [
       ...(firstPartyVerified ? [] : ["FIRST_PARTY_ENGINE_EVIDENCE_RECEIPT_INVALID"]),
