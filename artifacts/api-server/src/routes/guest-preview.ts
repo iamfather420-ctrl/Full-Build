@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
 import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest-runner-dispatch.js";
+import { executeQuickJsGuestArtifact } from "../../../../src/security/QuickJsGuestSandbox.js";
 import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
 import { withTenantContext } from "../../../../src/enterprise/tenant-context.js";
 
@@ -363,27 +364,6 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
     return;
   }
 
-  let runnerBase: URL;
-  try {
-    runnerBase = new URL(required("SOLVEX_GUEST_RUNNER_URL"));
-    const healthResponse = await fetch(new URL("/healthz", runnerBase), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(12_000),
-    });
-    const health = await healthResponse.json().catch(() => null) as Record<string, unknown> | null;
-    if (!isGuestRunnerExecutionVerified(healthResponse.status, health)) {
-      throw new Error("GUEST_RUNNER_NOT_EXECUTION_VERIFIED");
-    }
-  } catch {
-    json(res, 503, {
-      state: "GUEST_RUNNER_NOT_EXECUTION_VERIFIED",
-      executionEnabled: false,
-      releaseAuthorized: false,
-      purchaseAuthorized: false,
-    });
-    return;
-  }
-
   const runId = randomUUID();
   let binding: CatalogBinding | null = null;
   try {
@@ -510,28 +490,86 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
     if (artifactBytes.length < 1 || artifactBytes.length > MAX_GUEST_ARTIFACT_BYTES) {
       throw new Error("GUEST_ARTIFACT_SIZE_REJECTED");
     }
-    const dispatch = createGuestRunnerDispatchToken({
-      tenantId: visitor.tenant_id,
-      sessionId,
-      runId,
-      productId: binding.product_id,
-      sourceTenantId: binding.source_tenant_id,
-      artifactSha256: binding.artifact_sha256,
-      artifactObjectKey: binding.artifact_object_key,
-    });
-    const runnerUrl = new URL("/execute", runnerBase);
-    const response = await fetch(runnerUrl, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ dispatch: dispatch.token, testInput: guestInput }),
-      signal: AbortSignal.timeout(45_000),
-    });
-    const runnerReceipt = await response.json().catch(() => null) as Record<string, unknown> | null;
-    if ((response.status !== 200 && response.status !== 422) || !runnerReceipt ||
-        runnerReceipt.tenantId !== visitor.tenant_id || runnerReceipt.sessionId !== sessionId ||
+    let runnerReceipt: Record<string, unknown>;
+    if (binding.grant_id) {
+      // Customer grants currently carry Node ESM artifacts. Keep those on the
+      // separately verified container runner; never reinterpret Node code as QuickJS.
+      let runnerBase: URL;
+      try {
+        runnerBase = new URL(required("SOLVEX_GUEST_RUNNER_URL"));
+        const healthResponse = await fetch(new URL("/healthz", runnerBase), {
+          cache: "no-store",
+          signal: AbortSignal.timeout(12_000),
+        });
+        const health = await healthResponse.json().catch(() => null) as Record<string, unknown> | null;
+        if (!isGuestRunnerExecutionVerified(healthResponse.status, health)) {
+          throw new Error("GUEST_RUNNER_NOT_EXECUTION_VERIFIED");
+        }
+      } catch {
+        throw new Error("GUEST_RUNNER_NOT_EXECUTION_VERIFIED");
+      }
+      const dispatch = createGuestRunnerDispatchToken({
+        tenantId: visitor.tenant_id,
+        sessionId,
+        runId,
+        productId: binding.product_id,
+        sourceTenantId: binding.source_tenant_id,
+        artifactSha256: binding.artifact_sha256,
+        artifactObjectKey: binding.artifact_object_key,
+      });
+      const response = await fetch(new URL("/execute", runnerBase), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dispatch: dispatch.token, testInput: guestInput }),
+        signal: AbortSignal.timeout(45_000),
+      });
+      runnerReceipt = await response.json().catch(() => null) as Record<string, unknown>;
+      if ((response.status !== 200 && response.status !== 422) ||
+          runnerReceipt.tenantId !== visitor.tenant_id || runnerReceipt.sessionId !== sessionId ||
+          runnerReceipt.runId !== runId || runnerReceipt.productId !== binding.product_id ||
+          runnerReceipt.artifactSha256 !== binding.artifact_sha256 ||
+          runnerReceipt.sandboxPolicySha256 !== binding.runtime_policy_sha256 ||
+          runnerReceipt.independentVerification !== "NOT_PERFORMED" ||
+          runnerReceipt.releaseAuthorized !== false || runnerReceipt.marketplaceAuthorized !== false ||
+          runnerReceipt.paymentsEnabled !== false) {
+        throw new Error("GUEST_RUNTIME_RESULT_NOT_CONFIRMED");
+      }
+    } else {
+      if (binding.artifact_format !== "quickjs-function-body-v1" ||
+          binding.runtime_policy_sha256 !== QUICKJS_POLICY_SHA256) {
+        throw new Error("GUEST_ARTIFACT_RUNTIME_POLICY_MISMATCH");
+      }
+      const source = new TextDecoder("utf-8", { fatal: true }).decode(artifactBytes);
+      const execution = await executeQuickJsGuestArtifact(source, guestInput, {
+        timeoutMs: 1500,
+        memoryBytes: 32 * 1024 * 1024,
+        stackBytes: 256 * 1024,
+        maxResultBytes: 32 * 1024,
+      });
+      runnerReceipt = {
+        tenantId: visitor.tenant_id,
+        sessionId,
+        runId,
+        productId: binding.product_id,
+        artifactSha256: binding.artifact_sha256,
+        sandboxPolicySha256: binding.runtime_policy_sha256,
+        runner: execution.runtime,
+        passed: execution.passed,
+        exitCode: execution.passed ? 0 : 1,
+        timedOut: Boolean(execution.error?.includes("deadline") || execution.error?.includes("interrupted")),
+        oomKilled: false,
+        output: execution.passed ? JSON.stringify(execution.result ?? null) : "",
+        error: execution.error ?? null,
+        independentVerification: "NOT_PERFORMED",
+        releaseAuthorized: false,
+        marketplaceAuthorized: false,
+        paymentsEnabled: false,
+      };
+    }
+    if (runnerReceipt.tenantId !== visitor.tenant_id || runnerReceipt.sessionId !== sessionId ||
         runnerReceipt.runId !== runId || runnerReceipt.productId !== binding.product_id ||
         runnerReceipt.artifactSha256 !== binding.artifact_sha256 ||
-        runnerReceipt.sandboxPolicySha256 !== required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256") ||
+        runnerReceipt.sandboxPolicySha256 !== binding.runtime_policy_sha256 ||
         runnerReceipt.independentVerification !== "NOT_PERFORMED" ||
         runnerReceipt.releaseAuthorized !== false || runnerReceipt.marketplaceAuthorized !== false ||
         runnerReceipt.paymentsEnabled !== false) {
