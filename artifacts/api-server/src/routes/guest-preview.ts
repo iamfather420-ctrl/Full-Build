@@ -280,7 +280,7 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asy
   try {
     await reserveGuestWorkspaceSubmission(sql, visitor);
     const result = await runGuestProblemThroughExistingEngine(visitor.tenant_id, {
-      title: input.title, description: input.description, category: input.industry, constraints: input.constraints,
+      title: input.title, description: input.description, constraints: input.constraints,
     });
     const jit = result.jitArtifact && typeof result.jitArtifact === "object"
       ? result.jitArtifact as Record<string, unknown> : null;
