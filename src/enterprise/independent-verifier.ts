@@ -92,7 +92,10 @@ export function assessEnterpriseVerificationInput(
       typeof bundle.job_id !== "string" || !bundle.job_id.trim() ||
       typeof bundle.worker_id !== "string" || !bundle.worker_id.trim() ||
       verifierId === bundle.worker_id ||
-      !record(artifact) || !record(jitCandidate) || !Array.isArray(stages) ||
+      !record(artifact) || !record(jitCandidate) ||
+      typeof jitCandidate.candidate_id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jitCandidate.candidate_id) ||
+      !Array.isArray(stages) ||
       typeof bundle.source_sha256 !== "string" || !SHA256.test(bundle.source_sha256) ||
       artifact.artifact_sha256 !== bundle.source_sha256 ||
       !Number.isSafeInteger(artifact.size_bytes) || Number(artifact.size_bytes) < 1 ||
