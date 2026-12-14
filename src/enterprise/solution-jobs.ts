@@ -446,6 +446,20 @@ export async function createEnterpriseCustomerGuestTestGrant(
          AND j.created_by = ${principal.userId}
          AND p.submitted_by = ${principal.userId}
          AND a.content_type = 'text/plain'
+         AND EXISTS (
+           SELECT 1 FROM solvex_enterprise.problem_reviews r
+            WHERE r.tenant_id = j.tenant_id AND r.problem_id = j.problem_id
+              AND r.reviewed_by = ${principal.userId}
+              AND r.decision = 'CUSTOMER_ACCEPTED_FOR_TRIAL'
+         )
+         AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+               WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                 AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_stage_evidence s
+            WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+              AND (s.status <> 'PASSED' OR s.source_sha256 IS DISTINCT FROM j.source_sha256)
+         )
          AND NOT EXISTS (
            SELECT 1 FROM solvex_enterprise.solution_job_verifications v
             WHERE v.tenant_id = j.tenant_id AND v.solution_job_id = j.id
@@ -609,9 +623,9 @@ function canonicalEvidenceJson(value: unknown): string {
 }
 
 /**
- * Internal verifier input. It contains the persisted stage receipts only; the
- * enterprise source artifact is not currently stored, so this bundle alone is
- * not sufficient to independently verify generated solution code.
+ * Stage 5 verifier input. It binds the exact private source artifact, all 21
+ * persisted enterprise stage receipts, and the successful Stage 4 customer-test
+ * receipt for that same immutable artifact digest.
  */
 export async function getEnterpriseEvidenceBundleForVerifier(
   principal: { tenantId: string },
