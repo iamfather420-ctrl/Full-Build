@@ -1,0 +1,97 @@
+name: Stage 19 Render Disposable Tenant Isolation
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_disposable_target:
+        description: Type DISPOSABLE_RENDER_STAGE19_ONLY to authorize the disposable test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage19-render-disposable-isolation
+  cancel-in-progress: false
+
+jobs:
+  render-disposable-stage19:
+    name: Provision and verify Stage 19 on disposable Render Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SOLVEX_STAGE19_RENDER_ADMIN_DATABASE_URL: ${{ secrets.SOLVEX_STAGE19_RENDER_ADMIN_DATABASE_URL }}
+      SOLVEX_STAGE19_RENDER_ISOLATION_ROLE_PASSWORD: ${{ secrets.SOLVEX_STAGE19_RENDER_ISOLATION_ROLE_PASSWORD }}
+      SOLVEX_STAGE19_RENDER_DISPOSABLE_CONFIRM: ${{ inputs.confirm_disposable_target }}
+      SOLVEX_STAGE19_RENDER_ISOLATION_DATABASE_URL: ${{ secrets.SOLVEX_STAGE19_RENDER_ISOLATION_DATABASE_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fail closed on missing protected credentials or wrong confirmation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${SOLVEX_STAGE19_RENDER_DISPOSABLE_CONFIRM}" = "DISPOSABLE_RENDER_STAGE19_ONLY"
+          test -n "${SOLVEX_STAGE19_RENDER_ADMIN_DATABASE_URL}"
+          test -n "${SOLVEX_STAGE19_RENDER_ISOLATION_ROLE_PASSWORD}"
+          test -n "${SOLVEX_STAGE19_RENDER_ISOLATION_DATABASE_URL}"
+          if [[ "${SOLVEX_STAGE19_RENDER_ADMIN_DATABASE_URL}" != *"dpg-dcg6eqrl550s73eg4uvg-a"* ]]; then
+            echo "::error::Admin URL is not pinned to the approved disposable Render database resource."
+            exit 3
+          fi
+          if [[ "${SOLVEX_STAGE19_RENDER_ISOLATION_DATABASE_URL}" != *"dpg-dcg6eqrl550s73eg4uvg-a"* ]]; then
+            echo "::error::Isolation URL is not pinned to the approved disposable Render database resource."
+            exit 3
+          fi
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends postgresql-client
+
+      - name: Provision disposable enterprise schema and restricted test identity
+        run: bash scripts/provision_render_stage19_disposable.sh
+
+      - name: Run signed two-tenant RLS proof as restricted login
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "${SOLVEX_STAGE19_RENDER_ISOLATION_DATABASE_URL}" \
+            --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --file=scripts/verify_enterprise_tenant_isolation_signed.sql
+
+      - name: Verify tenant encryption boundary
+        run: bunx --bun tsx scripts/verify_stage19_tenant_crypto.ts
+
+      - name: Write sanitized verification receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/independent-verification
+          cat > artifacts/independent-verification/render-stage19-tenant-isolation.json <<'JSON'
+          {
+            "schema": "solvex.render-stage19-tenant-isolation-proof.v1",
+            "target": {
+              "provider": "Render PostgreSQL",
+              "resource_id": "dpg-dcg6eqrl550s73eg4uvg-a",
+              "database": "solvex_stage19_disposable_isolation",
+              "scope": "DISPOSABLE_ONLY"
+            },
+            "provisioning": "PASS",
+            "signed_two_tenant_rls": "PASS",
+            "tenant_crypto_same_tenant": "PASS",
+            "tenant_crypto_cross_tenant_rejection": "PASS",
+            "production_database_modified": false,
+            "credentials_in_receipt": false
+          }
+          JSON
+
+      - name: Upload sanitized receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage19-render-tenant-isolation-receipt
+          path: artifacts/independent-verification/render-stage19-tenant-isolation.json
+          if-no-files-found: error
+          retention-days: 30
