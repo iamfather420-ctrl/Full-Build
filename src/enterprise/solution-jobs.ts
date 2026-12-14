@@ -352,6 +352,9 @@ export async function createEnterpriseCustomerGuestTestGrant(
   principal: { tenantId: string; userId: string },
   jobId: string,
 ) {
+  if (process.env.SOLVEX_GUEST_EXECUTION_ENABLED !== "true") {
+    throw new EnterpriseSolutionJobUnavailable("Guest execution is not enabled; no customer test grant will be issued.");
+  }
   const policySha256 = process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim().toLowerCase() ?? "";
   if (!/^[a-f0-9]{64}$/.test(policySha256)) {
     throw new EnterpriseSolutionJobUnavailable("Guest sandbox policy digest is not configured; customer testing remains unavailable.");
