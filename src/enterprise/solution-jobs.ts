@@ -1424,12 +1424,33 @@ export async function getEnterpriseSourceArtifactForVerifier(
     artifactSha256: artifact.artifact_sha256,
     sizeBytes: artifact.size_bytes,
   });
+  const jitCandidate = bundle.jit_candidate;
+  if (jitCandidate.content_type !== "text/plain" ||
+      jitCandidate.artifact_format !== "node-esm-default-function-v1" ||
+      !/^[a-f0-9]{64}$/.test(jitCandidate.runtime_policy_sha256)) {
+    throw new EnterpriseSolutionJobConflict("Stage 5 candidate metadata is not an approved executable artifact format.");
+  }
+  const jitCandidateBytes = await createS3EnterpriseArtifactStore().get({
+    tenantId: bundle.tenant_id,
+    objectKey: jitCandidate.object_key,
+    expectedSha256: jitCandidate.artifact_sha256,
+  });
+  const actualCandidateSha256 = createHash("sha256").update(jitCandidateBytes).digest("hex");
+  if (jitCandidateBytes.length !== jitCandidate.size_bytes ||
+      actualCandidateSha256 !== jitCandidate.artifact_sha256 ||
+      bundle.customer_test.artifact_sha256 !== actualCandidateSha256 ||
+      bundle.customer_test.candidate_id !== jitCandidate.candidate_id) {
+    throw new EnterpriseSolutionJobConflict("Stage 5 candidate bytes do not match the exact artifact tested in Stage 4.");
+  }
   return {
     bundle,
     evidenceBundleSha256,
     sourceArtifact: bytes,
     sourceSha256: actualSha256,
     sourceSizeBytes: bytes.length,
+    jitCandidate: jitCandidateBytes,
+    jitCandidateSha256: actualCandidateSha256,
+    jitCandidateSizeBytes: jitCandidateBytes.length,
     verificationInputComplete: true as const,
   };
 }
