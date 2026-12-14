@@ -85,7 +85,7 @@ export function enterpriseProblemIntakeCapability(
     : `BLOCKED_${probe.reason.toUpperCase()}`;
 }
 
-async function requestIndependentIntegrityAssessment(principal: EnterprisePrincipal, jobId: string) {
+export async function requestIndependentIntegrityAssessment(principal: EnterprisePrincipal, jobId: string) {
   const baseUrl = process.env.SOLVEX_INDEPENDENT_VERIFIER_URL?.trim();
   const token = process.env.SOLVEX_INDEPENDENT_VERIFIER_TOKEN ?? "";
   if (!baseUrl || token.length < 32) {
@@ -139,7 +139,7 @@ async function requestIndependentIntegrityAssessment(principal: EnterprisePrinci
   };
 }
 
-async function enterpriseVerifierTrust(): Promise<EnterpriseVerifierTrust> {
+export async function enterpriseVerifierTrust(): Promise<EnterpriseVerifierTrust> {
   const issuer = process.env.SOLVEX_ENTERPRISE_VERIFIER_ISSUER?.trim() ?? "";
   const audience = process.env.SOLVEX_ENTERPRISE_VERIFIER_AUDIENCE?.trim() ?? "";
   const encodedKeys = process.env.SOLVEX_ENTERPRISE_VERIFIER_PUBLIC_KEYS_JSON ?? "";
