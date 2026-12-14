@@ -6,6 +6,13 @@ import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest
 import { executeQuickJsGuestArtifact } from "../../../../src/security/QuickJsGuestSandbox.js";
 import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
 import { withTenantContext } from "../../../../src/enterprise/tenant-context.js";
+import {
+  createGuestWorkspaceSession, resolveGuestWorkspaceSession, validateGuestWorkspaceProblem,
+  reserveGuestWorkspaceSubmission, persistGuestWorkspaceProblem, getGuestWorkspaceProblem,
+  listGuestWorkspaceProblems, reserveGuestWorkspaceRun, persistGuestWorkspaceRun, listGuestWorkspaceRuns,
+} from "../../../../src/enterprise/guest-workspace-sessions.js";
+import { executeGeneratedValidator } from "../lib/universal-solution-engine.js";
+import { runGuestProblemThroughExistingEngine } from "./kinetic_native.js";
 
 type GuestVisitor = { id: string; tenant_id: string; expires_at: string };
 type CatalogBinding = {
@@ -76,9 +83,14 @@ export function parseGuestVisitorResponse(value: unknown): GuestVisitor {
   return { id: visitor.id, tenant_id: visitor.tenant_id, expires_at: new Date(expiry).toISOString() };
 }
 async function guestVisitor(req: Request): Promise<{ token: string; visitor: GuestVisitor }> {
-  const token = req.header("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
+  const token = req.header("authorization")?.replace(/^Bearer\\s+/i, "").trim() ?? "";
+  if (token.startsWith("sgw1.")) {
+    const sql = await enterpriseSql();
+    const session = await resolveGuestWorkspaceSession(sql, token);
+    return { token, visitor: session };
+  }
   if (token.length < 100 || token.length > 8192) throw new Error("GUEST_IDENTITY_REQUIRED");
-  const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\/$/, "");
+  const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\\/$/, "");
   const response = await fetch(`${base}/rpc/register_guest_visitor`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json", "content-profile": "solvex_guest_api" },
@@ -222,6 +234,222 @@ async function persistRunReceipt(sql: SqlClient, tenantId: string, runId: string
   const resultRows = rows as unknown as Record<string, unknown>[];
   if (resultRows.length !== 1) throw new Error("GUEST_RUN_RECEIPT_PERSISTENCE_FAILED");
 }
+
+router.post("/kinetic/guest-preview/workspace-sessions", async (_req, res) => {
+  try {
+    const sql = await enterpriseSql();
+    const created = await createGuestWorkspaceSession(sql);
+    json(res, 201, {
+      state: "ANONYMOUS_WORKSPACE_SESSION_CREATED",
+      sessionId: created.session.id,
+      sessionToken: created.token,
+      expiresAt: created.session.expires_at,
+      accountRequired: false,
+      identityCreated: false,
+      purchaseAuthorized: false,
+      releaseAuthorized: false,
+    });
+  } catch (error) {
+    console.error("[GUEST-WORKSPACE] session creation unavailable", {
+      reason: error instanceof Error ? error.message : "unknown",
+    });
+    json(res, 503, { state: "ANONYMOUS_WORKSPACE_SESSION_UNAVAILABLE", accountRequired: false, releaseAuthorized: false });
+  }
+});
+
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", async (req, res) => {
+  let visitor: GuestVisitor;
+  let sql: SqlClient;
+  try {
+    visitor = (await guestVisitor(req)).visitor;
+    sql = await enterpriseSql();
+  } catch {
+    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED", releaseAuthorized: false });
+    return;
+  }
+  if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id) {
+    json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND", releaseAuthorized: false });
+    return;
+  }
+  let input: ReturnType<typeof validateGuestWorkspaceProblem>;
+  try { input = validateGuestWorkspaceProblem(req.body); }
+  catch (error) {
+    json(res, 400, { state: "INVALID_GUEST_PROBLEM", reason: error instanceof Error ? error.message : "INVALID_REQUEST" });
+    return;
+  }
+  try {
+    await reserveGuestWorkspaceSubmission(sql, visitor);
+    const result = await runGuestProblemThroughExistingEngine(visitor.tenant_id, {
+      title: input.title, description: input.description, category: input.industry, constraints: input.constraints,
+    });
+    const jit = result.jitArtifact && typeof result.jitArtifact === "object"
+      ? result.jitArtifact as Record<string, unknown> : null;
+    const source = typeof jit?.source === "string" ? jit.source : "";
+    const digest = typeof jit?.sha256 === "string" ? jit.sha256.toLowerCase() : "";
+    const artifactValid = Boolean(source && Buffer.byteLength(source, "utf8") <= 65536 &&
+      /^[a-f0-9]{64}$/.test(digest) && sha256(source) === digest);
+    const engineProblemId = typeof result.problemId === "string" && /^PRB-[a-f0-9]{24}$/.test(result.problemId)
+      ? result.problemId : null;
+    const sanitized = {
+      ...result,
+      jitArtifact: jit ? {
+        artifactId: typeof jit.artifactId === "string" ? jit.artifactId : null,
+        sha256: artifactValid ? digest : null,
+        productionAuthorized: false,
+        source: undefined,
+      } : null,
+    };
+    const blocked = result.state === "ENGINE_INTEGRITY_FAILURE" || !artifactValid;
+    const status = blocked ? "BLOCKED" : result.success === true ? "PROCESSED" : "FAILED";
+    const problemRecordId = await persistGuestWorkspaceProblem(
+      sql, visitor, input, engineProblemId, status, sanitized,
+      artifactValid ? { id: String(jit?.artifactId ?? engineProblemId ?? "jit-candidate"), sha256: digest, source } : undefined,
+    );
+    json(res, status === "PROCESSED" ? 200 : 409, {
+      state: status === "PROCESSED" ? "GUEST_PROBLEM_PROCESSED" : status === "BLOCKED" ? "GUEST_PROBLEM_BLOCKED" : "GUEST_PROBLEM_FAILED",
+      problemRecordId, engineProblemId, status,
+      solution: result.solution ?? null,
+      paradoxExecution: result.paradoxExecution ?? null,
+      sandboxVerification: result.sandboxVerification ?? null,
+      independentVerifier: result.remoteVerifier ?? { submitted: false, accepted: false, reason: "NOT_REPORTED" },
+      jitArtifact: artifactValid ? { artifactId: jit?.artifactId ?? null, sha256: digest, sourceReturned: false } : null,
+      receipt: sanitized,
+      purchaseAuthorized: false, publicationAuthorized: false, releaseAuthorized: false, sourceDownloadAllowed: false,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "GUEST_PROBLEM_PROCESSING_FAILED";
+    const limited = message.includes("LIMIT") || message.includes("EXPIRED");
+    json(res, limited ? 429 : 503, {
+      state: limited ? "GUEST_WORKSPACE_LIMIT_REACHED" : "GUEST_PROBLEM_PROCESSING_UNAVAILABLE",
+      reason: message, releaseAuthorized: false,
+    });
+  }
+});
+
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id) {
+      json(res, 404, { state: "GUEST_WORKSPACE_SESSION_NOT_FOUND" });
+      return;
+    }
+    const sql = await enterpriseSql();
+    const problems = await listGuestWorkspaceProblems(sql, visitor);
+    json(res, 200, {
+      state: "GUEST_WORKSPACE_PROBLEM_HISTORY",
+      problems: problems.map(problem => ({
+        id: problem.id, engineProblemId: problem.engine_problem_id || null,
+        title: problem.title, industry: problem.industry, status: problem.status,
+        createdAt: problem.created_at, receipt: problem.engine_receipt,
+        jitArtifact: problem.jit_sha256 ? { artifactId: problem.jit_artifact_id, sha256: problem.jit_sha256 } : null,
+      })),
+    });
+  } catch {
+    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED" });
+  }
+});
+
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemRecordId", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.problemRecordId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
+      return;
+    }
+    const sql = await enterpriseSql();
+    const problem = await getGuestWorkspaceProblem(sql, visitor, req.params.problemRecordId);
+    if (!problem) {
+      json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND" });
+      return;
+    }
+    const runs = await listGuestWorkspaceRuns(sql, visitor, problem.id);
+    json(res, 200, {
+      state: "GUEST_WORKSPACE_PROBLEM_READBACK",
+      problem: {
+        id: problem.id, engineProblemId: problem.engine_problem_id || null,
+        title: problem.title, industry: problem.industry, status: problem.status,
+        createdAt: problem.created_at, receipt: problem.engine_receipt,
+        jitArtifact: problem.jit_sha256 ? { artifactId: problem.jit_artifact_id, sha256: problem.jit_sha256, sourceReturned: false } : null,
+      },
+      runs,
+    });
+  } catch {
+    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED" });
+  }
+});
+
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:problemRecordId/runs", async (req, res) => {
+  let visitor: GuestVisitor;
+  let sql: SqlClient;
+  try {
+    visitor = (await guestVisitor(req)).visitor;
+    sql = await enterpriseSql();
+  } catch {
+    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED", releaseAuthorized: false });
+    return;
+  }
+  if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.problemRecordId)) {
+    json(res, 404, { state: "GUEST_WORKSPACE_PROBLEM_NOT_FOUND", releaseAuthorized: false });
+    return;
+  }
+  let record: Record<string, unknown>;
+  try { record = validateGuestTestInput(req.body?.record); }
+  catch (error) {
+    json(res, 400, { state: "INVALID_GUEST_JIT_TEST_INPUT", reason: error instanceof Error ? error.message : "INVALID_INPUT", releaseAuthorized: false });
+    return;
+  }
+  try {
+    const problem = await getGuestWorkspaceProblem(sql, visitor, req.params.problemRecordId);
+    if (!problem || problem.status !== "PROCESSED" || !problem.jit_source || !problem.jit_sha256) {
+      json(res, 409, { state: "GUEST_JIT_ARTIFACT_NOT_AVAILABLE", executionAttempted: false, releaseAuthorized: false });
+      return;
+    }
+    if (sha256(problem.jit_source) !== problem.jit_sha256) {
+      json(res, 409, { state: "GUEST_JIT_ARTIFACT_DIGEST_MISMATCH", executionAttempted: false, releaseAuthorized: false });
+      return;
+    }
+    await reserveGuestWorkspaceRun(sql, visitor);
+    const startedAt = Date.now();
+    let validation: { ok: boolean; missing: string[] };
+    try {
+      validation = executeGeneratedValidator(problem.jit_source, record);
+    } catch (error) {
+      const receipt = {
+        contract: "SOLVEX_GUEST_JIT_TEST_RECEIPT_V1", state: "BLOCKED",
+        problemRecordId: problem.id, artifactSha256: problem.jit_sha256,
+        executionBoundary: "RESTRICTED_NODE_VM", executionAttempted: true,
+        reason: error instanceof Error ? error.message : "JIT_EXECUTION_REFUSED",
+        independentVerification: "NOT_PERFORMED", purchaseAuthorized: false,
+        releaseAuthorized: false, sourceDownloadAllowed: false,
+      };
+      const runId = await persistGuestWorkspaceRun(sql, visitor, problem.id, problem.jit_sha256, "BLOCKED", receipt);
+      json(res, 422, { state: "GUEST_JIT_TEST_BLOCKED", runId, receipt });
+      return;
+    }
+    const receipt = {
+      contract: "SOLVEX_GUEST_JIT_TEST_RECEIPT_V1", state: "EXECUTED",
+      problemRecordId: problem.id, engineProblemId: problem.engine_problem_id || null,
+      artifactId: problem.jit_artifact_id, artifactSha256: problem.jit_sha256,
+      executionBoundary: "RESTRICTED_NODE_VM", executionAttempted: true,
+      testOutcome: validation.ok ? "PASS" : "FAIL", missing: validation.missing,
+      durationMs: Math.max(0, Date.now() - startedAt),
+      independentVerification: "NOT_PERFORMED", purchaseAuthorized: false,
+      releaseAuthorized: false, sourceDownloadAllowed: false,
+    };
+    const runId = await persistGuestWorkspaceRun(
+      sql, visitor, problem.id, problem.jit_sha256,
+      validation.ok ? "PASSED" : "FAILED", receipt,
+    );
+    json(res, 200, { state: "GUEST_JIT_TEST_COMPLETED", runId, receipt });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "GUEST_JIT_TEST_FAILED";
+    const limited = message.includes("LIMIT") || message.includes("EXPIRED");
+    json(res, limited ? 429 : 503, {
+      state: limited ? "GUEST_WORKSPACE_LIMIT_REACHED" : "GUEST_JIT_TEST_UNAVAILABLE",
+      reason: message, executionAttempted: false, releaseAuthorized: false,
+    });
+  }
+});
 
 router.post("/kinetic/guest-preview/identity", async (req, res) => {
   try {
