@@ -376,6 +376,76 @@ function guestPrincipal(visitor: GuestVisitor): { tenantId: string; userId: stri
   return { tenantId: visitor.tenant_id, userId: `guest-session:${visitor.id}` };
 }
 
+async function startGuestCustomerTrial(
+  principal: { tenantId: string; userId: string },
+  problemId: string,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const readiness = await probeEnterpriseWorkerReadiness();
+  if (readiness.status !== "CONFIGURED") {
+    return { status: 503, body: {
+      state: "CUSTOMER_TRIAL_WORKER_NOT_READY", problemId,
+      workerState: readiness.state, workerMissing: readiness.missing,
+      trialAuthorized: false, productionReleaseAuthorized: false, deliveryAuthorized: false,
+    } };
+  }
+  await authorizeEnterpriseCustomerTrial(principal, problemId);
+  const job = await createEnterpriseSolutionJob(principal, problemId);
+  if (job.status !== "QUEUED") {
+    return { status: 200, body: {
+      state: "CUSTOMER_TRIAL_ALREADY_ACTIVE", problemId, jobId: String(job.id),
+      jobStatus: String(job.status), trialScope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+      productionReleaseAuthorized: false, publicationAuthorized: false,
+      deliveryAuthorized: false, paymentsEnabled: false,
+    } };
+  }
+  const workItem = await loadEnterpriseWorkItem({ tenantId: principal.tenantId }, String(job.id), "runtime");
+  if (!workItem) {
+    return { status: 503, body: {
+      state: "CUSTOMER_TRIAL_QUEUED_WORK_ITEM_UNAVAILABLE", problemId,
+      jobId: String(job.id), productionReleaseAuthorized: false, deliveryAuthorized: false,
+    } };
+  }
+  const dispatch = createEnterpriseWorkerDispatchToken({
+    tenantId: principal.tenantId,
+    jobId: String(job.id),
+    workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
+  });
+  await reserveEnterpriseSolutionJobDispatch({
+    tenantId: principal.tenantId, jobId: String(job.id),
+    workerId: dispatch.claims.worker_id, workerProfile: dispatch.claims.worker_profile,
+    sourceSha256: dispatch.claims.source_sha256,
+  });
+  void dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id)).catch(async error => {
+    const failure = error instanceof EnterpriseRemoteWorkerDispatchError
+      ? { workerStatus: error.status, workerState: error.state, workerFailureStage: error.failureStage }
+      : { workerState: "WORKER_DISPATCH_UNCONFIRMED" };
+    console.error("[GUEST-WORKSPACE] enterprise worker dispatch failed", { ...failure, jobId: job.id });
+    try {
+      await blockEnterpriseSolutionJobDispatch({
+        tenantId: principal.tenantId, jobId: String(job.id),
+        workerId: dispatch.claims.worker_id, sourceSha256: dispatch.claims.source_sha256,
+      });
+    } catch (blockError) {
+      console.error("[GUEST-WORKSPACE] could not persist worker dispatch block", {
+        jobId: job.id, reason: blockError instanceof Error ? blockError.message : "unknown",
+      });
+    }
+  });
+  return { status: 202, body: {
+    state: "CUSTOMER_TRIAL_DISPATCHED", problemId, jobId: String(job.id),
+    jobStatus: "RUNNING", workerDispatch: "ACCEPTED_FOR_EXECUTION",
+    pipelineStagesInitialized: job.initialized_stages,
+    trialScope: "BOUNDED_PRE_PURCHASE_CANDIDATE_TEST",
+    productionReleaseAuthorized: false, publicationAuthorized: false,
+    deliveryAuthorized: false, paymentsEnabled: false,
+  } };
+}
+
+function guestPrincipal(visitor: GuestVisitor): { tenantId: string; userId: string } {
+  // This actor reference is derived from the short-lived session, not a user account or login.
+  return { tenantId: visitor.tenant_id, userId: `guest-session:${visitor.id}` };
+}
+
 router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", async (req, res) => {
   let visitor: GuestVisitor;
   let sql: SqlClient;
@@ -406,15 +476,12 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asy
     } catch (error) {
       const conflict = error instanceof EnterpriseSolutionJobConflict;
       const unavailable = error instanceof EnterpriseSolutionJobUnavailable || error instanceof EnterprisePersistenceUnavailable;
-      trial = {
-        status: conflict ? 409 : 503,
-        body: {
-          state: conflict ? "CUSTOMER_TRIAL_NOT_STARTED" : unavailable ? "CUSTOMER_TRIAL_BLOCKED" : "CUSTOMER_TRIAL_NOT_CONFIRMED",
-          problemId: problem.id,
-          reason: error instanceof Error ? error.message : "CUSTOMER_TRIAL_NOT_CONFIRMED",
-          productionReleaseAuthorized: false,
-        },
-      };
+      trial = { status: conflict ? 409 : 503, body: {
+        state: conflict ? "CUSTOMER_TRIAL_NOT_STARTED" : unavailable ? "CUSTOMER_TRIAL_BLOCKED" : "CUSTOMER_TRIAL_NOT_CONFIRMED",
+        problemId: problem.id,
+        reason: error instanceof Error ? error.message : "CUSTOMER_TRIAL_NOT_CONFIRMED",
+        productionReleaseAuthorized: false,
+      } };
     }
     json(res, trial.status, {
       ...trial.body,
@@ -422,18 +489,15 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asy
         id: problem.id, title: problem.title, industry: problem.industry,
         status: problem.status, createdAt: problem.created_at,
       },
-      accountRequired: false,
-      identityCreated: false,
-      purchaseAuthorized: false,
-      releaseAuthorized: false,
+      accountRequired: false, identityCreated: false,
+      purchaseAuthorized: false, releaseAuthorized: false,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "GUEST_PROBLEM_PERSISTENCE_FAILED";
     const limited = message.includes("LIMIT") || message.includes("EXPIRED");
     json(res, limited ? 429 : 503, {
       state: limited ? "GUEST_WORKSPACE_LIMIT_REACHED" : "GUEST_PROBLEM_PERSISTENCE_BLOCKED",
-      reason: message,
-      releaseAuthorized: false,
+      reason: message, releaseAuthorized: false,
     });
   }
 });
@@ -455,7 +519,7 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems", asyn
       })),
     });
   } catch {
-    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED" });
+    json(res, 503, { state: "GUEST_WORKSPACE_PROBLEM_HISTORY_UNAVAILABLE" });
   }
 });
 
@@ -483,21 +547,17 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:probl
         status: problem.status, createdAt: problem.created_at,
       },
       job: job ? {
-        id: String(job.id),
-        status: String(job.status),
+        id: String(job.id), status: String(job.status),
         sourceSha256: job.source_sha256 ?? null,
         jitCandidateId: job.jit_candidate_id ?? null,
         jitCandidateSha256: job.jit_candidate_sha256 ?? null,
         jitCandidateFormat: job.jit_candidate_format ?? null,
-        stages: job.stages,
-        guestTestAvailable: job.guest_test_available === true,
+        stages: job.stages, guestTestAvailable: job.guest_test_available === true,
       } : null,
-      purchaseAuthorized: false,
-      publicationAuthorized: false,
-      releaseAuthorized: false,
+      purchaseAuthorized: false, publicationAuthorized: false, releaseAuthorized: false,
     });
   } catch {
-    json(res, 401, { state: "ANONYMOUS_WORKSPACE_SESSION_REQUIRED" });
+    json(res, 503, { state: "GUEST_WORKSPACE_READBACK_UNAVAILABLE" });
   }
 });
 
