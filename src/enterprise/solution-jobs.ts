@@ -1312,7 +1312,7 @@ export async function storeEnterpriseJobJitCandidate(
 ) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const candidateSha256 = createHash("sha256").update(content).digest("hex");
-  if (content.length < 1 || content.length > 10 * 1024 * 1024 ||
+  if (content.length < 1 || content.length > 192 * 1024 ||
       !/^[a-f0-9]{64}$/.test(expectedCandidateSha256) ||
       candidateSha256 !== expectedCandidateSha256) {
     throw new EnterpriseSolutionJobConflict("JIT candidate bytes do not match the exact Kinetic artifact digest.");
