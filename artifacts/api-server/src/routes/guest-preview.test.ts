@@ -72,6 +72,23 @@ test("guest identity proxy is mounted and rejects requests without a signed gues
   }
 });
 
+test("approved guest catalog requires the anonymous workspace session", async () => {
+  const app = express();
+  app.use(express.json({ limit: "64kb" }));
+  app.use(guestPreviewRouter);
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const response = await fetch(`http://127.0.0.1:${address.port}/kinetic/guest-preview/workspace-sessions/11111111-1111-4111-8111-111111111111/catalog`);
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).state, "ANONYMOUS_WORKSPACE_SESSION_REQUIRED");
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
 test("guest session and run endpoints remain fail-closed while execution is disabled", async () => {
   const prior = process.env.SOLVEX_GUEST_EXECUTION_ENABLED;
   process.env.SOLVEX_GUEST_EXECUTION_ENABLED = "false";
