@@ -17,6 +17,7 @@ type CatalogBinding = {
   max_guest_runs: number;
   grant_id?: string;
   solution_job_id?: string;
+  candidate_id?: string;
   grant_token_sha256?: string;
   storage_profile?: string;
 };
@@ -125,6 +126,7 @@ async function approvedCustomerGrant(
            g.max_runs AS max_guest_runs,
            g.id::text AS grant_id,
            j.id::text AS solution_job_id,
+           g.candidate_id::text AS candidate_id,
            g.token_sha256 AS grant_token_sha256,
            g.storage_profile
       FROM solvex_enterprise.guest_test_grants g
@@ -132,25 +134,27 @@ async function approvedCustomerGrant(
         ON j.tenant_id = g.tenant_id AND j.id = g.solution_job_id
       JOIN solvex_enterprise.problem_submissions p
         ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
-      JOIN solvex_enterprise.solution_job_artifacts a
-        ON a.tenant_id = g.tenant_id AND a.solution_job_id = g.solution_job_id
-       AND a.id = g.artifact_id AND a.artifact_sha256 = g.artifact_sha256
-       AND a.object_key = g.object_key AND a.storage_profile = g.storage_profile
+      JOIN solvex_enterprise.solution_job_jit_candidates c
+        ON c.tenant_id = g.tenant_id AND c.solution_job_id = g.solution_job_id
+       AND c.id = g.candidate_id AND c.candidate_sha256 = g.artifact_sha256
+       AND c.object_key = g.object_key AND c.storage_profile = g.storage_profile
+       AND c.source_sha256 = j.source_sha256
       CROSS JOIN tenant_context
      WHERE g.tenant_id = tenant_context.tenant_id
        AND g.id = ${claims.grantId}::uuid
        AND g.token_sha256 = ${tokenHash}
        AND g.solution_job_id = ${claims.jobId}::uuid
-       AND g.artifact_id = ${claims.artifactId}::uuid
+       AND g.candidate_id = ${claims.candidateId}::uuid
        AND g.artifact_sha256 = ${claims.artifactSha256}
        AND g.status = 'active' AND g.revoked_at IS NULL
        AND g.expires_at > NOW()
        AND g.expires_at = ${claims.expiresAt}::timestamptz
        AND j.status = 'REVIEW_REQUIRED'
-       AND j.source_sha256 = g.artifact_sha256
+       AND j.source_sha256 = c.source_sha256
        AND j.created_by = g.authorized_by
        AND p.submitted_by = g.authorized_by
-       AND a.content_type = 'text/plain'
+       AND c.content_type = 'text/plain'
+       AND c.artifact_format = 'node-esm-default-function-v1'
        AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
              WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
                AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
@@ -178,11 +182,11 @@ async function persistCustomerTestReceipt(
     ),
     inserted AS (
       INSERT INTO solvex_enterprise.solution_job_customer_test_receipts
-        (id, tenant_id, solution_job_id, grant_id, artifact_sha256,
+        (id, tenant_id, solution_job_id, grant_id, candidate_id, artifact_sha256,
          guest_session_id, guest_run_id, outcome, passed, receipt)
       SELECT ${randomUUID()}::uuid, ${binding.source_tenant_id},
              ${binding.solution_job_id}::uuid, ${binding.grant_id}::uuid,
-             ${binding.artifact_sha256}, ${sessionId}::uuid, ${runId}::uuid,
+             ${binding.candidate_id}::uuid, ${binding.artifact_sha256}, ${sessionId}::uuid, ${runId}::uuid,
              ${outcome}, ${outcome === "SUCCEEDED" && receipt.passed === true},
              ${JSON.stringify(receipt)}::jsonb
         FROM tenant_context
@@ -533,6 +537,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       productId: binding.product_id,
       solutionJobId: binding.solution_job_id ?? null,
       grantId: binding.grant_id ?? null,
+      candidateId: binding.candidate_id ?? null,
       trialStage: binding.grant_id ? 4 : null,
       artifactSha256: binding.artifact_sha256,
       runtimePolicySha256: binding.runtime_policy_sha256,
