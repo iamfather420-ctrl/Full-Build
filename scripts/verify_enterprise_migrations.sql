@@ -144,6 +144,7 @@ BEGIN
        AND NOT (
          (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
          OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
+         OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt','dispatch_nonce_sha256'))
        )
   ) THEN
     RAISE EXCEPTION 'Worker role has UPDATE privileges outside the explicit worker column allowlist.';
@@ -252,6 +253,8 @@ BEGIN
           OR (table_name = 'business_nodes' AND column_name IN ('state','assigned_email','invite_token_hash','invite_expires_at','invited_at','device_id','device_label','public_key_pem','public_key_sha256','activated_at','last_seen_at','last_heartbeat_sha256','revoked_at','updated_at'))
           OR (table_name = 'software_purchase_entitlements' AND column_name IN ('nodes_issued'))
           OR (table_name = 'business_node_messages' AND column_name IN ('delivered_at'))
+          OR (table_name = 'guest_test_sessions' AND column_name IN ('status','runs_used','revoked_at'))
+          OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
