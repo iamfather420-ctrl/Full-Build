@@ -171,6 +171,11 @@ BEGIN
       TO solvex_enterprise_runtime;
   END IF;
 
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_worker') THEN
+    GRANT SELECT ON solvex_enterprise.solution_job_jit_candidates
+      TO solvex_enterprise_worker;
+  END IF;
+
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier') THEN
     GRANT SELECT ON solvex_enterprise.solution_job_jit_candidates,
       solvex_enterprise.solution_job_customer_test_receipts
