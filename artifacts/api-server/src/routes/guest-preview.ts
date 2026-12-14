@@ -83,14 +83,14 @@ export function parseGuestVisitorResponse(value: unknown): GuestVisitor {
   return { id: visitor.id, tenant_id: visitor.tenant_id, expires_at: new Date(expiry).toISOString() };
 }
 async function guestVisitor(req: Request): Promise<{ token: string; visitor: GuestVisitor }> {
-  const token = req.header("authorization")?.replace(/^Bearer\\s+/i, "").trim() ?? "";
+  const token = req.header("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
   if (token.startsWith("sgw1.")) {
     const sql = await enterpriseSql();
     const session = await resolveGuestWorkspaceSession(sql, token);
     return { token, visitor: session };
   }
   if (token.length < 100 || token.length > 8192) throw new Error("GUEST_IDENTITY_REQUIRED");
-  const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\\/$/, "");
+  const base = required("SOLVEX_GUEST_DATA_API_URL").replace(/\/$/, "");
   const response = await fetch(`${base}/rpc/register_guest_visitor`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json", "content-profile": "solvex_guest_api" },
