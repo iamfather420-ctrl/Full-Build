@@ -648,8 +648,17 @@ export async function getEnterpriseEvidenceBundleForVerifier(
            p.title AS problem_title, p.description AS problem_description,
            p.industry AS problem_industry, p.constraints AS problem_constraints,
            a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
+           candidate.id AS jit_candidate_id,
+           candidate.object_key AS jit_candidate_object_key,
+           candidate.storage_profile AS jit_candidate_storage_profile,
+           candidate.candidate_sha256 AS jit_candidate_sha256,
+           candidate.content_type AS jit_candidate_content_type,
+           candidate.artifact_format AS jit_candidate_artifact_format,
+           candidate.runtime_policy_sha256 AS jit_candidate_policy_sha256,
+           candidate.size_bytes AS jit_candidate_size_bytes,
            customer_test.id AS customer_test_receipt_id,
            customer_test.grant_id AS customer_test_grant_id,
+           customer_test.candidate_id AS customer_test_candidate_id,
            customer_test.guest_run_id AS customer_test_guest_run_id,
            customer_test.artifact_sha256 AS customer_test_artifact_sha256,
            customer_test.outcome AS customer_test_outcome,
@@ -666,13 +675,18 @@ export async function getEnterpriseEvidenceBundleForVerifier(
       JOIN solvex_enterprise.solution_job_artifacts a
         ON a.tenant_id = j.tenant_id AND a.solution_job_id = j.id
        AND a.artifact_sha256 = j.source_sha256
+      JOIN solvex_enterprise.solution_job_jit_candidates candidate
+        ON candidate.tenant_id = j.tenant_id
+       AND candidate.solution_job_id = j.id
+       AND candidate.source_sha256 = j.source_sha256
       JOIN LATERAL (
-        SELECT t.id, t.grant_id, t.guest_run_id, t.artifact_sha256, t.outcome,
+        SELECT t.id, t.grant_id, t.candidate_id, t.guest_run_id, t.artifact_sha256, t.outcome,
                t.passed, t.receipt, t.created_at
           FROM solvex_enterprise.solution_job_customer_test_receipts t
          WHERE t.tenant_id = j.tenant_id
            AND t.solution_job_id = j.id
-           AND t.artifact_sha256 = j.source_sha256
+           AND t.candidate_id = candidate.id
+           AND t.artifact_sha256 = candidate.candidate_sha256
            AND t.outcome = 'SUCCEEDED'
            AND t.passed = TRUE
          ORDER BY t.created_at DESC
@@ -709,9 +723,20 @@ export async function getEnterpriseEvidenceBundleForVerifier(
       content_type: String(first.content_type),
       size_bytes: Number(first.size_bytes),
     },
+    jit_candidate: {
+      candidate_id: String(first.jit_candidate_id),
+      object_key: String(first.jit_candidate_object_key),
+      storage_profile: String(first.jit_candidate_storage_profile),
+      artifact_sha256: String(first.jit_candidate_sha256),
+      content_type: String(first.jit_candidate_content_type),
+      artifact_format: String(first.jit_candidate_artifact_format),
+      runtime_policy_sha256: String(first.jit_candidate_policy_sha256),
+      size_bytes: Number(first.jit_candidate_size_bytes),
+    },
     customer_test: {
       receipt_id: String(first.customer_test_receipt_id),
       grant_id: String(first.customer_test_grant_id),
+      candidate_id: String(first.customer_test_candidate_id),
       guest_run_id: String(first.customer_test_guest_run_id),
       artifact_sha256: String(first.customer_test_artifact_sha256),
       outcome: String(first.customer_test_outcome),
