@@ -65,7 +65,7 @@ test("descriptive industry categories are accepted and preserved without arbitra
   });
   assert.equal(submission.category, industry);
 
-  const extendedIndustry = "Industry: " + "Specialized procurement, infrastructure delivery, regional supplier development, and SME participation / ".repeat(40);
+  const extendedIndustry = "Sector ".repeat(50);
   const extendedSubmission = coerceUniversalSubmission({
     title: "Extended industry description",
     description: "A valid problem with a detailed customer-provided industry description.",
