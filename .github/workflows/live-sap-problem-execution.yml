@@ -10,6 +10,8 @@ on:
       - "src/brain/**"
       - "src/nodes/**"
       - "src/enterprise/**"
+      - "src/security/TenantCrypto.ts"
+      - "scripts/test_security_controls.ts"
       - "services/enterprise-worker/**"
       - "Dockerfile.enterprise-worker"
       - ".github/workflows/live-sap-problem-execution.yml"
