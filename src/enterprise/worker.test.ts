@@ -20,6 +20,7 @@ test("worker dispatch trust is unconfigured until issuer, audience, policy, allo
     "SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL",
     "SOLVEX_ENTERPRISE_WORKER_DATABASE_URL",
     "SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN",
+    "SOLVEX_TENANT_ROOT_KEY",
     "SOLVEX_FACTUAL_EVIDENCE_ISSUERS",
     "SOLVEX_FACTUAL_EVIDENCE_PUBLISHERS",
   ] as const;
@@ -40,6 +41,8 @@ test("worker dispatch trust is unconfigured until issuer, audience, policy, allo
     process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL = "postgres://disposable.example/worker";
     assert.equal(enterpriseWorkerConfigured(), false);
     process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = "worker-service-token-at-least-32-bytes";
+    assert.equal(enterpriseWorkerConfigured(), false);
+    process.env.SOLVEX_TENANT_ROOT_KEY = "tenant-root-key-material-at-least-32-bytes";
     assert.equal(enterpriseWorkerConfigured(), true);
   } finally {
     for (const key of keys) {
