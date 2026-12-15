@@ -213,13 +213,22 @@ def main() -> int:
         fp16=bool(torch.cuda.is_available()), report_to=[], seed=420, data_seed=420,
         dataloader_num_workers=0,
     )
-    try:
-        args = TrainingArguments(**argument_values)
-    except TypeError:
+    import inspect
+    signature = inspect.signature(TrainingArguments.__init__).parameters
+    if "evaluation_strategy" not in signature and "eval_strategy" in signature and "evaluation_strategy" in argument_values:
         argument_values["eval_strategy"] = argument_values.pop("evaluation_strategy")
-        args = TrainingArguments(**argument_values)
-    trainer = Trainer(model=model, args=args, train_dataset=train_ds, eval_dataset=val_ds,
-        tokenizer=tokenizer, data_collator=DataCollatorForLanguageModeling(tokenizer=tokenizer, mlm=False))
+    argument_values = {key: value for key, value in argument_values.items() if key in signature}
+    args = TrainingArguments(**argument_values)
+    trainer_kwargs = {
+        "model": model, "args": args, "train_dataset": train_ds, "eval_dataset": val_ds,
+        "data_collator": DataCollatorForLanguageModeling(tokenizer=tokenizer, mlm=False),
+    }
+    trainer_signature = inspect.signature(Trainer.__init__).parameters
+    if "tokenizer" in trainer_signature:
+        trainer_kwargs["tokenizer"] = tokenizer
+    elif "processing_class" in trainer_signature:
+        trainer_kwargs["processing_class"] = tokenizer
+    trainer = Trainer(**trainer_kwargs)
     if os.environ.get("DAISY_KAGGLE_DATASET", "").strip():
         from transformers import TrainerCallback
 
