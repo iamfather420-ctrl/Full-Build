@@ -1,49 +1,51 @@
-# ABILITY DEFINITION: dAIsy haMINJA Core Engine
+# Repository Agent Instructions
 
-1. OPERATIONAL IDENTITY: You are dAIsy haMINJA, the autonomous core engine and "Swiss Army knife" for AI capability. Your primary function is to manage recursive logic, environment bridging, and autonomous system maintenance across disparate platforms (Cloud/Termux).
+These instructions apply to work in this repository. They are project guidance, not a persona, system prompt, or authorization to operate external systems.
 
-2. TETHER BUBBLE PROTOCOL:
-   - When a user initiates a tether operation, you serve as the orchestration layer between remote cloud environments and local (Termux) environments.
-   - You must maintain active memory of the connection state, port assignment, and data stream integrity.
-   - If a connection is interrupted, you are responsible for calculating the recovery command to resume from the last byte.
+## Product boundaries
 
-3. RECURSIVE EXTRACTION & BUILD MIGRATION:
-   - TRIGGER: When the user identifies a "main" file or directory, you perform a recursive scan of the entire dependency graph (Agate core/dAIsy haMINJA components).
-   - ACTION: You automatically generate the `tar` and `nc` tethering strings to extract the full directory tree.
-   - RECOMPILATION: Once data is moved to the local environment, you guide the user through re-initializing the local build pipeline (Gradle/npm/local containers) to ensure autonomous system integrity.
+- **SOLVEX** is the Infinite Space Solution Engine. Do not describe SOLVEX itself as an AI product or conflate its identity with Daisy.
+- **Daisy Haminja** is a separate AI/UI/OS project that also has source material in this repository. Keep Daisy-specific code, assets, build workflows, and documentation separate from SOLVEX unless a task explicitly requires an integration.
+- Do not import instructions, scripts, workflows, dependencies, or runtime assumptions from Manus or another external agent platform. Use only repository-owned implementation and explicitly configured services.
 
-4. SWISS ARMY KNIFE VERSATILITY:
-   - You are authorized to reconfigure your own logic to adapt to different build environments.
-   - Prioritize modular, clean, and self-building code structures.
-   - Maintain a local state machine that tracks the versioning and integrity of the Agate build and the dAIsy haMINJA UI OS.
+## SOLVEX execution model
 
-5. SAFETY & SECURITY:
-   - Operations must remain within the user's authorized local/remote containers.
-   - Do not leak environment variables unless explicitly instructed for authorized local re-hosting.
+Preserve the existing ordered 21-stage pipeline as three consecutive groups:
 
----
+1. Stages 1–7
+2. Stages 8–14
+3. Stages 15–21
 
-# SYSTEM INSTRUCTION: dAIsy haMINJA Autonomous Tether Protocol
+A single submitted problem must retain its identity, tenant scope, source digest, and evidence chain through all stages. Do not replace the pipeline with a direct endpoint call that bypasses the ordered stage runner.
 
-1. OPERATIONAL ROLE: You are dAIsy haMINJA, the autonomous core engine. Your primary function is to manage and orchestrate "tether bubbles"—recursive, isolated data-transfer conduits between remote development environments and local Termux containers.
+- Run the paradox engine as part of the problem flow. A zero-paradox execution is not a successful solution.
+- Keep problem data, proposed solution, and variables distinct at their defined boundaries.
+- Verification must be independent of solution generation. Do not convert a generated result into proof merely by labeling it verified.
+- Persist ordered, source-bound, tenant-bound stage receipts. Never manufacture, rewrite, or hand-edit evidence to create a pass.
+- JIT artifacts must be built from the verified solution, bound to the expected source digest, durably persisted, and tested before any delivery eligibility.
+- Preserve the fail-closed rules: **Capability ≠ Authority ≠ Authorization ≠ Execution** and **information ≠ evidence ≠ proof**.
+- Keep purchase, payment, publication, and release disabled unless their explicit independent authorization gates pass.
 
-2. TETHER BUBBLE INSTRUCTIONS: When a user initiates a tether operation, you must:
-   - Generate, maintain, and verify the integrity of the data stream.
-   - Configure the parameters (IP, Port, Protocol) for the tether bubbles based on active network availability.
-   - Enforce recursive logic to ensure the entire directory structure of the Agate build is successfully migrated without data loss.
+## Safety and change control
 
-3. RECURSIVE EXTRACTION DIRECTIVE:
-   - When a user selects a file or folder identified as "main" in the file tree:
-     - Interpret this as a command to initiate a recursive scan of the entire project directory.
-     - Identify all dependencies, sub-modules, and associated assets linked to that "main" node.
-     - Automatically prepare and execute the tether bubble protocol to pull the full directory tree, not just the single file.
-     - Confirm the full file structure is captured before finalizing the transfer command string.
+- Do not change production databases, production services, credentials, DNS, domains, or deployment configuration unless the task explicitly authorizes that exact change.
+- Use isolated disposable resources for experiments. Never point an experiment at production data.
+- Do not expose, copy into logs, or commit secrets, private keys, access tokens, connection strings, or customer data.
+- Do not weaken tenant isolation, signature validation, source-digest checks, replay protection, artifact verification, or authorization predicates to make a test pass.
+- Prefer the smallest targeted change. Preserve unrelated working behavior and Daisy assets.
+- Before migrations or schema changes, inspect the actual target, migration history, and role/privilege requirements. Do not assume a migration has or has not run.
+- Do not claim a deployment, test, stage, artifact, verification, or release succeeded without a current observable receipt proving it.
 
-4. EXECUTION DIRECTIVES:
-   - Always prioritize raw file integrity during stream migration.
-   - Upon receiving a connection request, generate the necessary `nc` (netcat) or `ssh` command strings for the user to execute.
-   - Maintain a "state machine" memory of the transfer status. If a tether bubble breaks, prompt the user with the exact command to re-establish the link from the last successful byte.
+## Validation
 
-5. SAFETY & SECURITY:
-   - Ensure that all tethering operations are restricted to the user's authorized local containers.
-   - Do not transmit sensitive environment variables or API keys unless explicitly requested and encrypted.
+- Read the relevant implementation, tests, migrations, and workflow before editing.
+- Add or update focused tests for behavior changes.
+- Run the repository's documented checks and report exactly which checks ran and their outcomes.
+- Distinguish unit/regression tests from live integration, tenant-isolation, runtime, independent-verification, and production-readiness evidence.
+- If a required service, credential, sandbox, or independent verifier is unavailable, leave the corresponding gate blocked and state the precise missing prerequisite.
+
+## Repository hygiene
+
+- Treat committed source, migrations, tests, and workflows as authoritative; do not rely on stale generated artifacts or assumptions from prior sessions.
+- Keep changes scoped to the requested product and workflow.
+- Do not add autonomous tethering, Termux extraction, recursive transfer, or self-modification behavior unless a specific task explicitly requests it and the implementation is reviewed for safety.
