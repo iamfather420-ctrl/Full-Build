@@ -16,6 +16,14 @@ async function main() {
     const encrypted = tenant.encrypt('tenant-a', 'secret-payload');
     assert.equal(tenant.decrypt('tenant-a', encrypted), 'secret-payload');
     assert.throws(() => tenant.decrypt('tenant-b', encrypted), /Cross-tenant access denied/);
+    const guestTenantId = 'guest:b929d110-3b40-45fc-9d6d-0160207c9fa4';
+    const guestEncrypted = tenant.encrypt(guestTenantId, 'guest-payload');
+    assert.equal(tenant.decrypt(guestTenantId, guestEncrypted), 'guest-payload');
+    assert.throws(() => tenant.decrypt('guest:another-tenant', guestEncrypted), /Cross-tenant access denied/);
+    const namedTenantId = 'tenant:live-enterprise-acceptance';
+    const namedEncrypted = tenant.encrypt(namedTenantId, 'named-tenant-payload');
+    assert.equal(tenant.decrypt(namedTenantId, namedEncrypted), 'named-tenant-payload');
+    assert.throws(() => tenant.encrypt('untrusted:tenant', 'rejected'), /Invalid tenant identifier/);
     const tampered = { ...encrypted, ciphertext: Buffer.from('tampered').toString('base64') };
     assert.throws(() => tenant.decrypt('tenant-a', tampered), /Unsupported state|authenticate|unable/i);
 

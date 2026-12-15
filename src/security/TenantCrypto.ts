@@ -6,7 +6,10 @@ export class TenantCrypto {
     if (Buffer.byteLength(rootKey) < 32) throw new Error('Tenant cryptography requires SOLVEX_TENANT_ROOT_KEY with at least 32 bytes.');
   }
   private keyFor(tenantId: string): Buffer {
-    if (!/^[a-zA-Z0-9._-]{1,128}$/.test(tenantId)) throw new Error('Invalid tenant identifier.');
+    // Guest workspaces and named enterprise tenants use reserved, validated namespaces.
+    // Keep arbitrary colon-delimited identifiers rejected to prevent ambiguous tenant binding.
+    const validTenantId = /^(?:[a-zA-Z0-9._-]{1,128}|(?:guest|tenant):[a-zA-Z0-9._-]{1,122})$/;
+    if (!validTenantId.test(tenantId)) throw new Error('Invalid tenant identifier.');
     return Buffer.from(hkdfSync('sha256', Buffer.from(this.rootKey), Buffer.from('solvex-tenant-v1'), Buffer.from(tenantId), 32));
   }
   encrypt(tenantId: string, plaintext: string): EncryptedTenantRecord {

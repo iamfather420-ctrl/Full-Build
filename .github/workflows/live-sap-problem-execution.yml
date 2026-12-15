@@ -10,6 +10,8 @@ on:
       - "src/brain/**"
       - "src/nodes/**"
       - "src/enterprise/**"
+      - "src/security/TenantCrypto.ts"
+      - "scripts/test_security_controls.ts"
       - "services/enterprise-worker/**"
       - "Dockerfile.enterprise-worker"
       - ".github/workflows/live-sap-problem-execution.yml"
@@ -204,7 +206,22 @@ jobs:
             console.error("The live 21-stage run blocked before completion.");
             process.exit(1);
           }
-          const orderedAndBound = stages.length === 21 && stages.every((stage, index) =>
+          const groupRanges = [[1, 7], [8, 14], [15, 21]];
+          const stageGroups = groupRanges.map(([first, last], index) => ({
+            group: index + 1,
+            firstStage: first,
+            lastStage: last,
+            passed: stages.slice(first - 1, last).filter(stage =>
+              stage.status === "PASSED" && stage.source_sha256 === job.sourceSha256
+            ).length
+          }));
+          const groupsPassed = stageGroups.every((group, index) =>
+            group.passed === 7 &&
+            stages.slice(group.firstStage - 1, group.lastStage).every((stage, stageIndex) =>
+              stage.stage_number === group.firstStage + stageIndex
+            )
+          );
+          const orderedAndBound = stages.length === 21 && groupsPassed && stages.every((stage, index) =>
             stage.stage_number === index + 1 &&
             stage.status === "PASSED" &&
             stage.source_sha256 === job.sourceSha256
@@ -234,6 +251,7 @@ jobs:
               jobStatus: job.status,
               sourceSha256: job.sourceSha256,
               stageCount: stages.length,
+              stageGroups,
               stageReceipts: stages.map(stage => ({
                 stageNumber: stage.stage_number,
                 stageName: stage.stage_name,
