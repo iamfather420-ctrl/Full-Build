@@ -1,10 +1,15 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { timingSafeEqual } from "node:crypto";
+import { timingSafeEqual, createPrivateKey, sign as signSignature, randomBytes } from "node:crypto";
 import { assessEnterpriseVerificationInput, assessProblemSolution } from "../src/enterprise/independent-verifier.js";
 
 const port = Number(process.env.PORT ?? 10002);
 const verifierId = process.env.SOLVEX_VERIFIER_ID?.trim() ?? "";
 const requestToken = process.env.SOLVEX_VERIFIER_REQUEST_TOKEN ?? "";
+const signingIssuer = process.env.SOLVEX_ENTERPRISE_VERIFIER_ISSUER?.trim() ?? "";
+const signingAudience = process.env.SOLVEX_ENTERPRISE_VERIFIER_AUDIENCE?.trim() ?? "";
+const signingKid = process.env.SOLVEX_ENTERPRISE_VERIFIER_SIGNING_KID?.trim() ?? "";
+const signingProfile = process.env.SOLVEX_ENTERPRISE_VERIFIER_PROFILE?.trim() ?? "";
+const signingPrivateKeyPem = process.env.SOLVEX_ENTERPRISE_VERIFIER_SIGNING_PRIVATE_KEY_PEM ?? "";
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be an integer from 1 through 65535.");
 
@@ -15,11 +20,29 @@ function json(res: ServerResponse, status: number, value: Record<string, unknown
   res.end(JSON.stringify(value));
 }
 
-function configured(): boolean {
-  // This service performs integrity assessment only. Verifier-profile
-  // attestation is deliberately NOT_CONFIGURED until a custody-backed
-  // profile is provisioned; it is not a prerequisite for this endpoint.
-  return Boolean(verifierId && requestToken.length >= 32);
+function signingConfigured(): boolean {
+  if (!signingIssuer || !signingAudience || !signingKid ||
+      !/^[a-z0-9][a-z0-9./:_-]+@sha256:[a-f0-9]{64}$/i.test(signingProfile) ||
+      !signingPrivateKeyPem.includes("BEGIN PRIVATE KEY")) return false;
+  try { return createPrivateKey(signingPrivateKeyPem).asymmetricKeyType === "ed25519"; }
+  catch { return false; }
+}
+function configured(): boolean { return Boolean(verifierId && requestToken.length >= 32); }
+function issueAttestation(assessment: Record<string, unknown>, bundle: Record<string, unknown>): string | null {
+  if (!signingConfigured() || assessment.integrity !== "VERIFIED" || assessment.state !== "ASSESSMENT_COMPLETE") return null;
+  const now = Math.floor(Date.now() / 1000);
+  const claims = {
+    v: 1, iss: signingIssuer, aud: signingAudience, sub: verifierId,
+    scope: "enterprise:evidence:verify", tenant_id: String(bundle.tenant_id),
+    job_id: String(bundle.job_id), worker_id: String(bundle.worker_id), verifier_id: verifierId,
+    verifier_profile: signingProfile, source_sha256: String(bundle.source_sha256),
+    evidence_bundle_sha256: String(assessment.evidence_bundle_sha256),
+    verdict: "VERIFIED", nonce: randomBytes(32).toString("base64url"),
+    iat: now, exp: now + 180, kid: signingKid,
+  };
+  const payload = Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(claims).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))));
+  const signature = signSignature(null, payload, createPrivateKey(signingPrivateKeyPem));
+  return payload.toString("base64url") + "." + signature.toString("base64url");
 }
 
 function authorized(req: IncomingMessage): boolean {
@@ -54,9 +77,9 @@ const server = createServer(async (req, res) => {
       status: "READY_FOR_INTEGRITY_ASSESSMENT",
       service: "solvex-independent-verifier",
       verifier_id: verifierId,
-      verifier_profile_attestation: "NOT_CONFIGURED",
+      verifier_profile_attestation: signingConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
       factual_verification: "NOT_CONFIGURED",
-      signing: "DISABLED",
+      signing: signingConfigured() ? "ENABLED" : "DISABLED",
     });
   }
   if (req.method !== "POST" || (req.url !== "/verify" && req.url !== "/verify-evidence")) return json(res, 404, { state: "NOT_FOUND" });
@@ -65,14 +88,13 @@ const server = createServer(async (req, res) => {
   try {
     const input = await readBody(req);
     if (req.url === "/verify-evidence") {
-      // Integrity-only Stage 5 response. This endpoint deliberately issues no
-      // signing token; production release remains blocked until separate trust
-      // provisioning and human authorization are completed.
       const assessment = assessEnterpriseVerificationInput(input, verifierId);
+      const bundle = input && typeof input === "object" && "bundle" in input
+        ? (input as { bundle: Record<string, unknown> }).bundle : {};
+      const token = issueAttestation(assessment as unknown as Record<string, unknown>, bundle);
       return json(res, assessment.state === "ASSESSMENT_COMPLETE" ? 200 : 422, {
-        assessment,
-        signed_attestation_token: null,
-        signing_status: "NOT_CONFIGURED",
+        assessment, signed_attestation_token: token,
+        signing_status: token ? "ISSUED" : "NOT_CONFIGURED",
       });
     }
     const assessment = assessProblemSolution(input, verifierId);
@@ -82,7 +104,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => console.log(`independent verifier listening on ${port}; signing disabled`));
+server.listen(port, "0.0.0.0", () => console.log(`independent verifier listening on ${port}; signing ${signingConfigured() ? "enabled" : "disabled"}`));
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => server.close(() => process.exit(0)));
 }
