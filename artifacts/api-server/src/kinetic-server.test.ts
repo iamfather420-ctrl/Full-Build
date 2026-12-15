@@ -259,6 +259,7 @@ test("internal Kinetic execution accepts the existing 82-character industry cate
     const body = await response.json() as Record<string, any>;
     assert.notEqual(response.status, 413, JSON.stringify(body));
     assert.notEqual(body.error, "problem input exceeds supported length");
+    assert.equal(body.input.category, category);
     assert.ok([200, 409].includes(response.status), JSON.stringify({ status: response.status, body }));
   } finally {
     if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
