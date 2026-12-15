@@ -114,6 +114,7 @@ export function enterpriseWorkerTrustGaps(): string[] {
     }
   }
   if ((process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN ?? "").trim().length < 32) gaps.push("SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN");
+  if (Buffer.byteLength((process.env.SOLVEX_TENANT_ROOT_KEY ?? "").trim()) < 32) gaps.push("SOLVEX_TENANT_ROOT_KEY");
   if (!process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) gaps.push("SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL");
   if (!process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL) gaps.push("SOLVEX_ENTERPRISE_WORKER_DATABASE_URL");
   return gaps;
@@ -123,7 +124,8 @@ export function enterpriseWorkerConfigured(): boolean {
   return trustConfig() !== null &&
     Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL) &&
     Boolean(process.env.SOLVEX_ENTERPRISE_WORKER_DATABASE_URL) &&
-    (process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN?.trim().length ?? 0) >= 32;
+    (process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN?.trim().length ?? 0) >= 32 &&
+    Buffer.byteLength((process.env.SOLVEX_TENANT_ROOT_KEY ?? "").trim()) >= 32;
 }
 
 /**
