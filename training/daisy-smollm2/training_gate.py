@@ -293,7 +293,13 @@ def install_trainer_step_boundary(trainer: Any, verify: Callable[[], str | None]
 
         trainer.training_step = training_step
 
-    class ResealBeforeUpdate:
+    try:
+        from transformers import TrainerCallback as _CallbackBase
+    except ImportError:
+        class _CallbackBase:
+            pass
+
+    class ResealBeforeUpdate(_CallbackBase):
         def on_pre_optimizer_step(self, trainer_or_args: Any = None, *args: Any, **kwargs: Any) -> None:
             optimizer = kwargs.get("optimizer")
             if optimizer is not None:
