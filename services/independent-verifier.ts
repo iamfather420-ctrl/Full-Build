@@ -73,13 +73,14 @@ const server = createServer(async (req, res) => {
       service: "solvex-independent-verifier",
       reason: "VERIFIER_ID_OR_SERVICE_AUTH_NOT_CONFIGURED",
     });
-    return json(res, 200, {
-      status: "READY_FOR_INTEGRITY_ASSESSMENT",
+    const signingReady = signingConfigured();
+    return json(res, signingReady ? 200 : 503, {
+      status: signingReady ? "READY_FOR_SIGNED_ATTESTATION" : "BLOCKED_SIGNING_NOT_CONFIGURED",
       service: "solvex-independent-verifier",
       verifier_id: verifierId,
-      verifier_profile_attestation: signingConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
+      verifier_profile_attestation: signingReady ? "CONFIGURED" : "NOT_CONFIGURED",
       factual_verification: "NOT_CONFIGURED",
-      signing: signingConfigured() ? "ENABLED" : "DISABLED",
+      signing: signingReady ? "ENABLED" : "DISABLED",
     });
   }
   if (req.method !== "POST" || (req.url !== "/verify" && req.url !== "/verify-evidence")) return json(res, 404, { state: "NOT_FOUND" });
