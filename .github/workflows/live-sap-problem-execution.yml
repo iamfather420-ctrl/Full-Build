@@ -281,11 +281,3 @@ jobs:
           path: enterprise-21-stage-acceptance.json
           if-no-files-found: ignore
           retention-days: 14
-      - name: Preserve live execution receipt
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: live-enterprise-problem-execution
-          path: enterprise-problem-result.json
-          if-no-files-found: ignore
-          retention-days: 14
