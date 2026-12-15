@@ -72,7 +72,7 @@ test("descriptive industry categories are accepted and preserved without arbitra
     category: extendedIndustry,
     tenantId: "tenant:category-boundary",
   });
-  assert.equal(extendedSubmission.category, extendedIndustry);
+  assert.equal(extendedSubmission.category, extendedIndustry.trim());
 });
 
 test("malformed intake is rejected and secrets are redacted", () => {
