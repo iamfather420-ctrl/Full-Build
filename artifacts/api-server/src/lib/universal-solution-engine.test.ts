@@ -54,7 +54,7 @@ test("generated universal candidate passes the independent problem-solution trac
   assert.equal(assessment.attestation, "NOT_ISSUED");
 });
 
-test("descriptive 82-character industry categories are accepted while oversized categories remain bounded", () => {
+test("descriptive industry categories are accepted and preserved without arbitrary category-length limits", () => {
   const industry = "Industry: Business Operations / Procurement / Project Management / SME Development";
   assert.equal(industry.length, 82);
   const submission = coerceUniversalSubmission({
@@ -64,12 +64,15 @@ test("descriptive 82-character industry categories are accepted while oversized 
     tenantId: "tenant:category-boundary",
   });
   assert.equal(submission.category, industry);
-  assert.throws(() => coerceUniversalSubmission({
-    title: "Oversized category boundary",
-    description: "This input checks that category metadata remains bounded.",
-    category: "x".repeat(257),
+
+  const extendedIndustry = "Industry: " + "Specialized procurement, infrastructure delivery, regional supplier development, and SME participation / ".repeat(40);
+  const extendedSubmission = coerceUniversalSubmission({
+    title: "Extended industry description",
+    description: "A valid problem with a detailed customer-provided industry description.",
+    category: extendedIndustry,
     tenantId: "tenant:category-boundary",
-  }), (error: unknown) => error instanceof UniversalSubmissionError && error.code === "INPUT_TOO_LARGE");
+  });
+  assert.equal(extendedSubmission.category, extendedIndustry);
 });
 
 test("malformed intake is rejected and secrets are redacted", () => {
