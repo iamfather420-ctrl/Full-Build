@@ -1493,3 +1493,45 @@ export async function getEnterpriseSourceArtifactForVerifier(
     verificationInputComplete: true as const,
   };
 }
+
+
+/**
+ * A scored job is not deliverable until its exact JIT candidate is durably linked.
+ * Keep the 21 passed stage receipts intact, but fail the job closed if artifact
+ * persistence did not produce a candidate row.
+ */
+export async function blockEnterpriseSolutionJobArtifactPersistence(input: {
+  tenantId: string;
+  jobId: string;
+}): Promise<boolean> {
+  const sql = await database("runtime");
+  const rows = await withTenantContext(
+    sql,
+    sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`,
+    sql`
+      UPDATE solvex_enterprise.solution_jobs j
+         SET status = 'BLOCKED',
+             finished_at = NOW()
+       WHERE j.tenant_id = ${input.tenantId}
+         AND j.id = ${input.jobId}::uuid
+         AND j.status = 'REVIEW_REQUIRED'
+         AND j.source_sha256 IS NOT NULL
+         AND (
+           SELECT count(*)
+             FROM solvex_enterprise.solution_job_stage_evidence s
+            WHERE s.tenant_id = j.tenant_id
+              AND s.solution_job_id = j.id
+              AND s.status = 'PASSED'
+              AND s.source_sha256 = j.source_sha256
+         ) = 21
+         AND NOT EXISTS (
+           SELECT 1
+             FROM solvex_enterprise.solution_job_jit_candidates c
+            WHERE c.tenant_id = j.tenant_id
+              AND c.solution_job_id = j.id
+         )
+      RETURNING j.id
+    `,
+  );
+  return rows.length === 1;
+}
