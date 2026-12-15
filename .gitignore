@@ -7,3 +7,7 @@ coverage/
 .env*
 !.env.example
 .sovereign_data/
+
+# Local inference weights and chats stay out of git.
+daisy-runtime/models/
+daisy-runtime/data/
