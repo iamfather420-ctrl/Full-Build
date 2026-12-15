@@ -543,10 +543,10 @@ export async function probeEnterpriseWorkerReadiness(): Promise<EnterpriseWorker
 }
 
 /** Forward the exact one-time token to the worker; never verify or consume it in the web process. */
-export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: string, tenantId: string) {
+export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: string) {
   const base = enterpriseWorkerUrl();
   if (!base) throw new EnterpriseSolutionJobUnavailable("Remote enterprise worker URL is not configured securely.");
-  if (!token || token.length > 16_384 || !tenantId.trim() || tenantId.length > 128 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+  if (!token || token.length > 16_384 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
     throw new EnterpriseRemoteWorkerDispatchError(401, "WORKER_AUTHENTICATION_REQUIRED");
   }
   const endpoint = new URL("/execute", base);
@@ -588,9 +588,6 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     let completedDispatch: VerifiedEnterpriseWorkerDispatch | null = null;
     try {
       completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
-      if (completedDispatch.claims.tenant_id !== tenantId) {
-        throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_TENANT_MISMATCH");
-      }
       if (completedDispatch.claims.job_id !== jobId) {
         throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_JOB_MISMATCH");
       }
@@ -649,17 +646,22 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         : "unknown";
       console.error("[SOLVEX-ENTERPRISE] JIT artifact persistence blocked", {
         job_id: jobId,
-        tenant_id_sha256: createHash("sha256").update(tenantId).digest("hex").slice(0, 16),
+        tenant_id_sha256: completedDispatch
+          ? createHash("sha256").update(completedDispatch.claims.tenant_id).digest("hex").slice(0, 16)
+          : "unavailable",
         failure_reason: reason,
         source_artifact_persisted: storedArtifact !== null,
         error_name: error instanceof Error ? error.name : "UnknownError",
         error_message: safeMessage,
       });
       try {
-        const blocked = await blockEnterpriseSolutionJobArtifactPersistence({ tenantId, jobId });
+        const blocked = completedDispatch
+          ? await blockEnterpriseSolutionJobArtifactPersistence({ tenantId: completedDispatch.claims.tenant_id, jobId })
+          : false;
         console.error("[SOLVEX-ENTERPRISE] artifact-persistence fail-closed transition", {
           job_id: jobId,
           blocked,
+          tenant_context_verified: completedDispatch !== null,
         });
       } catch (blockError) {
         console.error("[SOLVEX-ENTERPRISE] could not persist artifact-persistence block", {
