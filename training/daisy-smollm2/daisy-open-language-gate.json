@@ -1,0 +1,20 @@
+{
+  "schema": "daisy-open-language-training-gate/v1",
+  "purpose": "Owner-signed optimizer authorization for daisy-open-language-corpus. Not a Library of Congress gate.",
+  "authorization": {
+    "schema": "daisy-training-authorization/v1",
+    "algorithm": "Ed25519",
+    "operation": "daisy-model-training",
+    "authorizationId": "daisy-training-20261215T152511Z",
+    "approver": "Todd Ites",
+    "keyId": "daisy-training-root",
+    "scope": "optimizer-update",
+    "tenant": "iamfather420-ctrl/Full-Build",
+    "documentId": "daisy-open-language-corpus",
+    "sourceSha256": "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3",
+    "issuedAt": "2026-12-15T15:25:10.952Z",
+    "expiresAt": "2026-12-16T15:25:11.329Z",
+    "signature": "i75oBYlNiJm7GVQyXgALFq5fiP96fUDFGJkYRuwiyGXtdpWoMOIjoN8Jqk1XHB1pTtKG3mjaOEqNhbS41NO2BQ=="
+  },
+  "revocations": []
+}
