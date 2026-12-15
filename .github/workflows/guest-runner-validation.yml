@@ -4,7 +4,11 @@ on:
   pull_request:
     paths:
       - "services/guest-test-runner.ts"
+      - "services/guest-runner-receipt.ts"
+      - "services/guest-runner-receipt.test.ts"
       - "artifacts/api-server/src/routes/guest-preview.ts"
+      - "artifacts/api-server/src/routes/guest-preview.test.ts"
+      - "src/enterprise/guest-input-evidence.ts"
       - "src/enterprise/guest-runner-dispatch.ts"
       - "src/enterprise/guest-runner-dispatch.test.ts"
       - "src/enterprise/artifact-store.ts"
@@ -41,8 +45,8 @@ jobs:
           EXPECTED="39c3fca73f6d26e8f5200d45dd67dc517dbc264907292df6fc0a753993c40f40"
           ACTUAL="$(sha256sum docs/guest-test-sandbox-policy.v1.json | awk '{print $1}')"
           test "$ACTUAL" = "$EXPECTED"
-      - name: Verify signed guest dispatch and tenant namespace binding
-        run: bunx tsx --test --test-concurrency=1 src/enterprise/guest-runner-dispatch.test.ts
+      - name: Verify signed dispatch, receipt evidence, and API receipt integration
+        run: bunx tsx --test --test-concurrency=1 src/enterprise/guest-runner-dispatch.test.ts services/guest-runner-receipt.test.ts artifacts/api-server/src/routes/guest-preview.test.ts
       - name: Verify existing private artifact storage contract
         run: bun run test:enterprise-artifact-store
       - name: TypeScript

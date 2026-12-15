@@ -30,6 +30,7 @@ test("guest runner dispatch is Ed25519 signed, tenant/run bound, and short lived
       tenantId, sessionId, runId, productId: "demo.product:1", sourceTenantId,
       artifactSha256: "b".repeat(64),
       artifactObjectKey: prefix + "immutable-object-id",
+      inputFingerprintKeySha256: "d".repeat(64),
     });
     const [payloadPart, signaturePart] = token.split(".");
     const payload = Buffer.from(payloadPart, "base64url");
@@ -40,8 +41,16 @@ test("guest runner dispatch is Ed25519 signed, tenant/run bound, and short lived
     assert.equal(decoded.session_id, sessionId);
     assert.equal(decoded.run_id, runId);
     assert.equal(decoded.artifact_sha256, "b".repeat(64));
+    assert.equal(decoded.input_fingerprint_key_sha256, "d".repeat(64));
     assert.equal(decoded.exp - decoded.iat, 120);
     assert.equal(claims.kid, "guest-key-1");
+    const alteredPayload = Buffer.from(JSON.stringify({ ...decoded, input_fingerprint_key_sha256: "e".repeat(64) }));
+    assert.equal(verify(null, alteredPayload, pair.publicKey, Buffer.from(signaturePart, "base64url")), false);
+    assert.throws(() => createGuestRunnerDispatchToken({
+      tenantId, sessionId, runId, productId: "demo.product:1", sourceTenantId,
+      artifactSha256: "b".repeat(64), artifactObjectKey: prefix + "immutable-object-id",
+      inputFingerprintKeySha256: "not-a-digest",
+    }), /input fingerprint key digest is invalid/);
   } finally {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];
@@ -73,6 +82,7 @@ test("guest runner dispatch rejects a cross-tenant artifact namespace", () => {
       sourceTenantId: "tenant:source-test",
       artifactSha256: "b".repeat(64),
       artifactObjectKey: "tenant-someone-else/jobs/c5f9e8c4-9b4d-4b6c-8b3b-2b5f3f3f9d21/artifacts/object",
+      inputFingerprintKeySha256: "d".repeat(64),
     }), /outside the approved source tenant namespace/);
   } finally {
     for (const [key, value] of previous) {
