@@ -1,6 +1,6 @@
 {
   "corpus": "DAISY_OPEN_LANGUAGE_CORPUS",
-  "createdAt": "2026-12-15T13:35:20.787591+00:00",
+  "createdAt": "2026-12-15T13:45:41.559213+00:00",
   "rawTextIsNotAnInstructionalConversation": true,
   "derivedRecords": "cleaned/segments.jsonl and datasets/*.jsonl are source-text segments, not manufactured dialogues",
   "trainingRunStarted": false,
@@ -127,19 +127,19 @@
     "train": [
       "PG-11615",
       "PG-14006",
-      "PG-14070",
-      "PG-22577",
       "PG-7188",
-      "VOA-LE-3111026",
-      "VOA-LE-3966541",
-      "VOA-LE-7165568"
+      "VOA-LE-3111026"
     ],
     "validation": [
-      "PG-30036"
+      "PG-14070",
+      "PG-30036",
+      "VOA-LE-3966541"
     ],
     "test": [
-      "PG-15097"
+      "PG-15097",
+      "PG-22577",
+      "VOA-LE-7165568"
     ]
   },
-  "corpusSha256": "fadd2398ad328801eb143eecaf237721b489b5fba048ad9cd39536c460e9f06d"
+  "corpusSha256": "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3"
 }

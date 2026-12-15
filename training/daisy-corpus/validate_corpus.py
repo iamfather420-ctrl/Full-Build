@@ -12,8 +12,11 @@ ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
 sys.path.insert(0, str(REPO / "training" / "daisy-smollm2"))
 from train_text import load_records  # noqa: E402
+from training_gate import independent_binding  # noqa: E402
 
 REQUIRED = ["PG-14006", "PG-11615", "PG-14070", "PG-22577", "PG-7188", "PG-15097", "PG-30036"]
+EXPECTED_VALIDATION = {"PG-14070", "PG-30036", "VOA-LE-3966541"}
+EXPECTED_TEST = {"PG-15097", "PG-22577", "VOA-LE-7165568"}
 EXPECTED_YEAR = {
     "PG-14006": 1895,
     "PG-11615": 1851,
@@ -85,8 +88,18 @@ def main() -> int:
         fail("document leakage across splits")
     if not sources["train"] or not sources["validation"] or not sources["test"]:
         fail("a split is empty")
-    if "PG-30036" not in sources["validation"] or "PG-15097" not in sources["test"]:
-        fail("held-out documents are not in their assigned splits")
+    if sources["validation"] != EXPECTED_VALIDATION or sources["test"] != EXPECTED_TEST:
+        fail(f"held-out documents are not in their assigned splits: {sources}")
+    binding = independent_binding(corpus)
+    if not isinstance(binding, dict):
+        fail(f"trainer dataset binding rejected the corpus: {binding}")
+    if binding["sourceSha256"] != digest:
+        fail("trainer binding hash does not match the corpus bytes")
+    if binding["documentId"] != "daisy-open-language-corpus":
+        fail("trainer bound this corpus to the wrong document id")
+    audit = json.loads((ROOT / "manifests" / "language-model-audit.json").read_text(encoding="utf-8"))
+    if audit.get("datasetSha256") != digest:
+        fail("language-model audit hash does not match the corpus bytes")
     checkpoints = list(REPO.glob("artifacts/daisy-smollm2*/**/*"))
     receipt = {
         "validatedAt": datetime.now(timezone.utc).isoformat(),

@@ -1,7 +1,7 @@
 {
   "corpus": "DAISY_OPEN_LANGUAGE_CORPUS",
-  "createdAt": "2026-12-15T13:36:25.309828+00:00",
-  "fileCount": 39,
+  "createdAt": "2026-12-15T13:46:56.333265+00:00",
+  "fileCount": 42,
   "files": [
     {
       "path": "README.md",
@@ -20,38 +20,38 @@
     },
     {
       "path": "build_corpus.py",
-      "bytes": 14030,
-      "sha256": "05f6f568fa969251c37a2a0be77fb81220de57024752a5774f24865684eba42a"
+      "bytes": 15891,
+      "sha256": "c0c1cd530b1d7b066b293c4e0341513d6c956df359fe9aa9fb94fb7550d0bee9"
     },
     {
       "path": "cleaned/segments.jsonl",
-      "bytes": 9883765,
-      "sha256": "f5b1cf2e974af0a2a9b193f7a8c70281bd67a083fa47c7fd051c3e87e6c3fcd9"
+      "bytes": 9884296,
+      "sha256": "e49b06c4dc0dc605232b241baf961e019a7673772e9a5a044c36ff5386199d6b"
     },
     {
       "path": "datasets/language-model-corpus.jsonl",
-      "bytes": 10073635,
-      "sha256": "fadd2398ad328801eb143eecaf237721b489b5fba048ad9cd39536c460e9f06d"
+      "bytes": 10074166,
+      "sha256": "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3"
     },
     {
       "path": "datasets/test.jsonl",
-      "bytes": 114358,
-      "sha256": "38e7887477e2787b7371da1fb1b5c217d3fc3c99b698628a5bd3c1127a409815"
+      "bytes": 554808,
+      "sha256": "8c6d71102a5f7de31b546a630d25684f3353582aa06221b47690766a6b209f2f"
     },
     {
       "path": "datasets/train.jsonl",
-      "bytes": 9831173,
-      "sha256": "9bd2f6b887ca555981417a820e4a20a3666b4d8e285013c9e90ccf17fcc42eac"
+      "bytes": 8673308,
+      "sha256": "2ec10b4d31a4f521d064cd05172ff0f72cc2ea4cdb4c2b6c27811372e647b6a2"
     },
     {
       "path": "datasets/validation.jsonl",
-      "bytes": 128104,
-      "sha256": "0081af309c6933dad7374887e84fdbd0e49bc1b2573ce3279f498ed0f5e7c6ea"
+      "bytes": 846050,
+      "sha256": "90d79e52e991c3c15ff1834584005ad0a8d169184789e99aed55d6eec6260568"
     },
     {
       "path": "manifests/corpus-build.json",
-      "bytes": 5061,
-      "sha256": "d8f7bec79864d5ca177fa1cb03d770556b7a376480fb927811781026dbb048f4"
+      "bytes": 5152,
+      "sha256": "bd4e3ab0e5aacc6666d12cb1474e7af8a7902245cfecb4e35cb87befd56d611a"
     },
     {
       "path": "manifests/gutenberg-acquisition.json",
@@ -59,14 +59,24 @@
       "sha256": "164291f946f098ee0c05d8bbdeb85ec80c8803fc8dd557780e93c8e2dd210ec4"
     },
     {
+      "path": "manifests/language-model-audit.json",
+      "bytes": 2162,
+      "sha256": "6fa6f443a222653823c8f95bc7a84b5cfacf1ba4f2f5252bbf0d7bc05984ff77"
+    },
+    {
+      "path": "manifests/preflight-receipt.json",
+      "bytes": 845,
+      "sha256": "845a5ce91be7cc7450a8b5220111e7967a1e43f4448906709f6f23e8cceed6d4"
+    },
+    {
       "path": "manifests/provenance.json",
       "bytes": 6126,
-      "sha256": "a8e9ae1d663e01884a964dd3ab6ebb7beac2257d74aa14ceed565b1c1a2d1342"
+      "sha256": "05b7bdb74b3849387f50f262936376c1caaa75a2a34cd075300631cefa4faf31"
     },
     {
       "path": "manifests/validation-receipt.json",
       "bytes": 573,
-      "sha256": "55fc68a22313af094c0a01dfce84f9238d3ab44a37895f36479887d961248062"
+      "sha256": "0f4d36acb38f9992bb909cd08b7b8d48a7c64f20a9c3c698948387e82195bbb4"
     },
     {
       "path": "manifests/voa-acquisition.json",
@@ -180,8 +190,13 @@
     },
     {
       "path": "reports/ACQUISITION_REPORT.md",
-      "bytes": 7461,
-      "sha256": "5a875161f26697c01340d512ef02b7f1a45d79cd02bdc39620e01e1325c98335"
+      "bytes": 7742,
+      "sha256": "a51d141c10beae49d05366a7980b85c673940193304b0d17182928332b023667"
+    },
+    {
+      "path": "reports/DATASET_HASH_AND_SPLITS.md",
+      "bytes": 4094,
+      "sha256": "cc79ca8890fe7d1fd1c76dcc1a00a164be2fae88bd808c07455dfb3d865cf0ed"
     },
     {
       "path": "sources.json",
@@ -190,8 +205,8 @@
     },
     {
       "path": "validate_corpus.py",
-      "bytes": 5044,
-      "sha256": "a7320c8af228f0b952403dbfcf860b06221cf24f07a70e81b160cd760c27be4c"
+      "bytes": 5858,
+      "sha256": "b5e131942496edcc0ee654619a4054131eed87c600e20a5f1b7cafd2852c323c"
     },
     {
       "path": "validate_sources.py",

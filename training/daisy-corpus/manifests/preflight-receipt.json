@@ -1,0 +1,35 @@
+{
+  "status": "PREFLIGHT_PASSED",
+  "trainingStarted": false,
+  "checkpointWritten": false,
+  "datasetSha256": "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3",
+  "documentId": "daisy-open-language-corpus",
+  "records": 1841,
+  "modelDir": "/tmp/daisy-ckpt/artifact/checkpoint",
+  "modelType": "llama",
+  "architectures": [
+    "LlamaForCausalLM"
+  ],
+  "vocabSize": 49152,
+  "hiddenSize": 576,
+  "maxPositionEmbeddings": 8192,
+  "tokenizerClass": "GPT2Tokenizer",
+  "tokenizerTruncation": 512,
+  "shortProbeTokens": 9,
+  "trainerMaxLength": 512,
+  "encodedSamples": {
+    "train": {
+      "tokens": 512,
+      "truncated": 512
+    },
+    "validation": {
+      "tokens": 512,
+      "truncated": 512
+    },
+    "test": {
+      "tokens": 512,
+      "truncated": 512
+    }
+  },
+  "checkedAt": "2026-12-15T13:46:31.079444+00:00"
+}

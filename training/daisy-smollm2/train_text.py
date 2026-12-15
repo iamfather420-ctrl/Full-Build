@@ -138,4 +138,123 @@ def main() -> int:
     print(json.dumps({"status":manifest["status"],"device":device,"eval_loss":metrics.get("eval_loss"),"dataset_sha256":dataset_hash,"activation_authorized":False},indent=2))
     return 0
 
-if __name__ == "__main__": raise SystemExit(main())
+def safetensors_header(path: Path) -> dict[str, Any]:
+    with path.open("rb") as handle:
+        raw_length = handle.read(8)
+        if len(raw_length) != 8:
+            raise RuntimeError("safetensors header length missing")
+        length = int.from_bytes(raw_length, "little")
+        if length <= 0 or length > 20_000_000:
+            raise RuntimeError("safetensors header length is not plausible")
+        header = handle.read(length)
+    if len(header) != length:
+        raise RuntimeError("safetensors header truncated")
+    parsed = json.loads(header)
+    if not isinstance(parsed, dict):
+        raise RuntimeError("safetensors header is not an object")
+    return parsed
+
+def existing_model_dir() -> Path:
+    chosen = os.environ.get("DAISY_MODEL_DIR", "/tmp/daisy-ckpt/artifact/checkpoint")
+    path = Path(chosen)
+    required = ["config.json", "tokenizer.json", "tokenizer_config.json", "model.safetensors"]
+    missing = [name for name in required if not (path / name).is_file()]
+    if missing:
+        raise RuntimeError(f"existing Daisy model files missing in {path}: {missing}")
+    return path
+
+def preflight() -> int:
+    """Check dataset integrity and the existing model config/tokenizer. Do not train."""
+    from training_gate import independent_binding
+    data_path = Path(os.environ.get("DAISY_LM_TRAIN_FILE", "training/daisy-corpus/datasets/language-model-corpus.jsonl"))
+    before = None
+    try:
+        model_dir = existing_model_dir()
+        before = sorted(path.name for path in model_dir.iterdir())
+        binding = independent_binding(data_path)
+        if isinstance(binding, str):
+            print(f"BLOCKED: {binding}", file=sys.stderr)
+            return 2
+        records, dataset_hash = load_records(data_path)
+        if binding["sourceSha256"] != dataset_hash:
+            print("BLOCKED: trainer binding hash does not match load_records", file=sys.stderr)
+            return 2
+        config = json.loads((model_dir / "config.json").read_text(encoding="utf-8"))
+        tokenizer_config = json.loads((model_dir / "tokenizer_config.json").read_text(encoding="utf-8"))
+        architectures = config.get("architectures") or []
+        if "LlamaForCausalLM" not in architectures:
+            print(f"BLOCKED: model is not a causal LM: {architectures}", file=sys.stderr)
+            return 2
+        vocab_size = config.get("vocab_size")
+        max_positions = config.get("max_position_embeddings")
+        if not isinstance(vocab_size, int) or not isinstance(max_positions, int):
+            print("BLOCKED: model config is missing vocab or context length", file=sys.stderr)
+            return 2
+        max_length = int(os.environ.get("DAISY_MAX_LENGTH", "512"))
+        if max_length > max_positions or max_length > int(tokenizer_config.get("model_max_length") or 0):
+            print("BLOCKED: trainer max length exceeds the model or tokenizer context", file=sys.stderr)
+            return 2
+        from tokenizers import Tokenizer
+        tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
+        tokenizer_vocab = tokenizer.get_vocab_size(with_added_tokens=True)
+        if tokenizer_vocab != vocab_size:
+            print(f"BLOCKED: tokenizer vocab {tokenizer_vocab} != config vocab {vocab_size}", file=sys.stderr)
+            return 2
+        header = safetensors_header(model_dir / "model.safetensors")
+        weight = header.get("model.embed_tokens.weight")
+        if not isinstance(weight, dict) or weight.get("shape") != [vocab_size, config.get("hidden_size")]:
+            print("BLOCKED: embedding tensor shape does not match the model config", file=sys.stderr)
+            return 2
+        encoded = {}
+        for split in ("train", "validation", "test"):
+            sample = next(record["text"] for record in records if record["split"] == split)
+            ids = tokenizer.encode(sample).ids
+            if not ids or max(ids) >= vocab_size or min(ids) < 0:
+                print(f"BLOCKED: tokenizer produced ids outside the model vocab for {split}", file=sys.stderr)
+                return 2
+            truncated = tokenizer.encode(sample, add_special_tokens=False).ids[:max_length]
+            if not truncated or len(truncated) > max_length:
+                print(f"BLOCKED: truncation check failed for {split}", file=sys.stderr)
+                return 2
+            encoded[split] = {"tokens": len(ids), "truncated": len(truncated)}
+        probe = tokenizer.encode("The noun is the name of a thing.").ids
+        if len(probe) >= max_length:
+            print("BLOCKED: tokenizer truncation swallowed a short probe sentence", file=sys.stderr)
+            return 2
+        after = sorted(path.name for path in model_dir.iterdir())
+        if before != after:
+            print("BLOCKED: preflight changed the existing model directory", file=sys.stderr)
+            return 2
+        receipt = {
+            "status": "PREFLIGHT_PASSED",
+            "trainingStarted": False,
+            "checkpointWritten": False,
+            "datasetSha256": dataset_hash,
+            "documentId": binding["documentId"],
+            "records": len(records),
+            "modelDir": str(model_dir),
+            "modelType": config.get("model_type"),
+            "architectures": architectures,
+            "vocabSize": vocab_size,
+            "hiddenSize": config.get("hidden_size"),
+            "maxPositionEmbeddings": max_positions,
+            "tokenizerClass": tokenizer_config.get("tokenizer_class"),
+            "tokenizerTruncation": None if tokenizer.truncation is None else tokenizer.truncation.get("max_length"),
+            "shortProbeTokens": len(probe),
+            "trainerMaxLength": max_length,
+            "encodedSamples": encoded,
+            "checkedAt": datetime.now(timezone.utc).isoformat(),
+        }
+        receipt_path = Path("training/daisy-corpus/manifests/preflight-receipt.json")
+        if receipt_path.parent.is_dir():
+            receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(receipt, indent=2))
+        return 0
+    except Exception as exc:
+        print(f"BLOCKED: {exc}", file=sys.stderr)
+        return 2
+
+if __name__ == "__main__":
+    if "--preflight" in sys.argv:
+        raise SystemExit(preflight())
+    raise SystemExit(main())

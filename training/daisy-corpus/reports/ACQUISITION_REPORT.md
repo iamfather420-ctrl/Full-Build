@@ -1,5 +1,7 @@
 # Daisy corpus acquisition report
 
+The trainer hash binding and the evaluation split were corrected after this acquisition. Current hashes, split assignments, and the preflight result are in [DATASET_HASH_AND_SPLITS.md](./DATASET_HASH_AND_SPLITS.md). Figures below are the first build, not the current corpus file.
+
 Status: corpus files exist, hashes were calculated, the trainer loader accepted the dataset, and no training run was started.
 
 - Gutenberg batch acquired at: 2026-12-15T13:25:46.576734+00:00

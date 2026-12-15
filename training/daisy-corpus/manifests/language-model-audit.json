@@ -1,0 +1,60 @@
+{
+  "schema": "daisy-open-language-corpus-audit/v1",
+  "documentId": "daisy-open-language-corpus",
+  "datasetPath": "datasets/language-model-corpus.jsonl",
+  "datasetSha256": "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3",
+  "sourceFiles": [
+    {
+      "sourceId": "PG-14006",
+      "path": "raw/gutenberg/PG-14006.txt",
+      "sha256": "21595f1f94403d10a6a0f4ec910f27ccc8aba95da89a730bc64029a70161a614"
+    },
+    {
+      "sourceId": "PG-11615",
+      "path": "raw/gutenberg/PG-11615.txt",
+      "sha256": "73dfd2dd5baed7e23eff1612ecd5fbfe5d22b4e9fc6e8960cfc3b6f45fce0df0"
+    },
+    {
+      "sourceId": "PG-14070",
+      "path": "raw/gutenberg/PG-14070.txt",
+      "sha256": "6deaa11776b99dc579e76a20ff77af9847ace885f19f3dd57ee54c9b0b1ff3f1"
+    },
+    {
+      "sourceId": "PG-22577",
+      "path": "raw/gutenberg/PG-22577.txt",
+      "sha256": "099c07a6909368f0532d96c91e05c62aaf7a6195755e804f3b2ae7e124e4676d"
+    },
+    {
+      "sourceId": "PG-7188",
+      "path": "raw/gutenberg/PG-7188.txt",
+      "sha256": "1f637a294a12007b35dfb17f5e2fe7a2918ddab2e08803126a0d86ba258434a9"
+    },
+    {
+      "sourceId": "PG-15097",
+      "path": "raw/gutenberg/PG-15097.txt",
+      "sha256": "f95313de52689e2f4be1711b42c40268b02ef5c93a3a0465af88b499267a2ccc"
+    },
+    {
+      "sourceId": "PG-30036",
+      "path": "raw/gutenberg/PG-30036.txt",
+      "sha256": "0768c32f407f8874b71af7e27a4a863863716e62f9e7f8faec5036c5328e65f8"
+    },
+    {
+      "sourceId": "VOA-LE-3111026",
+      "path": "raw/voa/VOA-LE-3111026.html",
+      "sha256": "af38ad8b19e2a17c42b688fe35772b2bacdc15665c283546e7bb1304613ce58d"
+    },
+    {
+      "sourceId": "VOA-LE-3966541",
+      "path": "raw/voa/VOA-LE-3966541.html",
+      "sha256": "dc9b01eec58228656707614dae5be39d0221db3b27df3b0674d779604bdecce6"
+    },
+    {
+      "sourceId": "VOA-LE-7165568",
+      "path": "raw/voa/VOA-LE-7165568.html",
+      "sha256": "db74a45c21ff6a29bb57ffdcfedb468cd8b6ecaf072e12f72cb01698664b3b3b"
+    }
+  ],
+  "trainingAuthorized": false,
+  "note": "datasetSha256 is the SHA-256 of the corpus file bytes. The trainer must recompute it; this file is not a substitute for that check."
+}

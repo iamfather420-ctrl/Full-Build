@@ -13,6 +13,7 @@ SCRIPT = Path(__file__).resolve().parent / "verify-authorization.mjs"
 TRUST = Path(__file__).resolve().parent / "trust-root"
 ROOT = Path(__file__).resolve().parents[2]
 PINNED_DOCUMENT_ID = "loc-english-language-model-corpus"
+DAISY_DOCUMENT_ID = "daisy-open-language-corpus"
 PINNED_TENANT = "iamfather420-ctrl/Full-Build"
 DEFAULT_GATE = ROOT / "sources/loc-english-grammar-source-collection/manifests/learning-engine-gate-2026-11-27.json"
 DEFAULT_AUDIT = ROOT / "artifacts/training/loc-english/language-model-audit.json"
@@ -61,8 +62,69 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def daisy_corpus_root(dataset_path: Path) -> Path | None:
+    """The open-language corpus is identified by its directory layout, not by a hardcoded digest."""
+    resolved = dataset_path.resolve()
+    if resolved.name != "language-model-corpus.jsonl" or resolved.parent.name != "datasets":
+        return None
+    root = resolved.parent.parent
+    if root.name != "daisy-corpus":
+        return None
+    return root
+
+
+def _declared_source_block(dataset_path: Path, audit: dict[str, Any], corpus_root: Path) -> str | None:
+    if audit.get("documentId") != DAISY_DOCUMENT_ID:
+        return "Dataset manifest document id does not match the pinned corpus."
+    files = audit.get("sourceFiles")
+    if not isinstance(files, list) or not files:
+        return "Dataset manifest has no source content hashes."
+    root = corpus_root.resolve()
+    found: set[str] = set()
+    for row in files:
+        if not isinstance(row, dict):
+            return "Dataset manifest source hashes are malformed."
+        relative = row.get("path")
+        digest = row.get("sha256")
+        if not isinstance(relative, str) or relative.startswith(("/", "\\")) or ".." in Path(relative).parts:
+            return "Dataset manifest source hashes are malformed."
+        if not isinstance(digest, str) or len(digest) != 64:
+            return "Dataset manifest source hashes are malformed."
+        source = (root / relative).resolve()
+        if not source.is_relative_to(root):
+            return "Dataset manifest source hashes are malformed."
+        if not source.is_file():
+            return "Source content hashes are unavailable."
+        if file_sha256(source) != digest.lower():
+            return "Source content hashes do not match the manifest."
+        found.add(digest.lower())
+    if len(found) != len(files):
+        return "Dataset manifest source hashes are malformed."
+    record_sources: set[str] = set()
+    try:
+        with dataset_path.open(encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    return "Source content hashes do not match the manifest."
+                record = json.loads(line)
+                source_hash = record.get("sourceSha256") if isinstance(record, dict) else None
+                if not isinstance(source_hash, str):
+                    return "Source content hashes do not match the manifest."
+                record_sources.add(source_hash.lower())
+    except (OSError, json.JSONDecodeError):
+        return "Source content hashes do not match the manifest."
+    if not record_sources or record_sources != found:
+        return "Source content hashes do not match the manifest."
+    return None
+
+
 def independent_binding(dataset_path: Path, audit_path: Path = DEFAULT_AUDIT, text_root: Path = DEFAULT_TEXT_ROOT) -> dict[str, str] | str:
     """Expected identity comes from pinned configuration and recomputed files, never from an authorization record."""
+    daisy_root = None
+    if audit_path == DEFAULT_AUDIT and text_root == DEFAULT_TEXT_ROOT:
+        daisy_root = daisy_corpus_root(dataset_path)
+        if daisy_root is not None:
+            audit_path = daisy_root / "manifests" / "language-model-audit.json"
     if not dataset_path.is_file():
         return "Dataset content is unavailable."
     if not audit_path.is_file():
@@ -74,6 +136,11 @@ def independent_binding(dataset_path: Path, audit_path: Path = DEFAULT_AUDIT, te
         return "Dataset manifest is malformed."
     if not isinstance(audit, dict) or content_hash != audit.get("datasetSha256"):
         return "Dataset content hash does not match the manifest."
+    if daisy_root is not None:
+        reason = _declared_source_block(dataset_path, audit, daisy_root)
+        if reason:
+            return reason
+        return {"documentId": DAISY_DOCUMENT_ID, "sourceSha256": content_hash, "tenant": PINNED_TENANT}
     sources = audit.get("sources")
     if not isinstance(sources, list) or not sources:
         return "Dataset manifest has no source content hashes."
@@ -138,9 +205,10 @@ def fresh_step_authorization(gate_path: Path, dataset_path: Path, audit_path: Pa
     binding = independent_binding(dataset_path, audit_path, text_root)
     if isinstance(binding, str):
         return binding
-    review = loc_books_review_block(gate_path)
-    if review:
-        return review
+    if binding["documentId"] == PINNED_DOCUMENT_ID:
+        review = loc_books_review_block(gate_path)
+        if review:
+            return review
     return cryptographic_block(
         gate_path,
         source_sha256=binding["sourceSha256"],

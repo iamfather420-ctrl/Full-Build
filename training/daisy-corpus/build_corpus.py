@@ -19,8 +19,8 @@ MANIFESTS = ROOT / "manifests"
 CLEAN = ROOT / "cleaned"
 DATASETS = ROOT / "datasets"
 
-VALIDATION_IDS = {"PG-30036"}
-TEST_IDS = {"PG-15097"}
+VALIDATION_IDS = {"PG-14070", "PG-30036", "VOA-LE-3966541"}
+TEST_IDS = {"PG-15097", "PG-22577", "VOA-LE-7165568"}
 # Year, basis, evidence that must occur in the acquired file, and a note.
 # Gutenberg release years are not used when the edition prints its own year.
 EDITION_YEAR = {
@@ -130,6 +130,7 @@ def main() -> int:
             "gutenbergReleaseYear": work.get("releaseYear"),
             "sourceUrl": work["sourceUrl"],
             "sourceSha256": work["sha256"],
+            "sourceRelativePath": f"raw/gutenberg/{work['filename']}",
             "rightsEvidence": f"{work['licenseEvidence']} {work['headerGrant']}",
             "rightsEvidenceUrl": work["rdfUrl"],
             "licenseStatus": "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG",
@@ -152,6 +153,7 @@ def main() -> int:
             "publicationYearNote": "Year taken from the article time[pubdate], not from an embedded media timestamp.",
             "sourceUrl": work["url"],
             "sourceSha256": work["sha256"],
+            "sourceRelativePath": f"raw/voa/{work['filename']}",
             "rightsEvidence": work["licenseEvidence"],
             "rightsEvidenceUrl": work["rightsEvidenceUrl"],
             "licenseStatus": "PUBLIC_DOMAIN_US_VOA_LEARNING_ENGLISH",
@@ -250,14 +252,48 @@ def main() -> int:
             for document in documents
         ],
         "corpusSha256": sha256_bytes(corpus_path.read_bytes()),
-        "assignment": "PG-30036 validation; PG-15097 test; every other accepted document train. No document is split across sets.",
+        "assignment": (
+            "Document-level only. Train: PG-11615, PG-14006, PG-7188, VOA-LE-3111026. "
+            "Validation: PG-14070, PG-30036, VOA-LE-3966541. "
+            "Test: PG-15097, PG-22577, VOA-LE-7165568. "
+            "No document is split across sets."
+        ),
         "trainingRunStarted": False,
     }
     (MANIFESTS / "corpus-build.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_training_audit(corpus_path, manifest["corpusSha256"], documents)
     write_provenance(gutenberg, voa, manifest)
     write_hash_manifest()
     print(json.dumps({k: manifest[k] for k in ("documents", "segments", "droppedDuplicatePassages", "splitCounts", "splitSources", "corpusSha256", "trainingRunStarted")}, indent=2))
     return 0
+
+
+def write_training_audit(corpus_path: Path, corpus_sha: str, documents: list[dict]) -> None:
+    """Recompute the dataset and source hashes. Do not paste an expected digest in."""
+    if sha256_bytes(corpus_path.read_bytes()) != corpus_sha:
+        raise SystemExit("BLOCKED: corpus hash changed while the audit was being written")
+    seen: set[str] = set()
+    source_files = []
+    for document in documents:
+        if document["id"] in seen:
+            continue
+        seen.add(document["id"])
+        relative = document["sourceRelativePath"]
+        payload = (ROOT / relative).read_bytes()
+        digest = sha256_bytes(payload)
+        if digest != document["sourceSha256"]:
+            raise SystemExit(f"BLOCKED: source hash mismatch for {document['id']}")
+        source_files.append({"sourceId": document["id"], "path": relative, "sha256": digest})
+    audit = {
+        "schema": "daisy-open-language-corpus-audit/v1",
+        "documentId": "daisy-open-language-corpus",
+        "datasetPath": "datasets/language-model-corpus.jsonl",
+        "datasetSha256": corpus_sha,
+        "sourceFiles": source_files,
+        "trainingAuthorized": False,
+        "note": "datasetSha256 is the SHA-256 of the corpus file bytes. The trainer must recompute it; this file is not a substitute for that check.",
+    }
+    (MANIFESTS / "language-model-audit.json").write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
 
 
 def write_provenance(gutenberg: dict, voa: dict, build: dict) -> None:

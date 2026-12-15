@@ -429,6 +429,18 @@ writeFileSync(process.env.GATE, JSON.stringify(payload));
         if completed.returncode != 0:
             raise AssertionError(completed.stderr or completed.stdout)
 
+    def test_daisy_open_corpus_matches_its_own_manifest_and_does_not_train(self):
+        corpus = ROOT / "training/daisy-corpus/datasets/language-model-corpus.jsonl"
+        binding = independent_binding(corpus)
+        self.assertIsInstance(binding, dict)
+        self.assertEqual(binding["documentId"], "daisy-open-language-corpus")
+        self.assertEqual(binding["sourceSha256"], hashlib.sha256(corpus.read_bytes()).hexdigest())
+        self.assertNotEqual(binding["documentId"], "loc-english-language-model-corpus")
+        reason = fresh_step_authorization(GATE, corpus)
+        self.assertNotEqual(reason, "Dataset content hash does not match the manifest.")
+        self.assertTrue(reason)
+        self._assert_zero_updates(bind_text, corpus, GATE)
+
 
 if __name__ == "__main__":
     unittest.main()
