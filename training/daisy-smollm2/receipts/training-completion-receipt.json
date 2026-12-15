@@ -1,0 +1,222 @@
+{
+  "schema": "daisy-training-completion-receipt/v1",
+  "training_completed": true,
+  "activation_authorized": false,
+  "kaggle": {
+    "notebook": "toddites/daisy-open-language-training",
+    "url": "https://www.kaggle.com/code/toddites/daisy-open-language-training",
+    "version": 12,
+    "status": "COMPLETE",
+    "output_dir": "/kaggle/working/daisy-smollm2-output"
+  },
+  "gpus": [
+    {
+      "index": 0,
+      "model": "Tesla T4",
+      "memory_total_mib": 15360,
+      "memory_free_mib_at_start": 14912,
+      "vram_bytes": 15636037632
+    },
+    {
+      "index": 1,
+      "model": "Tesla T4",
+      "memory_total_mib": 15360,
+      "memory_free_mib_at_start": 14912,
+      "vram_bytes": 15636037632
+    }
+  ],
+  "torch": "2.11.0+cu130",
+  "cuda_available": true,
+  "device_count": 2,
+  "optimizer_steps_completed": 600,
+  "epochs": 3,
+  "train_loss": 2.7655292828877767,
+  "eval_loss": 2.7908055782318115,
+  "train_runtime_seconds": 812.0875,
+  "final_model_sha256": "af79d45ead15df9af1a9f2eaf5c207078bc391fc2caa8d6fb93764791a3a7f42",
+  "tokenizer_sha256": "692907bfcf399bc6cbc1b7aa3997b612c1ff407a64b257794fb1ce4111785db3",
+  "config_sha256": "eb002352eca41399216b8cbf9375bbb10f1d1bc1933e3f5497b1a560ac69fdf6",
+  "foundation_model_sha256": "f52da6dc4870b76ae372c1a23e2722ba93b3eaf056e0b6d731928fd2f5f4f916",
+  "final_model_differs_from_foundation": true,
+  "branch": "feat/daisy-corpus-acquisition-20261215",
+  "commit": "fa60c7d822d00f969e73a26814258421c96e5284",
+  "authorization": {
+    "documentId": "daisy-open-language-corpus",
+    "tenant": "iamfather420-ctrl/Full-Build",
+    "scope": "optimizer-update",
+    "keyId": "daisy-training-root"
+  },
+  "dataset_sha256": "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3",
+  "files": [
+    {
+      "path": "authorization-receipt.json",
+      "bytes": 501,
+      "sha256": "dff83b6c6daa6535b91357d987e95b8276c1d46188513dc9d687ede2f20f6cfb"
+    },
+    {
+      "path": "checkpoint/chat_template.jinja",
+      "bytes": 368,
+      "sha256": "872be49dbb638044ad01b60388f48d469ff2980e5f0dccdc22ec907db54d0788"
+    },
+    {
+      "path": "checkpoint/config.json",
+      "bytes": 791,
+      "sha256": "eb002352eca41399216b8cbf9375bbb10f1d1bc1933e3f5497b1a560ac69fdf6"
+    },
+    {
+      "path": "checkpoint/generation_config.json",
+      "bytes": 132,
+      "sha256": "9441f33a5b7c3c0e5ba83e68c14cdf48300d807fd873e0c2c362263eb1c26a3e"
+    },
+    {
+      "path": "checkpoint/model.safetensors",
+      "bytes": 538090408,
+      "sha256": "af79d45ead15df9af1a9f2eaf5c207078bc391fc2caa8d6fb93764791a3a7f42"
+    },
+    {
+      "path": "checkpoint/tokenizer.json",
+      "bytes": 3522969,
+      "sha256": "692907bfcf399bc6cbc1b7aa3997b612c1ff407a64b257794fb1ce4111785db3"
+    },
+    {
+      "path": "checkpoint/tokenizer_config.json",
+      "bytes": 559,
+      "sha256": "925dd01ba343749cc5ef759efb0922b715ed9e4d772040fa49b3984da1f783c9"
+    },
+    {
+      "path": "checkpoint/training_args.bin",
+      "bytes": 5265,
+      "sha256": "a6253460550d1ae0795450c0926281764424b91429f8f276d7c7cb6690d9bc12"
+    },
+    {
+      "path": "logs/kaggle-session.log",
+      "bytes": 335087,
+      "sha256": "e56e4a177d814cba5b669111b2981b99b7a78e7b106a50c8d86984dfffb52665"
+    },
+    {
+      "path": "run-manifest.json",
+      "bytes": 6437,
+      "sha256": "188a203a2913014e1f266583611e4f35924cc59657889cef27fd6634fd637814"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/chat_template.jinja",
+      "bytes": 368,
+      "sha256": "872be49dbb638044ad01b60388f48d469ff2980e5f0dccdc22ec907db54d0788"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/config.json",
+      "bytes": 791,
+      "sha256": "eb002352eca41399216b8cbf9375bbb10f1d1bc1933e3f5497b1a560ac69fdf6"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/generation_config.json",
+      "bytes": 132,
+      "sha256": "9441f33a5b7c3c0e5ba83e68c14cdf48300d807fd873e0c2c362263eb1c26a3e"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/model.safetensors",
+      "bytes": 538090408,
+      "sha256": "8e99a5ed84b2b456b4f97ca560ddcaa6c6c219943e7a4bd1fa86b31b42a2019c"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/optimizer.pt",
+      "bytes": 1076353291,
+      "sha256": "47ed1ce7f4c02cd0c273c534f9320ea640c15c3fdb6c9d0964a676e083e4abab"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/rng_state.pth",
+      "bytes": 14645,
+      "sha256": "b6440ed4b2f20df04051b8090ddbd7cd900cfdea415de4140d0bdf1ecbf6887d"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/scaler.pt",
+      "bytes": 1383,
+      "sha256": "f77569c2e850b04af982cc8c1389f1430851448915c593b69e5da36ce05b71d7"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/scheduler.pt",
+      "bytes": 1465,
+      "sha256": "ff216a649de185ca7bc4c57b4f4b94a47d727717e704e99eab8dd5841f3d3ca7"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/tokenizer.json",
+      "bytes": 3522969,
+      "sha256": "692907bfcf399bc6cbc1b7aa3997b612c1ff407a64b257794fb1ce4111785db3"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/tokenizer_config.json",
+      "bytes": 559,
+      "sha256": "925dd01ba343749cc5ef759efb0922b715ed9e4d772040fa49b3984da1f783c9"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/trainer_state.json",
+      "bytes": 10201,
+      "sha256": "f1dc6f7f92ce08384bc1f49d2a90b88202d8b28205a10b36f576a49af6e74d1f"
+    },
+    {
+      "path": "trainer-state/checkpoint-500/training_args.bin",
+      "bytes": 5265,
+      "sha256": "a6253460550d1ae0795450c0926281764424b91429f8f276d7c7cb6690d9bc12"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/chat_template.jinja",
+      "bytes": 368,
+      "sha256": "872be49dbb638044ad01b60388f48d469ff2980e5f0dccdc22ec907db54d0788"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/config.json",
+      "bytes": 791,
+      "sha256": "eb002352eca41399216b8cbf9375bbb10f1d1bc1933e3f5497b1a560ac69fdf6"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/generation_config.json",
+      "bytes": 132,
+      "sha256": "9441f33a5b7c3c0e5ba83e68c14cdf48300d807fd873e0c2c362263eb1c26a3e"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/model.safetensors",
+      "bytes": 538090408,
+      "sha256": "af79d45ead15df9af1a9f2eaf5c207078bc391fc2caa8d6fb93764791a3a7f42"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/optimizer.pt",
+      "bytes": 1076353291,
+      "sha256": "0d63f1e759af3f0794e2d15f296c5372872da43dc665284ff27629148974ef64"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/rng_state.pth",
+      "bytes": 14645,
+      "sha256": "4642b3fa3167d3e18b598344c9f933e96e2bc6989b0f1875ae3ac13dd4a51284"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/scaler.pt",
+      "bytes": 1383,
+      "sha256": "cb7fde5111803012042c93a73aa191336bb6e10b3ad44f6bd1d94fc7008a22b6"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/scheduler.pt",
+      "bytes": 1465,
+      "sha256": "07b91574c22d1224d524777b6e7aad61eaf8ad00b25f7f1baa8b9fd77fb34462"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/tokenizer.json",
+      "bytes": 3522969,
+      "sha256": "692907bfcf399bc6cbc1b7aa3997b612c1ff407a64b257794fb1ce4111785db3"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/tokenizer_config.json",
+      "bytes": 559,
+      "sha256": "925dd01ba343749cc5ef759efb0922b715ed9e4d772040fa49b3984da1f783c9"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/trainer_state.json",
+      "bytes": 12107,
+      "sha256": "173926c8bd55b91e1bca939e85e69f86bc1d80fe8b6d2784d98d3e61365d4ff4"
+    },
+    {
+      "path": "trainer-state/checkpoint-600/training_args.bin",
+      "bytes": 5265,
+      "sha256": "a6253460550d1ae0795450c0926281764424b91429f8f276d7c7cb6690d9bc12"
+    }
+  ]
+}
