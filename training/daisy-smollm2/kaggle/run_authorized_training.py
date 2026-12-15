@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 GATE = ROOT / "training/daisy-smollm2/daisy-open-language-gate.json"
 TRUST = ROOT / "training/daisy-smollm2/trust-root"
 DATASET = ROOT / "training/daisy-corpus/datasets/language-model-corpus.jsonl"

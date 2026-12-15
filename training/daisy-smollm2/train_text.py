@@ -187,7 +187,13 @@ def main() -> int:
     }
     (output_dir / "authorization-receipt.json").write_text(json.dumps(authorization_receipt, indent=2) + "\n", encoding="utf-8")
 
-    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    tokenizer_source = os.environ.get("DAISY_MODEL_DIR", "").strip() or model_id
+    tokenizer_kwargs = {"revision": revision}
+    model_kwargs = {"revision": revision}
+    if os.environ.get("DAISY_MODEL_DIR", "").strip():
+        tokenizer_kwargs = {"local_files_only": True}
+        model_kwargs = {"local_files_only": True}
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, **tokenizer_kwargs)
     if tokenizer.pad_token is None: tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
     train_texts = [r["text"] for r in records if r["split"] == "train"]
@@ -195,9 +201,9 @@ def main() -> int:
     def tokenize(batch): return tokenizer(batch["text"], truncation=True, max_length=max_length)
     train_ds = Dataset.from_dict({"text": train_texts}).map(tokenize, batched=True, remove_columns=["text"])
     val_ds = Dataset.from_dict({"text": val_texts}).map(tokenize, batched=True, remove_columns=["text"])
-    model = AutoModelForCausalLM.from_pretrained(model_id, revision=revision)
+    model = AutoModelForCausalLM.from_pretrained(tokenizer_source, **model_kwargs)
     model.config.use_cache = False
-    args = TrainingArguments(
+    argument_values = dict(
         output_dir=str(output_dir / "trainer-state"), num_train_epochs=epochs,
         per_device_train_batch_size=batch_size, per_device_eval_batch_size=batch_size,
         learning_rate=learning_rate, weight_decay=0.01, evaluation_strategy="steps",
@@ -205,8 +211,13 @@ def main() -> int:
         logging_strategy="steps", logging_steps=min(10, save_steps), logging_dir=str(output_dir / "logs"),
         load_best_model_at_end=True, metric_for_best_model="eval_loss", greater_is_better=False,
         fp16=bool(torch.cuda.is_available()), report_to=[], seed=420, data_seed=420,
-        dataloader_num_workers=0
+        dataloader_num_workers=0,
     )
+    try:
+        args = TrainingArguments(**argument_values)
+    except TypeError:
+        argument_values["eval_strategy"] = argument_values.pop("evaluation_strategy")
+        args = TrainingArguments(**argument_values)
     trainer = Trainer(model=model, args=args, train_dataset=train_ds, eval_dataset=val_ds,
         tokenizer=tokenizer, data_collator=DataCollatorForLanguageModeling(tokenizer=tokenizer, mlm=False))
     if os.environ.get("DAISY_KAGGLE_DATASET", "").strip():
@@ -227,7 +238,7 @@ def main() -> int:
     manifest = {
         "status":"TRAINING_COMPLETED", "training_mode":"plain_text_causal_language_modeling",
         "training_line":"smollm2-supervised-finetune", "proprietary_from_scratch_daisy":False,
-        "model_id":model_id, "model_revision":revision, "dataset_sha256":dataset_hash,
+        "model_id":model_id, "model_revision":revision, "model_dir":os.environ.get("DAISY_MODEL_DIR", ""), "dataset_sha256":dataset_hash,
         "record_count":len(records), "train_records":len(train_texts), "validation_records":len(val_texts),
         "max_length":max_length, "epochs":epochs, "batch_size":batch_size, "learning_rate":learning_rate,
         "seed":420, "device":device, "save_steps":save_steps, "resumed_from":authorization_receipt["resumeFrom"],
