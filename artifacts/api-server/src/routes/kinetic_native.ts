@@ -6,7 +6,7 @@ import { triggerConsensusProbe } from "../lib/workers";
 import { resolveHeuristic, kernelStatus, type ParadoxState } from "../lib/heuristic-kernel";
 import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater, ingestUniversalTriggers } from "../lib/paradox-eater";
-import { coerceUniversalSubmission, executeGeneratedValidator, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
+import { coerceUniversalSubmission, executeGeneratedValidator, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError, MAX_PROBLEM_CATEGORY_LENGTH } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission } from "../../../../src/brain/ParadoxTrackSession";
 import { runSourceBackedParadoxExecutions, type ActivatedParadoxExecutionReceipt } from "../../../../src/brain/ActivatedParadoxExecution";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
@@ -604,7 +604,7 @@ router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) =>
     res.status(400).json({ error: "title and description are required" });
     return;
   }
-  if (title.length > 300 || description.length > 12000 || category.length > 80) {
+  if (title.length > 300 || description.length > 12000 || category.length > MAX_PROBLEM_CATEGORY_LENGTH) {
     res.status(413).json({ error: "problem input exceeds supported length" });
     return;
   }
