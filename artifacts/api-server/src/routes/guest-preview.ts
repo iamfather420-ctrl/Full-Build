@@ -1073,8 +1073,57 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       receipt,
       receipt.passed ? "SUCCEEDED" : "FAILED",
     );
+    let independentVerification: Record<string, unknown> = {
+      state: "NOT_TRIGGERED",
+      attestation: "NOT_ISSUED",
+      release_authorized: false,
+      marketplace_authorized: false,
+    };
+    if (receipt.passed === true && binding.solution_job_id && binding.source_tenant_id) {
+      try {
+        const assessment = await requestIndependentIntegrityAssessment(
+          { tenantId: binding.source_tenant_id },
+          binding.solution_job_id,
+        );
+        const assessmentRecord = await recordEnterpriseIntegrityAssessment({
+          tenantId: binding.source_tenant_id,
+          jobId: binding.solution_job_id,
+          assessment: assessment.assessment as Parameters<typeof recordEnterpriseIntegrityAssessment>[0]["assessment"],
+        });
+        let signed: Record<string, unknown> = { status: "NOT_ISSUED", reason: assessment.signingStatus };
+        if (assessment.signedAttestationToken) {
+          const verified = await verifyEnterpriseVerifierAttestation(
+            assessment.signedAttestationToken,
+            await enterpriseVerifierTrust(),
+          );
+          const persisted = await recordEnterpriseVerifierAttestation(verified);
+          signed = { status: "PERSISTED", id: persisted.id, verdict: persisted.verdict };
+        }
+        independentVerification = {
+          state: "ASSESSMENT_COMPLETE",
+          assessment_id: assessmentRecord.id,
+          attestation: signed,
+          factual_verdict: "UNVERIFIED",
+          release_authorized: false,
+          marketplace_authorized: false,
+        };
+      } catch (verificationError) {
+        independentVerification = {
+          state: "PENDING_OR_BLOCKED",
+          reason: verificationError instanceof Error ? verificationError.message : "INDEPENDENT_VERIFICATION_UNCONFIRMED",
+          attestation: "NOT_ISSUED",
+          release_authorized: false,
+          marketplace_authorized: false,
+        };
+        console.error("[GUEST-PREVIEW] automatic independent verification blocked", {
+          jobId: binding.solution_job_id,
+          reason: verificationError instanceof Error ? verificationError.message : "unknown",
+        });
+      }
+    }
     json(res, 200, {
       state: "GUEST_PREVIEW_COMPLETE",
+      independentVerification,
       receipt,
       purchaseAuthorized: false,
       releaseAuthorized: false,

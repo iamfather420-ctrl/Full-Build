@@ -236,6 +236,37 @@ test("public node-free solve does not accept the internal service token as custo
   }
 });
 
+test("internal Kinetic execution accepts the existing 82-character industry category", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-category-boundary-test-token";
+  const tenantId = "tenant:category-boundary";
+  const category = "Industry: Business Operations / Procurement / Project Management / SME Development";
+  assert.equal(category.length, 82);
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/internal/execute`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer internal-category-boundary-test-token",
+      },
+      body: JSON.stringify({
+        title: "Removing Barriers to SME Participation in Major Canadian Projects — Fresh Run",
+        description: "Small and medium-sized Canadian businesses need clearer access to major project opportunities and procurement pathways. Compare documented capabilities, partner coordination, subcontracting pathways, and aggregated qualification assessments.",
+        category,
+        tenantId,
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.notEqual(response.status, 413, JSON.stringify(body));
+    assert.notEqual(body.error, "problem input exceeds supported length");
+    assert.equal(body.input.category, category);
+    assert.ok([200, 409].includes(response.status), JSON.stringify({ status: response.status, body }));
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
 test("internal full solve blocks synthesis when source-backed paradox pathways are incomplete", async () => {
   const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
   process.env.SOLVEX_EXECUTION_TOKEN = "internal-full-solve-test-token";

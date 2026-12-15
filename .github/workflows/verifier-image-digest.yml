@@ -1,0 +1,85 @@
+name: Independent Verifier Image Digest
+
+on:
+  push:
+    branches:
+      - feat/automatic-independent-attestation-20261215
+    paths:
+      - Dockerfile.independent-verifier
+      - package.json
+      - bun.lock
+      - packages/**
+      - src/**
+      - services/**
+      - .github/workflows/verifier-image-digest.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: solvex-independent-verifier-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Build, publish, and record immutable image digest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact source commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Set lowercase image name
+        id: image
+        shell: bash
+        run: |
+          echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/solvex-independent-verifier" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish verifier image
+        id: build
+        uses: docker/build-push-action@ca877d9245402d1537745e0e356eab47c3520991
+        with:
+          context: .
+          file: ./Dockerfile.independent-verifier
+          push: true
+          tags: ${{ steps.image.outputs.name }}:sha-${{ github.sha }}
+          provenance: false
+          sbom: false
+
+      - name: Write immutable digest receipt
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          test -n "$DIGEST"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          {
+            echo "image=$IMAGE"
+            echo "digest=$DIGEST"
+            echo "immutable_reference=$IMAGE@$DIGEST"
+            echo "source_commit=$COMMIT"
+            echo "dockerfile=Dockerfile.independent-verifier"
+          } | tee verifier-image-digest.txt
+
+      - name: Upload digest receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: solvex-independent-verifier-image-digest-${{ github.sha }}
+          path: verifier-image-digest.txt
+          if-no-files-found: error
+          retention-days: 90

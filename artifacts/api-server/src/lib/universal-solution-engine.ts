@@ -12,6 +12,8 @@ import { ingestWithParadoxEater, ingestUniversalTriggers, type ParadoxEaterHypot
 
 export const UNIVERSAL_ENGINE_CONTRACT = "SOLVEX_UNIVERSAL_PROBLEM_V1";
 
+// Industry/category is descriptive metadata. Overall request-size limits protect the service.
+
 export class UniversalSubmissionError extends Error {
   readonly code: string;
   constructor(code: string, message: string) {
@@ -304,7 +306,7 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
   const description = typeof body.description === "string" ? redact(body.description.trim()) : "";
   const category = typeof body.category === "string" ? redact(body.category.trim()) : "";
   if (!title || !description) throw new UniversalSubmissionError("INVALID_SUBMISSION", "title and description are required");
-  if (title.length > 300 || description.length > 12000 || category.length > 80) {
+  if (title.length > 300 || description.length > 12000) {
     throw new UniversalSubmissionError("INPUT_TOO_LARGE", "problem input exceeds supported length");
   }
   const tenantId = body.tenantId === undefined ? "tenant:unspecified" : body.tenantId;
