@@ -588,6 +588,9 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     let completedDispatch: VerifiedEnterpriseWorkerDispatch | null = null;
     try {
       completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
+      if (completedDispatch.claims.tenant_id !== tenantId) {
+        throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_TENANT_MISMATCH");
+      }
       if (completedDispatch.claims.job_id !== jobId) {
         throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_JOB_MISMATCH");
       }
@@ -642,7 +645,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
           ? "ENTERPRISE_JOB_UNAVAILABLE"
           : storedArtifact ? "JIT_CANDIDATE_STORAGE_UNAVAILABLE" : "SOURCE_ARTIFACT_STORAGE_UNAVAILABLE";
       const safeMessage = error instanceof Error
-        ? error.message.replace(/postgres(?:ql)?:\\/\\/\\S+/gi, "[redacted]").replace(/https?:\\/\\/\\S+/gi, "[url]").slice(0, 240)
+        ? error.message.replace(/postgres\\S+/gi, "[redacted]").replace(/https?\\S+/gi, "[url]").slice(0, 240)
         : "unknown";
       console.error("[SOLVEX-ENTERPRISE] JIT artifact persistence blocked", {
         job_id: jobId,
