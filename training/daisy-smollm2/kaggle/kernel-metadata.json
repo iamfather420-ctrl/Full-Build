@@ -1,6 +1,6 @@
 {
-  "id": "REPLACE_WITH_KAGGLE_USERNAME/daisy-open-language-training",
-  "title": "Daisy open-language authorized training",
+  "id": "toddites/daisy-open-language-training",
+  "title": "Daisy open language training",
   "code_file": "daisy-open-language.ipynb",
   "language": "python",
   "kernel_type": "notebook",
