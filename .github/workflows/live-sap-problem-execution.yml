@@ -75,77 +75,212 @@ jobs:
             sleep 10
           done
           test "$ready" -eq 1
-      - name: Submit the selected B2B problem to live Kinetic
+      - name: Wait for enterprise worker readiness
         shell: bash
-        env:
-          SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN: ${{ secrets.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN }}
-          SOLVEX_EXECUTION_TOKEN: ${{ secrets.SOLVEX_EXECUTION_TOKEN }}
         run: |
           set -euo pipefail
-          execution_token="${SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN:-$SOLVEX_EXECUTION_TOKEN}"
-          if [ -z "$execution_token" ]; then
-            echo "BLOCKED: neither SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN nor SOLVEX_EXECUTION_TOKEN is configured."
-            exit 2
-          fi
-          http_code="$(curl -sS --max-time 90 -o enterprise-problem-result.json -w '%{http_code}' \
-            -X POST https://solvex-kinetic-120-clone.onrender.com/kinetic/internal/execute \
-            -H 'content-type: application/json' \
-            -H "authorization: Bearer $execution_token" \
+          worker="https://solvex-enterprise-worker-disposable.onrender.com"
+          ready=0
+          for attempt in $(seq 1 60); do
+            status="$(curl --silent --show-error --output worker-health.json --write-out '%{http_code}' --max-time 20 "$worker/healthz" 2>/dev/null || true)"
+            if [ "$status" = "200" ] && node -e 'const x=require("./worker-health.json"); process.exit(x.status === "configured" && x.readiness === "LIVE_DATABASE_VERIFIED" ? 0 : 1)'; then
+              echo "Enterprise worker is configured and its live database readiness probe passed."
+              cat worker-health.json
+              ready=1
+              break
+            fi
+            echo "Waiting for enterprise worker readiness: HTTP=$status attempt=$attempt/60"
+            if [ -f worker-health.json ]; then cat worker-health.json; fi
+            sleep 10
+          done
+          test "$ready" -eq 1
+      - name: Submit a synthetic B2B problem through the 21-stage customer trial path
+        shell: bash
+        env:
+          SOLVEX_API_BASE: https://solvex-kinetic-120-clone.onrender.com
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 20 -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions" \
+            -H 'content-type: application/json' -H 'accept: application/json' --data '{}' \
+            -o guest-workspace-session.json
+          SESSION_ID="$(node -e 'const x=require("./guest-workspace-session.json"); if(x.state!=="ANONYMOUS_WORKSPACE_SESSION_CREATED"||!x.sessionId||!x.sessionToken) process.exit(1); process.stdout.write(x.sessionId)')"
+          SESSION_TOKEN="$(node -e 'const x=require("./guest-workspace-session.json"); process.stdout.write(x.sessionToken)')"
+          echo "::add-mask::$SESSION_TOKEN"
+          echo "WORKSPACE_SESSION_ID=$SESSION_ID" >> "$GITHUB_ENV"
+          echo "WORKSPACE_SESSION_TOKEN=$SESSION_TOKEN" >> "$GITHUB_ENV"
+          http_code="$(curl -sS --max-time 90 -o guest-problem-submission.json -w '%{http_code}' \
+            -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions/$SESSION_ID/problems" \
+            -H "authorization: Bearer $SESSION_TOKEN" \
+            -H 'content-type: application/json' -H 'accept: application/json' \
             --data-binary @- <<'JSON'
           {
-            "title": "SAP On-Prem to vendor SaaS bidirectional integration",
-            "description": "Enterprise client blocking a $150,000/year contract because custom bidirectional data integration between legacy SAP On-Prem ERP and vendor SaaS is unresolved. Supplied financial baseline: $150,000 stuck annual contract value, $50,000 estimated internal development cost, six-week timeline bottleneck. Required deliverable: serverless JIT middleware REST API connector with bidirectional schema mapping and payload verification sandbox. Proposed commercial terms: $15,000 upfront and $2,500 monthly managed API retainer. Treat all figures as customer-supplied and unverified. Do not connect to or modify customer systems.",
-            "category": "B2B Enterprise SaaS",
-            "tenantId": "tenant:live-enterprise-acceptance"
+            "title": "Robotics Downtime Emergency",
+            "description": "A large fulfillment center's autonomous robots are failing to coordinate routes, causing collisions, stoppages, and slowdowns. Order fulfillment time has doubled. The company needs a rapid improvement to robot navigation, sensor calibration, and fleet-management software. This is a synthetic acceptance scenario only; do not connect to or modify customer systems.",
+            "industry": "Automation, Robotics, Operations",
+            "constraints": [
+              "Synthetic acceptance only",
+              "No customer systems or customer code",
+              "No external side effects",
+              "No purchase, publication, or release"
+            ]
           }
           JSON
           )"
-          echo "Kinetic HTTP status: $http_code"
-          export KINETIC_HTTP_CODE="$http_code"
-          node - <<'NODE'
-          const fs = require('node:fs');
-          const r = JSON.parse(fs.readFileSync('enterprise-problem-result.json', 'utf8'));
-          const code = process.env.KINETIC_HTTP_CODE;
-          if (code === '409') {
-            if (r.state !== 'ENGINE_INTEGRITY_FAILURE') throw new Error('409 was not the expected engine-integrity block');
-            if (r.solutionGenerated !== false || r.jitGenerated !== false || r.releaseAuthorized !== false || r.solution !== undefined) throw new Error('A candidate or JIT artifact was produced despite the pathway block');
-            if (r.paradoxExecution?.status !== 'PARADOX_EXECUTION_FAILED' || r.paradoxExecution?.releaseAuthorization !== 'BLOCKED' || r.paradoxExecution?.verification !== 'NOT_VERIFIED') throw new Error('Paradox execution receipt did not preserve the fail-closed boundary');
-            if (r.paradoxEater?.schemaVersion !== 'SOLVEX_PARADOX_EATER_INTAKE_V1') throw new Error('Blocked response did not preserve the Paradox Eater intake receipt');
-            console.log(JSON.stringify({
-              outcome: 'BLOCKED_BEFORE_SYNTHESIS',
-              failedParadoxIds: r.paradoxExecution.failedParadoxIds,
-              activatedParadoxIds: r.paradoxExecution.activatedParadoxIds,
-              releaseAuthorization: r.paradoxExecution.releaseAuthorization
+          echo "Guest problem submission HTTP status: $http_code"
+          PROBLEM_ID="$(node -e 'const x=require("./guest-problem-submission.json"); const id=x.problem?.id||x.problemId||""; if(!id) process.exit(1); process.stdout.write(id)')"
+          echo "PROBLEM_ID=$PROBLEM_ID" >> "$GITHUB_ENV"
+          JOB_ID="$(node -e 'const x=require("./guest-problem-submission.json"); process.stdout.write(x.jobId||"")')"
+          if [ -z "$JOB_ID" ]; then
+            state="$(node -e 'const x=require("./guest-problem-submission.json"); process.stdout.write(x.state||"UNKNOWN")')"
+            case "$state" in
+              CUSTOMER_TRIAL_WORKER_NOT_READY|CUSTOMER_TRIAL_BLOCKED|CUSTOMER_TRIAL_NOT_CONFIRMED)
+                echo "Problem is safely stored; retrying the bounded customer-trial dispatch after worker readiness."
+                ;;
+              *)
+                cat guest-problem-submission.json
+                echo "Unexpected guest problem submission state: $state"
+                exit 1
+                ;;
+            esac
+            for attempt in $(seq 1 12); do
+              trial_code="$(curl -sS --max-time 60 -o guest-customer-trial.json -w '%{http_code}' \
+                -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions/$SESSION_ID/problems/$PROBLEM_ID/customer-trial" \
+                -H "authorization: Bearer $SESSION_TOKEN" \
+                -H 'accept: application/json')"
+              JOB_ID="$(node -e 'const x=require("./guest-customer-trial.json"); process.stdout.write(x.jobId||"")')"
+              if [ -n "$JOB_ID" ]; then
+                echo "Customer trial dispatched: HTTP $trial_code"
+                break
+              fi
+              retry_state="$(node -e 'const x=require("./guest-customer-trial.json"); process.stdout.write(x.state||"UNKNOWN")')"
+              if [ "$retry_state" != "CUSTOMER_TRIAL_WORKER_NOT_READY" ] && [ "$retry_state" != "CUSTOMER_TRIAL_BLOCKED" ]; then
+                cat guest-customer-trial.json
+                echo "Customer trial could not be dispatched: $retry_state"
+                exit 1
+              fi
+              echo "Worker not ready yet; retry $attempt/12."
+              sleep 10
+            done
+          fi
+          test -n "$JOB_ID"
+          echo "JOB_ID=$JOB_ID" >> "$GITHUB_ENV"
+          echo "Synthetic problem $PROBLEM_ID dispatched as solution job $JOB_ID."
+      - name: Wait for all 21 ordered stage receipts and the exact JIT candidate
+        shell: bash
+        env:
+          SOLVEX_API_BASE: https://solvex-kinetic-120-clone.onrender.com
+        run: |
+          set -euo pipefail
+          completed=0
+          for attempt in $(seq 1 180); do
+            http_code="$(curl -sS --max-time 20 -o enterprise-21-stage-readback.json -w '%{http_code}' \
+              "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions/$WORKSPACE_SESSION_ID/problems/$PROBLEM_ID" \
+              -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" -H 'accept: application/json' || true)"
+            if [ "$http_code" = "200" ]; then
+              set +e
+              node - <<'NODE'
+          const fs = require("node:fs");
+          const response = JSON.parse(fs.readFileSync("enterprise-21-stage-readback.json", "utf8"));
+          const job = response.job;
+          if (response.state !== "GUEST_WORKSPACE_PROBLEM_READBACK" || !job) {
+            console.error(JSON.stringify(response, null, 2));
+            process.exit(1);
+          }
+          const stages = Array.isArray(job.stages) ? job.stages : [];
+          const failed = stages.some(stage => stage.status === "FAILED" || stage.status === "BLOCKED");
+          if (failed || job.status === "BLOCKED" || job.status === "FAILED") {
+            fs.writeFileSync("enterprise-21-stage-acceptance.json", JSON.stringify({
+              outcome: "BLOCKED",
+              problemId: response.problem?.id,
+              jobId: job.id,
+              jobStatus: job.status,
+              stages: stages.map(stage => ({
+                stageNumber: stage.stage_number,
+                stageName: stage.stage_name,
+                status: stage.status,
+                reason: stage.reason
+              }))
             }, null, 2));
+            console.error("The live 21-stage run blocked before completion.");
+            process.exit(1);
+          }
+          const orderedAndBound = stages.length === 21 && stages.every((stage, index) =>
+            stage.stage_number === index + 1 &&
+            stage.status === "PASSED" &&
+            stage.source_sha256 === job.sourceSha256
+          );
+          const stage6 = stages[5]?.customer_evidence || {};
+          const stage19 = stages[18]?.customer_evidence || {};
+          const stage21 = stages[20]?.customer_evidence || {};
+          const jitBound = Boolean(
+            job.jitCandidateId &&
+            /^[a-f0-9]{64}$/.test(job.jitCandidateSha256 || "") &&
+            job.jitCandidateFormat === "node-esm-default-function-v1" &&
+            stage6.jit_artifact_execution_verified === true &&
+            stage6.jit_artifact_sha256 === job.jitCandidateSha256
+          );
+          const partitionBound = stage19.tenant_partition_verified === true &&
+            stage19.cross_tenant_ciphertext_rejected === true;
+          const releaseClosed = response.purchaseAuthorized === false &&
+            response.publicationAuthorized === false &&
+            response.releaseAuthorized === false &&
+            stage21.publication_authorized === false &&
+            stage21.payments_enabled === false;
+          if (job.status === "REVIEW_REQUIRED" && orderedAndBound && jitBound && partitionBound && releaseClosed) {
+            const receipt = {
+              outcome: "LIVE_21_STAGE_PIPELINE_PASSED",
+              problemId: response.problem?.id,
+              jobId: job.id,
+              jobStatus: job.status,
+              sourceSha256: job.sourceSha256,
+              stageCount: stages.length,
+              stageReceipts: stages.map(stage => ({
+                stageNumber: stage.stage_number,
+                stageName: stage.stage_name,
+                status: stage.status,
+                sourceSha256: stage.source_sha256,
+                durationMs: stage.duration_ms
+              })),
+              jitCandidateId: job.jitCandidateId,
+              jitCandidateSha256: job.jitCandidateSha256,
+              jitCandidateFormat: job.jitCandidateFormat,
+              jitExecutionVerified: stage6.jit_artifact_execution_verified,
+              tenantPartitionVerified: stage19.tenant_partition_verified,
+              crossTenantCiphertextRejected: stage19.cross_tenant_ciphertext_rejected,
+              purchaseAuthorized: response.purchaseAuthorized,
+              publicationAuthorized: response.publicationAuthorized,
+              releaseAuthorized: response.releaseAuthorized
+            };
+            fs.writeFileSync("enterprise-21-stage-acceptance.json", JSON.stringify(receipt, null, 2));
+            console.log(JSON.stringify(receipt, null, 2));
             process.exit(0);
           }
-          if (code !== '200') throw new Error('Unexpected Kinetic HTTP status: ' + code);
-          if (typeof r.success !== 'boolean') throw new Error('Kinetic did not return a success disposition');
-          if (r.solution?.kind !== 'UNIVERSAL_CANDIDATE') throw new Error('Expected a universal candidate, got: ' + r.solution?.kind);
-          if (r.paradoxExecution?.status !== 'PARADOX_EXECUTION_COMPLETE') throw new Error('A 200 response requires completed declared paradox execution');
-          if (r.universalEngine?.domainAdapter?.invoked !== false) throw new Error('Unexpected domain adapter invocation');
-          if (r.verification?.status !== 'NOT_VERIFIED') throw new Error('Factual verification boundary changed unexpectedly');
-          if (r.crystalClear?.distribution?.status !== 'BLOCKED' || r.crystalClear?.distribution?.authorized !== false) throw new Error('Release boundary was not blocked');
-          if (r.paradoxExecution?.releaseAuthorization !== 'BLOCKED' || r.paradoxExecution?.verification !== 'NOT_VERIFIED') throw new Error('Source-backed paradox execution receipt lost its blocked release boundary');
-          if (r.remoteVerifier?.submitted !== true || r.remoteVerifier?.accepted !== true) {
-            console.error('Independent verifier rejection details:', JSON.stringify(r.remoteVerifier ?? null, null, 2));
-            throw new Error('Independent verifier did not accept the assessment request');
-          }
-          if (r.remoteVerifier?.assessment?.integrity !== 'VERIFIED') throw new Error('Independent verifier did not verify structural integrity');
-          if (r.remoteVerifier?.assessment?.factual_verdict !== 'UNVERIFIED') throw new Error('Factual claims must remain unverified without external evidence');
-          if (r.remoteVerifier?.assessment?.release_authorization !== 'BLOCKED' || r.remoteVerifier?.assessment?.attestation !== 'NOT_ISSUED') throw new Error('Independent verifier release boundary was not fail-closed');
-          console.log(JSON.stringify({
-            outcome: 'CANDIDATE_CREATED_AFTER_PARADOX_EXECUTION',
-            success: r.success,
-            solutionKind: r.solution.kind,
-            domainAdapterInvoked: r.universalEngine.domainAdapter.invoked,
-            verification: r.verification.status,
-            distribution: r.crystalClear.distribution.status,
-            authorized: r.crystalClear.distribution.authorized,
-            paradoxExecution: r.paradoxExecution.status,
-            remoteVerifier: r.remoteVerifier
-          }, null, 2));
+          console.log("Pipeline still running: job=" + job.status + " receipts=" + stages.length + "/21 passed=" + stages.filter(s => s.status === "PASSED").length);
+          process.exit(2);
           NODE
+              rc=$?
+              set -e
+              if [ "$rc" -eq 0 ]; then
+                completed=1
+                break
+              elif [ "$rc" -eq 1 ]; then
+                cat enterprise-21-stage-readback.json
+                exit 1
+              fi
+            else
+              echo "Guest problem readback HTTP status: $http_code"
+            fi
+            sleep 5
+          done
+          test "$completed" -eq 1
+      - name: Preserve live 21-stage execution receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-enterprise-21-stage-acceptance
+          path: enterprise-21-stage-acceptance.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Preserve live execution receipt
         if: always()
         uses: actions/upload-artifact@v4
