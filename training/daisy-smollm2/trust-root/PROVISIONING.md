@@ -34,7 +34,11 @@ Required fields:
 - `scope`: exactly `optimizer-update`. No other scope permits a weight update.
 - `approver`: the human who controls the private key. An agent, a workflow, or a manifest flag is not an approver.
 - `tenant`: `iamfather420-ctrl/Full-Build`.
-- `documentId`: `loc-english-language-model-corpus`.
+- `documentId`: the corpus being trained, not a shared project name.
+  The Library of Congress corpus uses `loc-english-language-model-corpus`.
+  The open-language corpus uses `daisy-open-language-corpus`.
+  A signature for one document id does not authorize the other.
+  The Library of Congress gate is not a Daisy-corpus signing authority.
 - `sourceSha256`: the SHA-256 of the training file, recomputed at the optimizer step and matched to the dataset manifest and the source-text hashes. The value inside the authorization record is not the source of truth.
 - `issuedAt` and `expiresAt`: ISO-8601 timestamps. `expiresAt` must be in the future at the moment of that step.
 
@@ -57,6 +61,31 @@ The next optimizer step must fail closed.
 
 Do not leave an old public key installed after it is no longer trusted.
 
+## Open-language corpus
+
+No key in this directory authorizes `daisy-open-language-corpus`.
+The unsigned request is `daisy-open-language-corpus-request.json` in this directory.
+It is not a signature, not a trust anchor, and not a gate the trainer can accept.
+
+The human who will own the private key must, on a machine that is not this repository and not CI:
+
+1. Run the offline `openssl genpkey` commands above. Do not send the private key to an agent or commit it.
+2. Choose a key id and copy only `<key-id>.spki.pem` into this directory. That commit is the trust-establishment step. Until that file is reviewed and committed, the key is not trusted.
+3. Sign a `daisy-training-authorization/v1` record whose canonical bytes include every field except `signature`. Required binding:
+   - `documentId`: `daisy-open-language-corpus`
+   - `sourceSha256`: `6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3`
+   - `tenant`: `iamfather420-ctrl/Full-Build`
+   - `scope`: `optimizer-update`
+   - `approver`: the human who holds the private key
+   - `keyId`: the installed public-key filename stem
+   - `algorithm`: `Ed25519`
+   - `operation`: `daisy-model-training`
+   - `authorizationId`: a new id chosen by that human for this grant
+   - `issuedAt` and `expiresAt`: a finite window. The verifier rejects an expiry at every optimizer step and rejects an `issuedAt` more than five minutes in the future.
+4. Put the signed record on the gate file's `authorization` field. Point `DAISY_LEARNING_GATE` at that file. Do not reuse the Library of Congress gate.
+
+An agent must not generate this key, install a public key, or fill `signature`.
+
 ## Recovery
 
 If the private key is lost or exposed, delete its public key from this directory.
@@ -66,6 +95,6 @@ A new human ceremony is required. Source approval is a separate decision and is 
 ## Verification
 
 This procedure was read and not executed. No private key was generated, printed, or installed.
-No public key was added. The only files in this directory are `README.md` and this document.
+No public key was added. `daisy-open-language-corpus-request.json` is an unsigned request, not a grant.
 The private key, when one exists, stays with the human approver and never enters this repository.
 

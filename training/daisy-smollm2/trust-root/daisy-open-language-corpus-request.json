@@ -1,0 +1,21 @@
+{
+  "schema": "daisy-training-authorization-request/v1",
+  "status": "NOT_SIGNED",
+  "trainingAuthorized": false,
+  "signature": null,
+  "note": "Not an authorization. No private key was generated and no signature was created. A human must sign offline after installing an Ed25519 public key in this directory.",
+  "requiredBinding": {
+    "algorithm": "Ed25519",
+    "authorizationId": null,
+    "approver": null,
+    "documentId": "daisy-open-language-corpus",
+    "expiresAt": null,
+    "issuedAt": null,
+    "keyId": null,
+    "operation": "daisy-model-training",
+    "schema": "daisy-training-authorization/v1",
+    "scope": "optimizer-update",
+    "sourceSha256": "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3",
+    "tenant": "iamfather420-ctrl/Full-Build"
+  }
+}

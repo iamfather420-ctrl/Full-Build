@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { ephemeralTrustKey, guardedOptimizerStep, signRecord, verifyAuthorization, verifyGateFile } from "./verify-authorization.mjs";
 
@@ -118,6 +119,34 @@ test("malformed, untrusted, expired, revoked, and modified records do not author
     assert.ok(reason, name);
     assert.equal(calls, 0, name);
   }
+});
+
+test("the unsigned Daisy corpus request is not a training authorization", () => {
+  const requestUrl = new URL("./trust-root/daisy-open-language-corpus-request.json", import.meta.url);
+  const request = JSON.parse(readFileSync(requestUrl, "utf8"));
+  assert.equal(request.status, "NOT_SIGNED");
+  assert.equal(request.trainingAuthorized, false);
+  assert.equal(request.signature, null);
+  assert.equal(request.requiredBinding.documentId, "daisy-open-language-corpus");
+  assert.equal(request.requiredBinding.sourceSha256, "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3");
+  const names = readdirSync(new URL("./trust-root/", import.meta.url)).filter((name) => name.endsWith(".spki.pem"));
+  assert.deepEqual(names, []);
+  let calls = 0;
+  const reason = guardedOptimizerStep(
+    () => verifyAuthorization({
+      authorization: request,
+      trustDir: new URL("./trust-root/", import.meta.url),
+      expected: {
+        documentId: "daisy-open-language-corpus",
+        sourceSha256: "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3",
+        tenant: "iamfather420-ctrl/Full-Build",
+      },
+      now: new Date(),
+    }),
+    () => { calls += 1; },
+  );
+  assert.equal(reason, "Trusted verification key is unavailable.");
+  assert.equal(calls, 0);
 });
 
 test("the installed learning-engine gate is not a trusted authorization", () => {
