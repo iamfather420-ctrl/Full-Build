@@ -20,6 +20,7 @@ import {
   storeEnterpriseJobArtifact,
   storeEnterpriseJobJitCandidate,
   createEnterpriseCompletedJobDispatchConfirmationStore,
+  blockEnterpriseSolutionJobArtifactPersistence,
 } from "./solution-jobs.js";
 
 /** Kinetic accepts categories up to 80 characters. Industry labels are descriptive metadata,
@@ -542,10 +543,10 @@ export async function probeEnterpriseWorkerReadiness(): Promise<EnterpriseWorker
 }
 
 /** Forward the exact one-time token to the worker; never verify or consume it in the web process. */
-export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: string) {
+export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: string, tenantId: string) {
   const base = enterpriseWorkerUrl();
   if (!base) throw new EnterpriseSolutionJobUnavailable("Remote enterprise worker URL is not configured securely.");
-  if (!token || token.length > 16_384 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+  if (!token || token.length > 16_384 || !tenantId.trim() || tenantId.length > 128 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
     throw new EnterpriseRemoteWorkerDispatchError(401, "WORKER_AUTHENTICATION_REQUIRED");
   }
   const endpoint = new URL("/execute", base);
@@ -584,8 +585,9 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
   }
   if (result.state === "SOLUTION_JOB_SCORED") {
     let storedArtifact: Awaited<ReturnType<typeof storeEnterpriseJobArtifact>> | null = null;
+    let completedDispatch: VerifiedEnterpriseWorkerDispatch | null = null;
     try {
-      const completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
+      completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
       if (completedDispatch.claims.job_id !== jobId) {
         throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_JOB_MISMATCH");
       }
@@ -637,19 +639,32 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       const reason = error instanceof EnterpriseSolutionJobConflict
         ? "COMPLETED_JOB_OR_SOURCE_DIGEST_MISMATCH"
         : error instanceof EnterpriseSolutionJobUnavailable
-          ? error.message
+          ? "ENTERPRISE_JOB_UNAVAILABLE"
           : storedArtifact ? "JIT_CANDIDATE_STORAGE_UNAVAILABLE" : "SOURCE_ARTIFACT_STORAGE_UNAVAILABLE";
-      const { jit_artifact_source_base64: _privateSource, ...customerSafeResult } = result;
-      return {
-        ...customerSafeResult,
+      const safeMessage = error instanceof Error
+        ? error.message.replace(/postgres(?:ql)?:\\/\\/\\S+/gi, "[redacted]").replace(/https?:\\/\\/\\S+/gi, "[url]").slice(0, 240)
+        : "unknown";
+      console.error("[SOLVEX-ENTERPRISE] JIT artifact persistence blocked", {
+        job_id: jobId,
+        tenant_id_sha256: createHash("sha256").update(tenantId).digest("hex").slice(0, 16),
+        failure_reason: reason,
         source_artifact_persisted: storedArtifact !== null,
-        source_artifact_status: storedArtifact ? "PERSISTED" : "BLOCKED",
-        ...(storedArtifact ? { source_artifact_sha256: storedArtifact.artifactSha256 } : {}),
-        source_artifact_block_reason: reason,
-        jit_candidate_persisted: false,
-        jit_candidate_status: "BLOCKED",
-        independent_verification: "NOT_PERFORMED",
-      };
+        error_name: error instanceof Error ? error.name : "UnknownError",
+        error_message: safeMessage,
+      });
+      try {
+        const blocked = await blockEnterpriseSolutionJobArtifactPersistence({ tenantId, jobId });
+        console.error("[SOLVEX-ENTERPRISE] artifact-persistence fail-closed transition", {
+          job_id: jobId,
+          blocked,
+        });
+      } catch (blockError) {
+        console.error("[SOLVEX-ENTERPRISE] could not persist artifact-persistence block", {
+          job_id: jobId,
+          error_name: blockError instanceof Error ? blockError.name : "UnknownError",
+        });
+      }
+      throw new EnterpriseSolutionJobUnavailable("JIT_ARTIFACT_PERSISTENCE_BLOCKED");
     }
   }
   return { ...result, source_artifact_persisted: false, source_artifact_status: "NOT_REQUIRED" };
