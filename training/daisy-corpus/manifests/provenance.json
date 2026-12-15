@@ -1,0 +1,145 @@
+{
+  "corpus": "DAISY_OPEN_LANGUAGE_CORPUS",
+  "createdAt": "2026-12-15T13:35:20.787591+00:00",
+  "rawTextIsNotAnInstructionalConversation": true,
+  "derivedRecords": "cleaned/segments.jsonl and datasets/*.jsonl are source-text segments, not manufactured dialogues",
+  "trainingRunStarted": false,
+  "documents": [
+    {
+      "id": "PG-14006",
+      "publicationYear": 1895,
+      "publicationYearBasis": "title_page_year",
+      "publicationYearNote": "Title page prints 1895. The preface is signed Nashville, January 1896.",
+      "gutenbergReleaseYear": 2004,
+      "sourceSha256": "21595f1f94403d10a6a0f4ec910f27ccc8aba95da89a730bc64029a70161a614",
+      "licenseStatus": "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG"
+    },
+    {
+      "id": "PG-11615",
+      "publicationYear": 1851,
+      "publicationYearBasis": "preface_dateline",
+      "publicationYearNote": "Preface dateline: Goold Brown, Lynn, Mass., 1851.",
+      "gutenbergReleaseYear": 2004,
+      "sourceSha256": "73dfd2dd5baed7e23eff1612ecd5fbfe5d22b4e9fc6e8960cfc3b6f45fce0df0",
+      "licenseStatus": "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG"
+    },
+    {
+      "id": "PG-14070",
+      "publicationYear": 1829,
+      "publicationYearBasis": "copyright_deposit",
+      "publicationYearNote": "Copyright deposit dated 22 August 1829 for the eleventh edition. A later 1833 date belongs to a separate elocution essay in the same file.",
+      "gutenbergReleaseYear": 2004,
+      "sourceSha256": "6deaa11776b99dc579e76a20ff77af9847ace885f19f3dd57ee54c9b0b1ff3f1",
+      "licenseStatus": "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG"
+    },
+    {
+      "id": "PG-22577",
+      "publicationYear": 2007,
+      "publicationYearBasis": "gutenberg_release_year_imprint_absent",
+      "publicationYearNote": "No imprint year is printed. 1909 and 1910 occur only as letter-writing examples. 2007 is the Project Gutenberg release year, not an original edition year.",
+      "gutenbergReleaseYear": 2007,
+      "sourceSha256": "099c07a6909368f0532d96c91e05c62aaf7a6195755e804f3b2ae7e124e4676d",
+      "licenseStatus": "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG"
+    },
+    {
+      "id": "PG-7188",
+      "publicationYear": 1896,
+      "publicationYearBasis": "revised_edition_title_page",
+      "publicationYearNote": "Title page: Revised Edition, 1896.",
+      "gutenbergReleaseYear": 2004,
+      "sourceSha256": "1f637a294a12007b35dfb17f5e2fe7a2918ddab2e08803126a0d86ba258434a9",
+      "licenseStatus": "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG"
+    },
+    {
+      "id": "PG-15097",
+      "publicationYear": 1812,
+      "publicationYearBasis": "title_page_of_this_edition",
+      "publicationYearNote": "This file is the 1812 abstracted edition. It does not print 1755 as its title-page year.",
+      "gutenbergReleaseYear": 2005,
+      "sourceSha256": "f95313de52689e2f4be1711b42c40268b02ef5c93a3a0465af88b499267a2ccc",
+      "licenseStatus": "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG"
+    },
+    {
+      "id": "PG-30036",
+      "publicationYear": 1918,
+      "publicationYearBasis": "copyright_page",
+      "publicationYearNote": "Title page and copyright page print 1918. That historical notice is not a modern added copyright.",
+      "gutenbergReleaseYear": 2009,
+      "sourceSha256": "0768c32f407f8874b71af7e27a4a863863716e62f9e7f8faec5036c5328e65f8",
+      "licenseStatus": "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG"
+    },
+    {
+      "id": "VOA-LE-3111026",
+      "publicationYear": 2019,
+      "publicationYearBasis": "voa_pubdate",
+      "publicationYearNote": "Year taken from the article time[pubdate], not from an embedded media timestamp.",
+      "gutenbergReleaseYear": null,
+      "sourceSha256": "af38ad8b19e2a17c42b688fe35772b2bacdc15665c283546e7bb1304613ce58d",
+      "licenseStatus": "PUBLIC_DOMAIN_US_VOA_LEARNING_ENGLISH"
+    },
+    {
+      "id": "VOA-LE-3966541",
+      "publicationYear": 2017,
+      "publicationYearBasis": "voa_pubdate",
+      "publicationYearNote": "Year taken from the article time[pubdate], not from an embedded media timestamp.",
+      "gutenbergReleaseYear": null,
+      "sourceSha256": "dc9b01eec58228656707614dae5be39d0221db3b27df3b0674d779604bdecce6",
+      "licenseStatus": "PUBLIC_DOMAIN_US_VOA_LEARNING_ENGLISH"
+    },
+    {
+      "id": "VOA-LE-7165568",
+      "publicationYear": 2023,
+      "publicationYearBasis": "voa_pubdate",
+      "publicationYearNote": "Year taken from the article time[pubdate], not from an embedded media timestamp.",
+      "gutenbergReleaseYear": null,
+      "sourceSha256": "db74a45c21ff6a29bb57ffdcfedb468cd8b6ecaf072e12f72cb01698664b3b3b",
+      "licenseStatus": "PUBLIC_DOMAIN_US_VOA_LEARNING_ENGLISH"
+    }
+  ],
+  "excludedOrNotDownloaded": [
+    {
+      "id": "PG-37134",
+      "ebook": 37134,
+      "title": "The Elements of Style",
+      "authors": [
+        "William Strunk"
+      ],
+      "acquisitionStatus": "EXCLUDED_BY_CORPUS_POLICY",
+      "rightsReviewStatus": "NOT_ACQUIRED",
+      "reason": "Explicitly excluded from this corpus. The Elements of Style is not part of the approved seven-book set."
+    },
+    {
+      "id": "US_FSI_LANGUAGE_COURSES",
+      "url": "https://www.livelingua.com/project/fsi",
+      "rightsReviewStatus": "NOT_ACCEPTED",
+      "acquisitionStatus": "NOT_DOWNLOADED",
+      "reason": "The registry points at a third-party mirror. No individual file was shown to be a U.S. government work free of publisher additions, so none were downloaded."
+    },
+    {
+      "id": "STATE_DEPARTMENT_AMERICAN_ENGLISH",
+      "url": "https://americanenglish.state.gov/",
+      "rightsReviewStatus": "NOT_ACCEPTED",
+      "acquisitionStatus": "NOT_DOWNLOADED",
+      "reason": "Hosting by a U.S. agency is not a per-document public-domain grant. No individual American English file was cleared, so none were downloaded."
+    }
+  ],
+  "splits": {
+    "train": [
+      "PG-11615",
+      "PG-14006",
+      "PG-14070",
+      "PG-22577",
+      "PG-7188",
+      "VOA-LE-3111026",
+      "VOA-LE-3966541",
+      "VOA-LE-7165568"
+    ],
+    "validation": [
+      "PG-30036"
+    ],
+    "test": [
+      "PG-15097"
+    ]
+  },
+  "corpusSha256": "fadd2398ad328801eb143eecaf237721b489b5fba048ad9cd39536c460e9f06d"
+}

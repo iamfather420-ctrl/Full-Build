@@ -1,0 +1,112 @@
+{
+  "corpus": "DAISY_OPEN_LANGUAGE_CORPUS",
+  "createdAt": "2026-12-15T13:26:53.542394+00:00",
+  "rightsPage": {
+    "url": "https://learningenglish.voanews.com/p/6861.html",
+    "sha256": "26dfa0d876ee5a563adb64fb1fdc3216d60a8b57e53b21e37501f0af763b20d2",
+    "bytes": 38687,
+    "requiredSentencePresent": true,
+    "sentence": "Learning English texts, MP3s, photos and videos are in the public domain."
+  },
+  "works": [
+    {
+      "id": "VOA-LE-3111026",
+      "title": "Let's Learn English Level 1 Lesson 1: Welcome",
+      "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",
+      "skills": [
+        "vocabulary",
+        "dialogue",
+        "language-teaching"
+      ],
+      "source": "VOA Learning English",
+      "downloadUrl": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",
+      "filename": "VOA-LE-3111026.html",
+      "textFilename": "VOA-LE-3111026.txt",
+      "sha256": "af38ad8b19e2a17c42b688fe35772b2bacdc15665c283546e7bb1304613ce58d",
+      "textSha256": "e90837723d1f1e62cc527eaab4c61f093a86ee06ceb1e2efc9daf2552a5aaab7",
+      "bytes": 133350,
+      "publicationYear": 2019,
+      "licenseEvidence": "Learning English texts, MP3s, photos and videos are in the public domain. You are allowed to reprint them for educational and commercial purposes, with credit to learningenglish.voanews.com.",
+      "rightsEvidenceUrl": "https://learningenglish.voanews.com/p/6861.html",
+      "rightsReviewStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "contentQualityStatus": "EXTRACTED_ARTICLE_TEXT_CHROME_REMOVED",
+      "attribution": "learningenglish.voanews.com",
+      "acquiredAt": "2026-12-15T13:26:50.014324+00:00",
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "publicationYearBasis": "voa_pubdate",
+      "wordCount": 116
+    },
+    {
+      "id": "VOA-LE-3966541",
+      "title": "Let's Teach English: Introduction",
+      "url": "https://learningenglish.voanews.com/a/lets-teach-english-introduction/3966541.html",
+      "skills": [
+        "language-teaching",
+        "grammar"
+      ],
+      "source": "VOA Learning English",
+      "downloadUrl": "https://learningenglish.voanews.com/a/lets-teach-english-introduction/3966541.html",
+      "filename": "VOA-LE-3966541.html",
+      "textFilename": "VOA-LE-3966541.txt",
+      "sha256": "dc9b01eec58228656707614dae5be39d0221db3b27df3b0674d779604bdecce6",
+      "textSha256": "bd4b9aef3e1bfa3fd1287dd715b15774dd5093335f3858f87e2f6b13f0cf28a6",
+      "bytes": 98516,
+      "publicationYear": 2017,
+      "licenseEvidence": "Learning English texts, MP3s, photos and videos are in the public domain. You are allowed to reprint them for educational and commercial purposes, with credit to learningenglish.voanews.com.",
+      "rightsEvidenceUrl": "https://learningenglish.voanews.com/p/6861.html",
+      "rightsReviewStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "contentQualityStatus": "EXTRACTED_ARTICLE_TEXT_CHROME_REMOVED",
+      "attribution": "learningenglish.voanews.com",
+      "acquiredAt": "2026-12-15T13:26:51.291998+00:00",
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "publicationYearBasis": "voa_pubdate",
+      "wordCount": 937,
+      "partnershipDisclosure": "The VOA page states a collaboration with the University of Oregon American English Institute and the U.S. Department of State. Only this VOA Learning English page was acquired, not the University textbook."
+    },
+    {
+      "id": "VOA-LE-7165568",
+      "title": "Early Literacy: Instructional Classroom Language",
+      "url": "https://learningenglish.voanews.com/a/early-literacy-instructional-classroom-language/7165568.html",
+      "skills": [
+        "reading-comprehension",
+        "language-teaching",
+        "vocabulary"
+      ],
+      "source": "VOA Learning English",
+      "downloadUrl": "https://learningenglish.voanews.com/a/early-literacy-instructional-classroom-language/7165568.html",
+      "filename": "VOA-LE-7165568.html",
+      "textFilename": "VOA-LE-7165568.txt",
+      "sha256": "db74a45c21ff6a29bb57ffdcfedb468cd8b6ecaf072e12f72cb01698664b3b3b",
+      "textSha256": "47ca2c1440caea5b6b69d799186092c7a58daec0ed8eb8222400b02467e7d91a",
+      "bytes": 115401,
+      "publicationYear": 2023,
+      "licenseEvidence": "Learning English texts, MP3s, photos and videos are in the public domain. You are allowed to reprint them for educational and commercial purposes, with credit to learningenglish.voanews.com.",
+      "rightsEvidenceUrl": "https://learningenglish.voanews.com/p/6861.html",
+      "rightsReviewStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "contentQualityStatus": "EXTRACTED_ARTICLE_TEXT_CHROME_REMOVED",
+      "attribution": "learningenglish.voanews.com",
+      "acquiredAt": "2026-12-15T13:26:52.541276+00:00",
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "publicationYearBasis": "voa_pubdate",
+      "wordCount": 1129
+    }
+  ],
+  "excluded": [],
+  "notDownloaded": [
+    {
+      "id": "US_FSI_LANGUAGE_COURSES",
+      "url": "https://www.livelingua.com/project/fsi",
+      "rightsReviewStatus": "NOT_ACCEPTED",
+      "acquisitionStatus": "NOT_DOWNLOADED",
+      "reason": "The registry points at a third-party mirror. No individual file was shown to be a U.S. government work free of publisher additions, so none were downloaded."
+    },
+    {
+      "id": "STATE_DEPARTMENT_AMERICAN_ENGLISH",
+      "url": "https://americanenglish.state.gov/",
+      "rightsReviewStatus": "NOT_ACCEPTED",
+      "acquisitionStatus": "NOT_DOWNLOADED",
+      "reason": "Hosting by a U.S. agency is not a per-document public-domain grant. No individual American English file was cleared, so none were downloaded."
+    }
+  ],
+  "textReextractedAt": "2026-12-15T13:34:56.582235+00:00"
+}

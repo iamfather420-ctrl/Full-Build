@@ -13,6 +13,13 @@ from training_gate import bind_training_optimizer, block_reason_for_gate, fresh_
 DEFAULT_MODEL = "HuggingFaceTB/SmolLM2-135M-Instruct"
 DEFAULT_REVISION = "eba0825ddc7730d24a88685a6c0a078cf919b383"
 RIGHTS_PHRASE = "books in this collection are in the public domain and are free to use and reuse"
+# Title-level evidence must appear in the record. LOC stays unchanged.
+# Gutenberg and VOA are accepted only with their own observed wording.
+RIGHTS_EVIDENCE = {
+    "PUBLIC_DOMAIN_DECLARED_BY_LIBRARY_OF_CONGRESS": RIGHTS_PHRASE,
+    "PUBLIC_DOMAIN_USA_PROJECT_GUTENBERG": "public domain in the usa",
+    "PUBLIC_DOMAIN_US_VOA_LEARNING_ENGLISH": "learning english texts, mp3s, photos and videos are in the public domain",
+}
 
 def file_sha256(path: Path) -> str:
     h = hashlib.sha256()
@@ -33,9 +40,10 @@ def load_records(path: Path) -> tuple[list[dict[str, Any]], str]:
             if row["schema"] != "daisy-plain-text-lm-record/v1": raise RuntimeError(f"BLOCKED: unsupported record schema line {line_no}")
             if not isinstance(row["recordId"], str) or not row["recordId"] or row["recordId"] in ids: raise RuntimeError(f"BLOCKED: duplicate/empty recordId line {line_no}")
             ids.add(row["recordId"])
-            if row["split"] not in {"train","validation"}: raise RuntimeError(f"BLOCKED: invalid split line {line_no}")
-            if row["licenseStatus"] != "PUBLIC_DOMAIN_DECLARED_BY_LIBRARY_OF_CONGRESS" or row["trainingEligible"] is not True: raise RuntimeError(f"BLOCKED: source is not training eligible line {line_no}")
-            if not isinstance(row["rightsEvidence"], str) or RIGHTS_PHRASE not in row["rightsEvidence"].lower(): raise RuntimeError(f"BLOCKED: missing explicit LOC public-domain evidence line {line_no}")
+            if row["split"] not in {"train","validation","test"}: raise RuntimeError(f"BLOCKED: invalid split line {line_no}")
+            expected_rights = RIGHTS_EVIDENCE.get(row["licenseStatus"])
+            if expected_rights is None or row["trainingEligible"] is not True: raise RuntimeError(f"BLOCKED: source is not training eligible line {line_no}")
+            if not isinstance(row["rightsEvidence"], str) or expected_rights not in row["rightsEvidence"].lower(): raise RuntimeError(f"BLOCKED: missing explicit public-domain evidence line {line_no}")
             if not re.fullmatch(r"[a-fA-F0-9]{64}", str(row["sourceSha256"])): raise RuntimeError(f"BLOCKED: invalid source hash line {line_no}")
             if not re.fullmatch(r"[a-fA-F0-9]{64}", str(row["textSha256"])): raise RuntimeError(f"BLOCKED: invalid text hash line {line_no}")
             if not isinstance(row["text"], str) or not row["text"].strip(): raise RuntimeError(f"BLOCKED: empty text line {line_no}")
@@ -44,7 +52,9 @@ def load_records(path: Path) -> tuple[list[dict[str, Any]], str]:
     if not rows or not splits["train"] or not splits["validation"]: raise RuntimeError("BLOCKED: train and validation splits must both be non-empty")
     train_sources = {r["sourceId"] for r in rows if r["split"] == "train"}
     val_sources = {r["sourceId"] for r in rows if r["split"] == "validation"}
-    if train_sources & val_sources: raise RuntimeError("BLOCKED: source leakage between train and validation splits")
+    test_sources = {r["sourceId"] for r in rows if r["split"] == "test"}
+    if train_sources & val_sources or train_sources & test_sources or val_sources & test_sources:
+        raise RuntimeError("BLOCKED: source leakage between train, validation, and test splits")
     return rows, digest
 
 def main() -> int:

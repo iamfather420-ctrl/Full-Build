@@ -25,7 +25,7 @@
       "licenseBasis": "VOA states its own Learning English texts, audio, photos and videos are public domain; attribution requested.",
       "allowCommercialUse": true,
       "attributionRequired": true,
-      "includeOnly": "Original VOA Learning English-produced lessons, transcripts, Everyday Grammar, and Let’s Learn English materials.",
+      "includeOnly": "Original VOA Learning English-produced lessons, transcripts, Everyday Grammar, and Let\u2019s Learn English materials.",
       "exclude": "AP, Reuters, AFP and all other third-party text, images, audio, video, graphics, and embedded assets.",
       "skills": [
         "vocabulary",
@@ -174,8 +174,16 @@
         "English grammar"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "priority": "HIGH",
+      "rightsReviewStatus": "ACCEPTED_USA_PUBLIC_DOMAIN",
+      "sha256": "21595f1f94403d10a6a0f4ec910f27ccc8aba95da89a730bc64029a70161a614",
+      "rdfSha256": "53329e9be35225eef17630d25a16dcd9dd6b909ece81a396a7014b6dde6fb35a",
+      "bytes": 580812,
+      "downloadUrl": "https://www.gutenberg.org/cache/epub/14006/pg14006.txt",
+      "rightsScope": "USA_ONLY",
+      "licenseEvidence": "Public domain in the USA.",
+      "acquiredAt": "2026-12-15T13:25:46.777836+00:00"
     },
     {
       "id": "PG-11615",
@@ -190,8 +198,16 @@
         "English grammar"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "priority": "HIGH",
+      "rightsReviewStatus": "ACCEPTED_USA_PUBLIC_DOMAIN",
+      "sha256": "73dfd2dd5baed7e23eff1612ecd5fbfe5d22b4e9fc6e8960cfc3b6f45fce0df0",
+      "rdfSha256": "ba1a380a5d03d79d0fdd20b105c74b794a578c085b1bd53d327bf0168e9a36f3",
+      "bytes": 6374573,
+      "downloadUrl": "https://www.gutenberg.org/cache/epub/11615/pg11615.txt",
+      "rightsScope": "USA_ONLY",
+      "licenseEvidence": "Public domain in the USA.",
+      "acquiredAt": "2026-12-15T13:25:48.945337+00:00"
     },
     {
       "id": "PG-14070",
@@ -209,8 +225,16 @@
         "exercises"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "priority": "HIGH",
+      "rightsReviewStatus": "ACCEPTED_USA_PUBLIC_DOMAIN",
+      "sha256": "6deaa11776b99dc579e76a20ff77af9847ace885f19f3dd57ee54c9b0b1ff3f1",
+      "rdfSha256": "64fba4fb3b31f592d252d55ea636ae693e9adb94291f2c081893fbadedc9d66c",
+      "bytes": 689323,
+      "downloadUrl": "https://www.gutenberg.org/cache/epub/14070/pg14070.txt",
+      "rightsScope": "USA_ONLY",
+      "licenseEvidence": "Public domain in the USA.",
+      "acquiredAt": "2026-12-15T13:25:50.102299+00:00"
     },
     {
       "id": "PG-22577",
@@ -227,8 +251,16 @@
         "writing"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "priority": "HIGH",
+      "rightsReviewStatus": "ACCEPTED_USA_PUBLIC_DOMAIN",
+      "sha256": "099c07a6909368f0532d96c91e05c62aaf7a6195755e804f3b2ae7e124e4676d",
+      "rdfSha256": "578092e9a92623f2cf0eb003975e9481287b7a53919f53d9fc59d6d77c90456b",
+      "bytes": 423312,
+      "downloadUrl": "https://www.gutenberg.org/cache/epub/22577/pg22577.txt",
+      "rightsScope": "USA_ONLY",
+      "licenseEvidence": "Public domain in the USA.",
+      "acquiredAt": "2026-12-15T13:25:51.230881+00:00"
     },
     {
       "id": "PG-7188",
@@ -245,8 +277,16 @@
         "composition"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "priority": "HIGH",
+      "rightsReviewStatus": "ACCEPTED_USA_PUBLIC_DOMAIN",
+      "sha256": "1f637a294a12007b35dfb17f5e2fe7a2918ddab2e08803126a0d86ba258434a9",
+      "rdfSha256": "0bf39ad8ecaf2b851c5a3a36c947b0973e5002932b2726099f05871e830d1369",
+      "bytes": 711229,
+      "downloadUrl": "https://www.gutenberg.org/cache/epub/7188/pg7188.txt",
+      "rightsScope": "USA_ONLY",
+      "licenseEvidence": "Public domain in the USA.",
+      "acquiredAt": "2026-12-15T13:25:52.384590+00:00"
     },
     {
       "id": "PG-15097",
@@ -265,8 +305,16 @@
         "prosody"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "priority": "HIGH",
+      "rightsReviewStatus": "ACCEPTED_USA_PUBLIC_DOMAIN",
+      "sha256": "f95313de52689e2f4be1711b42c40268b02ef5c93a3a0465af88b499267a2ccc",
+      "rdfSha256": "57f76af52f29f6917e77ab54cf545bd6bbe9452768f8a923ca094f1c0458060c",
+      "bytes": 126765,
+      "downloadUrl": "https://www.gutenberg.org/cache/epub/15097/pg15097.txt",
+      "rightsScope": "USA_ONLY",
+      "licenseEvidence": "Public domain in the USA.",
+      "acquiredAt": "2026-12-15T13:25:53.481157+00:00"
     },
     {
       "id": "PG-30036",
@@ -283,8 +331,16 @@
         "word relations"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "priority": "HIGH",
+      "rightsReviewStatus": "ACCEPTED_USA_PUBLIC_DOMAIN",
+      "sha256": "0768c32f407f8874b71af7e27a4a863863716e62f9e7f8faec5036c5328e65f8",
+      "rdfSha256": "a59f9759ec0e9cafa65afcce05a2cc882348a424eb93a095eb192f4ed0203023",
+      "bytes": 142554,
+      "downloadUrl": "https://www.gutenberg.org/cache/epub/30036/pg30036.txt",
+      "rightsScope": "USA_ONLY",
+      "licenseEvidence": "Public domain in the USA.",
+      "acquiredAt": "2026-12-15T13:25:54.577429+00:00"
     },
     {
       "id": "PG-37134",
@@ -303,8 +359,82 @@
         "report writing"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
+      "acquisitionStatus": "EXCLUDED_BY_CORPUS_POLICY",
+      "priority": "HIGH",
+      "rightsReviewStatus": "NOT_ACQUIRED",
+      "reason": "Explicitly excluded from this corpus. The Elements of Style is not part of the approved seven-book set. The file was not downloaded."
+    },
+    {
+      "id": "VOA-LE-3111026",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Let's Learn English Level 1 Lesson 1: Welcome",
+      "authors": [
+        "Voice of America Learning English"
+      ],
+      "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",
+      "language": "en",
+      "subjects": [
+        "vocabulary",
+        "dialogue",
+        "language-teaching"
+      ],
+      "rightsStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "rightsReviewStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "sha256": "af38ad8b19e2a17c42b688fe35772b2bacdc15665c283546e7bb1304613ce58d",
+      "textSha256": "e90837723d1f1e62cc527eaab4c61f093a86ee06ceb1e2efc9daf2552a5aaab7",
+      "bytes": 133350,
+      "publicationYear": 2019,
+      "acquiredAt": "2026-12-15T13:26:50.014324+00:00",
+      "priority": "ACQUIRED_DOCUMENT"
+    },
+    {
+      "id": "VOA-LE-3966541",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Let's Teach English: Introduction",
+      "authors": [
+        "Voice of America Learning English"
+      ],
+      "url": "https://learningenglish.voanews.com/a/lets-teach-english-introduction/3966541.html",
+      "language": "en",
+      "subjects": [
+        "language-teaching",
+        "grammar"
+      ],
+      "rightsStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "rightsReviewStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "sha256": "dc9b01eec58228656707614dae5be39d0221db3b27df3b0674d779604bdecce6",
+      "textSha256": "bd4b9aef3e1bfa3fd1287dd715b15774dd5093335f3858f87e2f6b13f0cf28a6",
+      "bytes": 98516,
+      "publicationYear": 2017,
+      "acquiredAt": "2026-12-15T13:26:51.291998+00:00",
+      "priority": "ACQUIRED_DOCUMENT",
+      "partnershipDisclosure": "The VOA page states a collaboration with the University of Oregon American English Institute and the U.S. Department of State. Only this VOA Learning English page was acquired, not the University textbook."
+    },
+    {
+      "id": "VOA-LE-7165568",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Early Literacy: Instructional Classroom Language",
+      "authors": [
+        "Voice of America Learning English"
+      ],
+      "url": "https://learningenglish.voanews.com/a/early-literacy-instructional-classroom-language/7165568.html",
+      "language": "en",
+      "subjects": [
+        "reading-comprehension",
+        "language-teaching",
+        "vocabulary"
+      ],
+      "rightsStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "acquisitionStatus": "DOWNLOADED_RIGHTS_NOTICE_PRESENT",
+      "rightsReviewStatus": "ACCEPTED_VOA_OWN_PUBLIC_DOMAIN_TEXT",
+      "sha256": "db74a45c21ff6a29bb57ffdcfedb468cd8b6ecaf072e12f72cb01698664b3b3b",
+      "textSha256": "47ca2c1440caea5b6b69d799186092c7a58daec0ed8eb8222400b02467e7d91a",
+      "bytes": 115401,
+      "publicationYear": 2023,
+      "acquiredAt": "2026-12-15T13:26:52.541276+00:00",
+      "priority": "ACQUIRED_DOCUMENT"
     }
   ]
 }

@@ -1,0 +1,28 @@
+{
+  "validatedAt": "2026-12-15T13:35:28.706470+00:00",
+  "status": "PASS",
+  "records": 1841,
+  "documents": 10,
+  "corpusSha256": "fadd2398ad328801eb143eecaf237721b489b5fba048ad9cd39536c460e9f06d",
+  "splits": {
+    "train": [
+      "PG-11615",
+      "PG-14006",
+      "PG-14070",
+      "PG-22577",
+      "PG-7188",
+      "VOA-LE-3111026",
+      "VOA-LE-3966541",
+      "VOA-LE-7165568"
+    ],
+    "test": [
+      "PG-15097"
+    ],
+    "validation": [
+      "PG-30036"
+    ]
+  },
+  "checkpointsWritten": 0,
+  "checkpointPathsInspected": 0,
+  "trainingRunStarted": false
+}

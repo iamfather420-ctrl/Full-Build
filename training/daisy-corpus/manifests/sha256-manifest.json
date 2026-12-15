@@ -1,0 +1,202 @@
+{
+  "corpus": "DAISY_OPEN_LANGUAGE_CORPUS",
+  "createdAt": "2026-12-15T13:36:25.309828+00:00",
+  "fileCount": 39,
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 6093,
+      "sha256": "83cef8954f9ffb7f33b61c538f6049a3d7eb40959f9af5d0cf9e210185efae6a"
+    },
+    {
+      "path": "acquire_gutenberg.py",
+      "bytes": 7646,
+      "sha256": "cec591606566465074f51f4ff4cfce21535d75c36373f53d6f77430516dc1a33"
+    },
+    {
+      "path": "acquire_supplement.py",
+      "bytes": 11172,
+      "sha256": "1915502f4ca0a1626da0120919ef3fde8c19121889c97ca5540c17f55def7734"
+    },
+    {
+      "path": "build_corpus.py",
+      "bytes": 14030,
+      "sha256": "05f6f568fa969251c37a2a0be77fb81220de57024752a5774f24865684eba42a"
+    },
+    {
+      "path": "cleaned/segments.jsonl",
+      "bytes": 9883765,
+      "sha256": "f5b1cf2e974af0a2a9b193f7a8c70281bd67a083fa47c7fd051c3e87e6c3fcd9"
+    },
+    {
+      "path": "datasets/language-model-corpus.jsonl",
+      "bytes": 10073635,
+      "sha256": "fadd2398ad328801eb143eecaf237721b489b5fba048ad9cd39536c460e9f06d"
+    },
+    {
+      "path": "datasets/test.jsonl",
+      "bytes": 114358,
+      "sha256": "38e7887477e2787b7371da1fb1b5c217d3fc3c99b698628a5bd3c1127a409815"
+    },
+    {
+      "path": "datasets/train.jsonl",
+      "bytes": 9831173,
+      "sha256": "9bd2f6b887ca555981417a820e4a20a3666b4d8e285013c9e90ccf17fcc42eac"
+    },
+    {
+      "path": "datasets/validation.jsonl",
+      "bytes": 128104,
+      "sha256": "0081af309c6933dad7374887e84fdbd0e49bc1b2573ce3279f498ed0f5e7c6ea"
+    },
+    {
+      "path": "manifests/corpus-build.json",
+      "bytes": 5061,
+      "sha256": "d8f7bec79864d5ca177fa1cb03d770556b7a376480fb927811781026dbb048f4"
+    },
+    {
+      "path": "manifests/gutenberg-acquisition.json",
+      "bytes": 10333,
+      "sha256": "164291f946f098ee0c05d8bbdeb85ec80c8803fc8dd557780e93c8e2dd210ec4"
+    },
+    {
+      "path": "manifests/provenance.json",
+      "bytes": 6126,
+      "sha256": "a8e9ae1d663e01884a964dd3ab6ebb7beac2257d74aa14ceed565b1c1a2d1342"
+    },
+    {
+      "path": "manifests/validation-receipt.json",
+      "bytes": 573,
+      "sha256": "55fc68a22313af094c0a01dfce84f9238d3ab44a37895f36479887d961248062"
+    },
+    {
+      "path": "manifests/voa-acquisition.json",
+      "bytes": 5818,
+      "sha256": "911b4baa71e5f99a7b1692263d355b02460cbd3e9d5f966aec5e61179147a6ec"
+    },
+    {
+      "path": "raw/gutenberg/PG-11615.rdf",
+      "bytes": 16713,
+      "sha256": "ba1a380a5d03d79d0fdd20b105c74b794a578c085b1bd53d327bf0168e9a36f3"
+    },
+    {
+      "path": "raw/gutenberg/PG-11615.txt",
+      "bytes": 6374573,
+      "sha256": "73dfd2dd5baed7e23eff1612ecd5fbfe5d22b4e9fc6e8960cfc3b6f45fce0df0"
+    },
+    {
+      "path": "raw/gutenberg/PG-14006.rdf",
+      "bytes": 17094,
+      "sha256": "53329e9be35225eef17630d25a16dcd9dd6b909ece81a396a7014b6dde6fb35a"
+    },
+    {
+      "path": "raw/gutenberg/PG-14006.txt",
+      "bytes": 580812,
+      "sha256": "21595f1f94403d10a6a0f4ec910f27ccc8aba95da89a730bc64029a70161a614"
+    },
+    {
+      "path": "raw/gutenberg/PG-14070.rdf",
+      "bytes": 16095,
+      "sha256": "64fba4fb3b31f592d252d55ea636ae693e9adb94291f2c081893fbadedc9d66c"
+    },
+    {
+      "path": "raw/gutenberg/PG-14070.txt",
+      "bytes": 689323,
+      "sha256": "6deaa11776b99dc579e76a20ff77af9847ace885f19f3dd57ee54c9b0b1ff3f1"
+    },
+    {
+      "path": "raw/gutenberg/PG-15097.rdf",
+      "bytes": 21647,
+      "sha256": "57f76af52f29f6917e77ab54cf545bd6bbe9452768f8a923ca094f1c0458060c"
+    },
+    {
+      "path": "raw/gutenberg/PG-15097.txt",
+      "bytes": 126765,
+      "sha256": "f95313de52689e2f4be1711b42c40268b02ef5c93a3a0465af88b499267a2ccc"
+    },
+    {
+      "path": "raw/gutenberg/PG-22577.rdf",
+      "bytes": 19706,
+      "sha256": "578092e9a92623f2cf0eb003975e9481287b7a53919f53d9fc59d6d77c90456b"
+    },
+    {
+      "path": "raw/gutenberg/PG-22577.txt",
+      "bytes": 423312,
+      "sha256": "099c07a6909368f0532d96c91e05c62aaf7a6195755e804f3b2ae7e124e4676d"
+    },
+    {
+      "path": "raw/gutenberg/PG-30036.rdf",
+      "bytes": 21438,
+      "sha256": "a59f9759ec0e9cafa65afcce05a2cc882348a424eb93a095eb192f4ed0203023"
+    },
+    {
+      "path": "raw/gutenberg/PG-30036.txt",
+      "bytes": 142554,
+      "sha256": "0768c32f407f8874b71af7e27a4a863863716e62f9e7f8faec5036c5328e65f8"
+    },
+    {
+      "path": "raw/gutenberg/PG-7188.rdf",
+      "bytes": 17737,
+      "sha256": "0bf39ad8ecaf2b851c5a3a36c947b0973e5002932b2726099f05871e830d1369"
+    },
+    {
+      "path": "raw/gutenberg/PG-7188.txt",
+      "bytes": 711229,
+      "sha256": "1f637a294a12007b35dfb17f5e2fe7a2918ddab2e08803126a0d86ba258434a9"
+    },
+    {
+      "path": "raw/voa/VOA-LE-3111026.html",
+      "bytes": 133350,
+      "sha256": "af38ad8b19e2a17c42b688fe35772b2bacdc15665c283546e7bb1304613ce58d"
+    },
+    {
+      "path": "raw/voa/VOA-LE-3111026.txt",
+      "bytes": 636,
+      "sha256": "1992f1b70a9bf0c56b46766e61713b0685d303f20cfa774fe3f89971f5df0cfa"
+    },
+    {
+      "path": "raw/voa/VOA-LE-3966541.html",
+      "bytes": 98516,
+      "sha256": "dc9b01eec58228656707614dae5be39d0221db3b27df3b0674d779604bdecce6"
+    },
+    {
+      "path": "raw/voa/VOA-LE-3966541.txt",
+      "bytes": 5644,
+      "sha256": "8fa34fbda0067447907dade2adcb32b1ca0f0f762242be2b42acbffb64cabf96"
+    },
+    {
+      "path": "raw/voa/VOA-LE-7165568.html",
+      "bytes": 115401,
+      "sha256": "db74a45c21ff6a29bb57ffdcfedb468cd8b6ecaf072e12f72cb01698664b3b3b"
+    },
+    {
+      "path": "raw/voa/VOA-LE-7165568.txt",
+      "bytes": 6890,
+      "sha256": "5e843c41e6d87273cfc589000ad6e0cf65d6a29b2b6327818e0105822814878e"
+    },
+    {
+      "path": "raw/voa/voa-rights-6861.html",
+      "bytes": 38687,
+      "sha256": "26dfa0d876ee5a563adb64fb1fdc3216d60a8b57e53b21e37501f0af763b20d2"
+    },
+    {
+      "path": "reports/ACQUISITION_REPORT.md",
+      "bytes": 7461,
+      "sha256": "5a875161f26697c01340d512ef02b7f1a45d79cd02bdc39620e01e1325c98335"
+    },
+    {
+      "path": "sources.json",
+      "bytes": 17818,
+      "sha256": "316639ab034066c7e358f99078b76ea7e192fbe732265bf62af14c213ce3788f"
+    },
+    {
+      "path": "validate_corpus.py",
+      "bytes": 5044,
+      "sha256": "a7320c8af228f0b952403dbfcf860b06221cf24f07a70e81b160cd760c27be4c"
+    },
+    {
+      "path": "validate_sources.py",
+      "bytes": 3427,
+      "sha256": "2a8f831c0523add79eb120fdce766cbae0c67b1d313382884403b375d2b9f4e7"
+    }
+  ]
+}

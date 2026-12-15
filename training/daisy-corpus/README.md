@@ -1,6 +1,6 @@
 # Daisy Open Language Corpus
 
-This directory establishes the source-controlled acquisition and review process for Daisy's language-learning corpus. It does **not** claim that source books have already been downloaded or that model weights have been trained.
+This directory is the source-controlled acquisition record for Daisy's language-learning corpus. The seven approved Project Gutenberg grammars and three VOA Learning English lessons have been downloaded, hashed, and segmented. Model weights have not been trained from this corpus.
 
 ## Acquisition principles
 
@@ -33,30 +33,28 @@ Recommended skill tags: vocabulary, morphology, syntax, grammar, punctuation, re
 
 ## Data boundaries
 
-- Raw documents belong in a separately managed corpus store, not Git history.
-- Do not commit copyrighted book text or large downloaded corpora to this repository.
-- Commit only manifests, scripts, source hashes, review decisions, and small non-infringing test fixtures.
-- A source document is not training-eligible until its exact license and components are reviewed.
+- Raw public-domain files acquired by this batch are committed with their SHA-256 manifests. Do not commit copyrighted text, unclear-rights text, or a later bulk download that has not passed the same document-level review.
+- A source family is not blanket-approved because one of its documents was downloaded.
 - A derived example is not training-eligible until its evidence references resolve and a reviewer approves its content and split.
 - Keep train and validation sources disjoint where practical; do not split near-duplicate passages across them.
 
 ## Next execution gate
 
-The source registry and policy must be reviewed, then an acquisition worker with network access can fetch only the approved source subsets. The worker must write a manifest and hashes before any extraction. The existing trainer's required JSONL records are a later supervised fine-tuning stage; this acquisition stage must not fabricate those records.
+`python3 training/daisy-corpus/validate_sources.py` checks the registry and does not grant blanket clearance. `python3 training/daisy-corpus/validate_corpus.py` loads the built JSONL through the existing trainer loader and does not start training. `python3 training/daisy-smollm2/train_text.py` remains blocked by the Library of Congress learning gate until that gate is separately authorized for this dataset. Do not point the trainer at this corpus and describe the refusal as a completed training run.
 
-## First identified book set
+## Acquired book set
 
-Eight Project Gutenberg titles have been identified for the first acquisition batch. Project Gutenberg currently marks each of these individual works as public domain in the USA. That is a title-level source declaration, not a worldwide rights determination; retain the Project Gutenberg notice with each acquired copy.
+Seven Project Gutenberg titles were acquired. PG-37134, The Elements of Style, was excluded and was not downloaded. Counts, hashes, and the trainer command are in [reports/ACQUISITION_REPORT.md](./reports/ACQUISITION_REPORT.md).
 
-| Work | Main language skills | Status |
-|---|---|---|
-| [An English Grammar](https://www.gutenberg.org/ebooks/14006) — Baskervill & Sewell | grammar, syntax, parts of speech | identified; not downloaded |
-| [The Grammar of English Grammars](https://www.gutenberg.org/ebooks/11615) — Goold Brown | grammar, usage, teaching | identified; not downloaded |
-| [English Grammar in Familiar Lectures](https://www.gutenberg.org/ebooks/14070) — Samuel Kirkham | grammar, punctuation, parsing, exercises | identified; not downloaded |
-| [Practical Grammar and Composition](https://www.gutenberg.org/ebooks/22577) — Thomas Wood | grammar, composition, writing | identified; not downloaded |
-| [Higher Lessons in English](https://www.gutenberg.org/ebooks/7188) — Reed & Kellogg | grammar, composition, sentence structure | identified; not downloaded |
-| [A Grammar of the English Tongue](https://www.gutenberg.org/ebooks/15097) — Samuel Johnson | orthography, etymology, syntax, prosody | identified; not downloaded |
-| [Word Study and English Grammar](https://www.gutenberg.org/ebooks/30036) — Frederick W. Hamilton | vocabulary, word relations, grammar | identified; not downloaded |
-| [The Elements of Style](https://www.gutenberg.org/ebooks/37134) — William Strunk | rhetoric, style, composition, usage | identified; not downloaded |
+| Work | Status |
+|---|---|
+| [An English Grammar](https://www.gutenberg.org/ebooks/14006) — Baskervill & Sewell | downloaded; USA public-domain RDF checked |
+| [The Grammar of English Grammars](https://www.gutenberg.org/ebooks/11615) — Goold Brown | downloaded; USA public-domain RDF checked |
+| [English Grammar in Familiar Lectures](https://www.gutenberg.org/ebooks/14070) — Samuel Kirkham | downloaded; USA public-domain RDF checked |
+| [Practical Grammar and Composition](https://www.gutenberg.org/ebooks/22577) — Thomas Wood | downloaded; USA public-domain RDF checked; imprint year not printed |
+| [Higher Lessons in English](https://www.gutenberg.org/ebooks/7188) — Reed & Kellogg | downloaded; USA public-domain RDF checked |
+| [A Grammar of the English Tongue](https://www.gutenberg.org/ebooks/15097) — Samuel Johnson | downloaded; USA public-domain RDF checked |
+| [Word Study and English Grammar](https://www.gutenberg.org/ebooks/30036) — Frederick W. Hamilton | downloaded; USA public-domain RDF checked |
+| [The Elements of Style](https://www.gutenberg.org/ebooks/37134) — William Strunk | excluded by corpus policy; not downloaded |
 
-The machine-readable work records, source IDs, subject tags, and acquisition states are in `sources.json`. The acquisition worker must download from the canonical source, preserve the license notice, calculate SHA-256, and update each status only after the bytes and metadata have been checked.
+The machine-readable work records, source IDs, and acquisition states are in `sources.json`. Project Gutenberg remains `DOCUMENT_LEVEL_REVIEW_REQUIRED`. Downloading these seven titles did not grant a blanket clearance for other Gutenberg works.

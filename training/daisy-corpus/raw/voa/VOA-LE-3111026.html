@@ -1,0 +1,2091 @@
+
+<!DOCTYPE html>
+<html lang="en" dir="ltr" class="no-js">
+<head>
+        <link rel="stylesheet" href="/Content/responsive/VOA/en-US-LEARN/VOA-en-US-LEARN.css?&amp;av=0.0.0.0&amp;cb=325">
+<script src="https://tags.voanews.com/voa-pangea/prod/utag.sync.js"></script><script type='text/javascript' src='https://www.youtube.com/iframe_api' async></script>    <script type="text/javascript">
+        //a general 'js' detection, must be on top level in <head>, due to CSS performance
+        document.documentElement.className = "js";
+        var cacheBuster = "325";
+        var appBaseUrl = "/";
+        var imgEnhancerBreakpoints = [0, 144, 256, 408, 650, 1023, 1597];
+        var isLoggingEnabled = false;
+        var isPreviewPage = false;
+        var isLivePreviewPage = false;
+        var isForPdf = false;
+
+                var vjsLocalization = {
+                        "Play Video": "play",
+                        "Play": "play",
+                        "Pause": "pause",
+                        "Current Time": "",
+                        "Duration": "",
+                        "Remaining Time": "",
+                        "Mute": "volume",
+                        "Unmute": "volume",
+                        "LIVE": "Live",
+                        "Quality": "source switch"
+                };
+            
+        if (!isPreviewPage) {
+            window.RFE = window.RFE || {};
+            window.RFE.cacheEnabledByParam = window.location.href.indexOf('nocache=1') === -1;
+
+            const url = new URL(window.location.href);
+            const params = new URLSearchParams(url.search);
+
+            // Remove the 'nocache' parameter
+            params.delete('nocache');
+
+            // Update the URL without the 'nocache' parameter
+            url.search = params.toString();
+            window.history.replaceState(null, '', url.toString());
+        } else if (!isForPdf) {
+            window.addEventListener('load', function() {
+                const links = window.document.links;
+                for (let i = 0; i < links.length; i++) {
+                    links[i].href = '#';
+                    links[i].target = '_self';
+                }
+             })
+        }
+
+        // Iframe & Embed detection
+        var embedProperties = {};
+
+        try {
+            // Reliable way to check if we are in an iframe.
+            var isIframe = window.self !== window.top;
+            embedProperties.is_iframe = isIframe;
+
+            if (!isIframe) {
+                embedProperties.embed_context = "main";
+            } else {
+                // We are in an iframe. Let's try to access the parent.
+                // This access will only fail with strict cross-origin (without document.domain).
+                var parentLocation = window.top.location;
+
+                // The access succeeded. Now we explicitly compare the hostname.
+                if (window.location.hostname === parentLocation.hostname) {
+                    embedProperties.embed_context = "embed_self";
+                } else {
+                    // Hostname is different (e.g. different subdomain with document.domain)
+                    embedProperties.embed_context = "embed_cross";
+                }
+
+                // Since the access works, we can safely get the details.
+                embedProperties.url_parent = parentLocation.href;
+                embedProperties.title_parent = window.top.document.title;
+            }
+        } catch (err) {
+            // We are in an iframe, and an error occurred, probably due to cross-origin restrictions.
+            embedProperties.is_iframe = true;
+            embedProperties.embed_context = "embed_cross";
+
+            // We cannot access the properties of window.top.
+            // `document.referrer` can sometimes provide the URL of the parent page.
+            // It is not 100% reliable, but it is the best we can do in this situation.
+            embedProperties.url_parent = document.referrer || null;
+            embedProperties.title_parent = null; // We can't get to the title in a cross-origin scenario.
+        }
+
+var pwaEnabled = false;        var swCacheDisabled;
+    </script>
+    <meta charset="utf-8" />
+
+            <title>Lesson 1: Welcome!</title>
+            <meta name="description" content="Let&#x27;s Learn English is a 52-lesson course for beginning English learners. This week, Anna moves to Washington, DC. She meets Pete at her new apartment." />
+                <meta name="keywords" content="Let's Learn English - Level 1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+
+<meta name="robots" content="max-image-preview:large"><meta property="fb:pages" content="103481483020802" />
+<meta name="msvalidate.01" content="3286EE554B6F672A6F2E608C02343C0E" />
+        <link href="https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html" rel="canonical" />
+
+        <meta name="apple-mobile-web-app-title" content="VOA" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+            <meta name="apple-itunes-app" content="app-id=632618796, app-argument=//3111026.ltr" />
+<meta content="Lesson 1: Welcome!" property="og:title"></meta>
+<meta content="Let&#x27;s Learn English is a 52-lesson course for beginning English learners. This week, Anna moves to Washington, DC. She meets Pete at her new apartment." property="og:description"></meta>
+<meta content="article" property="og:type"></meta>
+<meta content="https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html" property="og:url"></meta>
+<meta content="Voice of America" property="og:site_name"></meta>
+<meta content="https://www.facebook.com/voalearningenglish" property="article:publisher"></meta>
+<meta content="https://gdb.voanews.com/1e57f8a7-bd44-47a3-9a67-e2527c65ff93_w1200_h630.jpg" property="og:image"></meta>
+<meta content="1200" property="og:image:width"></meta>
+<meta content="630" property="og:image:height"></meta>
+<meta content="294526303993468" property="fb:app_id"></meta>
+<meta content="summary_large_image" name="twitter:card"></meta>
+<meta content="@VOALearnEnglish" name="twitter:site"></meta>
+<meta content="https://gdb.voanews.com/1e57f8a7-bd44-47a3-9a67-e2527c65ff93_w1200_h630.jpg" name="twitter:image"></meta>
+<meta content="Lesson 1: Welcome!" name="twitter:title"></meta>
+<meta content="Let&#x27;s Learn English is a 52-lesson course for beginning English learners. This week, Anna moves to Washington, DC. She meets Pete at her new apartment." name="twitter:description"></meta>
+                    <link rel="amphtml" href="https://learningenglish.voanews.com/amp/lets-learn-english-lesson-one/3111026.html" />
+<script type="application/ld+json">{"articleSection":"Let\u0026#39;s Learn English - Level 1","isAccessibleForFree":true,"headline":"Lesson 1: Welcome!","inLanguage":"en-US-LEARN","keywords":"Let\u0027s Learn English - Level 1","author":{"@type":"Person","name":"VOA Learning English"},"datePublished":"2019-09-10 00:01:11Z","dateModified":"2022-04-20 14:46:43Z","publisher":{"logo":{"width":512,"height":220,"@type":"ImageObject","url":"https://learningenglish.voanews.com/Content/responsive/VOA/en-US-LEARN/img/logo.png"},"@type":"NewsMediaOrganization","url":"https://learningenglish.voanews.com","sameAs":["https://www.facebook.com/voalearningenglish","https://twitter.com/VOALearnEnglish","https://www.youtube.com/voalearningenglish","https://www.instagram.com/voalearningenglish/"],"name":"VOA - Voice of America English News","alternateName":""},"@context":"https://schema.org","@type":"NewsArticle","mainEntityOfPage":"https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html","url":"https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html","description":"Let\u0027s Learn English is a 52-lesson course for beginning English learners. This week, Anna moves to Washington, DC. She meets Pete at her new apartment.","image":{"width":1200,"height":675,"@type":"ImageObject","url":"https://gdb.voanews.com/1e57f8a7-bd44-47a3-9a67-e2527c65ff93_w1200_r1.jpg"},"name":"Lesson 1: Welcome!"}</script>    <script src="/Scripts/responsive/infographics.bundle.min.js?&amp;av=0.0.0.0&amp;cb=325"></script>
+        <script src="/Scripts/responsive/dollardom.min.js?&amp;av=0.0.0.0&amp;cb=325"></script>
+        <script src="/Scripts/responsive/modules/commons.js?&amp;av=0.0.0.0&amp;cb=325"></script>
+        <script src="/Scripts/responsive/modules/app_code.js?&amp;av=0.0.0.0&amp;cb=325"></script>
+
+        <link rel="icon" type="image/svg+xml" href="/Content/responsive/VOA/img/webApp/favicon.svg" />
+        <link rel="alternate icon" href="/Content/responsive/VOA/img/webApp/favicon.ico" />
+        <link rel="apple-touch-icon" sizes="152x152" href="/Content/responsive/VOA/img/webApp/ico-152x152.png" />
+        <link rel="apple-touch-icon" sizes="144x144" href="/Content/responsive/VOA/img/webApp/ico-144x144.png" />
+        <link rel="apple-touch-icon" sizes="114x114" href="/Content/responsive/VOA/img/webApp/ico-114x114.png" />
+        <link rel="apple-touch-icon" sizes="72x72" href="/Content/responsive/VOA/img/webApp/ico-72x72.png" />
+        <link rel="apple-touch-icon-precomposed" href="/Content/responsive/VOA/img/webApp/ico-57x57.png" />
+        <link rel="icon" sizes="192x192" href="/Content/responsive/VOA/img/webApp/ico-192x192.png" />
+        <link rel="icon" sizes="128x128" href="/Content/responsive/VOA/img/webApp/ico-128x128.png" />
+        <meta name="msapplication-TileColor" content="#ffffff" />
+        <meta name="msapplication-TileImage" content="/Content/responsive/VOA/img/webApp/ico-144x144.png" />
+    <link rel="alternate" type="application/rss+xml" title="VOA - Top Stories [RSS]" href="/api/" />
+    <link rel="sitemap" type="application/rss+xml" href="/sitemap.xml" />
+    
+    
+
+
+
+        <script type="text/javascript">
+            var analyticsData = Object.assign(embedProperties, {url:"https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",property_id:"473",article_uid:"3111026",page_title:"lesson 1: welcome!",page_type:"article",content_type:"article",subcontent_type:"article",last_modified:"2022-04-20 14:46:43Z",pub_datetime:"2019-09-10 00:01:11Z",pub_year:"2019",pub_month:"09",pub_day:"10",pub_hour:"00",pub_weekday:"tuesday",section:"let's learn english - level 1",english_section:"lets-learn-english-level-1",byline:"not set",categories:"lets-learn-english-level-1",domain:"learningenglish.voanews.com",language:"english",language_service:"voa learning english",platform:"web",copied:"no",copied_article:"not set",copied_title:"not set",runs_js:"yes",cms_release:"8.50.0.0.325",enviro_type:"prod",slug:"lets-learn-english-lesson-one",entity:"voa",short_language_service:"learn",platform_short:"w",page_name:"lesson 1: welcome!"});
+            // Push Analytics data as GTM message (without "event" attribute and before GTM initialization)
+            window.dataLayer = window.dataLayer || [];
+            window.dataLayer.push(analyticsData);
+        </script>
+        <script type="text/javascript" data-cookiecategory="analytics">
+
+            var gtmEventObject = {event: 'page_meta_ready'};window.dataLayer = window.dataLayer || [];window.dataLayer.push(gtmEventObject);
+            var renderGtm = "true";
+            if (renderGtm === "true") {
+                (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='//www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-N8MP7P');
+            }
+        </script>
+</head>
+<body class=" nav-no-loaded cc_theme pg-article pg-article--single-column print-lay-article use-sticky-share nojs-images ">
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-N8MP7P" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>        <script type="text/javascript" data-cookiecategory="analytics">
+
+            var gtmEventObject = {event: 'page_meta_ready'};window.dataLayer = window.dataLayer || [];window.dataLayer.push(gtmEventObject);
+
+            var renderGtm = "true";
+            if (renderGtm === "true") {
+                (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='//www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-N8MP7P');
+            }
+
+        </script>
+        <!--Analytics tag js version start-->
+            <script type="text/javascript" data-cookiecategory="analytics">
+                var utag_data = Object.assign({}, analyticsData, {pub_year:"2019",pub_month:"09",pub_day:"10",pub_hour:"00",pub_weekday:"tuesday"});
+if(typeof(TealiumTagFrom)==='function' && typeof(TealiumTagSearchKeyword)==='function') {
+var utag_from=TealiumTagFrom();var utag_searchKeyword=TealiumTagSearchKeyword();
+if(utag_searchKeyword!=null && utag_searchKeyword!=='' && utag_data["search_keyword"]==null) utag_data["search_keyword"]=utag_searchKeyword;if(utag_from!=null && utag_from!=='') utag_data["from"]=TealiumTagFrom();}
+                if(window.top!== window.self&&utag_data.page_type==="snippet"){utag_data.page_type = 'iframe';}
+                try{if(window.top!==window.self&&window.self.location.hostname===window.top.location.hostname){utag_data.platform = 'self-embed';utag_data.platform_short = 'se';}}catch(e){if(window.top!==window.self&&window.self.location.search.includes("platformType=self-embed")){utag_data.platform = 'cross-promo';utag_data.platform_short = 'cp';}}
+                (function(a,b,c,d){    a="https://tags.voanews.com/voa-pangea/prod/utag.js";    b=document;c="script";d=b.createElement(c);d.src=a;d.type="text/java"+c;d.async=true;    a=b.getElementsByTagName(c)[0];a.parentNode.insertBefore(d,a);    })();
+            </script>
+            <!--Analytics tag js version end-->
+<!-- Analytics tag management NoScript -->
+<noscript>
+<img style="position: absolute; border: none;" src="https://ssc.voanews.com/b/ss/bbgprod,bbgentityvoa/1/G.4--NS/751064698?pageName=voa%3alearn%3aw%3aarticle%3alesson%201%3a%20welcome%21&amp;c6=lesson%201%3a%20welcome%21&amp;v36=8.50.0.0.325&amp;v6=D=c6&amp;g=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;c1=D=g&amp;v1=D=g&amp;events=event1,event52&amp;c16=voa%20learning%20english&amp;v16=D=c16&amp;c5=lets-learn-english-level-1&amp;v5=D=c5&amp;ch=let%27s%20learn%20english%20-%20level%201&amp;c15=english&amp;v15=D=c15&amp;c4=article&amp;v4=D=c4&amp;c14=3111026&amp;v14=D=c14&amp;v20=no&amp;c17=web&amp;v17=D=c17&amp;mcorgid=518abc7455e462b97f000101%40adobeorg&amp;server=learningenglish.voanews.com&amp;pageType=D=c4&amp;ns=bbg&amp;v29=D=server&amp;v25=voa&amp;v30=473&amp;v105=D=User-Agent " alt="analytics" width="1" height="1" /></noscript>
+<!-- End of Analytics tag management NoScript -->
+
+
+        <!--*** Accessibility links - For ScreenReaders only ***-->
+        <nav class="sr-only" aria-label="Accessibility links">
+            <ul>
+                <li><a href="#content" data-disable-smooth-scroll="1">Skip to main content</a></li>
+                <li><a href="#navigation" data-disable-smooth-scroll="1">Skip to main Navigation</a></li>
+                <li><a href="#txtHeaderSearch" data-disable-smooth-scroll="1">Skip to Search</a></li>
+            </ul>
+        </nav>
+
+
+
+
+
+<div dir="ltr">
+    <div id="page">
+            <aside>
+
+<div class="c-lightbox overlay-modal">
+    <div class="c-lightbox__intro">
+        <p class="c-lightbox__intro-title"></p>
+        <button class="btn btn--rounded c-lightbox__btn c-lightbox__intro-next" title="Next">
+            <span class="ico ico--rounded ico-chevron-right"></span>
+            <span class="sr-only">Next</span>
+        </button>
+    </div>
+    <div class="c-lightbox__nav">
+        <button class="btn btn--rounded c-lightbox__btn c-lightbox__btn--close" title="Close">
+            <span class="ico ico--rounded ico-close"></span>
+            <span class="sr-only">Close</span>
+        </button>
+        <button class="btn btn--rounded c-lightbox__btn c-lightbox__btn--prev" title="Previous">
+            <span class="ico ico--rounded ico-chevron-left"></span>
+            <span class="sr-only">Previous</span>
+        </button>
+        <button class="btn btn--rounded c-lightbox__btn c-lightbox__btn--next" title="Next">
+            <span class="ico ico--rounded ico-chevron-right"></span>
+            <span class="sr-only">Next</span>
+        </button>
+    </div>
+    <div class="c-lightbox__content-wrap">
+        <figure class="c-lightbox__content">
+            <span class="c-spinner c-spinner--lightbox">
+                <img src="/Content/responsive/img/player-spinner.png"
+                     alt="please wait"
+                     title="please wait" />
+            </span>
+            <div class="c-lightbox__img">
+                <div class="thumb">
+                    <img src="" alt="" />
+                </div>
+            </div>
+            <figcaption>
+                <div class="c-lightbox__info c-lightbox__info--foot">
+                    <span class="c-lightbox__counter"></span>
+                    <span class="caption c-lightbox__caption"></span>
+                </div>
+            </figcaption>
+        </figure>
+    </div>
+    <div class="hidden">
+        <div class="content-advisory__box content-advisory__box--lightbox">
+            <span class="content-advisory__box-text">This image contains sensitive content which some people may find offensive or disturbing.</span>
+            <button class="btn btn--transparent content-advisory__box-btn m-t-md" value="text" type="button">
+                <span class="btn__text">
+                    Click to reveal
+                </span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="print-dialogue">
+    <div class="container">
+        <p class="print-dialogue__title section-head">Print Options:</p>
+        <div class="print-dialogue__opts">
+            <ul class="print-dialogue__opt-group">
+                <li class="form__group form__group--checkbox">
+                    <input class="form__check " id="checkboxImages" name="checkboxImages" type="checkbox" checked="checked" />
+                    <label for="checkboxImages" class="form__label m-t-md">Images</label>
+                </li>
+                <li class="form__group form__group--checkbox">
+                    <input class="form__check " id="checkboxMultimedia" name="checkboxMultimedia" type="checkbox" checked="checked" />
+                    <label for="checkboxMultimedia" class="form__label m-t-md">Multimedia</label>
+                </li>
+            </ul>
+            <ul class="print-dialogue__opt-group">
+                <li class="form__group form__group--checkbox">
+                    <input class="form__check " id="checkboxEmbedded" name="checkboxEmbedded" type="checkbox" checked="checked" />
+                    <label for="checkboxEmbedded" class="form__label m-t-md">Embedded Content</label>
+                </li>
+                <li class="hidden">
+                    <input class="form__check " id="checkboxComments" name="checkboxComments" type="checkbox" />
+                    <label for="checkboxComments" class="form__label m-t-md">Comments</label>
+                </li>
+            </ul>
+        </div>
+        <div class="print-dialogue__buttons">
+            <button class="btn  btn--secondary close-button" type="button" title="Cancel">
+                <span class="btn__text ">Cancel</span>
+            </button>
+            <button class="btn  btn-cust-print m-l-sm" type="button" title="Print">
+                <span class="btn__text ">Print</span>
+            </button>
+        </div>
+    </div>
+</div>                
+<div class="ctc-message pos-fix">
+    <div class="ctc-message__inner">Link has been copied to clipboard</div>
+</div>
+            </aside>
+
+
+<div class="hdr-20">
+    <div class="hdr-20__inner">
+        <div class="hdr-20__max pos-rel">
+            <div class="hdr-20__side hdr-20__side--primary d-flex">
+                <label data-for="main-menu-ctrl" data-switcher-trigger="true" data-switch-target="main-menu-ctrl" class="burger hdr-trigger pos-rel trans-trigger" data-trans-evt="click" data-trans-id="menu">
+                    <span class="ico ico-close hdr-trigger__ico hdr-trigger__ico--close burger__ico burger__ico--close"></span>
+                    <span class="ico ico-menu hdr-trigger__ico hdr-trigger__ico--open burger__ico burger__ico--open"></span>
+                </label>
+                <div class="menu-pnl pos-fix trans-target" data-switch-target="main-menu-ctrl" data-trans-id="menu">
+                    <div class="menu-pnl__inner">
+                        <nav class="main-nav menu-pnl__item menu-pnl__item--first">
+                            <ul class="main-nav__list accordeon" data-analytics-tales="false" data-promo-name="link" data-location-name="nav,secnav">
+                                
+
+        <li class="main-nav__item">
+            <a class="main-nav__item-name main-nav__item-name--link" href="/p/5373.html" title="About Learning English" data-item-name="about-us-responsive" >About Learning English</a>
+        </li>
+
+        <li class="main-nav__item">
+            <a class="main-nav__item-name main-nav__item-name--link" href="/p/5609.html" title="Beginning Level" data-item-name="beginning-level" >Beginning Level</a>
+        </li>
+
+        <li class="main-nav__item">
+            <a class="main-nav__item-name main-nav__item-name--link" href="/p/5610.html" title="Intermediate Level" data-item-name="intermaediate-level" >Intermediate Level</a>
+        </li>
+
+        <li class="main-nav__item">
+            <a class="main-nav__item-name main-nav__item-name--link" href="/p/5611.html" title="Advanced Level" data-item-name="advanced-level" >Advanced Level</a>
+        </li>
+
+        <li class="main-nav__item">
+            <a class="main-nav__item-name main-nav__item-name--link" href="https://learningenglish.voanews.com/p/6353.html" title="US History"  >US History</a>
+        </li>
+
+        <li class="main-nav__item">
+            <a class="main-nav__item-name main-nav__item-name--link" href="http://m.learningenglish.voanews.com/p/5631.html" title="Video"  >Video</a>
+        </li>
+
+
+
+                            </ul>
+                        </nav>
+                        
+
+
+
+
+                        
+                            <div class="menu-pnl__item menu-pnl__item--social">
+                                    <p class="menu-pnl__sub-head">Follow Us</p>
+
+            <a href="https://www.facebook.com/voalearningenglish" title="Follow us on Facebook" data-analytics-text="follow_on_facebook" class="btn btn--rounded btn--social-inverted menu-pnl__btn js-social-btn btn-facebook"  target="_blank" rel="noopener">
+                <span class="ico ico-facebook-alt ico--rounded"></span>
+            </a>
+
+            <a href="https://twitter.com/VOALearnEnglish" title="Follow us on X (Twitter)" data-analytics-text="follow_on_twitter" class="btn btn--rounded btn--social-inverted menu-pnl__btn js-social-btn btn-twitter"  target="_blank" rel="noopener">
+                <span class="ico ico-twitter ico--rounded"></span>
+            </a>
+
+            <a href="https://www.youtube.com/voalearningenglish" title="Follow us on Youtube" data-analytics-text="follow_on_youtube" class="btn btn--rounded btn--social-inverted menu-pnl__btn js-social-btn btn-youtube"  target="_blank" rel="noopener">
+                <span class="ico ico-youtube ico--rounded"></span>
+            </a>
+
+            <a href="https://www.instagram.com/voalearningenglish/" title="Follow us on Instagram" data-analytics-text="follow_on_instagram" class="btn btn--rounded btn--social-inverted menu-pnl__btn js-social-btn btn-instagram"  target="_blank" rel="noopener">
+                <span class="ico ico-instagram ico--rounded"></span>
+            </a>
+
+                            </div>
+                            <div class="menu-pnl__item">
+                                <a href="/navigation/allsites" class="menu-pnl__item-link">
+                                    <span class="ico ico-languages "></span>
+                                    Languages
+                                </a>
+                            </div>
+                    </div>
+                </div>
+                <label data-for="top-search-ctrl" data-switcher-trigger="true" data-switch-target="top-search-ctrl" class="top-srch-trigger hdr-trigger">
+                    <span class="ico ico-close hdr-trigger__ico hdr-trigger__ico--close top-srch-trigger__ico top-srch-trigger__ico--close"></span>
+                    <span class="ico ico-search hdr-trigger__ico hdr-trigger__ico--open top-srch-trigger__ico top-srch-trigger__ico--open"></span>
+                </label>
+                <div class="srch-top srch-top--in-header" data-switch-target="top-search-ctrl">
+                    <div class="container">
+                        
+<form action="/s" class="srch-top__form srch-top__form--in-header" id="form-topSearchHeader" method="get" role="search">    <label for="txtHeaderSearch" class="sr-only">Search</label>
+    <input type="text" id="txtHeaderSearch" name="k" placeholder="search text ..." accesskey="s" value="" class="srch-top__input analyticstag-event" onkeydown="if (event.keyCode === 13) { FireAnalyticsTagEventOnSearch('search', $dom.get('#txtHeaderSearch')[0].value) }" />
+    <button title="Search" type="submit" class="btn btn--top-srch analyticstag-event" onclick="FireAnalyticsTagEventOnSearch('search', $dom.get('#txtHeaderSearch')[0].value) ">
+        <span class="ico ico-search"></span>
+    </button>
+</form>
+                    </div>
+                </div>
+                <a href="/" class="main-logo-link">
+                    <img src="/Content/responsive/VOA/en-US-LEARN/img/logo-compact.svg?cb=325" class="main-logo main-logo--comp" alt="site logo">
+                </a>
+            </div>
+            <div class="hdr-20__side hdr-20__side--secondary d-flex">
+                
+
+    <a href="/z/952" title="Read, Listen &amp; Learn" class="hdr-20__secondary-item" data-item-name="custom1">
+        
+    <span class="ico-custom ico-custom--1 hdr-20__secondary-icon"></span>
+
+    </a>
+
+    <a href="/p/5631.html" title="Video" class="hdr-20__secondary-item" data-item-name="video">
+        
+    <span class="ico ico-video hdr-20__secondary-icon"></span>
+
+    </a>
+
+    <a href="/z/1689" title="Learning English Broadcast" class="hdr-20__secondary-item" data-item-name="audio">
+        
+    <span class="ico ico-audio hdr-20__secondary-icon"></span>
+
+    </a>
+
+    <a href="/s" title="Search" class="hdr-20__secondary-item hdr-20__secondary-item--search" data-item-name="search">
+        
+    <span class="ico ico-search hdr-20__secondary-icon hdr-20__secondary-icon--search"></span>
+
+    </a>
+
+
+
+                
+                <div class="srch-bottom">
+                    
+<form action="/s" class="srch-bottom__form d-flex" id="form-bottomSearch" method="get" role="search">    <label for="txtSearch" class="sr-only">Search</label>
+    <input type="search" id="txtSearch" name="k" placeholder="search text ..." accesskey="s" value="" class="srch-bottom__input analyticstag-event" onkeydown="if (event.keyCode === 13) { FireAnalyticsTagEventOnSearch('search', $dom.get('#txtSearch')[0].value) }" />
+    <button title="Search" type="submit" class="btn btn--bottom-srch analyticstag-event" onclick="FireAnalyticsTagEventOnSearch('search', $dom.get('#txtSearch')[0].value) ">
+        <span class="ico ico-search"></span>
+    </button>
+</form>
+                </div>
+            </div>
+            <img src="/Content/responsive/VOA/en-US-LEARN/img/logo-print.gif?cb=325" class="logo-print" loading="lazy" alt="site logo">
+            <img src="/Content/responsive/VOA/en-US-LEARN/img/logo-print_color.png?cb=325" class="logo-print logo-print--color" loading="lazy" alt="site logo">
+        </div>
+    </div>
+</div>
+
+
+
+<div class="c-hlights c-hlights--breaking c-hlights--no-item" data-hlight-display="mobile,desktop">
+    <div class="c-hlights__wrap container p-0">
+        <div class="c-hlights__nav">
+            <a role="button" href="#" title="Previous">
+                <span class="ico ico-chevron-backward m-0"></span>
+                <span class="sr-only">Previous</span>
+            </a>
+            <a role="button" href="#" title="Next">
+                <span class="ico ico-chevron-forward m-0"></span>
+                <span class="sr-only">Next</span>
+            </a>
+        </div>
+        <span class="c-hlights__label">
+            <span class="">Breaking News</span>
+            <span class="switcher-trigger">
+                <label data-for="more-less-1" data-switcher-trigger="true" class="switcher-trigger__label switcher-trigger__label--more p-b-0" title="Show more">
+                    <span class="ico ico-chevron-down"></span>
+                </label>
+                <label data-for="more-less-1" data-switcher-trigger="true" class="switcher-trigger__label switcher-trigger__label--less p-b-0" title="Show less">
+                    <span class="ico ico-chevron-up"></span>
+                </label>
+            </span>
+        </span>
+        <ul class="c-hlights__items switcher-target" data-switch-target="more-less-1">
+            
+        </ul>
+    </div>
+</div>
+
+
+
+        <div id="content">
+            
+
+    <main class="container">
+
+    <div class="hdr-container">
+        <div class="row">
+            <div class="col-xs-12 col-sm-12 col-md-10 col-md-offset-1">
+                <div class="row">
+                    <div class="col-category col-xs-12 col-md-8 col-md-offset-2">
+
+
+<div class="category js-category">
+Let's Learn English - Level 1</div></div>
+<div class="col-title col-xs-12 col-md-8 col-md-offset-2">
+
+    <h1 class="title pg-title">Lesson 1: Welcome!</h1>
+</div>
+<div class="col-publishing-details col-xs-12 col-md-8 col-md-offset-2">
+
+<div class="publishing-details ">
+        <div class="published">
+            <span class="date" >
+                    <time pubdate="pubdate" datetime="2019-09-10T00:01:11&#x2B;00:00">
+                        September 10, 2019
+                    </time>
+            </span>
+        </div>
+</div>
+
+
+</div>
+<div class="col-xs-12 col-md-8 col-md-offset-2">
+
+<div class="col-article-tools pos-rel article-share">
+
+    <div class="share--box">
+                <div class="sticky-share-container" style="display:none">
+                    <div class="container">
+                        <a href="https://learningenglish.voanews.com" id="logo-sticky-share">&nbsp;</a>
+                        <div class="pg-title pg-title--sticky-share">
+                            Lesson 1: Welcome!
+                        </div>
+                        <div class="sticked-nav-actions">
+                            <!--This part is for sticky navigation display-->
+                            <aside class="content-sharing js-content-sharing js-content-sharing--apply-sticky content-sharing--sticky" role="complementary" 
+                                   data-share-url="https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html" data-share-title="Lesson 1: Welcome!" data-share-text="">
+                                <div class="content-sharing__popover">
+                                    <p class="content-sharing__title">Share</p>
+                                    <button class="btn btn--text-like content-sharing__close-btn">
+                                        <span class="ico ico-close ico--l"></span>
+                                    </button>
+            <ul class="content-sharing__list">
+                    <li class="content-sharing__item">
+                            <div class="ctc ">
+                                <input type="text" class="ctc__input" readonly="readonly">
+                                <a href="" class="content-sharing__link ctc__button">
+                                    <span class="ico ico-copy-link ico--rounded ico--s"></span>
+                                        <span class="content-sharing__link-text">Copy link</span>
+                                </a>
+                            </div>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://facebook.com/sharer.php?u=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_facebook"
+           title="Facebook" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-facebook ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">Facebook</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://twitter.com/share?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;text=Lesson&#x2B;1%3a&#x2B;Welcome!"
+           data-analytics-text="share_on_twitter"
+           title="Twitter" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-twitter ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">Twitter</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://telegram.me/share/url?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_telegram"
+           title="Telegram" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-telegram ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">Telegram</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item visible-xs-inline-block visible-sm-inline-block">
+        <a href="whatsapp://send?text=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_whatsapp"
+           title="WhatsApp" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-whatsapp ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">WhatsApp</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="mailto:?body=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;subject=Lesson 1: Welcome!"
+           
+           title="Email" 
+           class="content-sharing__link ">
+            <span class="ico ico-email ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">Email</span>
+        </a>
+                    </li>
+
+            </ul>
+                                </div>
+                            </aside>
+                            <p class="buttons link-content-sharing p-0">
+                                <button class="btn btn--link btn-content-sharing p-t-0" value="text" role="Button" type="" title="Share">
+                                    <span class="ico ico-share"></span>
+                                    <span class="btn__text">
+                                        Share
+                                    </span>
+                                </button>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div class="links" >
+                        <aside class="content-sharing js-content-sharing " role="complementary" 
+                               data-share-url="https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html" data-share-title="Lesson 1: Welcome!" data-share-text="">
+                            <div class="content-sharing__popover">
+                                <p class="content-sharing__title">Share</p>
+                                <button class="btn btn--text-like content-sharing__close-btn">
+                                    <span class="ico ico-close ico--l"></span>
+                                </button>
+            <ul class="content-sharing__list">
+                    <li class="content-sharing__item">
+                            <div class="ctc ">
+                                <input type="text" class="ctc__input" readonly="readonly">
+                                <a href="" class="content-sharing__link ctc__button">
+                                    <span class="ico ico-copy-link ico--rounded ico--l"></span>
+                                        <span class="content-sharing__link-text">Copy link</span>
+                                </a>
+                            </div>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://facebook.com/sharer.php?u=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_facebook"
+           title="Facebook" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-facebook ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">Facebook</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://twitter.com/share?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;text=Lesson&#x2B;1%3a&#x2B;Welcome!"
+           data-analytics-text="share_on_twitter"
+           title="Twitter" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-twitter ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">Twitter</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://telegram.me/share/url?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_telegram"
+           title="Telegram" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-telegram ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">Telegram</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item visible-xs-inline-block visible-sm-inline-block">
+        <a href="whatsapp://send?text=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_whatsapp"
+           title="WhatsApp" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-whatsapp ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">WhatsApp</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="mailto:?body=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;subject=Lesson 1: Welcome!"
+           
+           title="Email" 
+           class="content-sharing__link ">
+            <span class="ico ico-email ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">Email</span>
+        </a>
+                    </li>
+
+            </ul>
+                            </div>
+                        </aside>
+                        <p class="buttons link-content-sharing p-0">
+                            <button class="btn btn--link btn-content-sharing p-t-0" value="text" role="Button" type="" title="Share">
+                                <span class="ico ico-share"></span>
+                                <span class="btn__text">
+                                    Share
+                                </span>
+                            </button>
+                        </p>
+                    
+
+                </div>
+    </div>
+
+</div>
+</div>
+<div class="col-multimedia col-xs-12">
+
+<div class="media-pholder media-pholder--video ">
+    <div class="c-sticky-container" data-poster="https://gdb.voanews.com/5f00c78a-0f84-41e6-949d-bd808bcadf50_tv_w250_r1.jpg">
+        <div class="c-sticky-element" data-sp_api="vjs" data-persistent data-persistent-browse-out >
+                <div class="videojs-wrapper videojs-wrapper--video" id="vjs-player5781394" data-aspect-ratio="640/360" data-media-id="5781394" data-title="Let’s Learn English - Level 1 - Lesson 1: Welcome!" data-pub_datetime="2021-02-17 01:21:00Z" data-media-pub-type="normal">
+                        <div class="c-vjs-poster c-vjs-poster--video">
+                                <img src="https://gdb.voanews.com/5f00c78a-0f84-41e6-949d-bd808bcadf50_tv_w250_r1.jpg" alt="Let’s Learn English - Level 1 - Lesson 1: Welcome!" title="Let’s Learn English - Level 1 - Lesson 1: Welcome!" class="c-vjs-poster__image-h" fetchpriority="high" />
+                        </div>
+                        <video class="video-js vjs-show-big-play-button-on-pause" data-sdkadaptive="true" data-sdkamp="false" data-sdktitle="Let’s Learn English - Level 1 - Lesson 1: Welcome!" data-sdkvideo="html5" data-sdkid="5781394" data-sdktype="Video ondemand">
+                                <source src="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_720p.mp4?cb=edc3e5eec" type="video/mp4" label="Auto" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_240p.mp4?cb=edc3e5eec" type="video/mp4" label="240p" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50.mp4?cb=edc3e5eec" type="video/mp4" label="360p" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_480p.mp4?cb=edc3e5eec" type="video/mp4" label="480p" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_720p.mp4?cb=edc3e5eec" type="video/mp4" label="720p" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_1080p.mp4?cb=edc3e5eec" type="video/mp4" label="1080p" />
+                        </video>
+
+                        <div class="c-vjs-overlay c-vjs-overlay--title c-vjs-overlay--partial c-vjs-overlay--disabled c-vjs-overlay--slide-from-top js-c-vjs-title-overlay">
+                            <span class="c-vjs-overlay-actions c-vjs-overlay-actions-top js-overlay-actions">
+                                        <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--embed js-btn-embed-overlay" title="Embed" role="button" tabindex="0">
+                                            <span class="c-vjs-overlay-actions-link-ico ico ico-embed-code"></span>
+                                            <span class="c-vjs-overlay-actions-link-text">Embed</span>
+                                        </span>
+                                        <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--share js-btn-sharing-overlay" title="share" role="button" tabindex="0">
+                                            <span class="c-vjs-overlay-actions-link-ico ico ico-share"></span>
+                                            <span class="c-vjs-overlay-actions-link-text">share</span>
+                                        </span>
+                                <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close-sticky c-sticky-element__close-el" title="close">
+                                    <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                                </span>
+                            </span>
+                            <div class="c-vjs-overlay-title js-overlay-title">
+                                <h5 class="c-vjs-overlay-media-title">
+                                        <a class="js-media-title-link" href="/a/5781394.html" target="_blank" rel="noopener" title="Let’s Learn English - Level 1 - Lesson 1: Welcome!">Let’s Learn English - Level 1 - Lesson 1: Welcome!</a>
+                                </h5>
+                            </div>
+                        </div>
+                        <div class="c-vjs-overlay c-vjs-overlay--sharing c-vjs-overlay--full c-vjs-overlay--disabled c-vjs-overlay--slide-from-bottom js-c-vjs-sharing-overlay">
+                            <span class="c-vjs-overlay-actions">
+                                    <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--embed js-btn-embed-overlay" title="Embed" role="button" tabindex="0">
+                                        <span class="c-vjs-overlay-actions-link-ico ico ico-embed-code"></span>
+                                        <span class="c-vjs-overlay-actions-link-text">Embed</span>
+                                    </span>
+                                    <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--share js-btn-sharing-overlay" title="share" role="button" tabindex="0">
+                                        <span class="c-vjs-overlay-actions-link-ico ico ico-share"></span>
+                                        <span class="c-vjs-overlay-actions-link-text">share</span>
+                                    </span>
+                                <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close js-btn-close-overlay" title="close" role="button" tabindex="0" aria-label="close">
+                                    <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                                </span>
+                            </span>
+                            <div class="c-vjs-overlay-tabs">
+                                    <div class="c-vjs-overlay-tab c-vjs-overlay-tab--disabled c-vjs-overlay-tab--slide-backward js-tab-embed-overlay" data-trigger="js-btn-embed-overlay" data-embed-source="//learningenglish.voanews.com/embed/player/0/5781394.html?type=video" role="form">
+                                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                                            <div class="c-vjs-overlay-column">
+                                                <div class="c-vjs-status-msg ta-c js-message-embed-code-copied" role="tooltip">
+                                                    The code has been copied to your clipboard.
+                                                </div>
+                                                <div class="c-vjs-form-group ta-c">
+                                                    <input type="text" name="embed_code" class="c-vjs-input-text js-embed-code" dir="ltr" value="" readonly />
+                                                    <span class="c-vjs-input-btn js-btn-copy-embed-code" title="Copy to clipboard" role="button" tabindex="0" aria-label="Copy to clipboard"><span class="ico ico-content-copy"></span></span>
+                                                </div>
+                                                    <hr class="c-vjs-separator-line" />
+                                                    <div class="c-vjs-form-group ta-c">
+                                                        <label class="c-vjs-form-inline-element">
+                                                            <span class="c-vjs-form-inline-element-text" title="width">width</span>
+                                                            <input type="text" title="width" value="640" data-default="640" dir="ltr" name="embed_width" class="ta-c c-vjs-input-text c-vjs-input-text--xs js-video-embed-width" aria-live="assertive" />
+                                                            <span class="c-vjs-input-suffix">px</span>
+                                                        </label>
+                                                        <label class="c-vjs-form-inline-element">
+                                                            <span class="c-vjs-form-inline-element-text" title="height">height</span>
+                                                            <input type="text" title="height" value="360" data-default="360" dir="ltr" name="embed_height" class="ta-c c-vjs-input-text c-vjs-input-text--xs js-video-embed-height" aria-live="assertive" />
+                                                            <span class="c-vjs-input-suffix">px</span>
+                                                        </label>
+                                                    </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="c-vjs-overlay-tab c-vjs-overlay-tab--disabled c-vjs-overlay-tab--slide-forward js-tab-sharing-overlay" data-trigger="js-btn-sharing-overlay" role="form">
+                                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                                            <div class="c-vjs-overlay-column">
+                                                <div class="c-vjs-audio-float">
+                                                    
+                <aside class="player-content-share share share--mmp" role="complementary" 
+                       data-share-url="https://learningenglish.voanews.com/a/5781394.html" data-share-title="Let’s Learn English - Level 1 - Lesson 1: Welcome!" data-share-text="">
+            <ul class="share__list">
+                    <li class="share__item">
+        <a href="https://facebook.com/sharer.php?u=https%3a%2f%2flearningenglish.voanews.com%2fa%2f5781394.html"
+           data-analytics-text="share_on_facebook"
+           title="Facebook" target="_blank"
+           class="btn bg-transparent  js-social-btn">
+            <span class="ico ico-facebook fs_xl "></span>
+        </a>
+                    </li>
+                    <li class="share__item">
+        <a href="https://twitter.com/share?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2f5781394.html&amp;text=Let%e2%80%99s&#x2B;Learn&#x2B;English&#x2B;-&#x2B;Level&#x2B;1&#x2B;-&#x2B;Lesson&#x2B;1%3a&#x2B;Welcome!"
+           data-analytics-text="share_on_twitter"
+           title="Twitter" target="_blank"
+           class="btn bg-transparent  js-social-btn">
+            <span class="ico ico-twitter fs_xl "></span>
+        </a>
+                    </li>
+
+                    <li class="share__item">
+                        <a href="/a/5781394.html" title="Share this media" class="btn bg-transparent" target="_blank" rel="noopener">
+                            <span class="ico ico-ellipsis fs_xl "></span>
+                        </a>
+                    </li>
+            </ul>
+                </aside>
+
+
+                                                </div>
+                                                <hr class="c-vjs-separator-line c-vjs-audio-float c-vjs-hide-xs c-vjs-hide-s" />
+                                                    <div class="c-vjs-status-msg ta-c js-message-share-url-copied" role="tooltip">
+                                                        The URL has been copied to your clipboard
+                                                    </div>
+                                                <div class="c-vjs-form-group ta-c c-vjs-audio-float c-vjs-hide-xs c-vjs-hide-s">
+                                                    <input type="text" name="share_url" class="c-vjs-input-text js-share-url" value="https://learningenglish.voanews.com/a/5781394.html" dir="ltr" readonly />
+                                                    <span class="c-vjs-input-btn js-btn-copy-share-url" title="Copy to clipboard" role="button" tabindex="0" aria-label="Copy to clipboard"><span class="ico ico-content-copy"></span></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                            </div>
+                        </div>
+                    <div class="c-vjs-overlay c-vjs-overlay--settings c-vjs-overlay--full c-vjs-overlay--disabled c-vjs-overlay--slide-from-bottom js-c-vjs-settings-overlay">
+                        <span class="c-vjs-overlay-actions">
+                            <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close js-btn-close-overlay" title="close" role="button" tabindex="0" aria-label="close">
+                                <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                            </span>
+                        </span>
+                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                            <div class="c-vjs-overlay-column c-vjs-overlay-column--scrolling js-sources"></div>
+                        </div>
+                    </div>
+
+                    <div class="c-vjs-overlay c-vjs-overlay--message c-vjs-overlay--full c-vjs-overlay--disabled js-c-vjs-disabled-overlay">
+                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                            <div class="c-vjs-overlay-column">
+                                    <p class="ta-c"><span class="ico ico-clock"></span>No media source currently available</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+        </div>    </div>
+        <div class="media-download">
+            <div class="simple-menu">
+                <span class="handler">
+                    <span class="ico ico-download"></span>
+                    <span class="label">Direct link</span>
+                    <span class="ico ico-chevron-down"></span>
+                </span>
+                <div class="inner">
+                    <ul class="subitems">
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_240p.mp4?cb=edc3e5eec&amp;download=1" title="240p | 9.9MB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 5781394, 'Let’s Learn English - Level 1 - Lesson 1: Welcome!', null, '', '2021', '02', '17')">
+                                    240p | 9.9MB
+                                </a>
+                            </li>
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50.mp4?cb=edc3e5eec&amp;download=1" title="360p | 14.9MB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 5781394, 'Let’s Learn English - Level 1 - Lesson 1: Welcome!', null, '', '2021', '02', '17')">
+                                    360p | 14.9MB
+                                </a>
+                            </li>
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_480p.mp4?cb=edc3e5eec&amp;download=1" title="480p | 25.7MB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 5781394, 'Let’s Learn English - Level 1 - Lesson 1: Welcome!', null, '', '2021', '02', '17')">
+                                    480p | 25.7MB
+                                </a>
+                            </li>
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_720p.mp4?cb=edc3e5eec&amp;download=1" title="720p | 45.8MB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 5781394, 'Let’s Learn English - Level 1 - Lesson 1: Welcome!', null, '', '2021', '02', '17')">
+                                    720p | 45.8MB
+                                </a>
+                            </li>
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2021/02/5/5f/5f00c78a-0f84-41e6-949d-bd808bcadf50_1080p.mp4?cb=edc3e5eec&amp;download=1" title="1080p | 69.7MB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 5781394, 'Let’s Learn English - Level 1 - Lesson 1: Welcome!', null, '', '2021', '02', '17')">
+                                    1080p | 69.7MB
+                                </a>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <p class="caption">Let’s Learn English - Level 1 - Lesson 1: Welcome!</p>
+</div>
+</div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+<div class="body-container">
+    <div class="row">
+        <div class="col-xs-12 col-sm-12 col-md-10 col-md-offset-1">
+            <div class="row">
+                <div class="col-xs-12 col-sm-12 col-md-8 col-lg-8 col-md-offset-2">
+                    <div id="article-content" class="content-floated-wrap fb-quotable">
+
+    <div class="wsw">
+
+<h2 class="wsw__h2">Download Lesson 1</h2>
+
+
+
+<div class="wsw__embed">
+    <div class="media-block">
+        <a href="/a/lets-learn-english-level-1-lesson-1/5184882.html">
+            <div class="img-wrap">
+                <div class="thumb">
+                    <img src="https://gdb.voanews.com/318d35f8-e6b9-410c-ab0f-ed7494cba0ac_w100_r0.png" alt="Let&#x27;s Learn English - Level 1 - Lesson 1" />
+                    <span class="ico ico-document ico--media-type"></span>
+                </div>
+            </div>
+        </a>
+        <span class="caption">Let&#x27;s Learn English - Level 1 - Lesson 1</span>
+    </div>
+</div>
+
+
+<p> </p>
+
+<h2 class="wsw__h2">Speaking Practice</h2>
+
+
+
+
+    <div class="wsw__embed">
+<div class="media-pholder media-pholder--video media-pholder--embed">
+    <div class="c-sticky-container" data-poster="https://gdb.voanews.com/95563cd7-fdac-421c-8e41-e7d85c25d375_tv_w250_r1.jpg">
+        <div class="c-sticky-element" data-sp_api="vjs" data-persistent data-persistent-browse-out >
+                <div class="videojs-wrapper videojs-wrapper--video videojs-wrapper--video-embed" id="vjs-player3178988" data-aspect-ratio="640/360" data-media-id="3178988" data-title="Speaking Practice - Let&#39;s Learn English Lesson 1" data-pub_datetime="2016-02-05 22:16:00Z" data-media-pub-type="normal">
+                        <div class="c-vjs-poster c-vjs-poster--video">
+                                <img src="https://gdb.voanews.com/95563cd7-fdac-421c-8e41-e7d85c25d375_tv_w250_r1.jpg" alt="Speaking Practice - Let&#x27;s Learn English Lesson 1" title="Speaking Practice - Let&#x27;s Learn English Lesson 1" class="c-vjs-poster__image-h" fetchpriority="high" />
+                        </div>
+                        <video class="video-js vjs-show-big-play-button-on-pause" data-sdkadaptive="true" data-sdkamp="false" data-sdktitle="Speaking Practice - Let&#39;s Learn English Lesson 1" data-sdkvideo="html5" data-sdkid="3178988" data-sdktype="Video ondemand">
+                                <source src="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/9/95/95563cd7-fdac-421c-8e41-e7d85c25d375_hq.mp4?cb=ed0a28778" type="video/mp4" label="Auto" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/9/95/95563cd7-fdac-421c-8e41-e7d85c25d375_mobile.mp4?cb=ed0a28778" type="video/mp4" label="270p" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/9/95/95563cd7-fdac-421c-8e41-e7d85c25d375.mp4?cb=ed0a28778" type="video/mp4" label="360p" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/9/95/95563cd7-fdac-421c-8e41-e7d85c25d375_hq.mp4?cb=ed0a28778" type="video/mp4" label="720p" />
+                        </video>
+
+                        <div class="c-vjs-overlay c-vjs-overlay--title c-vjs-overlay--partial c-vjs-overlay--disabled c-vjs-overlay--slide-from-top js-c-vjs-title-overlay">
+                            <span class="c-vjs-overlay-actions c-vjs-overlay-actions-top js-overlay-actions">
+                                        <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--embed js-btn-embed-overlay" title="Embed" role="button" tabindex="0">
+                                            <span class="c-vjs-overlay-actions-link-ico ico ico-embed-code"></span>
+                                            <span class="c-vjs-overlay-actions-link-text">Embed</span>
+                                        </span>
+                                        <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--share js-btn-sharing-overlay" title="share" role="button" tabindex="0">
+                                            <span class="c-vjs-overlay-actions-link-ico ico ico-share"></span>
+                                            <span class="c-vjs-overlay-actions-link-text">share</span>
+                                        </span>
+                                <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close-sticky c-sticky-element__close-el" title="close">
+                                    <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                                </span>
+                            </span>
+                            <div class="c-vjs-overlay-title js-overlay-title">
+                                <h5 class="c-vjs-overlay-media-title">
+                                        <a class="js-media-title-link" href="/a/3178988.html" target="_blank" rel="noopener" title="Speaking Practice - Let&#x27;s Learn English Lesson 1">Speaking Practice - Let&#x27;s Learn English Lesson 1</a>
+                                </h5>
+                                    <div class="c-vjs-overlay-site-title">
+                                        <small>by <a href="https://learningenglish.voanews.com" target="_blank" rel="noopener" title="VOA - Voice of America English News">VOA - Voice of America English News</a></small>
+                                    </div>
+                            </div>
+                        </div>
+                        <div class="c-vjs-overlay c-vjs-overlay--sharing c-vjs-overlay--full c-vjs-overlay--disabled c-vjs-overlay--slide-from-bottom js-c-vjs-sharing-overlay">
+                            <span class="c-vjs-overlay-actions">
+                                    <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--embed js-btn-embed-overlay" title="Embed" role="button" tabindex="0">
+                                        <span class="c-vjs-overlay-actions-link-ico ico ico-embed-code"></span>
+                                        <span class="c-vjs-overlay-actions-link-text">Embed</span>
+                                    </span>
+                                    <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--share js-btn-sharing-overlay" title="share" role="button" tabindex="0">
+                                        <span class="c-vjs-overlay-actions-link-ico ico ico-share"></span>
+                                        <span class="c-vjs-overlay-actions-link-text">share</span>
+                                    </span>
+                                <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close js-btn-close-overlay" title="close" role="button" tabindex="0" aria-label="close">
+                                    <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                                </span>
+                            </span>
+                            <div class="c-vjs-overlay-tabs">
+                                    <div class="c-vjs-overlay-tab c-vjs-overlay-tab--disabled c-vjs-overlay-tab--slide-backward js-tab-embed-overlay" data-trigger="js-btn-embed-overlay" data-embed-source="//learningenglish.voanews.com/embed/player/0/3178988.html?type=video" role="form">
+                                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                                            <div class="c-vjs-overlay-column">
+                                                <div class="c-vjs-status-msg ta-c js-message-embed-code-copied" role="tooltip">
+                                                    The code has been copied to your clipboard.
+                                                </div>
+                                                <div class="c-vjs-form-group ta-c">
+                                                    <input type="text" name="embed_code" class="c-vjs-input-text js-embed-code" dir="ltr" value="" readonly />
+                                                    <span class="c-vjs-input-btn js-btn-copy-embed-code" title="Copy to clipboard" role="button" tabindex="0" aria-label="Copy to clipboard"><span class="ico ico-content-copy"></span></span>
+                                                </div>
+                                                    <hr class="c-vjs-separator-line" />
+                                                    <div class="c-vjs-form-group ta-c">
+                                                        <label class="c-vjs-form-inline-element">
+                                                            <span class="c-vjs-form-inline-element-text" title="width">width</span>
+                                                            <input type="text" title="width" value="640" data-default="640" dir="ltr" name="embed_width" class="ta-c c-vjs-input-text c-vjs-input-text--xs js-video-embed-width" aria-live="assertive" />
+                                                            <span class="c-vjs-input-suffix">px</span>
+                                                        </label>
+                                                        <label class="c-vjs-form-inline-element">
+                                                            <span class="c-vjs-form-inline-element-text" title="height">height</span>
+                                                            <input type="text" title="height" value="360" data-default="360" dir="ltr" name="embed_height" class="ta-c c-vjs-input-text c-vjs-input-text--xs js-video-embed-height" aria-live="assertive" />
+                                                            <span class="c-vjs-input-suffix">px</span>
+                                                        </label>
+                                                    </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="c-vjs-overlay-tab c-vjs-overlay-tab--disabled c-vjs-overlay-tab--slide-forward js-tab-sharing-overlay" data-trigger="js-btn-sharing-overlay" role="form">
+                                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                                            <div class="c-vjs-overlay-column">
+                                                <div class="c-vjs-audio-float">
+                                                    
+                <aside class="player-content-share share share--mmp" role="complementary" 
+                       data-share-url="https://learningenglish.voanews.com/a/3178988.html" data-share-title="Speaking Practice - Let&#x27;s Learn English Lesson 1" data-share-text="">
+            <ul class="share__list">
+                    <li class="share__item">
+        <a href="https://facebook.com/sharer.php?u=https%3a%2f%2flearningenglish.voanews.com%2fa%2f3178988.html"
+           data-analytics-text="share_on_facebook"
+           title="Facebook" target="_blank"
+           class="btn bg-transparent  js-social-btn">
+            <span class="ico ico-facebook fs_xl "></span>
+        </a>
+                    </li>
+                    <li class="share__item">
+        <a href="https://twitter.com/share?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2f3178988.html&amp;text=Speaking&#x2B;Practice&#x2B;-&#x2B;Let%27s&#x2B;Learn&#x2B;English&#x2B;Lesson&#x2B;1"
+           data-analytics-text="share_on_twitter"
+           title="Twitter" target="_blank"
+           class="btn bg-transparent  js-social-btn">
+            <span class="ico ico-twitter fs_xl "></span>
+        </a>
+                    </li>
+
+                    <li class="share__item">
+                        <a href="/a/3178988.html" title="Share this media" class="btn bg-transparent" target="_blank" rel="noopener">
+                            <span class="ico ico-ellipsis fs_xl "></span>
+                        </a>
+                    </li>
+            </ul>
+                </aside>
+
+
+                                                </div>
+                                                <hr class="c-vjs-separator-line c-vjs-audio-float c-vjs-hide-xs c-vjs-hide-s" />
+                                                    <div class="c-vjs-status-msg ta-c js-message-share-url-copied" role="tooltip">
+                                                        The URL has been copied to your clipboard
+                                                    </div>
+                                                <div class="c-vjs-form-group ta-c c-vjs-audio-float c-vjs-hide-xs c-vjs-hide-s">
+                                                    <input type="text" name="share_url" class="c-vjs-input-text js-share-url" value="https://learningenglish.voanews.com/a/3178988.html" dir="ltr" readonly />
+                                                    <span class="c-vjs-input-btn js-btn-copy-share-url" title="Copy to clipboard" role="button" tabindex="0" aria-label="Copy to clipboard"><span class="ico ico-content-copy"></span></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                            </div>
+                        </div>
+                    <div class="c-vjs-overlay c-vjs-overlay--settings c-vjs-overlay--full c-vjs-overlay--disabled c-vjs-overlay--slide-from-bottom js-c-vjs-settings-overlay">
+                        <span class="c-vjs-overlay-actions">
+                            <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close js-btn-close-overlay" title="close" role="button" tabindex="0" aria-label="close">
+                                <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                            </span>
+                        </span>
+                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                            <div class="c-vjs-overlay-column c-vjs-overlay-column--scrolling js-sources"></div>
+                        </div>
+                    </div>
+
+                    <div class="c-vjs-overlay c-vjs-overlay--message c-vjs-overlay--full c-vjs-overlay--disabled js-c-vjs-disabled-overlay">
+                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                            <div class="c-vjs-overlay-column">
+                                    <p class="ta-c"><span class="ico ico-clock"></span>No media source currently available</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+        </div>    </div>
+        <div class="media-download">
+            <div class="simple-menu">
+                <span class="handler">
+                    <span class="ico ico-download"></span>
+                    <span class="label">Direct link</span>
+                    <span class="ico ico-chevron-down"></span>
+                </span>
+                <div class="inner">
+                    <ul class="subitems">
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/9/95/95563cd7-fdac-421c-8e41-e7d85c25d375_mobile.mp4?cb=ed0a28778&amp;download=1" title="270p | 2.6MB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 3178988, 'Speaking Practice - Let&#x27;s Learn English Lesson 1', null, '', '2016', '02', '05')">
+                                    270p | 2.6MB
+                                </a>
+                            </li>
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/9/95/95563cd7-fdac-421c-8e41-e7d85c25d375.mp4?cb=ed0a28778&amp;download=1" title="360p | 3.3MB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 3178988, 'Speaking Practice - Let&#x27;s Learn English Lesson 1', null, '', '2016', '02', '05')">
+                                    360p | 3.3MB
+                                </a>
+                            </li>
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/9/95/95563cd7-fdac-421c-8e41-e7d85c25d375_hq.mp4?cb=ed0a28778&amp;download=1" title="720p | 7.6MB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 3178988, 'Speaking Practice - Let&#x27;s Learn English Lesson 1', null, '', '2016', '02', '05')">
+                                    720p | 7.6MB
+                                </a>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+</div>
+    </div>
+
+
+<p> </p>
+
+<h2 class="wsw__h2">Pronunciation</h2>
+
+
+
+
+    <div class="wsw__embed">
+<div class="media-pholder media-pholder--video media-pholder--embed">
+    <div class="c-sticky-container" data-poster="https://gdb.voanews.com/23242e5a-9c43-48c1-a8ef-7e963241bb23_tv_w250_r1.jpg">
+        <div class="c-sticky-element" data-sp_api="vjs" data-persistent data-persistent-browse-out >
+                <div class="videojs-wrapper videojs-wrapper--video videojs-wrapper--video-embed" id="vjs-player3178989" data-aspect-ratio="640/360" data-media-id="3178989" data-title="Let&#39;s Learn English Lesson 1 Pronunciation Practice" data-pub_datetime="2016-02-05 22:25:00Z" data-media-pub-type="normal">
+                        <div class="c-vjs-poster c-vjs-poster--video">
+                                <img src="https://gdb.voanews.com/23242e5a-9c43-48c1-a8ef-7e963241bb23_tv_w250_r1.jpg" alt="Let&#x27;s Learn English Lesson 1 Pronunciation Practice" title="Let&#x27;s Learn English Lesson 1 Pronunciation Practice" class="c-vjs-poster__image-h" fetchpriority="high" />
+                        </div>
+                        <video class="video-js vjs-show-big-play-button-on-pause" data-sdkadaptive="true" data-sdkamp="false" data-sdktitle="Let&#39;s Learn English Lesson 1 Pronunciation Practice" data-sdkvideo="html5" data-sdkid="3178989" data-sdktype="Video ondemand">
+                                <source src="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/2/23/23242e5a-9c43-48c1-a8ef-7e963241bb23_hq.mp4?cb=ed0a287cd" type="video/mp4" label="Auto" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/2/23/23242e5a-9c43-48c1-a8ef-7e963241bb23_mobile.mp4?cb=ed0a287cd" type="video/mp4" label="270p" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/2/23/23242e5a-9c43-48c1-a8ef-7e963241bb23.mp4?cb=ed0a287cd" type="video/mp4" label="360p" />
+                                    <source src="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/2/23/23242e5a-9c43-48c1-a8ef-7e963241bb23_hq.mp4?cb=ed0a287cd" type="video/mp4" label="720p" />
+                        </video>
+
+                        <div class="c-vjs-overlay c-vjs-overlay--title c-vjs-overlay--partial c-vjs-overlay--disabled c-vjs-overlay--slide-from-top js-c-vjs-title-overlay">
+                            <span class="c-vjs-overlay-actions c-vjs-overlay-actions-top js-overlay-actions">
+                                        <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--embed js-btn-embed-overlay" title="Embed" role="button" tabindex="0">
+                                            <span class="c-vjs-overlay-actions-link-ico ico ico-embed-code"></span>
+                                            <span class="c-vjs-overlay-actions-link-text">Embed</span>
+                                        </span>
+                                        <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--share js-btn-sharing-overlay" title="share" role="button" tabindex="0">
+                                            <span class="c-vjs-overlay-actions-link-ico ico ico-share"></span>
+                                            <span class="c-vjs-overlay-actions-link-text">share</span>
+                                        </span>
+                                <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close-sticky c-sticky-element__close-el" title="close">
+                                    <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                                </span>
+                            </span>
+                            <div class="c-vjs-overlay-title js-overlay-title">
+                                <h5 class="c-vjs-overlay-media-title">
+                                        <a class="js-media-title-link" href="/a/3178989.html" target="_blank" rel="noopener" title="Let&#x27;s Learn English Lesson 1 Pronunciation Practice">Let&#x27;s Learn English Lesson 1 Pronunciation Practice</a>
+                                </h5>
+                                    <div class="c-vjs-overlay-site-title">
+                                        <small>by <a href="https://learningenglish.voanews.com" target="_blank" rel="noopener" title="VOA - Voice of America English News">VOA - Voice of America English News</a></small>
+                                    </div>
+                            </div>
+                        </div>
+                        <div class="c-vjs-overlay c-vjs-overlay--sharing c-vjs-overlay--full c-vjs-overlay--disabled c-vjs-overlay--slide-from-bottom js-c-vjs-sharing-overlay">
+                            <span class="c-vjs-overlay-actions">
+                                    <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--embed js-btn-embed-overlay" title="Embed" role="button" tabindex="0">
+                                        <span class="c-vjs-overlay-actions-link-ico ico ico-embed-code"></span>
+                                        <span class="c-vjs-overlay-actions-link-text">Embed</span>
+                                    </span>
+                                    <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--share js-btn-sharing-overlay" title="share" role="button" tabindex="0">
+                                        <span class="c-vjs-overlay-actions-link-ico ico ico-share"></span>
+                                        <span class="c-vjs-overlay-actions-link-text">share</span>
+                                    </span>
+                                <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close js-btn-close-overlay" title="close" role="button" tabindex="0" aria-label="close">
+                                    <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                                </span>
+                            </span>
+                            <div class="c-vjs-overlay-tabs">
+                                    <div class="c-vjs-overlay-tab c-vjs-overlay-tab--disabled c-vjs-overlay-tab--slide-backward js-tab-embed-overlay" data-trigger="js-btn-embed-overlay" data-embed-source="//learningenglish.voanews.com/embed/player/0/3178989.html?type=video" role="form">
+                                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                                            <div class="c-vjs-overlay-column">
+                                                <div class="c-vjs-status-msg ta-c js-message-embed-code-copied" role="tooltip">
+                                                    The code has been copied to your clipboard.
+                                                </div>
+                                                <div class="c-vjs-form-group ta-c">
+                                                    <input type="text" name="embed_code" class="c-vjs-input-text js-embed-code" dir="ltr" value="" readonly />
+                                                    <span class="c-vjs-input-btn js-btn-copy-embed-code" title="Copy to clipboard" role="button" tabindex="0" aria-label="Copy to clipboard"><span class="ico ico-content-copy"></span></span>
+                                                </div>
+                                                    <hr class="c-vjs-separator-line" />
+                                                    <div class="c-vjs-form-group ta-c">
+                                                        <label class="c-vjs-form-inline-element">
+                                                            <span class="c-vjs-form-inline-element-text" title="width">width</span>
+                                                            <input type="text" title="width" value="640" data-default="640" dir="ltr" name="embed_width" class="ta-c c-vjs-input-text c-vjs-input-text--xs js-video-embed-width" aria-live="assertive" />
+                                                            <span class="c-vjs-input-suffix">px</span>
+                                                        </label>
+                                                        <label class="c-vjs-form-inline-element">
+                                                            <span class="c-vjs-form-inline-element-text" title="height">height</span>
+                                                            <input type="text" title="height" value="360" data-default="360" dir="ltr" name="embed_height" class="ta-c c-vjs-input-text c-vjs-input-text--xs js-video-embed-height" aria-live="assertive" />
+                                                            <span class="c-vjs-input-suffix">px</span>
+                                                        </label>
+                                                    </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="c-vjs-overlay-tab c-vjs-overlay-tab--disabled c-vjs-overlay-tab--slide-forward js-tab-sharing-overlay" data-trigger="js-btn-sharing-overlay" role="form">
+                                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                                            <div class="c-vjs-overlay-column">
+                                                <div class="c-vjs-audio-float">
+                                                    
+                <aside class="player-content-share share share--mmp" role="complementary" 
+                       data-share-url="https://learningenglish.voanews.com/a/3178989.html" data-share-title="Let&#x27;s Learn English Lesson 1 Pronunciation Practice" data-share-text="">
+            <ul class="share__list">
+                    <li class="share__item">
+        <a href="https://facebook.com/sharer.php?u=https%3a%2f%2flearningenglish.voanews.com%2fa%2f3178989.html"
+           data-analytics-text="share_on_facebook"
+           title="Facebook" target="_blank"
+           class="btn bg-transparent  js-social-btn">
+            <span class="ico ico-facebook fs_xl "></span>
+        </a>
+                    </li>
+                    <li class="share__item">
+        <a href="https://twitter.com/share?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2f3178989.html&amp;text=Let%27s&#x2B;Learn&#x2B;English&#x2B;Lesson&#x2B;1&#x2B;Pronunciation&#x2B;Practice"
+           data-analytics-text="share_on_twitter"
+           title="Twitter" target="_blank"
+           class="btn bg-transparent  js-social-btn">
+            <span class="ico ico-twitter fs_xl "></span>
+        </a>
+                    </li>
+
+                    <li class="share__item">
+                        <a href="/a/3178989.html" title="Share this media" class="btn bg-transparent" target="_blank" rel="noopener">
+                            <span class="ico ico-ellipsis fs_xl "></span>
+                        </a>
+                    </li>
+            </ul>
+                </aside>
+
+
+                                                </div>
+                                                <hr class="c-vjs-separator-line c-vjs-audio-float c-vjs-hide-xs c-vjs-hide-s" />
+                                                    <div class="c-vjs-status-msg ta-c js-message-share-url-copied" role="tooltip">
+                                                        The URL has been copied to your clipboard
+                                                    </div>
+                                                <div class="c-vjs-form-group ta-c c-vjs-audio-float c-vjs-hide-xs c-vjs-hide-s">
+                                                    <input type="text" name="share_url" class="c-vjs-input-text js-share-url" value="https://learningenglish.voanews.com/a/3178989.html" dir="ltr" readonly />
+                                                    <span class="c-vjs-input-btn js-btn-copy-share-url" title="Copy to clipboard" role="button" tabindex="0" aria-label="Copy to clipboard"><span class="ico ico-content-copy"></span></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                            </div>
+                        </div>
+                    <div class="c-vjs-overlay c-vjs-overlay--settings c-vjs-overlay--full c-vjs-overlay--disabled c-vjs-overlay--slide-from-bottom js-c-vjs-settings-overlay">
+                        <span class="c-vjs-overlay-actions">
+                            <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close js-btn-close-overlay" title="close" role="button" tabindex="0" aria-label="close">
+                                <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                            </span>
+                        </span>
+                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                            <div class="c-vjs-overlay-column c-vjs-overlay-column--scrolling js-sources"></div>
+                        </div>
+                    </div>
+
+                    <div class="c-vjs-overlay c-vjs-overlay--message c-vjs-overlay--full c-vjs-overlay--disabled js-c-vjs-disabled-overlay">
+                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                            <div class="c-vjs-overlay-column">
+                                    <p class="ta-c"><span class="ico ico-clock"></span>No media source currently available</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+        </div>    </div>
+        <div class="media-download">
+            <div class="simple-menu">
+                <span class="handler">
+                    <span class="ico ico-download"></span>
+                    <span class="label">Direct link</span>
+                    <span class="ico ico-chevron-down"></span>
+                </span>
+                <div class="inner">
+                    <ul class="subitems">
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/2/23/23242e5a-9c43-48c1-a8ef-7e963241bb23_mobile.mp4?cb=ed0a287cd&amp;download=1" title="270p | 407.2kB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 3178989, 'Let&#x27;s Learn English Lesson 1 Pronunciation Practice', null, '', '2016', '02', '05')">
+                                    270p | 407.2kB
+                                </a>
+                            </li>
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/2/23/23242e5a-9c43-48c1-a8ef-7e963241bb23.mp4?cb=ed0a287cd&amp;download=1" title="360p | 481.0kB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 3178989, 'Let&#x27;s Learn English Lesson 1 Pronunciation Practice', null, '', '2016', '02', '05')">
+                                    360p | 481.0kB
+                                </a>
+                            </li>
+                            <li class="subitem">
+                                <a href="https://voa-video-ns.akamaized.net/pangeavideo/2016/02/2/23/23242e5a-9c43-48c1-a8ef-7e963241bb23_hq.mp4?cb=ed0a287cd&amp;download=1" title="720p | 821.6kB" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'video', 3178989, 'Let&#x27;s Learn English Lesson 1 Pronunciation Practice', null, '', '2016', '02', '05')">
+                                    720p | 821.6kB
+                                </a>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+</div>
+    </div>
+
+
+<h2 class="wsw__h2">Conversation</h2>
+
+
+
+
+    <div class="wsw__embed">
+<div class="media-pholder media-pholder--audio media-pholder--embed">
+    <div class="c-sticky-container" data-poster="">
+        <div class="c-sticky-element" data-sp_api="vjs" data-persistent data-persistent-browse-out >
+                <div class="videojs-wrapper videojs-wrapper--audio videojs-wrapper--audio-embed" id="vjs-player3181231" data-media-id="3181231" data-title="Lesson 1 - Welcome!" data-pub_datetime="2016-02-08 02:52:00Z" data-media-pub-type="normal">
+                        <div class="c-vjs-poster c-vjs-poster--audio">
+                        </div>
+                        <audio class="video-js">
+                                <source src="https://voa-audio.voanews.eu/vle/2016/02/08/49485bf8-4277-47f6-9abe-617ee2473f8c.mp3" type="audio/mp3" label="64 kbps" />
+                        </audio>
+
+                        <div class="c-vjs-overlay c-vjs-overlay--title c-vjs-overlay--partial c-vjs-overlay--disabled c-vjs-overlay--slide-from-top js-c-vjs-title-overlay">
+                            <span class="c-vjs-overlay-actions c-vjs-overlay-actions-top js-overlay-actions">
+                                        <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--embed js-btn-embed-overlay" title="Embed" role="button" tabindex="0">
+                                            <span class="c-vjs-overlay-actions-link-ico ico ico-embed-code"></span>
+                                            <span class="c-vjs-overlay-actions-link-text">Embed</span>
+                                        </span>
+                                        <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--share js-btn-sharing-overlay" title="share" role="button" tabindex="0">
+                                            <span class="c-vjs-overlay-actions-link-ico ico ico-share"></span>
+                                            <span class="c-vjs-overlay-actions-link-text">share</span>
+                                        </span>
+                                <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close-sticky c-sticky-element__close-el" title="close">
+                                    <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                                </span>
+                            </span>
+                            <div class="c-vjs-overlay-title js-overlay-title">
+                                <h5 class="c-vjs-overlay-media-title">
+                                        <a class="js-media-title-link" href="/a/3181231.html" target="_blank" rel="noopener" title="Lesson 1 - Welcome!">Lesson 1 - Welcome!</a>
+                                </h5>
+                                    <div class="c-vjs-overlay-site-title">
+                                        <small>by <a href="https://learningenglish.voanews.com" target="_blank" rel="noopener" title="VOA - Voice of America English News">VOA - Voice of America English News</a></small>
+                                    </div>
+                            </div>
+                        </div>
+                        <div class="c-vjs-overlay c-vjs-overlay--sharing c-vjs-overlay--full c-vjs-overlay--disabled c-vjs-overlay--slide-from-bottom js-c-vjs-sharing-overlay">
+                            <span class="c-vjs-overlay-actions">
+                                    <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--embed js-btn-embed-overlay" title="Embed" role="button" tabindex="0">
+                                        <span class="c-vjs-overlay-actions-link-ico ico ico-embed-code"></span>
+                                        <span class="c-vjs-overlay-actions-link-text">Embed</span>
+                                    </span>
+                                    <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--share js-btn-sharing-overlay" title="share" role="button" tabindex="0">
+                                        <span class="c-vjs-overlay-actions-link-ico ico ico-share"></span>
+                                        <span class="c-vjs-overlay-actions-link-text">share</span>
+                                    </span>
+                                <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close js-btn-close-overlay" title="close" role="button" tabindex="0" aria-label="close">
+                                    <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                                </span>
+                            </span>
+                            <div class="c-vjs-overlay-tabs">
+                                    <div class="c-vjs-overlay-tab c-vjs-overlay-tab--disabled c-vjs-overlay-tab--slide-backward js-tab-embed-overlay" data-trigger="js-btn-embed-overlay" data-embed-source="//learningenglish.voanews.com/embed/player/0/3181231.html?type=audio" role="form">
+                                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                                            <div class="c-vjs-overlay-column">
+                                                <div class="c-vjs-status-msg ta-c js-message-embed-code-copied" role="tooltip">
+                                                    The code has been copied to your clipboard.
+                                                </div>
+                                                <div class="c-vjs-form-group ta-c">
+                                                    <input type="text" name="embed_code" class="c-vjs-input-text js-embed-code" dir="ltr" value="" readonly />
+                                                    <span class="c-vjs-input-btn js-btn-copy-embed-code" title="Copy to clipboard" role="button" tabindex="0" aria-label="Copy to clipboard"><span class="ico ico-content-copy"></span></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="c-vjs-overlay-tab c-vjs-overlay-tab--disabled c-vjs-overlay-tab--slide-forward js-tab-sharing-overlay" data-trigger="js-btn-sharing-overlay" role="form">
+                                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                                            <div class="c-vjs-overlay-column">
+                                                    <div class="c-vjs-status-msg ta-c js-message-share-url-copied" role="tooltip">
+                                                        The URL has been copied to your clipboard
+                                                    </div>
+                                                <div class="c-vjs-audio-float">
+                                                    
+                <aside class="player-content-share share share--mmp" role="complementary" 
+                       data-share-url="https://learningenglish.voanews.com/a/3181231.html" data-share-title="Lesson 1 - Welcome!" data-share-text="">
+            <ul class="share__list">
+                    <li class="share__item">
+        <a href="https://facebook.com/sharer.php?u=https%3a%2f%2flearningenglish.voanews.com%2fa%2f3181231.html"
+           data-analytics-text="share_on_facebook"
+           title="Facebook" target="_blank"
+           class="btn bg-transparent  js-social-btn">
+            <span class="ico ico-facebook fs_xl "></span>
+        </a>
+                    </li>
+                    <li class="share__item">
+        <a href="https://twitter.com/share?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2f3181231.html&amp;text=Lesson&#x2B;1&#x2B;-&#x2B;Welcome!"
+           data-analytics-text="share_on_twitter"
+           title="Twitter" target="_blank"
+           class="btn bg-transparent  js-social-btn">
+            <span class="ico ico-twitter fs_xl "></span>
+        </a>
+                    </li>
+
+                    <li class="share__item">
+                        <a href="/a/3181231.html" title="Share this media" class="btn bg-transparent" target="_blank" rel="noopener">
+                            <span class="ico ico-ellipsis fs_xl "></span>
+                        </a>
+                    </li>
+            </ul>
+                </aside>
+
+
+                                                </div>
+                                                <hr class="c-vjs-separator-line c-vjs-audio-float c-vjs-hide-xs c-vjs-hide-s" />
+                                                <div class="c-vjs-form-group ta-c c-vjs-audio-float c-vjs-hide-xs c-vjs-hide-s">
+                                                    <input type="text" name="share_url" class="c-vjs-input-text js-share-url" value="https://learningenglish.voanews.com/a/3181231.html" dir="ltr" readonly />
+                                                    <span class="c-vjs-input-btn js-btn-copy-share-url" title="Copy to clipboard" role="button" tabindex="0" aria-label="Copy to clipboard"><span class="ico ico-content-copy"></span></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                            </div>
+                        </div>
+                    <div class="c-vjs-overlay c-vjs-overlay--settings c-vjs-overlay--full c-vjs-overlay--disabled c-vjs-overlay--slide-from-bottom js-c-vjs-settings-overlay">
+                        <span class="c-vjs-overlay-actions">
+                            <span class="c-vjs-overlay-actions-link c-vjs-overlay-actions-link--close js-btn-close-overlay" title="close" role="button" tabindex="0" aria-label="close">
+                                <span class="c-vjs-overlay-actions-link-ico ico ico-close"></span>
+                            </span>
+                        </span>
+                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                            <div class="c-vjs-overlay-column c-vjs-overlay-column--scrolling js-sources"></div>
+                        </div>
+                    </div>
+
+                    <div class="c-vjs-overlay c-vjs-overlay--message c-vjs-overlay--full c-vjs-overlay--disabled js-c-vjs-disabled-overlay">
+                        <div class="c-vjs-overlay-body c-vjs-overlay-body--centered-vertical">
+                            <div class="c-vjs-overlay-column">
+                                    <p class="ta-c"><span class="ico ico-clock"></span>No media source currently available</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+        </div>    </div>
+        <div class="media-download">
+            <div class="simple-menu">
+                <span class="handler">
+                    <span class="ico ico-download"></span>
+                    <span class="label">Direct link</span>
+                    <span class="ico ico-chevron-down"></span>
+                </span>
+                <div class="inner">
+                    <ul class="subitems">
+                            <li class="subitem">
+                                <a href="https://voa-audio.voanews.eu/vle/2016/02/08/49485bf8-4277-47f6-9abe-617ee2473f8c.mp3?download=1" title="64 kbps | MP3" class="handler"
+                                    onclick="FireAnalyticsTagEventOnDownload(this, 'audio', 3181231, 'Lesson 1 - Welcome!', null, '', '2016', '02', '08')">
+                                    64 kbps | MP3
+                                </a>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <button class="btn btn--link btn-popout-player" data-default-display="block" data-popup-url="/pp/3181231/ppt0.html" title="Pop-out player">
+            <span class="ico ico-arrow-top-right"></span>
+            <span class="text">Pop-out player</span>
+        </button>
+</div>
+    </div>
+
+
+<div> </div>
+
+<div>Pete: Hi! Are you Anna?</div>
+
+<div>Anna: Yes! Hi there! Are you Pete?</div>
+
+<div>Pete: I am Pete.</div>
+
+<div>Anna: Nice to meet you.</div>
+
+<div>Anna: Let's try that again. I'm Anna. Nice to meet you.</div>
+
+<div>Pete: I'm Pete. &quot;Anna&quot; Is that A-N-A?</div>
+
+<div>Anna: No. A-N-N-A</div>
+
+<div>Pete: Well, Anna with two &quot;n's&quot; ... Welcome to ... 1400 Irving Street!</div>
+
+<div>Anna: My new apartment! Yes!</div>
+
+<p> </p>
+
+<h2 class="wsw__h2">Learn the alphabet</h2>
+
+
+
+<div class="clear"></div>
+<div class="wsw__embed mediaReplacer externalMedia">
+        <div class="c-sticky-container">
+            <div class="c-sticky-element" data-sp_api="youtube">
+                <span class="c-sticky-element__close-el c-sticky-element__swipe-el ta-c" title="close">
+                    <span class="ico ico-close m-0"></span>
+                </span>
+                <div class="external-content-placeholder"></div><script>renderExternalContent("https://www.youtube.com/embed/IpIhzFh0yw8?&&&fs=1&enablejsapi=1")</script>
+            </div>
+        </div>
+</div>
+
+<h2 class="wsw__h2"> </h2>
+
+<h2 class="wsw__h2">Listening Quiz</h2>
+
+
+
+<div class="clear"></div>
+<div class="wsw__embed">
+    <div id="quizId3130806" class="quiz quiz--embedded">
+            <h2>Quiz - Lesson 1: Welcome</h2>
+        <div class="quiz__body quiz__body--flex quiz__body--embedded">
+            <div class="quiz__main-img">
+                <figure class="media-image js-media-expand">
+                    <div class="img-wrap">
+                        <div class="thumb">
+                            <img src="https://gdb.voanews.com/a7edc185-d6e8-40fd-a21c-80ddbe30bcef_cx9_cy16_cw51_w250_r1.jpg" alt="Quiz - Lesson 1: Welcome" />
+                        </div>
+                    </div>
+                </figure>
+            </div>
+            <div class="quiz__intro m-t-md ta-c">
+                    <h4 class="fs-xl">Start the Quiz to find out</h4>
+                <div class="buttons" onclick="FireAnalyticsTagEventQuiz('surveyStart', 'Quiz - Lesson 1: Welcome')">
+                    <a class="btn link-showMore js-btn-quiz-start m-t-lg btn-anim" data-ajax="true" data-ajax-cache="true" data-ajax-method="GET" data-ajax-mode="replace" data-ajax-update="#quizId3130806" data-ajax-url="/Quiz/Start?id=3130806&amp;page=1&amp;isEmbedded=True" href="/a/lets-learn-english-lesson-one/3111026.html" title="Start Quiz">Start Quiz</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<p> </p>
+
+    </div>
+
+                            <div class="footer-toolbar">
+                            
+    <div class="share--box">
+                <div class="sticky-share-container" style="display:none">
+                    <div class="container">
+                        <a href="https://learningenglish.voanews.com" id="logo-sticky-share">&nbsp;</a>
+                        <div class="pg-title pg-title--sticky-share">
+                            Lesson 1: Welcome!
+                        </div>
+                        <div class="sticked-nav-actions">
+                            <!--This part is for sticky navigation display-->
+                            <aside class="content-sharing js-content-sharing js-content-sharing--apply-sticky content-sharing--sticky" role="complementary" 
+                                   data-share-url="https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html" data-share-title="Lesson 1: Welcome!" data-share-text="">
+                                <div class="content-sharing__popover">
+                                    <p class="content-sharing__title">Share</p>
+                                    <button class="btn btn--text-like content-sharing__close-btn">
+                                        <span class="ico ico-close ico--l"></span>
+                                    </button>
+            <ul class="content-sharing__list">
+                    <li class="content-sharing__item">
+                            <div class="ctc ">
+                                <input type="text" class="ctc__input" readonly="readonly">
+                                <a href="" class="content-sharing__link ctc__button">
+                                    <span class="ico ico-copy-link ico--rounded ico--s"></span>
+                                        <span class="content-sharing__link-text">Copy link</span>
+                                </a>
+                            </div>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://facebook.com/sharer.php?u=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_facebook"
+           title="Facebook" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-facebook ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">Facebook</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://twitter.com/share?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;text=Lesson&#x2B;1%3a&#x2B;Welcome!"
+           data-analytics-text="share_on_twitter"
+           title="Twitter" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-twitter ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">Twitter</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://telegram.me/share/url?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_telegram"
+           title="Telegram" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-telegram ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">Telegram</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item visible-xs-inline-block visible-sm-inline-block">
+        <a href="whatsapp://send?text=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_whatsapp"
+           title="WhatsApp" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-whatsapp ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">WhatsApp</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="mailto:?body=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;subject=Lesson 1: Welcome!"
+           
+           title="Email" 
+           class="content-sharing__link ">
+            <span class="ico ico-email ico--rounded ico--s"></span>
+                <span class="content-sharing__link-text">Email</span>
+        </a>
+                    </li>
+
+            </ul>
+                                </div>
+                            </aside>
+                            <p class="buttons link-content-sharing p-0">
+                                <button class="btn btn--link btn-content-sharing p-t-0" value="text" role="Button" type="" title="Share">
+                                    <span class="ico ico-share"></span>
+                                    <span class="btn__text">
+                                        Share
+                                    </span>
+                                </button>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div class="links" >
+                        <aside class="content-sharing js-content-sharing " role="complementary" 
+                               data-share-url="https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html" data-share-title="Lesson 1: Welcome!" data-share-text="">
+                            <div class="content-sharing__popover">
+                                <p class="content-sharing__title">Share</p>
+                                <button class="btn btn--text-like content-sharing__close-btn">
+                                    <span class="ico ico-close ico--l"></span>
+                                </button>
+            <ul class="content-sharing__list">
+                    <li class="content-sharing__item">
+                            <div class="ctc ">
+                                <input type="text" class="ctc__input" readonly="readonly">
+                                <a href="" class="content-sharing__link ctc__button">
+                                    <span class="ico ico-copy-link ico--rounded ico--l"></span>
+                                        <span class="content-sharing__link-text">Copy link</span>
+                                </a>
+                            </div>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://facebook.com/sharer.php?u=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_facebook"
+           title="Facebook" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-facebook ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">Facebook</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://twitter.com/share?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;text=Lesson&#x2B;1%3a&#x2B;Welcome!"
+           data-analytics-text="share_on_twitter"
+           title="Twitter" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-twitter ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">Twitter</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="https://telegram.me/share/url?url=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_telegram"
+           title="Telegram" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-telegram ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">Telegram</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item visible-xs-inline-block visible-sm-inline-block">
+        <a href="whatsapp://send?text=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html"
+           data-analytics-text="share_on_whatsapp"
+           title="WhatsApp" target="_blank"
+           class="content-sharing__link  js-social-btn">
+            <span class="ico ico-whatsapp ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">WhatsApp</span>
+        </a>
+                    </li>
+                    <li class="content-sharing__item">
+        <a href="mailto:?body=https%3a%2f%2flearningenglish.voanews.com%2fa%2flets-learn-english-lesson-one%2f3111026.html&amp;subject=Lesson 1: Welcome!"
+           
+           title="Email" 
+           class="content-sharing__link ">
+            <span class="ico ico-email ico--rounded ico--l"></span>
+                <span class="content-sharing__link-text">Email</span>
+        </a>
+                    </li>
+
+            </ul>
+                            </div>
+                        </aside>
+                        <p class="buttons link-content-sharing p-0">
+                            <button class="btn btn--link btn-content-sharing p-t-0" value="text" role="Button" type="" title="Share">
+                                <span class="ico ico-share"></span>
+                                <span class="btn__text">
+                                    Share
+                                </span>
+                            </button>
+                        </p>
+                    
+    <aside class="content-sharing js-content-sharing follow-us" role="complementary">
+        <div class="content-sharing__popover">
+                <p class="content-sharing__title">Follow us</p>
+            <button class="btn btn--text-like content-sharing__close-btn">
+                <span class="ico ico-close"></span>
+            </button>
+            <ul class="content-sharing__list link-content-sharing p-0">
+                            <li class="content-sharing__item ">
+                <a class="content-sharing__link " href="https://www.facebook.com/voalearningenglish" title="Follow us on Facebook" data-analytics-text="follow_on_facebook"    target="_blank" rel="noopener">
+                    <span class="ico ico-facebook-alt ico--rounded"></span>
+                    <span class="content-sharing__link-text">Facebook</span>
+                </a>
+            </li>
+
+            <li class="content-sharing__item ">
+                <a class="content-sharing__link " href="https://twitter.com/VOALearnEnglish" title="Follow us on X (Twitter)" data-analytics-text="follow_on_twitter"    target="_blank" rel="noopener">
+                    <span class="ico ico-twitter ico--rounded"></span>
+                    <span class="content-sharing__link-text">X (Twitter)</span>
+                </a>
+            </li>
+
+            <li class="content-sharing__item ">
+                <a class="content-sharing__link " href="https://www.youtube.com/voalearningenglish" title="Follow us on Youtube" data-analytics-text="follow_on_youtube"    target="_blank" rel="noopener">
+                    <span class="ico ico-youtube ico--rounded"></span>
+                    <span class="content-sharing__link-text">Youtube</span>
+                </a>
+            </li>
+
+            <li class="content-sharing__item ">
+                <a class="content-sharing__link " href="https://www.instagram.com/voalearningenglish/" title="Follow us on Instagram" data-analytics-text="follow_on_instagram"    target="_blank" rel="noopener">
+                    <span class="ico ico-instagram ico--rounded"></span>
+                    <span class="content-sharing__link-text">Instagram</span>
+                </a>
+            </li>
+
+
+            </ul>
+        </div>
+    </aside>
+    <p class="buttons link-content-sharing p-0">
+            <button class="btn btn--link btn-content-sharing p-t-0" value="text" role="Button" type="" title="Follow us">
+            <span class="ico ico-bell"></span>
+            <span class="btn__text">
+                Follow us
+            </span>
+        </button>
+    </p>
+
+<p class="link-print hidden-xs buttons p-0">
+    <button class="btn btn--link btn-print p-t-0" onclick="if (typeof FireAnalyticsTagEvent === 'function') {FireAnalyticsTagEvent({ on_page_event: 'print_story' });}return false" title="(CTRL&#x2B;P)">
+        <span class="ico ico-print"></span>
+        <span class="btn__text">Print</span>
+    </button>
+</p>
+
+                </div>
+    </div>
+
+
+                            </div>
+
+
+                        <div class="m-t-sm">
+
+    <div class="media-block-wrap">
+        <h2 class="section-head">Related</h2>
+        <div class="row">
+            <ul>
+                
+    <li class="col-xs-12 col-sm-6 col-md-12 col-lg-12 mb-grid">
+        <div class="media-block ">
+                <div class="media-block__content">
+                        <a href="/a/let-s-learn-english---level-1---lesson-1-welcome-/5781394.html" >
+        <h4 class="media-block__title media-block__title--size-4" title="Let’s Learn English - Level 1 - Lesson 1: Welcome!">
+
+<span class="ico ico-video"></span>            Let’s Learn English - Level 1 - Lesson 1: Welcome!
+        </h4>
+                        </a>
+                </div>
+        </div>
+    </li>
+
+
+    <li class="col-xs-12 col-sm-6 col-md-12 col-lg-12 mb-grid">
+        <div class="media-block ">
+                <div class="media-block__content">
+                        <a href="/a/lets-learn-english-lesson-2-hello/3113733.html" >
+        <h4 class="media-block__title media-block__title--size-4" title="Lesson 2: Hello, I&#x27;m Anna!">
+            Lesson 2: Hello, I&#x27;m Anna!
+        </h4>
+                        </a>
+                </div>
+        </div>
+    </li>
+
+
+            </ul>
+        </div>
+    </div>
+</div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>    </main>
+
+
+
+        </div>
+
+
+
+<footer role="contentinfo">
+    <div id="foot" class="foot">
+        <div class="container">
+                <div class="foot-nav collapsed" id="foot-nav">
+                    <div class="menu">
+                        <ul class="items">
+                                <li class="socials block-socials">
+                                        <span class="handler" id="socials-handler">
+                                            Follow Us
+                                        </span>
+                                    <div class="inner">
+                                        <ul class="subitems follow">
+                                                <li>
+            <a href="https://www.facebook.com/voalearningenglish" title="Follow us on Facebook" data-analytics-text="follow_on_facebook" class="btn btn--rounded js-social-btn btn-facebook"  target="_blank" rel="noopener">
+                <span class="ico ico-facebook-alt ico--rounded"></span>
+            </a>
+    </li>
+
+    <li>
+            <a href="https://twitter.com/VOALearnEnglish" title="Follow us on X (Twitter)" data-analytics-text="follow_on_twitter" class="btn btn--rounded js-social-btn btn-twitter"  target="_blank" rel="noopener">
+                <span class="ico ico-twitter ico--rounded"></span>
+            </a>
+    </li>
+
+    <li>
+            <a href="https://www.youtube.com/voalearningenglish" title="Follow us on Youtube" data-analytics-text="follow_on_youtube" class="btn btn--rounded js-social-btn btn-youtube"  target="_blank" rel="noopener">
+                <span class="ico ico-youtube ico--rounded"></span>
+            </a>
+    </li>
+
+    <li>
+            <a href="https://www.instagram.com/voalearningenglish/" title="Follow us on Instagram" data-analytics-text="follow_on_instagram" class="btn btn--rounded js-social-btn btn-instagram"  target="_blank" rel="noopener">
+                <span class="ico ico-instagram ico--rounded"></span>
+            </a>
+    </li>
+
+    <li>
+            <a href="/rssfeeds" title="RSS" data-analytics-text="follow_on_rss" class="btn btn--rounded js-social-btn btn-rss" >
+                <span class="ico ico-rss ico--rounded"></span>
+            </a>
+    </li>
+
+    <li>
+            <a href="/podcasts" title="Podcast" data-analytics-text="follow_on_podcast" class="btn btn--rounded js-social-btn btn-podcast" >
+                <span class="ico ico-podcast ico--rounded"></span>
+            </a>
+    </li>
+
+    <li>
+            <a href="/subscribe.html" title="Subscribe" data-analytics-text="follow_on_subscribe" class="btn btn--rounded js-social-btn btn-email" >
+                <span class="ico ico-email ico--rounded"></span>
+            </a>
+    </li>
+
+
+                                        </ul>
+                                    </div>
+                                </li>
+
+    <li class="block-primary collapsed collapsible item">
+            <span class="handler">
+                About Learning English
+                <span title="close tab" class="ico ico-chevron-up"></span>
+                <span title="open tab" class="ico ico-chevron-down"></span>
+                <span title="add" class="ico ico-plus"></span>
+                <span title="remove" class="ico ico-minus"></span>
+            </span>
+            <div class="inner">
+                <ul class="subitems">
+                    
+    <li class="subitem">
+        <a class="handler" href="/p/5373.html" title="About Us" >About Us</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/p/5375.html" title="Contact Us" >Contact Us</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/p/6021.html" title="Terms of Use and Privacy Notice" >Terms of Use and Privacy Notice</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/7293.html" title="Accessibility" >Accessibility</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/6861.html" title="Request Our Content" >Request Our Content</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="http://m.learningenglish.voanews.com/subscribe.html" title="Sign Up For Our Newsletter" >Sign Up For Our Newsletter</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="http://m.learningenglish.voanews.com/rss.html?tab=Podcast" title="Subscribe to Podcast/RSS" >Subscribe to Podcast/RSS</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/p/6008.html" title="Find Us on Satellite TV" >Find Us on Satellite TV</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://docs.voanews.eu/en-US-LEARN/2022/06/07/c4dbd6af-5f63-4f28-bc42-0bd175f4e4b4.pdf" title="Learning English Word Book" >Learning English Word Book</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/p/5378.html" title="Our Policy About Comments" >Our Policy About Comments</a>
+    </li>
+
+                </ul>
+            </div>
+    </li>
+
+    <li class="block-primary collapsed collapsible item">
+            <span class="handler">
+                Video Programs
+                <span title="close tab" class="ico ico-chevron-up"></span>
+                <span title="open tab" class="ico ico-chevron-down"></span>
+                <span title="add" class="ico ico-plus"></span>
+                <span title="remove" class="ico ico-minus"></span>
+            </span>
+            <div class="inner">
+                <ul class="subitems">
+                    
+    <li class="subitem">
+        <a class="handler" href="/z/3619" title="English in a Minute" >English in a Minute</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/4691" title="English @ the Movies" >English @ the Movies</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/4716" title="Everyday Grammar TV" >Everyday Grammar TV</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/p/8326.html" title="Let&#x27;s Learn English with Anna" >Let&#x27;s Learn English with Anna</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/5644.html" title="Let&#x27;s Learn English - Level 1" >Let&#x27;s Learn English - Level 1</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/6765.html" title="Let&#x27;s Learn English - Level 2" >Let&#x27;s Learn English - Level 2</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/6764.html" title="Let&#x27;s Teach English" >Let&#x27;s Teach English</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/6840.html" title="News Literacy" >News Literacy</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/3620" title="News Words" >News Words</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/z/6042" title="How to Pronounce" >How to Pronounce</a>
+    </li>
+
+                </ul>
+            </div>
+    </li>
+
+    <li class="block-secondary collapsed collapsible item">
+            <span class="handler">
+                Audio Programs
+                <span title="close tab" class="ico ico-chevron-up"></span>
+                <span title="open tab" class="ico ico-chevron-down"></span>
+                <span title="add" class="ico ico-plus"></span>
+                <span title="remove" class="ico ico-minus"></span>
+            </span>
+            <div class="inner">
+                <ul class="subitems">
+                    
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/5849.html" title="America&#x27;s National Parks" >America&#x27;s National Parks</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/6766.html" title="America&#x27;s Presidents" >America&#x27;s Presidents</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/1581" title="American Stories" >American Stories</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/986" title="Arts &amp; Culture" >Arts &amp; Culture</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/3521" title="As It Is" >As It Is</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/5535" title="Ask a Teacher" >Ask a Teacher</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/7468" title="Education Tips" >Education Tips</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/4456" title="Everyday Grammar" >Everyday Grammar</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/955" title="Health &amp; Lifestyle" >Health &amp; Lifestyle</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/1579" title="Science &amp; Technology" >Science &amp; Technology</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/p/6353.html" title="U.S. History" >U.S. History</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="/z/987" title="Words &amp; Their Stories" >Words &amp; Their Stories</a>
+    </li>
+
+    <li class="subitem">
+        <a class="handler" href="https://learningenglish.voanews.com/z/1689" title="VOA Learning English Podcast" >VOA Learning English Podcast</a>
+    </li>
+
+                </ul>
+            </div>
+    </li>
+                        </ul>
+                    </div>
+                </div>
+            <div class="foot__item foot__item--copyrights">
+                <p class="copyright"></p>
+            </div>
+        </div>
+    </div>
+</footer>
+
+    </div>
+</div>
+        <script defer src="/Scripts/responsive/serviceWorkerInstall.js?cb=325"></script>
+    <script type="text/javascript">
+
+        // opera mini - disable ico font
+        if (navigator.userAgent.match(/Opera Mini/i)) {
+            document.getElementsByTagName("body")[0].className += " can-not-ff";
+        }
+
+        // mobile browsers test
+        if (typeof RFE !== 'undefined' && RFE.isMobile) {
+            if (RFE.isMobile.any()) {
+                document.getElementsByTagName("body")[0].className += " is-mobile";
+            }
+            else {
+                document.getElementsByTagName("body")[0].className += " is-not-mobile";
+            }
+        }
+    </script>
+    <script src="/conf.js?x=325" type="text/javascript"></script>
+        <div class="responsive-indicator">
+            <div class="visible-xs-block">XS</div>
+            <div class="visible-sm-block">SM</div>
+            <div class="visible-md-block">MD</div>
+            <div class="visible-lg-block">LG</div>
+        </div>
+        <script type="text/javascript">
+            var bar_data = {
+  "apiId": "3111026",
+  "apiType": "1",
+  "isEmbedded": "0",
+  "culture": "en-US-LEARN",
+  "cookieName": "cmsLoggedIn",
+  "cookieDomain": "learningenglish.voanews.com"
+};
+        </script>
+    
+    
+
+
+
+    <div id="scriptLoaderTarget" style="display:none;contain:strict;"></div>
+
+</body>
+</html>
+
