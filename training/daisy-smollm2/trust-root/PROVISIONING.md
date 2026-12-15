@@ -94,7 +94,7 @@ A new human ceremony is required. Source approval is a separate decision and is 
 
 ## Verification
 
-This procedure was read and not executed. No private key was generated, printed, or installed.
-No public key was added. `daisy-open-language-corpus-request.json` is an unsigned request, not a grant.
-The private key, when one exists, stays with the human approver and never enters this repository.
+This procedure was read and not executed by an agent. No private key was generated or installed.
+The owner later committed `daisy-training-root.spki.pem`. That public key is the trust root. It is not a signature, and it does not authorize training.
+The private key stays with the human approver and never enters this repository.
 

@@ -124,7 +124,7 @@ class TrainingGateTest(unittest.TestCase):
         self.assertIn("revoked", str(caught.exception))
         self.assertEqual(trainer.optimizer.inner_steps, 0)
 
-    def test_fresh_step_refuses_forged_gate_without_a_production_key(self):
+    def test_fresh_step_refuses_a_forged_signature_against_the_installed_key(self):
         forged = Path("/tmp/forged-training-authorization.json")
         forged.write_text(
             json.dumps({
@@ -144,7 +144,7 @@ class TrainingGateTest(unittest.TestCase):
             encoding="utf-8",
         )
         reason = fresh_step_authorization(forged, DATASET)
-        self.assertEqual(reason, "Trusted verification key is unavailable.")
+        self.assertEqual(reason, "Authorization signature is forged or untrusted.")
         self._assert_zero_updates(bind_train, DATASET, forged)
         self._assert_zero_updates(bind_text, DATASET, forged)
 
@@ -264,8 +264,16 @@ class TrainingGateTest(unittest.TestCase):
             with self.assertRaises(AuthorizationBlocked):
                 optimizer.step()
             self.assertEqual(optimizer.inner_steps, 0)
-            production_keys = list((ROOT / "training/daisy-smollm2/trust-root").glob("*.spki.pem"))
-            self.assertEqual(production_keys, [])
+            production_keys = sorted((ROOT / "training/daisy-smollm2/trust-root").glob("*.spki.pem"))
+            self.assertEqual([path.name for path in production_keys], ["daisy-training-root.spki.pem"])
+            self.assertEqual(
+                production_keys[0].read_text(encoding="utf-8"),
+                "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAdNtEO9M/OruuSJLUKtvcszFWU43HOutzmWdm6csPFeM=\n-----END PUBLIC KEY-----\n",
+            )
+            daisy = ROOT / "training/daisy-corpus/datasets/language-model-corpus.jsonl"
+            reason = fresh_step_authorization(GATE, daisy)
+            self.assertEqual(reason, "No cryptographic training authorization is present.")
+            self._assert_zero_updates(bind_text, daisy, GATE)
 
     def _assert_zero_step(self, verify, label: str) -> None:
         optimizer = CountingOptimizer()

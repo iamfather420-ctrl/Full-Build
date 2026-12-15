@@ -1,6 +1,6 @@
 import { createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
 const SCHEMA = "daisy-training-authorization/v1";
@@ -19,11 +19,12 @@ export function canonicalBytes(record) {
 }
 
 function loadTrustKeys(trustDir) {
+  const directory = trustDir instanceof URL ? fileURLToPath(trustDir) : trustDir ?? "";
   let names = [];
-  try { names = readdirSync(trustDir).filter((name) => name.endsWith(".spki.pem")); } catch { return new Map(); }
+  try { names = readdirSync(directory).filter((name) => name.endsWith(".spki.pem")); } catch { return new Map(); }
   const keys = new Map();
   for (const name of names) {
-    const pem = readFileSync(path.join(trustDir, name), "utf8");
+    const pem = readFileSync(path.join(directory, name), "utf8");
     const key = createPublicKey(pem);
     if (key.asymmetricKeyType !== "ed25519") continue;
     keys.set(name.slice(0, -".spki.pem".length), key);

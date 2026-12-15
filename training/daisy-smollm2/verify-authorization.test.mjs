@@ -130,7 +130,7 @@ test("the unsigned Daisy corpus request is not a training authorization", () => 
   assert.equal(request.requiredBinding.documentId, "daisy-open-language-corpus");
   assert.equal(request.requiredBinding.sourceSha256, "6234b8bed7fa032b95dc7abe3bd2e24a6aed02bf201a67a3a022189f049acec3");
   const names = readdirSync(new URL("./trust-root/", import.meta.url)).filter((name) => name.endsWith(".spki.pem"));
-  assert.deepEqual(names, []);
+  assert.deepEqual(names, ["daisy-training-root.spki.pem"]);
   let calls = 0;
   const reason = guardedOptimizerStep(
     () => verifyAuthorization({
@@ -145,7 +145,7 @@ test("the unsigned Daisy corpus request is not a training authorization", () => 
     }),
     () => { calls += 1; },
   );
-  assert.equal(reason, "Trusted verification key is unavailable.");
+  assert.equal(reason, "Authorization schema is invalid.");
   assert.equal(calls, 0);
 });
 
@@ -156,5 +156,5 @@ test("the installed learning-engine gate is not a trusted authorization", () => 
     { documentId: "loc-english-language-model-corpus", sourceSha256: "79a9c60a64357713b98c90f1bffc82066f0b48cb3cc2b9e155cdd6229845a6f7", tenant: "iamfather420-ctrl/Full-Build" },
     NOW,
   );
-  assert.equal(reason, "Trusted verification key is unavailable.");
+  assert.equal(reason, "No cryptographic training authorization is present.");
 });
