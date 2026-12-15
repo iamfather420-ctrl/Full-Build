@@ -5,11 +5,11 @@ import { assessEnterpriseVerificationInput, assessProblemSolution } from "../src
 const port = Number(process.env.PORT ?? 10002);
 const verifierId = process.env.SOLVEX_VERIFIER_ID?.trim() ?? "";
 const requestToken = process.env.SOLVEX_VERIFIER_REQUEST_TOKEN ?? "";
-const signingIssuer = process.env.SOLVEX_ENTERPRISE_VERIFIER_ISSUER?.trim() ?? "";
-const signingAudience = process.env.SOLVEX_ENTERPRISE_VERIFIER_AUDIENCE?.trim() ?? "";
-const signingKid = process.env.SOLVEX_ENTERPRISE_VERIFIER_SIGNING_KID?.trim() ?? "";
-const signingProfile = process.env.SOLVEX_ENTERPRISE_VERIFIER_PROFILE?.trim() ?? "";
-const signingPrivateKeyPem = process.env.SOLVEX_ENTERPRISE_VERIFIER_SIGNING_PRIVATE_KEY_PEM ?? "";
+const signingIssuer = process.env.SOLVEX_VERIFIER_ISSUER?.trim() ?? process.env.SOLVEX_ENTERPRISE_VERIFIER_ISSUER?.trim() ?? "";
+const signingAudience = process.env.SOLVEX_VERIFIER_AUDIENCE?.trim() ?? process.env.SOLVEX_ENTERPRISE_VERIFIER_AUDIENCE?.trim() ?? "";
+const signingKid = process.env.SOLVEX_VERIFIER_SIGNING_KEY_ID?.trim() ?? "";
+const signingProfile = process.env.SOLVEX_VERIFIER_PROFILE_DIGEST?.trim() ?? "";
+const signingPrivateKeyPem = process.env.SOLVEX_VERIFIER_SIGNING_PRIVATE_KEY_PEM ?? "";
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be an integer from 1 through 65535.");
 
