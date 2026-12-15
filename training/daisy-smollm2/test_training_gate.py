@@ -18,6 +18,7 @@ from training_gate import (
 )
 from train import bind_training_optimizer as bind_train
 from train_text import bind_training_optimizer as bind_text
+from train_text import latest_resume_checkpoint, publish_snapshot, resolve_training_output
 
 OPEN = {
     "model_training_authorized_by_this_manifest": True,
@@ -448,6 +449,50 @@ writeFileSync(process.env.GATE, JSON.stringify(payload));
         self.assertNotEqual(reason, "Dataset content hash does not match the manifest.")
         self.assertTrue(reason)
         self._assert_zero_updates(bind_text, corpus, GATE)
+
+    def test_resume_selection_never_replaces_the_authorization_check(self):
+        text = (Path(__file__).resolve().parent / "train_text.py").read_text(encoding="utf-8")
+        main = text.split("def main()", 1)[1]
+        self.assertLess(main.index("block_reason_for_gate("), main.index("resolve_training_output("))
+        self.assertLess(main.index("install_trainer_step_boundary("), main.index("trainer.train("))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(resolve_training_output(root / "missing", True, "ab" * 32)["action"], "create")
+            occupied = root / "occupied"
+            occupied.mkdir()
+            blocked = resolve_training_output(occupied, True, "ab" * 32)
+            self.assertEqual(blocked["action"], "blocked")
+            checkpoint = occupied / "trainer-state" / "checkpoint-20"
+            checkpoint.mkdir(parents=True)
+            (checkpoint / "trainer_state.json").write_text("{}", encoding="utf-8")
+            older = occupied / "trainer-state" / "checkpoint-5"
+            older.mkdir()
+            (older / "trainer_state.json").write_text("{}", encoding="utf-8")
+            resumed = resolve_training_output(occupied, True, "ab" * 32)
+            self.assertEqual(resumed["action"], "resume")
+            self.assertEqual(latest_resume_checkpoint(occupied), checkpoint)
+            refused = resolve_training_output(occupied, False, "ab" * 32)
+            self.assertEqual(refused["action"], "blocked")
+            manifest = {"status": "TRAINING_COMPLETED", "dataset_sha256": "ab" * 32}
+            (occupied / "run-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            done = resolve_training_output(occupied, True, "ab" * 32)
+            self.assertEqual(done["action"], "already-complete")
+            mismatch = resolve_training_output(occupied, True, "cd" * 32)
+            self.assertEqual(mismatch["reason"], "completed run used a different dataset")
+        dataset = os.environ.pop("DAISY_KAGGLE_DATASET", None)
+        username = os.environ.pop("KAGGLE_USERNAME", None)
+        key = os.environ.pop("KAGGLE_KEY", None)
+        os.environ["DAISY_KAGGLE_DATASET"] = "owner/daisy-open-language-checkpoint"
+        try:
+            self.assertEqual(publish_snapshot(Path("/tmp")), "Kaggle credentials are unavailable.")
+        finally:
+            os.environ.pop("DAISY_KAGGLE_DATASET", None)
+            if dataset is not None:
+                os.environ["DAISY_KAGGLE_DATASET"] = dataset
+            if username is not None:
+                os.environ["KAGGLE_USERNAME"] = username
+            if key is not None:
+                os.environ["KAGGLE_KEY"] = key
 
 
 if __name__ == "__main__":

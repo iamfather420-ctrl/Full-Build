@@ -1,0 +1,14 @@
+{
+  "id": "REPLACE_WITH_KAGGLE_USERNAME/daisy-open-language-training",
+  "title": "Daisy open-language authorized training",
+  "code_file": "daisy-open-language.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": [],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": []
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local plain-text causal-LM fine-tuning runner for Daisy."""
 from __future__ import annotations
-import hashlib, json, os, re, sys
+import hashlib, json, os, re, shutil, subprocess, sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -57,6 +57,75 @@ def load_records(path: Path) -> tuple[list[dict[str, Any]], str]:
         raise RuntimeError("BLOCKED: source leakage between train, validation, and test splits")
     return rows, digest
 
+def latest_resume_checkpoint(output_dir: Path) -> Path | None:
+    state_dir = output_dir / "trainer-state"
+    if not state_dir.is_dir():
+        return None
+    found: list[tuple[int, Path]] = []
+    for path in state_dir.glob("checkpoint-*"):
+        if not (path / "trainer_state.json").is_file():
+            continue
+        suffix = path.name.removeprefix("checkpoint-")
+        found.append((int(suffix) if suffix.isdigit() else -1, path))
+    if not found:
+        return None
+    found.sort(key=lambda item: item[0])
+    return found[-1][1]
+
+def resolve_training_output(output_dir: Path, resume: bool, dataset_hash: str) -> dict[str, Any]:
+    """Decide whether this process may create, resume, or must stop. Never deletes weights."""
+    if not output_dir.exists():
+        return {"action": "create", "resume_from": None}
+    manifest_path = output_dir / "run-manifest.json"
+    if manifest_path.is_file():
+        try:
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return {"action": "blocked", "reason": "existing run manifest is malformed"}
+        if not isinstance(payload, dict):
+            return {"action": "blocked", "reason": "existing run manifest is malformed"}
+        if payload.get("status") == "TRAINING_COMPLETED":
+            if payload.get("dataset_sha256") != dataset_hash:
+                return {"action": "blocked", "reason": "completed run used a different dataset"}
+            return {"action": "already-complete", "resume_from": None, "manifest": payload}
+    checkpoint = latest_resume_checkpoint(output_dir)
+    if resume and checkpoint is not None:
+        return {"action": "resume", "resume_from": checkpoint}
+    return {"action": "blocked", "reason": "output directory already exists without a resumable checkpoint"}
+
+def directory_inventory(root: Path) -> list[dict[str, Any]]:
+    if not root.exists():
+        return []
+    files = sorted(path for path in root.rglob("*") if path.is_file())
+    return [{"path": str(path.relative_to(root)), "bytes": path.stat().st_size, "sha256": file_sha256(path)} for path in files]
+
+def publish_snapshot(output_dir: Path) -> str | None:
+    """Copy a checkpoint to a Kaggle dataset when the owner configured one. None means no upload was requested."""
+    slug = os.environ.get("DAISY_KAGGLE_DATASET", "").strip()
+    if not slug:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", slug):
+        return "Kaggle dataset slug is invalid."
+    if not os.environ.get("KAGGLE_USERNAME") or not os.environ.get("KAGGLE_KEY"):
+        return "Kaggle credentials are unavailable."
+    if not shutil.which("kaggle"):
+        return "Kaggle CLI is unavailable."
+    metadata = output_dir / "dataset-metadata.json"
+    if not metadata.is_file():
+        metadata.write_text(json.dumps({
+            "title": "Daisy open language training artifacts",
+            "id": slug,
+            "licenses": [{"name": "other"}],
+        }, indent=2) + "\n", encoding="utf-8")
+    version = subprocess.run(["kaggle", "datasets", "version", "-p", str(output_dir), "-m", "Daisy training checkpoint", "--dir-mode", "zip"], capture_output=True, text=True)
+    if version.returncode == 0:
+        return None
+    created = subprocess.run(["kaggle", "datasets", "create", "-p", str(output_dir), "--dir-mode", "zip"], capture_output=True, text=True)
+    if created.returncode != 0:
+        detail = (created.stderr or created.stdout or version.stderr or "Kaggle dataset upload failed.").strip()
+        return detail
+    return None
+
 def main() -> int:
     gate_path = Path(os.environ.get(
         "DAISY_LEARNING_GATE",
@@ -92,9 +161,31 @@ def main() -> int:
     epochs = float(os.environ.get("DAISY_EPOCHS", "3"))
     batch_size = int(os.environ.get("DAISY_BATCH_SIZE", "1"))
     learning_rate = float(os.environ.get("DAISY_LEARNING_RATE", "0.00002"))
-    if output_dir.exists():
-        print(f"BLOCKED: output directory already exists: {output_dir}", file=sys.stderr); return 2
-    output_dir.mkdir(parents=True)
+    save_steps = int(os.environ.get("DAISY_SAVE_STEPS", "100"))
+    resume_flag = os.environ.get("DAISY_RESUME", "true").lower()
+    if resume_flag not in {"true", "false"} or save_steps < 1 or batch_size < 1:
+        print("BLOCKED: DAISY_RESUME, DAISY_SAVE_STEPS, or DAISY_BATCH_SIZE is invalid", file=sys.stderr)
+        return 2
+    decision = resolve_training_output(output_dir, resume_flag == "true", dataset_hash)
+    if decision["action"] == "blocked":
+        print(f"BLOCKED: {decision['reason']}: {output_dir}", file=sys.stderr)
+        return 2
+    if decision["action"] == "already-complete":
+        print(json.dumps({"status": "ALREADY_COMPLETE", "thisProcessTrained": False, "output_dir": str(output_dir), "dataset_sha256": dataset_hash, "activation_authorized": False}, indent=2))
+        return 0
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "logs").mkdir(exist_ok=True)
+    authorization_receipt = {
+        "verifiedAt": datetime.now(timezone.utc).isoformat(),
+        "gatePath": str(gate_path),
+        "gateSha256": file_sha256(gate_path) if gate_path.is_file() else None,
+        "datasetPath": str(data_path),
+        "datasetSha256": dataset_hash,
+        "action": decision["action"],
+        "resumeFrom": None if decision["resume_from"] is None else str(decision["resume_from"]),
+        "trainingStarted": False,
+    }
+    (output_dir / "authorization-receipt.json").write_text(json.dumps(authorization_receipt, indent=2) + "\n", encoding="utf-8")
 
     tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
     if tokenizer.pad_token is None: tokenizer.pad_token = tokenizer.eos_token
@@ -109,33 +200,51 @@ def main() -> int:
     args = TrainingArguments(
         output_dir=str(output_dir / "trainer-state"), num_train_epochs=epochs,
         per_device_train_batch_size=batch_size, per_device_eval_batch_size=batch_size,
-        learning_rate=learning_rate, weight_decay=0.01, evaluation_strategy="epoch",
-        save_strategy="epoch", logging_steps=10, load_best_model_at_end=True,
-        metric_for_best_model="eval_loss", greater_is_better=False,
+        learning_rate=learning_rate, weight_decay=0.01, evaluation_strategy="steps",
+        eval_steps=save_steps, save_strategy="steps", save_steps=save_steps, save_total_limit=2,
+        logging_strategy="steps", logging_steps=min(10, save_steps), logging_dir=str(output_dir / "logs"),
+        load_best_model_at_end=True, metric_for_best_model="eval_loss", greater_is_better=False,
         fp16=bool(torch.cuda.is_available()), report_to=[], seed=420, data_seed=420,
         dataloader_num_workers=0
     )
     trainer = Trainer(model=model, args=args, train_dataset=train_ds, eval_dataset=val_ds,
         tokenizer=tokenizer, data_collator=DataCollatorForLanguageModeling(tokenizer=tokenizer, mlm=False))
+    if os.environ.get("DAISY_KAGGLE_DATASET", "").strip():
+        from transformers import TrainerCallback
+
+        class PublishCheckpoint(TrainerCallback):
+            def on_save(self, args, state, control, **kwargs):
+                reason = publish_snapshot(output_dir)
+                if reason and os.environ.get("DAISY_REQUIRE_PERSIST", "false").lower() == "true":
+                    raise RuntimeError(f"BLOCKED: {reason}")
+
+        trainer.add_callback(PublishCheckpoint())
     install_trainer_step_boundary(trainer, lambda: fresh_step_authorization(gate_path, data_path))
-    train_result = trainer.train()
+    train_result = trainer.train(resume_from_checkpoint=None if decision["resume_from"] is None else str(decision["resume_from"]))
     metrics = trainer.evaluate()
     checkpoint = output_dir / "checkpoint"
     trainer.save_model(str(checkpoint)); tokenizer.save_pretrained(str(checkpoint))
-    files = sorted(p for p in checkpoint.rglob("*") if p.is_file())
     manifest = {
         "status":"TRAINING_COMPLETED", "training_mode":"plain_text_causal_language_modeling",
         "training_line":"smollm2-supervised-finetune", "proprietary_from_scratch_daisy":False,
         "model_id":model_id, "model_revision":revision, "dataset_sha256":dataset_hash,
         "record_count":len(records), "train_records":len(train_texts), "validation_records":len(val_texts),
         "max_length":max_length, "epochs":epochs, "batch_size":batch_size, "learning_rate":learning_rate,
-        "seed":420, "device":device, "train_metrics":train_result.metrics, "evaluation_metrics":metrics,
+        "seed":420, "device":device, "save_steps":save_steps, "resumed_from":authorization_receipt["resumeFrom"],
+        "train_metrics":train_result.metrics, "evaluation_metrics":metrics,
         "completed_at":datetime.now(timezone.utc).isoformat(),
-        "checkpoint_files":[{"path":str(p.relative_to(checkpoint)),"bytes":p.stat().st_size,"sha256":file_sha256(p)} for p in files],
+        "checkpoint_files":directory_inventory(checkpoint),
+        "log_files":directory_inventory(output_dir / "logs"),
+        "trainer_state_files":directory_inventory(output_dir / "trainer-state"),
+        "gate_sha256":authorization_receipt["gateSha256"],
         "activation_authorized":False
     }
     (output_dir/"run-manifest.json").write_text(json.dumps(manifest,indent=2,sort_keys=True)+"\n",encoding="utf-8")
-    print(json.dumps({"status":manifest["status"],"device":device,"eval_loss":metrics.get("eval_loss"),"dataset_sha256":dataset_hash,"activation_authorized":False},indent=2))
+    upload_reason = publish_snapshot(output_dir)
+    if upload_reason and os.environ.get("DAISY_REQUIRE_PERSIST", "false").lower() == "true":
+        print(f"BLOCKED: {upload_reason}", file=sys.stderr)
+        return 2
+    print(json.dumps({"status":manifest["status"],"device":device,"eval_loss":metrics.get("eval_loss"),"dataset_sha256":dataset_hash,"activation_authorized":False,"persisted":upload_reason is None and bool(os.environ.get("DAISY_KAGGLE_DATASET","").strip())},indent=2))
     return 0
 
 def safetensors_header(path: Path) -> dict[str, Any]:
