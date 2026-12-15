@@ -31,6 +31,7 @@ END $$;
 \i packages/db/migrations/0013_guest_runner_dispatch_nonce.sql
 \i packages/db/migrations/0014_guest_runner_least_privilege.sql
 \i packages/db/migrations/0019_anonymous_guest_workspace.sql
+\i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
 
 -- Reproduce the legacy production default ACL before creating the mesh tables.
 -- Migration 010 must revoke this from every service role.
