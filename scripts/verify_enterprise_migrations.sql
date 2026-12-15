@@ -33,6 +33,20 @@ END $$;
 \i packages/db/migrations/0019_anonymous_guest_workspace.sql
 \i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
 
+DO $verify$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conrelid = 'solvex_enterprise.solution_job_stage_evidence'::regclass
+       AND conname = 'solution_job_stage_evidence_status_check'
+       AND pg_get_constraintdef(oid) LIKE '%RUNNING%'
+  ) THEN
+    RAISE EXCEPTION 'Stage evidence schema does not permit the persisted RUNNING lifecycle state.';
+  END IF;
+END
+$verify$;
+
 -- Reproduce the legacy production default ACL before creating the mesh tables.
 -- Migration 010 must revoke this from every service role.
 ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
