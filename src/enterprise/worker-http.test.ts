@@ -29,7 +29,7 @@ async function createAppServer(): Promise<{ server: Server; port: number }> {
   return { server, port };
 }
 
-test("enterprise HTTP route forwards the signed dispatch and requested job ID to the remote worker", async () => {
+test("enterprise HTTP route forwards the signed dispatch and preserves a fail-closed worker result", async () => {
   let forwardedAuthorization = "";
   let forwardedBody: unknown;
   const worker = createServer(async (req, res) => {
@@ -40,7 +40,7 @@ test("enterprise HTTP route forwards the signed dispatch and requested job ID to
     res.statusCode = 200;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({
-      state: "SOLUTION_JOB_SCORED",
+      state: "SOLUTION_JOB_BLOCKED",
       publication_authorized: false,
       marketplace_authorized: false,
       payments_enabled: false,
@@ -60,7 +60,7 @@ test("enterprise HTTP route forwards the signed dispatch and requested job ID to
     assert.equal(response.status, 200);
     assert.equal(forwardedAuthorization, "Bearer signed-dispatch-token");
     assert.deepEqual(forwardedBody, { job_id: JOB });
-    assert.equal((await response.json() as Record<string, unknown>).state, "SOLUTION_JOB_SCORED");
+    assert.equal((await response.json() as Record<string, unknown>).state, "SOLUTION_JOB_BLOCKED");
   } finally {
     if (previous === undefined) delete process.env.SOLVEX_ENTERPRISE_WORKER_URL;
     else process.env.SOLVEX_ENTERPRISE_WORKER_URL = previous;

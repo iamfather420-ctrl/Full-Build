@@ -36,7 +36,7 @@ async function withWorker(handler: (request: Request) => Promise<{ status: numbe
   }
 }
 
-test("application forwards the signed token to the isolated worker without consuming it locally", async () => {
+test("application forwards the signed token and preserves a fail-closed worker result", async () => {
   await withWorker(async request => {
     assert.equal(request.method, "POST");
     assert.equal(new URL(request.url).pathname, "/execute");
@@ -45,7 +45,7 @@ test("application forwards the signed token to the isolated worker without consu
     return {
       status: 200,
       body: {
-        state: "SOLUTION_JOB_SCORED",
+        state: "SOLUTION_JOB_BLOCKED",
         publication_authorized: false,
         marketplace_authorized: false,
         payments_enabled: false,
@@ -54,7 +54,7 @@ test("application forwards the signed token to the isolated worker without consu
     };
   }, async () => {
     const result = await dispatchEnterpriseSolutionJobRemote("signed-one-time-token", JOB);
-    assert.equal(result.state, "SOLUTION_JOB_SCORED");
+    assert.equal(result.state, "SOLUTION_JOB_BLOCKED");
   });
 });
 

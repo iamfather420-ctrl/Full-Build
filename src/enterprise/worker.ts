@@ -20,6 +20,7 @@ import {
   storeEnterpriseJobArtifact,
   storeEnterpriseJobJitCandidate,
   createEnterpriseCompletedJobDispatchConfirmationStore,
+  blockEnterpriseSolutionJobArtifactPersistence,
 } from "./solution-jobs.js";
 
 /** Kinetic accepts categories up to 80 characters. Industry labels are descriptive metadata,
@@ -584,8 +585,9 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
   }
   if (result.state === "SOLUTION_JOB_SCORED") {
     let storedArtifact: Awaited<ReturnType<typeof storeEnterpriseJobArtifact>> | null = null;
+    let completedDispatch: VerifiedEnterpriseWorkerDispatch | null = null;
     try {
-      const completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
+      completedDispatch = await authorizeCompletedEnterpriseDispatch(token);
       if (completedDispatch.claims.job_id !== jobId) {
         throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_JOB_MISMATCH");
       }
@@ -637,19 +639,37 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       const reason = error instanceof EnterpriseSolutionJobConflict
         ? "COMPLETED_JOB_OR_SOURCE_DIGEST_MISMATCH"
         : error instanceof EnterpriseSolutionJobUnavailable
-          ? error.message
+          ? "ENTERPRISE_JOB_UNAVAILABLE"
           : storedArtifact ? "JIT_CANDIDATE_STORAGE_UNAVAILABLE" : "SOURCE_ARTIFACT_STORAGE_UNAVAILABLE";
-      const { jit_artifact_source_base64: _privateSource, ...customerSafeResult } = result;
-      return {
-        ...customerSafeResult,
+      const safeMessage = error instanceof Error
+        ? error.message.replace(/postgres[^ ]+/gi, "[redacted]").replace(/https?[^ ]+/gi, "[url]").slice(0, 240)
+        : "unknown";
+      console.error("[SOLVEX-ENTERPRISE] JIT artifact persistence blocked", {
+        job_id: jobId,
+        tenant_id_sha256: completedDispatch
+          ? createHash("sha256").update(completedDispatch.claims.tenant_id).digest("hex").slice(0, 16)
+          : "unavailable",
+        failure_reason: reason,
         source_artifact_persisted: storedArtifact !== null,
-        source_artifact_status: storedArtifact ? "PERSISTED" : "BLOCKED",
-        ...(storedArtifact ? { source_artifact_sha256: storedArtifact.artifactSha256 } : {}),
-        source_artifact_block_reason: reason,
-        jit_candidate_persisted: false,
-        jit_candidate_status: "BLOCKED",
-        independent_verification: "NOT_PERFORMED",
-      };
+        error_name: error instanceof Error ? error.name : "UnknownError",
+        error_message: safeMessage,
+      });
+      try {
+        const blocked = completedDispatch
+          ? await blockEnterpriseSolutionJobArtifactPersistence({ tenantId: completedDispatch.claims.tenant_id, jobId })
+          : false;
+        console.error("[SOLVEX-ENTERPRISE] artifact-persistence fail-closed transition", {
+          job_id: jobId,
+          blocked,
+          tenant_context_verified: completedDispatch !== null,
+        });
+      } catch (blockError) {
+        console.error("[SOLVEX-ENTERPRISE] could not persist artifact-persistence block", {
+          job_id: jobId,
+          error_name: blockError instanceof Error ? blockError.name : "UnknownError",
+        });
+      }
+      throw new EnterpriseSolutionJobUnavailable("JIT_ARTIFACT_PERSISTENCE_BLOCKED");
     }
   }
   return { ...result, source_artifact_persisted: false, source_artifact_status: "NOT_REQUIRED" };
