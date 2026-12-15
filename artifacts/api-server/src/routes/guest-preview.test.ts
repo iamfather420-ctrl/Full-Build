@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import express from "express";
 import test from "node:test";
-import guestPreviewRouter, { isGuestRunnerExecutionVerified, parseGuestVisitorResponse, validateGuestTestInput } from "./guest-preview.js";
+import guestPreviewRouter, { isGuestRunnerExecutionVerified, parseGuestRunnerUrl, parseGuestVisitorResponse, validateGuestRunnerReceiptEvidence, validateGuestTestInput } from "./guest-preview.js";
+import { buildGuestExecutionReceipt } from "../../../../services/guest-runner-receipt.js";
 import { issueGuestTestGrantToken, parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
 import {
   issueGuestWorkspaceToken, parseGuestWorkspaceToken,
@@ -25,6 +26,64 @@ test("accepts only a complete, unexpired Neon guest visitor receipt", () => {
     tenant_id: "guest:ccaecc18-fb37-da15-d4ca-d5bd215dd36a",
     expires_at: new Date(Date.now() - 60_000).toISOString(),
   }));
+});
+
+test("tenant API accepts only matching redacted runner evidence and preserves the verification boundary", () => {
+  const testInput = { apiToken: "sensitive-api-token-do-not-persist", count: 4 };
+  const artifactSha256 = "b".repeat(64);
+  const sandboxPolicySha256 = "c".repeat(64);
+  const sandboxImage = `ghcr.io/solvex/guest-sandbox@sha256:${"a".repeat(64)}`;
+  const fingerprintKey = Buffer.alloc(32, 0x4b).toString("base64url");
+  const expected = { sandboxImage, artifactSha256, sandboxPolicySha256, fingerprintKey };
+  const runnerReceipt = buildGuestExecutionReceipt(
+    {
+      tenant_id: "guest:tenant-123",
+      session_id: "b4e8d7b3-8a3c-4a5b-9a2a-1a4e2e2e8c10",
+      run_id: "c5f9e8c4-9b4d-4b6c-8b3b-2b5f3f3f9d21",
+      product_id: "solvex.example:1",
+      artifact_sha256: artifactSha256,
+      sandbox_image: sandboxImage,
+      sandbox_policy_sha256: sandboxPolicySha256,
+    },
+    testInput,
+    {
+      passed: true,
+      containerId: "not-in-receipt",
+      exitCode: 0,
+      timedOut: false,
+      oomKilled: false,
+      memoryLimitBytes: 256 * 1024 * 1024,
+      output: "test output",
+    },
+    37,
+    fingerprintKey,
+  );
+
+  const evidence = validateGuestRunnerReceiptEvidence(runnerReceipt, testInput, expected);
+  assert.equal(evidence.sourceSha256, artifactSha256);
+  assert.equal(evidence.sandboxImage, sandboxImage);
+  assert.equal(evidence.sandboxPolicySha256, sandboxPolicySha256);
+  assert.equal(evidence.executionDurationMs, 37);
+  assert.ok(!JSON.stringify(evidence).includes(testInput.apiToken));
+  assert.ok(!JSON.stringify(evidence).includes(fingerprintKey));
+  assert.throws(() => validateGuestRunnerReceiptEvidence(
+    { ...runnerReceipt, verificationStatus: "VERIFIED" }, testInput, expected,
+  ));
+  assert.throws(() => validateGuestRunnerReceiptEvidence(
+    { ...runnerReceipt, testInputEvidence: { ...runnerReceipt.testInputEvidence, raw: testInput.apiToken } }, testInput, expected,
+  ));
+  assert.throws(() => validateGuestRunnerReceiptEvidence(
+    runnerReceipt, testInput, { ...expected, sandboxImage: "ghcr.io/solvex/guest-sandbox:latest" },
+  ));
+  assert.throws(() => validateGuestRunnerReceiptEvidence(
+    runnerReceipt, testInput, { ...expected, fingerprintKey: Buffer.alloc(32, 0x4d).toString("base64url") },
+  ));
+});
+
+test("private guest runner URL requires HTTPS and rejects embedded credentials", () => {
+  assert.equal(parseGuestRunnerUrl("https://runner.internal.example").protocol, "https:");
+  assert.throws(() => parseGuestRunnerUrl("http://runner.internal.example"));
+  assert.throws(() => parseGuestRunnerUrl("https://user:password@runner.internal.example"));
 });
 
 test("customer guest-test grant tokens are opaque tenant-scoped bearer grants", () => {

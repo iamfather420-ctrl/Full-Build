@@ -1,8 +1,9 @@
 import { Router, type Request, type Response } from "express";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
 import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest-runner-dispatch.js";
+import { buildGuestTestInputEvidence, redactGuestReceiptForStorage } from "../../../../src/enterprise/guest-input-evidence.js";
 import { executeQuickJsGuestArtifact } from "../../../../src/security/QuickJsGuestSandbox.js";
 import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
 import { withTenantContext } from "../../../../src/enterprise/tenant-context.js";
@@ -60,6 +61,11 @@ function json(res: Response, status: number, body: unknown): void {
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
+export function parseGuestRunnerUrl(value: string): URL {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password) throw new Error("GUEST_RUNNER_TLS_REQUIRED");
+  return url;
+}
 function isUuid(value: unknown): value is string {
   return typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -80,6 +86,43 @@ export function validateGuestTestInput(value: unknown): Record<string, unknown> 
     throw new TypeError("testInput exceeds 64 KiB or is not JSON serializable.");
   }
   return value as Record<string, unknown>;
+}
+export function validateGuestRunnerReceiptEvidence(
+  value: unknown,
+  testInput: Record<string, unknown>,
+  expected: { sandboxImage: string; artifactSha256: string; sandboxPolicySha256: string; fingerprintKey: string },
+): {
+  sourceSha256: string;
+  sandboxImage: string;
+  sandboxPolicySha256: string;
+  executionDurationMs: number;
+  testInputEvidence: ReturnType<typeof buildGuestTestInputEvidence>;
+} {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("GUEST_RUNTIME_RESULT_NOT_CONFIRMED");
+  const receipt = value as Record<string, unknown>;
+  const expectedInputEvidence = buildGuestTestInputEvidence(testInput, expected.fingerprintKey);
+  if (!receipt.testInputEvidence || typeof receipt.testInputEvidence !== "object" || Array.isArray(receipt.testInputEvidence) ||
+      JSON.stringify(receipt.testInputEvidence) !== JSON.stringify(expectedInputEvidence)) {
+    throw new Error("GUEST_RUNTIME_INPUT_EVIDENCE_MISMATCH");
+  }
+  if (!/^\S+@sha256:[a-f0-9]{64}$/i.test(expected.sandboxImage) || receipt.sandboxImage !== expected.sandboxImage ||
+      receipt.sourceSha256 !== expected.artifactSha256 || receipt.sandboxPolicySha256 !== expected.sandboxPolicySha256) {
+    throw new Error("GUEST_RUNTIME_PINNED_EVIDENCE_MISMATCH");
+  }
+  if (typeof receipt.executionDurationMs !== "number" || !Number.isSafeInteger(receipt.executionDurationMs) || receipt.executionDurationMs < 0) {
+    throw new Error("GUEST_RUNTIME_DURATION_INVALID");
+  }
+  if (receipt.verificationStatus !== "AWAITING_VERIFICATION" || receipt.independentVerification !== "NOT_PERFORMED" ||
+      receipt.releaseAuthorized !== false || receipt.marketplaceAuthorized !== false || receipt.paymentsEnabled !== false) {
+    throw new Error("GUEST_RUNTIME_VERIFICATION_BOUNDARY_INVALID");
+  }
+  return {
+    sourceSha256: expected.artifactSha256,
+    sandboxImage: expected.sandboxImage,
+    sandboxPolicySha256: expected.sandboxPolicySha256,
+    executionDurationMs: receipt.executionDurationMs,
+    testInputEvidence: expectedInputEvidence,
+  };
 }
 export function parseGuestVisitorResponse(value: unknown): GuestVisitor {
   const row = Array.isArray(value) ? value[0] : value;
@@ -821,6 +864,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
 
   const runId = randomUUID();
   let binding: CatalogBinding | null = null;
+  let runnerReceiptEvidence: ReturnType<typeof validateGuestRunnerReceiptEvidence> | null = null;
   try {
     const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`
       WITH tenant_context AS MATERIALIZED (
@@ -951,9 +995,10 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       // separately verified container runner; never reinterpret Node code as QuickJS.
       let runnerBase: URL;
       try {
-        runnerBase = new URL(required("SOLVEX_GUEST_RUNNER_URL"));
+        runnerBase = parseGuestRunnerUrl(required("SOLVEX_GUEST_RUNNER_URL"));
         const healthResponse = await fetch(new URL("/healthz", runnerBase), {
           cache: "no-store",
+          redirect: "error",
           signal: AbortSignal.timeout(12_000),
         });
         const health = await healthResponse.json().catch(() => null) as Record<string, unknown> | null;
@@ -963,6 +1008,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       } catch {
         throw new Error("GUEST_RUNNER_NOT_EXECUTION_VERIFIED");
       }
+      const receiptHmacKey = randomBytes(32).toString("base64url");
       const dispatch = createGuestRunnerDispatchToken({
         tenantId: visitor.tenant_id,
         sessionId,
@@ -971,11 +1017,13 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
         sourceTenantId: binding.source_tenant_id,
         artifactSha256: binding.artifact_sha256,
         artifactObjectKey: binding.artifact_object_key,
+        inputFingerprintKeySha256: sha256(receiptHmacKey),
       });
       const response = await fetch(new URL("/execute", runnerBase), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dispatch: dispatch.token, testInput: guestInput }),
+        body: JSON.stringify({ dispatch: dispatch.token, testInput: guestInput, receiptHmacKey }),
+        redirect: "error",
         signal: AbortSignal.timeout(45_000),
       });
       runnerReceipt = await response.json().catch(() => null) as Record<string, unknown>;
@@ -989,6 +1037,12 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
           runnerReceipt.paymentsEnabled !== false) {
         throw new Error("GUEST_RUNTIME_RESULT_NOT_CONFIRMED");
       }
+      runnerReceiptEvidence = validateGuestRunnerReceiptEvidence(runnerReceipt, guestInput, {
+        sandboxImage: required("SOLVEX_GUEST_SANDBOX_IMAGE"),
+        artifactSha256: binding.artifact_sha256,
+        sandboxPolicySha256: binding.runtime_policy_sha256,
+        fingerprintKey: receiptHmacKey,
+      });
     } else {
       if (binding.artifact_format !== "quickjs-function-body-v1" ||
           binding.runtime_policy_sha256 !== QUICKJS_POLICY_SHA256) {
@@ -1044,6 +1098,14 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       runtimePolicySha256: binding.runtime_policy_sha256,
       status: runnerReceipt.passed === true ? "SUCCEEDED" : "FAILED",
       passed: runnerReceipt.passed === true,
+      verificationStatus: "AWAITING_VERIFICATION",
+      ...(runnerReceiptEvidence ? {
+        sourceSha256: runnerReceiptEvidence.sourceSha256,
+        sandboxImage: runnerReceiptEvidence.sandboxImage,
+        sandboxPolicySha256: runnerReceiptEvidence.sandboxPolicySha256,
+        executionDurationMs: runnerReceiptEvidence.executionDurationMs,
+        testInputEvidence: runnerReceiptEvidence.testInputEvidence,
+      } : {}),
       runner: runnerReceipt.runner,
       exitCode: runnerReceipt.exitCode ?? null,
       timedOut: runnerReceipt.timedOut === true,
@@ -1058,11 +1120,12 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       paymentsEnabled: false,
       createdAt: new Date().toISOString(),
     };
+    const persistedReceipt = redactGuestReceiptForStorage(receipt);
     await persistRunReceipt(
       sql,
       visitor.tenant_id,
       runId,
-      receipt,
+      persistedReceipt,
       receipt.passed ? "succeeded" : "failed",
     );
     await persistCustomerTestReceipt(
@@ -1070,7 +1133,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       binding,
       sessionId,
       runId,
-      receipt,
+      persistedReceipt,
       receipt.passed ? "SUCCEEDED" : "FAILED",
     );
     let independentVerification: Record<string, unknown> = {
@@ -1143,8 +1206,9 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       sourceDownloadAllowed: false, createdAt: new Date().toISOString(),
     };
     try {
-      await persistRunReceipt(sql, visitor.tenant_id, runId, receipt, "blocked");
-      await persistCustomerTestReceipt(sql, binding ?? {} as CatalogBinding, sessionId, runId, receipt, "BLOCKED");
+      const persistedReceipt = redactGuestReceiptForStorage(receipt);
+      await persistRunReceipt(sql, visitor.tenant_id, runId, persistedReceipt, "blocked");
+      await persistCustomerTestReceipt(sql, binding ?? {} as CatalogBinding, sessionId, runId, persistedReceipt, "BLOCKED");
     } catch { /* fail closed; no success response */ }
     json(res, 503, { state: "GUEST_PREVIEW_FAILED", receipt, releaseAuthorized: false });
   }

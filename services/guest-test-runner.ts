@@ -3,12 +3,15 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { spawn } from "node:child_process";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../src/enterprise/artifact-store.js";
+import { redactGuestReceiptForStorage, verifyGuestInputFingerprintKey } from "../src/enterprise/guest-input-evidence.js";
 import { IsolatedExecutionSandbox } from "../src/security/IsolatedExecutionSandbox.js";
+import { buildGuestExecutionReceipt } from "./guest-runner-receipt.js";
 
 type Claims = {
   v: 1; iss: string; aud: string; scope: "guest:test:execute";
   tenant_id: string; session_id: string; run_id: string; product_id: string; source_tenant_id: string;
   artifact_sha256: string; artifact_object_key: string;
+  input_fingerprint_key_sha256: string;
   sandbox_image: string; sandbox_policy_sha256: string;
   nonce: string; iat: number; exp: number; kid: string;
 };
@@ -52,20 +55,20 @@ function parseClaims(token: string): Claims {
   if (signature.length !== 64) throw new Error("Dispatch signature length is invalid.");
   const value = JSON.parse(payload.toString("utf8")) as Record<string, unknown>;
   const keys = [
-    "artifact_object_key","artifact_sha256","aud","exp","iat","iss","kid","nonce","product_id",
+    "artifact_object_key","artifact_sha256","aud","exp","iat","input_fingerprint_key_sha256","iss","kid","nonce","product_id",
     "run_id","sandbox_image","sandbox_policy_sha256","scope","session_id","source_tenant_id","tenant_id","v",
   ].sort();
   const actual = Object.keys(value).sort();
   if (actual.length !== keys.length || actual.some((key, index) => key !== keys[index])) throw new Error("Dispatch has missing or unknown claims.");
   if (value.v !== 1 || value.scope !== "guest:test:execute") throw new Error("Dispatch scope is not authorized.");
-  for (const key of ["iss","aud","kid","tenant_id","session_id","run_id","product_id","source_tenant_id","artifact_object_key","artifact_sha256","sandbox_image","sandbox_policy_sha256","nonce"]) {
+  for (const key of ["iss","aud","kid","tenant_id","session_id","run_id","product_id","source_tenant_id","artifact_object_key","artifact_sha256","input_fingerprint_key_sha256","sandbox_image","sandbox_policy_sha256","nonce"]) {
     if (typeof value[key] !== "string" || !(value[key] as string).trim()) throw new Error(`Dispatch claim ${key} is missing.`);
   }
   if (!String(value.tenant_id).startsWith("guest:") || String(value.tenant_id).length > 128) throw new Error("Guest tenant claim is invalid.");
   if (!/^tenant:[A-Za-z0-9:_-]{1,120}$/.test(String(value.source_tenant_id))) throw new Error("Source artifact tenant claim is invalid.");
   if (!UUID.test(String(value.session_id)) || !UUID.test(String(value.run_id))) throw new Error("Guest session or run ID is invalid.");
   if (!/^[A-Za-z0-9._:-]{1,160}$/.test(String(value.product_id))) throw new Error("Product identifier is invalid.");
-  if (!SHA256.test(String(value.artifact_sha256)) || !SHA256.test(String(value.sandbox_policy_sha256))) throw new Error("Artifact or policy digest is invalid.");
+  if (!SHA256.test(String(value.artifact_sha256)) || !SHA256.test(String(value.sandbox_policy_sha256)) || !SHA256.test(String(value.input_fingerprint_key_sha256))) throw new Error("Artifact, policy, or fingerprint-key digest is invalid.");
   if (!NONCE.test(String(value.nonce))) throw new Error("Dispatch nonce is invalid.");
   if (String(value.artifact_object_key).length > 1024 || String(value.artifact_object_key).includes("..") || String(value.artifact_object_key).startsWith("/")) throw new Error("Artifact object key is invalid.");
   if (!/^\S+@sha256:[a-f0-9]{64}$/i.test(String(value.sandbox_image))) throw new Error("Sandbox image must be digest-pinned.");
@@ -127,12 +130,13 @@ async function claimRun(claims: Claims, nonceHash: string): Promise<boolean> {
   return rows.length === 1;
 }
 async function finishRun(claims: Claims, status: "succeeded" | "failed" | "blocked", receipt: Record<string, unknown>): Promise<void> {
+  const persistedReceipt = redactGuestReceiptForStorage(receipt);
   await sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     )
     UPDATE solvex_enterprise.guest_test_runs r
-       SET status = ${status}, finished_at = NOW(), receipt = ${JSON.stringify(receipt)}::jsonb
+       SET status = ${status}, finished_at = NOW(), receipt = ${JSON.stringify(persistedReceipt)}::jsonb
       FROM tenant_context
      WHERE r.tenant_id = tenant_context.tenant_id
        AND r.id = ${claims.run_id}::uuid
@@ -146,7 +150,7 @@ function validateTestInput(value: unknown): Record<string, unknown> {
   if (Buffer.byteLength(encoded, "utf8") > 12 * 1024) throw new Error("testInput exceeds 12 KiB.");
   return value as Record<string, unknown>;
 }
-async function execute(claims: Claims, testInput: Record<string, unknown>) {
+async function execute(claims: Claims, testInput: Record<string, unknown>, fingerprintKey: string) {
   if (!process.env.DOCKER_HOST?.startsWith("tcp://") || process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH) {
     throw new Error("A dedicated remote Docker engine with mutual TLS is required.");
   }
@@ -163,34 +167,15 @@ async function execute(claims: Claims, testInput: Record<string, unknown>) {
     throw new Error("Guest artifact must be valid UTF-8 source no larger than 10 MiB.");
   }
   const packet = JSON.stringify({ artifactSource, testInput });
+  const executionStartedAt = performance.now();
   const result = await IsolatedExecutionSandbox.execute(
     claims.sandbox_image,
     ["--guest-test"],
     packet,
     { timeoutMs: 20_000, memoryBytes: 256 * 1024 * 1024, cpuCount: 1, pidsLimit: 32, maxOutputBytes: 64 * 1024 },
   );
-  const output = result.output.slice(0, 64 * 1024);
-  return {
-    state: result.passed ? "GUEST_TEST_PASSED" : "GUEST_TEST_FAILED",
-    passed: result.passed,
-    tenantId: claims.tenant_id,
-    sessionId: claims.session_id,
-    runId: claims.run_id,
-    productId: claims.product_id,
-    sandboxPolicySha256: claims.sandbox_policy_sha256,
-    artifactSha256: claims.artifact_sha256,
-    runner: "DIGEST_PINNED_NETWORKLESS_READONLY_CONTAINER",
-    exitCode: result.exitCode,
-    timedOut: result.timedOut,
-    oomKilled: result.oomKilled,
-    memoryLimitBytes: result.memoryLimitBytes,
-    output,
-    error: result.error ?? null,
-    independentVerification: "NOT_PERFORMED",
-    releaseAuthorized: false,
-    marketplaceAuthorized: false,
-    paymentsEnabled: false,
-  };
+  const executionDurationMs = Math.max(0, Math.round(performance.now() - executionStartedAt));
+  return buildGuestExecutionReceipt(claims, testInput, result, executionDurationMs, fingerprintKey);
 }
 
 const server = createServer(async (req, res) => {
@@ -273,16 +258,17 @@ const server = createServer(async (req, res) => {
   let claims: Claims | null = null;
   try {
     const body = await readBody(req);
-    if (Object.keys(body).some(key => ["tenant_id","tenantId","artifact_sha256","artifactSha256","artifact_object_key","sandbox_image","worker_id","role"].includes(key))) {
+    if (Object.keys(body).some(key => ["tenant_id","tenantId","artifact_sha256","artifactSha256","artifact_object_key","input_fingerprint_key_sha256","sandbox_image","worker_id","role"].includes(key))) {
       return json(res, 400, { state: "GUEST_RUNNER_AUTHORITY_FIELDS_REJECTED" });
     }
     if (typeof body.dispatch !== "string") return json(res, 401, { state: "SIGNED_DISPATCH_REQUIRED" });
     claims = verifyDispatch(body.dispatch);
+    const fingerprintKey = verifyGuestInputFingerprintKey(body.receiptHmacKey, claims.input_fingerprint_key_sha256);
     const testInput = validateTestInput(body.testInput);
     const nonceHash = createHash("sha256").update(claims.nonce).digest("hex");
     if (!await claimRun(claims, nonceHash)) return json(res, 409, { state: "GUEST_RUN_NOT_QUEUED_OR_SESSION_INVALID" });
     try {
-      const receipt = await execute(claims, testInput);
+      const receipt = await execute(claims, testInput, fingerprintKey);
       await finishRun(claims, receipt.passed ? "succeeded" : "failed", receipt);
       return json(res, receipt.passed ? 200 : 422, receipt);
     } catch (error) {

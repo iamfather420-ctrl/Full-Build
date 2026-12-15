@@ -12,6 +12,7 @@ export interface GuestRunnerDispatchClaims {
   source_tenant_id: string;
   artifact_sha256: string;
   artifact_object_key: string;
+  input_fingerprint_key_sha256: string;
   sandbox_image: string;
   sandbox_policy_sha256: string;
   nonce: string;
@@ -43,11 +44,13 @@ export function createGuestRunnerDispatchToken(input: {
   sourceTenantId: string;
   artifactSha256: string;
   artifactObjectKey: string;
+  inputFingerprintKeySha256: string;
 }): { token: string; claims: Readonly<GuestRunnerDispatchClaims> } {
   if (!input.tenantId.startsWith("guest:") || input.tenantId.length > 128) throw new Error("Guest tenant identity is invalid.");
   if (!uuid(input.sessionId) || !uuid(input.runId)) throw new Error("Guest session or run identity is invalid.");
   if (!/^[A-Za-z0-9._:-]{1,160}$/.test(input.productId)) throw new Error("Guest product identifier is invalid.");
   if (!/^[a-f0-9]{64}$/.test(input.artifactSha256)) throw new Error("Guest artifact digest is invalid.");
+  if (!/^[a-f0-9]{64}$/.test(input.inputFingerprintKeySha256)) throw new Error("Guest input fingerprint key digest is invalid.");
   if (!/^tenant:[A-Za-z0-9:_-]{1,120}$/.test(input.sourceTenantId)) throw new Error("Source artifact tenant identity is invalid.");
   const objectKey = input.artifactObjectKey;
   const sourcePrefix = "tenant-" + createHash("sha256").update(input.sourceTenantId).digest("hex").slice(0, 32) + "/jobs/";
@@ -71,6 +74,7 @@ export function createGuestRunnerDispatchToken(input: {
     run_id: input.runId.toLowerCase(), product_id: input.productId,
     source_tenant_id: input.sourceTenantId,
     artifact_sha256: input.artifactSha256, artifact_object_key: objectKey,
+    input_fingerprint_key_sha256: input.inputFingerprintKeySha256,
     sandbox_image: image, sandbox_policy_sha256: policy,
     nonce: randomBytes(32).toString("base64url"), iat: now, exp: now + 120, kid,
   };
@@ -79,4 +83,3 @@ export function createGuestRunnerDispatchToken(input: {
   if (signature.length !== 64) throw new Error("Guest runner signing key must be Ed25519.");
   return { token: `${payload.toString("base64url")}.${signature.toString("base64url")}`, claims: Object.freeze(claims) };
 }
-
