@@ -174,6 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           completed=0
+          candidate_wait_count=0
           for attempt in $(seq 1 180); do
             http_code="$(curl -sS --max-time 20 -o enterprise-21-stage-readback.json -w '%{http_code}' \
               "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions/$WORKSPACE_SESSION_ID/problems/$PROBLEM_ID" \
@@ -273,6 +274,10 @@ jobs:
             console.log(JSON.stringify(receipt, null, 2));
             process.exit(0);
           }
+          if (job.status === "REVIEW_REQUIRED" && orderedAndBound && !jitBound) {
+            console.log("All 21 stages passed; waiting for the JIT candidate persistence handoff.");
+            process.exit(3);
+          }
           console.log("Pipeline still running: job=" + job.status + " receipts=" + stages.length + "/21 passed=" + stages.filter(s => s.status === "PASSED").length);
           process.exit(2);
           NODE
@@ -284,6 +289,13 @@ jobs:
               elif [ "$rc" -eq 1 ]; then
                 cat enterprise-21-stage-readback.json
                 exit 1
+              elif [ "$rc" -eq 3 ]; then
+                candidate_wait_count=$((candidate_wait_count + 1))
+                if [ "$candidate_wait_count" -ge 6 ]; then
+                  cat enterprise-21-stage-readback.json
+                  echo "All 21 stages passed, but the exact JIT candidate was not persisted after 30 seconds."
+                  exit 1
+                fi
               fi
             else
               echo "Guest problem readback HTTP status: $http_code"
