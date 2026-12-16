@@ -65,7 +65,8 @@ test('Daisy calls Discover-Engine, blocks the language model, and trains only th
     assert.equal(result.languageModelReady, false);
     assert.equal(result.steps.find((step) => step.step === 'language-model-plan')?.status, 'BLOCKED');
     assert.equal(result.steps.find((step) => step.step === 'model-to-brain-planner')?.status, 'BLOCKED');
-    assert.equal(result.steps.find((step) => step.step === 'tether-graph')?.status, 'BLOCKED');
+    assert.equal(result.steps.find((step) => step.step === 'tether-event-network')?.status, 'COMPLETED');
+    assert.match(result.steps.find((step) => step.step === 'tether-event-network')?.detail ?? '', /120 paradox records.*54/);
     assert.equal(result.steps.find((step) => step.step === 'node-dn-01')?.status, 'COMPLETED');
     assert.equal(result.steps.find((step) => step.step === 'learning-bubble')?.status, 'WITHHELD');
     assert.equal(result.steps.find((step) => step.step === 'gpu-worker')?.status, 'BLOCKED');
