@@ -1,11 +1,7 @@
 import { DH_BOOTSTRAP_PARADOXES } from '../paradoxes/DHBootstrapParadoxRegistry';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from './dhAuthoritativeFormalContracts';
 
-/**
- * Canonical DH identity is anchored to the bootstrap registry and its matching
- * authoritative contracts. The second historical 32-row registry is retained
- * as a separate source catalog and is never joined by its reused DH-P number.
- */
+/** Canonical DH identity is anchored to the bootstrap registry and authoritative contracts. */
 export interface DhIdentityRecord {
   case_id: string;
   public_name: string;
@@ -13,20 +9,6 @@ export interface DhIdentityRecord {
   same_identity: boolean;
   public_source: 'src/paradoxes/DHBootstrapParadoxRegistry.ts';
   authoritative_source: 'src/formal/dhAuthoritativeFormalContracts.ts';
-}
-
-export type DhAlternateClassification =
-  | 'CANONICAL_ALIAS'
-  | 'ADDITIONAL_CANDIDATE'
-  | 'THEOREM_OR_CONJECTURE';
-
-export interface DhAlternateCatalogSummary {
-  total_records: number;
-  canonical_aliases: number;
-  additional_candidates: number;
-  theorem_or_conjecture_records: number;
-  unique_catalog_record_ids: number;
-  unique_source_case_ids: number;
 }
 
 const FAMILY_RULES: Array<{ key: string; pattern: RegExp }> = [
