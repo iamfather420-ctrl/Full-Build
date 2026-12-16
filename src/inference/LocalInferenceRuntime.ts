@@ -86,7 +86,7 @@ export function extractCompletion(stdout: string, prompt: string): string {
   // response must not expose Daisy's foundational instruction or user prompt.
   const normalizedPrompt = prompt.replace(/\s+/g, ' ').trim();
   const normalizedCompletion = completion.replace(/\s+/g, ' ').trim();
-  const promptFingerprint = normalizedPrompt.slice(0, Math.min(96, normalizedPrompt.length));
+  const promptFingerprint = normalizedPrompt.slice(0, Math.min(48, normalizedPrompt.length));
   if (promptFingerprint.length >= 48 &&
       normalizedCompletion.toLowerCase().includes(promptFingerprint.toLowerCase())) return '';
   if (/^(?:usage:|available commands|build:|model:|ftype:|modalities:)/i.test(completion)) return '';
