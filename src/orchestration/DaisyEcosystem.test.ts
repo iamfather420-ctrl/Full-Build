@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
-import { hasUsableLocalPlan, routeModelCompletionToBrainPlanner, runUnifiedScenario } from './DaisyEcosystem.ts';
+import { runTetherNetwork } from '../../artifacts/api-server/src/lib/tether-network.ts';
+import { buildTetherInferenceContext, hasUsableLocalPlan, routeModelCompletionToBrainPlanner, runUnifiedScenario } from './DaisyEcosystem.ts';
 
 const token = 'discovery-test-token-32-characters-min';
 
@@ -135,4 +136,21 @@ test('DN-43 planner failures and exceptions remain blocked', async () => {
   );
   assert.equal(thrown.status, 'BLOCKED');
   assert.match(thrown.detail, /failed closed/i);
+});
+
+
+test('the local model receives only problem-conditioned 120/54 Tether routing context', () => {
+  const tether = runTetherNetwork({
+    title: 'Achilles and the Tortoise',
+    description: "Zeno's Achilles and the Tortoise paradox: Achilles travels faster than the tortoise and must overtake it in finite time despite infinite division of the distance.",
+    category: 'mathematical analysis',
+  });
+  const context = buildTetherInferenceContext(tether);
+  assert.equal(context.corpus.considered, 120);
+  assert.equal(context.corpus.composition.dfrl, 88);
+  assert.equal(context.corpus.composition.dh, 32);
+  assert.ok(context.activatedParadoxes.length > 0);
+  assert.ok(context.activatedNodes.some((node) => node.id === 'DN-48'));
+  assert.ok(context.eventLinks.some((event) => event.to === 'DN-48'));
+  assert.match(context.semantics, /NOT_FACTUAL_EVIDENCE, PROOF, OR NODE_EXECUTION/);
 });
