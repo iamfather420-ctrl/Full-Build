@@ -28,6 +28,8 @@ try {
   assert.equal(result.tether_context?.execution.node_execution_performed, false);
   assert.equal(result.tool_execution, 'NOT_PERFORMED');
   assert.equal(result.learning_bubble_capture.status, 'PERSISTED_WITHHELD');
+  assert.equal(result.learning_bubble_capture.action, 'CREATED');
+  assert.equal(result.learning_bubble_capture.version, 1);
   assert.equal(result.learning_bubble_capture.persisted, true);
   assert.equal(result.learning_bubble_capture.trainingEligibility, 'INELIGIBLE');
   assert.equal(result.learning_bubble_capture.nodeCount, 0);
@@ -59,6 +61,8 @@ try {
     },
     learning_bubble: {
       status: result.learning_bubble_capture.status,
+      action: result.learning_bubble_capture.action,
+      version: result.learning_bubble_capture.version,
       training_eligibility: result.learning_bubble_capture.trainingEligibility,
       executed_node_count: result.learning_bubble_capture.nodeCount,
       verification: bubble.verification,
