@@ -15,13 +15,14 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn06?.evidence.ledger_type, 'LINEAR_HASH_CHAIN_NOT_MERKLE');
   assert.equal(dn06?.evidence.signed, false);
   const dn11 = report.results.find((node) => node.node_id === 'DN-11');
-  assert.equal(dn11?.status, 'FAIL_CLOSED',
-    'a missing or hash-mismatched local solution source must fail closed before the external-oracle stage');
+  assert.equal(dn11?.status, 'PROVIDER_REQUIRED',
+    'a source-bound local pipeline that reaches an unavailable independent Stage 14 oracle must preserve the provider boundary');
   assert.equal(dn11?.evidence.source_bound, true,
-    'the fixture contains a source whose hash is bound; the pipeline must reach its provider gate');
-  assert.equal(dn11?.evidence.external_provider_required, false,
-    'the current run fails before the external Stage 14 provider gate');
-  assert.equal(dn11?.status, 'FAIL_CLOSED');
+    'the fixture contains source bytes matching the stored implementation hash');
+  assert.equal(dn11?.evidence.external_provider_required, true,
+    'the local pipeline must preserve the explicit external Stage 14 provider requirement');
+  assert.ok(dn11?.evidence.provider_blocker,
+    'the provider-required result must carry the actual Stage 14 blocker');
   assert.equal(dn11?.evidence.proof_bundle_verified, false);
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
   assert.equal(dn05?.status, 'FAIL_CLOSED',
