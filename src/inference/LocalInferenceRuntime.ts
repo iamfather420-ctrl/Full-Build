@@ -35,7 +35,7 @@ export function extractCompletion(stdout: string, prompt: string): string {
   // language-model completion. Reject the whole response rather than
   // accidentally presenting setup text or echoed system instructions as Daisy.
   if (/^\s*(?:usage:\s*(?:llama|gguf)|available commands\s*:|build\s*:\s*|llama\.cpp\s+version|error:\s*unknown argument)/im.test(normalized) ||
-      /<\\|im_start\\|>(?:system|user|assistant)/.test(normalized)) return '';
+      /<\|im_start\|>(?:system|user|assistant)/.test(normalized)) return '';
 
   const timingAt = normalized.search(/\n?\[ Prompt:/);
   const body = (timingAt >= 0 ? normalized.slice(0, timingAt) : normalized).trim();
