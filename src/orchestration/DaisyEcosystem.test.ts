@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
-import { hasUsableLocalPlan, runUnifiedScenario } from './DaisyEcosystem.ts';
+import { hasUsableLocalPlan, routeModelCompletionToBrainPlanner, runUnifiedScenario } from './DaisyEcosystem.ts';
 
 const token = 'discovery-test-token-32-characters-min';
 
@@ -64,6 +64,7 @@ test('Daisy calls Discover-Engine, blocks the language model, and trains only th
     assert.equal(result.discovery?.reviewStatus, 'HUMAN_REVIEW_REQUIRED');
     assert.equal(result.languageModelReady, false);
     assert.equal(result.steps.find((step) => step.step === 'language-model-plan')?.status, 'BLOCKED');
+    assert.equal(result.steps.find((step) => step.step === 'model-to-brain-planner')?.status, 'BLOCKED');
     assert.equal(result.steps.find((step) => step.step === 'tether-graph')?.status, 'BLOCKED');
     assert.equal(result.steps.find((step) => step.step === 'node-dn-01')?.status, 'COMPLETED');
     assert.equal(result.steps.find((step) => step.step === 'learning-bubble')?.status, 'WITHHELD');
@@ -83,4 +84,36 @@ test('Daisy accepts only a non-empty successful local inference result after run
   assert.equal(hasUsableLocalPlan({ status: 'MODEL_UNAVAILABLE' }, false), false);
   assert.equal(hasUsableLocalPlan({ status: 'COMPLETED', text: 'legacy status is not valid' }, true), false);
   assert.equal(hasUsableLocalPlan({ status: 'OK', text: 'A plan.' }, false), false);
+});
+
+test('a successful local model completion reaches DN-43 without granting execution authority', async () => {
+  let receivedNode = '';
+  let receivedGoal = '';
+  const result = await routeModelCompletionToBrainPlanner(
+    { status: 'OK', text: 'Break the objective into reviewable steps.' },
+    true,
+    async (nodeId, payload) => {
+      receivedNode = nodeId;
+      receivedGoal = String(payload?.goal ?? '');
+      return { status: 'SUCCESS', evidence: { goal_decomposition_executed: true } };
+    },
+  );
+  assert.equal(receivedNode, 'DN-43');
+  assert.equal(receivedGoal, 'Break the objective into reviewable steps.');
+  assert.equal(result.status, 'COMPLETED');
+  assert.match(result.detail, /not execution authorization/i);
+});
+
+test('blocked or unready local inference never reaches DN-43', async () => {
+  let invoked = false;
+  const result = await routeModelCompletionToBrainPlanner(
+    { status: 'MODEL_UNAVAILABLE' },
+    false,
+    async () => {
+      invoked = true;
+      return { status: 'SUCCESS', evidence: { goal_decomposition_executed: true } };
+    },
+  );
+  assert.equal(invoked, false);
+  assert.equal(result.status, 'BLOCKED');
 });
