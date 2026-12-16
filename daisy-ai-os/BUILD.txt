@@ -1,6 +1,7 @@
 DAISY AI OS — LOCAL APPLICATION SHELL
 
 Verification: run `bun run verify` from this directory.
+Pinned-model integration: run `bun run verify:model` only when the approved local GGUF and inference engine are configured.
 Current activation: BLOCKED until a commit-bound verified activation record exists.
 Node registry: 54 registered nodes; live execution has not been probed by this shell.
 Paradox corpus: 88 DFRL + 32 DH = 120 required records; this package does not claim a current execution receipt.
