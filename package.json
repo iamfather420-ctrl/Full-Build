@@ -82,7 +82,6 @@
     "test:public-inquiries": "node --import tsx --test --test-concurrency=1 artifacts/api-server/src/routes/public-inquiries.test.ts"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@neondatabase/serverless": "^1.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
