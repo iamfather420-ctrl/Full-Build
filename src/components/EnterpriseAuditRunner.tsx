@@ -25,7 +25,7 @@ import { DFRLFormalVerifier, DFRL88VerificationReport, SMTMutationTestResult, Ar
 import { runDaisy54NodeCoverage, NodeCoverageReport } from '../tests/daisy54NodeCoverage';
 import { AuthoritativeVerificationPipeline, PipelineExecutionReport } from '../tests/authoritativeVerificationPipeline';
 import { DHFormalVerifier, DH32VerificationReport, DHSmtMutationResult, DHTamperTestResult, DHFailureInjectionResult } from '../proofs/DHFormalVerifier';
-import { REAL_32_DH_FORMAL_REGISTRY, DHFormalContract } from '../data/dhParadoxFormalRegistry';
+import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
 
 type AuditTab =
   | 'FORMAL_120_AGGREGATION'
@@ -209,10 +209,10 @@ export const EnterpriseAuditRunner: React.FC = () => {
   };
 
   // Distinct domains in 32 DH contracts
-  const allDomains = ['ALL', ...Array.from(new Set(REAL_32_DH_FORMAL_REGISTRY.map((c) => c.domain)))];
+  const allDomains = ['ALL', ...Array.from(new Set(AUTHORITATIVE_32_DH_CONTRACTS.map((c) => c.domain)))];
   const filteredDhContracts = selectedDomain === 'ALL'
-    ? REAL_32_DH_FORMAL_REGISTRY
-    : REAL_32_DH_FORMAL_REGISTRY.filter((c) => c.domain === selectedDomain);
+    ? AUTHORITATIVE_32_DH_CONTRACTS
+    : AUTHORITATIVE_32_DH_CONTRACTS.filter((c) => c.domain === selectedDomain);
 
   return (
     <div className="space-y-6">
@@ -398,17 +398,17 @@ export const EnterpriseAuditRunner: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80">
                 <span className="text-white font-bold block mb-1">32 DH Formal Contracts</span>
                 <p className="text-slate-400 text-[11px] leading-relaxed">
-                  Defined in <code className="text-cyan-300">dhParadoxFormalRegistry.ts</code>. Real Z3 WASM solver executions with fresh contexts & cleanroom replays (30 UNSAT, 2 SAT).
+                  Defined in <code className="text-cyan-300">dhAuthoritativeFormalContracts.ts</code>. Authoritative 32-record Z3 verification with fresh contexts and cleanroom replays.
                 </p>
                 <div className="mt-2 text-[10px] text-cyan-400 font-semibold">→ Contributes to 120 Formal Cases</div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80">
-                <span className="text-white font-bold block mb-1">32 DH Registry Records</span>
+                <span className="text-white font-bold block mb-1">54 Daisy Functional Nodes</span>
                 <p className="text-slate-400 text-[11px] leading-relaxed">
-                  Registered in <code className="text-emerald-300">ParadoxRegistry.ts</code>. Verified via canonical hashing, deduplication & metadata replay.
+                  Registered separately from the 120 paradox records. Node execution receipts are audited in the dedicated 54-node coverage run.
                 </p>
-                <div className="mt-2 text-[10px] text-emerald-400 font-semibold">→ Part of 286 Registry Items (Not a theorem execution)</div>
+                <div className="mt-2 text-[10px] text-emerald-400 font-semibold">→ 54 nodes; not additional paradox records</div>
               </div>
             </div>
           </div>
@@ -633,7 +633,7 @@ export const EnterpriseAuditRunner: React.FC = () => {
           {/* 32 Cases List */}
           <div className="space-y-2">
             {filteredDhContracts.map((c) => {
-              const runResult = dhReport?.results.find((r) => r.case_id === c.case_id);
+              const runResult = dhReport?.results.find((r) => r.case_id === c.case_id && r.contract_hash === c.contract_hash);
               const isExpanded = expandedDhCase === c.case_id;
 
               return (
@@ -649,7 +649,7 @@ export const EnterpriseAuditRunner: React.FC = () => {
                       <span className="text-cyan-400 font-bold w-20">{c.case_id}</span>
                       <div>
                         <span className="text-white font-medium block">{c.name}</span>
-                        <span className="text-slate-500 text-[10px]">{c.domain}</span>
+                        <span className="text-slate-500 text-[10px]">{c.domain} · {c.scope}</span>
                       </div>
                     </div>
 
@@ -675,7 +675,7 @@ export const EnterpriseAuditRunner: React.FC = () => {
                             : 'bg-rose-950 border border-rose-700 text-rose-300'
                           : 'bg-slate-950 border border-slate-800 text-slate-400'
                       }`}>
-                        {runResult ? (runResult.verified ? 'VERIFIED' : 'FAILED') : 'FORMALIZED'}
+                        {runResult ? (runResult.verified ? 'VERIFIED' : 'FAILED') : 'NOT RUN'}
                       </span>
 
                       {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
