@@ -90,7 +90,7 @@ export function extractCompletion(stdout: string, prompt: string): string {
   if (promptFingerprint.length >= 48 &&
       normalizedCompletion.toLowerCase().includes(promptFingerprint.toLowerCase())) return '';
   if (/^(?:usage:|available commands|build:|model:|ftype:|modalities:)/i.test(completion) ||
-      /^(?:\s{2,}--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)\b|-h,\s*--help\b)/im.test(completion)) return '';
+      /^(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)\b|-h,\s*--help\b)/im.test(completion)) return '';
   return completion;
 }
 
