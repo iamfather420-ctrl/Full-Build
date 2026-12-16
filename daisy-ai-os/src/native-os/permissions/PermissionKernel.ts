@@ -17,7 +17,7 @@ export class PermissionKernel {
 
   request(subject: string, resource: string, action: PermissionGrant['action']): PermissionGrant {
     const readOnlyTool = action === 'execute' && READ_ONLY_TOOL_RESOURCES.has(resource);
-    const allowedSubject = subject === 'daisy' || subject === 'operator' || subject === 'system';
+    const allowedSubject = subject === 'daisy' || subject === 'operator' || subject === 'trustee' || subject === 'system';
     const publicRead = action === 'read' && resource.startsWith('public:');
     const allowed = (readOnlyTool && allowedSubject) || publicRead;
 
@@ -28,7 +28,7 @@ export class PermissionKernel {
       granted: allowed,
       reason: allowed
         ? 'Daisy OS read-only policy allow'
-        : 'Fail-closed: resource is not in the read-only allowlist or subject lacks permission',
+        : 'Fail-closed: insufficient privilege or resource is not in the read-only allowlist',
     };
     this.grants.push(grant);
     return grant;
