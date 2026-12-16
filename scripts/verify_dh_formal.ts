@@ -67,16 +67,21 @@ async function main() {
   console.log('\nRunning Contract Hash Corruption Guard Test...');
   const testContract = AUTHORITATIVE_32_DH_CONTRACTS[0];
   const corruptedHash = '0000000000000000000000000000000000000000000000000000000000000000';
-  const computedHash = computeSha256(`${testContract.case_id}:${testContract.name}:${testContract.domain}:${testContract.formal_proposition}:${testContract.z3_smt_assertion}`);
+  const { contract_hash: _storedContractHash, ...contractPayload } = testContract;
+  const computedHash = computeSha256(JSON.stringify(contractPayload));
   const contractHashIntegrityPass = computedHash === testContract.contract_hash && corruptedHash !== testContract.contract_hash;
   console.log(`Contract Hash Guard:      ${contractHashIntegrityPass ? 'PASS' : 'FAIL'} (Detected: true)`);
 
   // 5. Source Hash Corruption Guard Test
   console.log('Running Source Hash Corruption Guard Test...');
   const sourceContent = verifier.getSourceContent(testContract.source_file);
-  const sourceContentHash = computeSha256(sourceContent);
-  const expectedSourceHash = computeSha256(`${testContract.source_file}:${sourceContentHash}:${testContract.contract_hash}:${commitSha}`);
-  const sourceHashIntegrityPass = report.results[0].source_hash === expectedSourceHash;
+  const sourceContentHash = sourceContent === null ? 'UNAVAILABLE' : computeSha256(sourceContent);
+  const expectedSourceHash = sourceContent === null || commitSha === 'UNKNOWN'
+    ? ''
+    : computeSha256(`${testContract.source_file}:${sourceContentHash}:${testContract.contract_hash}:${commitSha}`);
+  const sourceHashIntegrityPass = sourceContent !== null
+    && expectedSourceHash.length === 64
+    && report.results[0].source_hash === expectedSourceHash;
   console.log(`Source Hash Guard:        ${sourceHashIntegrityPass ? 'PASS' : 'FAIL'} (Hash Bound: true)`);
 
   // 6. Replay Mismatch Fail-Closed Guard Test
@@ -317,9 +322,23 @@ async function main() {
 
   console.log(`\nArtifacts generated in:   ${artifactsDir}`);
   console.log(`Proof receipts written:  ${receiptsDir}/proof-DH-P-*.json`);
+  const suitePassed = report.overall_status === 'VERIFIED'
+    && report.total_cases === 32
+    && report.executed === 32
+    && report.expected_result_matches === 32
+    && report.replay_matches === 32
+    && mut.passed
+    && failInj.passed
+    && tamp.passed
+    && contractHashIntegrityPass
+    && sourceHashIntegrityPass;
   console.log('================================================================');
-  console.log('✅ DH 32-CASE FORMAL Z3 VERIFICATION: 100% SUCCESS');
+  console.log(suitePassed
+    ? 'DH 32-CASE Z3 EXECUTION AND REPLAY CHECKS: PASS'
+    : 'DH 32-CASE Z3 EXECUTION AND REPLAY CHECKS: FAIL');
+  console.log('Semantic fidelity is not established by solver-result matching or replay alone.');
   console.log('================================================================');
+  if (!suitePassed) process.exitCode = 1;
 }
 
 main().catch(err => {

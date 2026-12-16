@@ -14,7 +14,7 @@ import { CrystalClearBox } from '../audit/CrystalClearBox';
 import { Z3FormalProofEngine } from '../proofs/Z3FormalProofEngine';
 import { DHFormalVerifier } from '../proofs/DHFormalVerifier';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
-import { REAL_32_DH_FORMAL_REGISTRY } from '../data/dhParadoxFormalRegistry';
+import { dhIdentityById } from '../formal/DhCanonicalIdentity';
 import { AuthService } from '../auth/AuthService';
 import { ReversibilityEngine } from '../database/ReversibilityEngine';
 import { ParadoxRegistry } from '../paradoxes/ParadoxRegistry';
@@ -612,18 +612,21 @@ export class DaisySubsystemExecutors {
           });
         }
         const passed = results.length === 2 && results.every((item) => item.verified);
-        const curry = results.find((item) => item.paradox_id === 'DH-P-006');
-        const grelling = results.find((item) => item.paradox_id === 'DH-P-005');
+        const curry = results.find((item) => /curry/i.test(item.name));
+        const grelling = results.find((item) => /grelling|heterological/i.test(item.name));
         return {
           node_id: 'DN-23', name: 'Grelling-Nelson and Curry Canonical Self-Reference Verifier',
           category: 'LOGIC_SOLVER', executed: true, claim_scope: 'MODEL',
           status: passed ? 'SUCCESS' : 'FAIL_CLOSED', duration_ms: performance.now() - start,
           evidence: {
             paradox_ids: ['DH-P-005', 'DH-P-006'],
+            registry: 'authoritative',
+            identifier_collision: ['DH-P-005', 'DH-P-006'].map((caseId) => dhIdentityById(caseId) ?? null),
             grelling_result: grelling?.primary_result ?? 'MISSING',
             curry_result: curry?.primary_result ?? 'MISSING',
             theorem: 'THM-CURRY-04', result: curry?.primary_result ?? 'MISSING',
-            independent_verification: passed, contract_results: results
+            independent_verification: passed, contract_results: results,
+            did_not_verify: 'A submitted user problem. This is the node self-test only.',
           }
         };
       }
@@ -677,7 +680,9 @@ export class DaisySubsystemExecutors {
             solver_result: proof.solver_result,
             certificate_sha256: proof.certificate_sha256,
             proof_scope: contract.scope,
-            ordinal_hierarchy_verified: proof.proved
+            ordinal_hierarchy_verified: proof.proved,
+            identifier_collision: dhIdentityById('DH-P-009') ?? null,
+            did_not_verify: 'A submitted user problem. Public DH-P-009 is not assumed to be this Burali-Forti contract.',
           }
         };
       }
@@ -1116,44 +1121,21 @@ export class DaisySubsystemExecutors {
       }
 
       // 45. DN-45: Two Generals Consensus Barrier Node
+      // The former Two Generals candidate was removed from the catalog.
+      // This node remains fail-closed until a validated contract exists inside the canonical 120.
       case 'DN-45': {
-        const contract = REAL_32_DH_FORMAL_REGISTRY.find((item) => item.case_id === 'DH-P-015' && item.name === 'Two Generals Problem');
-        if (!contract) {
-          return {
-            node_id: 'DN-45',
-            name: 'Two Generals Consensus Barrier Node',
-            category: 'LOGIC_SOLVER',
-            executed: true,
-            claim_scope: 'MODEL',
-            status: 'FAIL_CLOSED',
-            duration_ms: performance.now() - start,
-            evidence: { formal_model_executed: false, reason: 'The DH-P-015 Two Generals contract is not in the formal registry.' }
-          };
-        }
-        const proof = await Z3FormalProofEngine.getInstance().executeSmtVerification(
-          contract.case_id,
-          contract.name,
-          contract.domain,
-          contract.formal_proposition,
-          contract.z3_smt_assertion,
-          contract.expected_result,
-          'Z3 checked the DH-P-015 lossy-channel attack formula. This is not a live network execution.'
-        );
         return {
           node_id: 'DN-45',
           name: 'Two Generals Consensus Barrier Node',
           category: 'LOGIC_SOLVER',
           executed: true,
           claim_scope: 'MODEL',
-          status: proof.proved ? 'SUCCESS' : 'FAIL_CLOSED',
+          status: 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
-            paradox_id: contract.case_id,
-            contract_hash: contract.contract_hash,
-            expected_solver_result: contract.expected_result,
-            solver_result: proof.solver_result,
-            formal_model_executed: proof.proved,
-            distributed_network_executed: false
+            formal_model_executed: false,
+            admission_status: 'NOT_IN_CANONICAL_120',
+            reason: 'No validated Two Generals contract exists in the retained 88 DFRL + 32 DH corpus.'
           }
         };
       }

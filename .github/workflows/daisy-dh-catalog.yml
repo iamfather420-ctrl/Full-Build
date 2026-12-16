@@ -1,0 +1,63 @@
+name: Daisy Canonical DH Identity Audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/formal/DhCanonicalIdentity.ts"
+      - "src/formal/DhCanonicalIdentity.test.ts"
+      - "src/formal/dhAuthoritativeFormalContracts.ts"
+      - "src/proofs/DHFormalVerifier.ts"
+      - "src/nodes/DaisySubsystemExecutors.ts"
+      - "src/brain/CognitiveMilestone.test.ts"
+      - "src/nodes/all54Execution.test.ts"
+      - "src/components/EnterpriseAuditRunner.tsx"
+      - "scripts/verify_dh_formal.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/daisy-dh-catalog.yml"
+  push:
+    branches: [main, fix/retire-alternate-dh-catalog-20261216]
+    paths:
+      - "src/formal/DhCanonicalIdentity.ts"
+      - "src/formal/DhCanonicalIdentity.test.ts"
+      - "src/formal/dhAuthoritativeFormalContracts.ts"
+      - "src/proofs/DHFormalVerifier.ts"
+      - "src/nodes/DaisySubsystemExecutors.ts"
+      - "src/brain/CognitiveMilestone.test.ts"
+      - "src/nodes/all54Execution.test.ts"
+      - "src/components/EnterpriseAuditRunner.tsx"
+      - "scripts/verify_dh_formal.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/daisy-dh-catalog.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  canonical-dh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact reviewed commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76
+        with:
+          bun-version: 1.4.5
+      - name: Install exact dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript typecheck
+        run: bun run lint
+      - name: Canonical 32 DH identity invariants
+        run: bun run test:dh-catalog-identity
+      - name: Daisy cognitive regression, including DN-45 fail-closed behavior
+        run: bunx tsx --test --test-concurrency=1 src/brain/CognitiveMilestone.test.ts src/nodes/all54Execution.test.ts
+      - name: Canonical DH source-bound Z3 verification
+        run: bun run verify:dh-formal
+      - name: Full authoritative 120-case regression (88 DFRL + 32 DH)
+        run: bun run verify:120
