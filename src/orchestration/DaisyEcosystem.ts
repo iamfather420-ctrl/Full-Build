@@ -21,6 +21,22 @@ export interface EcosystemStep {
 
 const ARCHITECTURE = { name: 'daisy-seed', family: 'mlp-classifier' as const, inputSize: 2, hiddenSizes: [8], outputSize: 1, seed: 42 };
 
+export function buildTetherInferenceContext(tether: ReturnType<typeof runTetherNetwork>) {
+  return {
+    corpus: tether.corpus,
+    activatedParadoxes: tether.paradox_activations
+      .filter((item) => item.status === 'ACTIVATED')
+      .map((item) => ({ id: item.id, score: item.score, matched_terms: item.matched_terms, activation_basis: item.activation_basis })),
+    activatedNodes: tether.node_activations.map((item) => ({
+      id: item.id, activation_score: item.activation_score, matched_terms: item.matched_terms, fired_by: item.fired_by,
+    })),
+    eventLinks: tether.tether_bubble.events.map((event) => ({
+      event_id: event.event_id, from: event.from, to: event.to, relation: event.relation, matched_terms: event.matched_terms,
+    })),
+    semantics: 'UNVERIFIED_ROUTING_CONTEXT_ONLY; NOT_FACTUAL_EVIDENCE, PROOF, OR NODE_EXECUTION',
+  };
+}
+
 export function hasUsableLocalPlan(
   generation: { status: string; text?: string },
   runtimeReady: boolean,
@@ -85,19 +101,7 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     });
   }
 
-  const tetherContext = tetherNetwork ? {
-    corpus: tetherNetwork.corpus,
-    activatedParadoxes: tetherNetwork.paradox_activations
-      .filter((item) => item.status === 'ACTIVATED')
-      .map((item) => ({ id: item.id, score: item.score, matched_terms: item.matched_terms, activation_basis: item.activation_basis })),
-    activatedNodes: tetherNetwork.node_activations.map((item) => ({
-      id: item.id, activation_score: item.activation_score, matched_terms: item.matched_terms, fired_by: item.fired_by,
-    })),
-    eventLinks: tetherNetwork.tether_bubble.events.map((event) => ({
-      event_id: event.event_id, from: event.from, to: event.to, relation: event.relation, matched_terms: event.matched_terms,
-    })),
-    semantics: 'UNVERIFIED_ROUTING_CONTEXT_ONLY; NOT_FACTUAL_EVIDENCE, PROOF, OR NODE_EXECUTION',
-  } : {
+  const tetherContext = tetherNetwork ? buildTetherInferenceContext(tetherNetwork) : {
     status: 'BLOCKED',
     semantics: 'NO_TETHER_CONTEXT_AVAILABLE; MODEL_OUTPUT_MUST_NOT_BE_USED_FOR_PLANNING',
   };
