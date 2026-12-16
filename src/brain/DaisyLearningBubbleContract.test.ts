@@ -59,7 +59,7 @@ test('rejects missing, duplicate, or out-of-order tether bindings', () => {
   const result = validateLearningBubbleManifest(manifest, context);
   assert.equal(result.valid, false);
   assert.ok(result.errors.some((error) => error.includes('tetherIndex')));
-  assert.ok(result.errors.some((error) => error.includes('tetherId')));
+  assert.ok(result.errors.some((error) => error.includes('must be named TETHER-120')));
 });
 
 test('rejects incorrect DFRL/DH partition and contract-domain mismatch', () => {
