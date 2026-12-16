@@ -98,6 +98,8 @@ jobs:
         run: bun run verify:release-safety
       - name: Daisy foundational instruction and no-simulated-success checks
         run: bun run verify:daisy-safety
+      - name: Daisy AI OS TypeScript project check
+        run: bun run typecheck:daisy-os
       - name: Daisy OS read-only shell and fail-closed activation regression tests
         run: bun run test:daisy-os
       - name: Daisy OS CICAP and permission-kernel regression tests
