@@ -39,7 +39,12 @@ export async function routeModelCompletionToBrainPlanner(
   if (!runtimeReady || !hasUsableInferenceCompletion(result)) {
     return { status: 'BLOCKED', detail: 'A ready local runtime and non-empty successful model completion are required before DN-43 planning.' };
   }
-  const planned = await executeNode('DN-43', { goal: result.text!.trim() });
+  let planned: { status: string; evidence?: Record<string, unknown> };
+  try {
+    planned = await executeNode('DN-43', { goal: result.text!.trim() });
+  } catch {
+    return { status: 'BLOCKED', detail: 'DN-43 planner invocation failed closed.' };
+  }
   if (planned.status !== 'SUCCESS' || planned.evidence?.goal_decomposition_executed !== true) {
     return { status: 'BLOCKED', detail: 'DN-43 did not produce successful deterministic goal-decomposition evidence.' };
   }
