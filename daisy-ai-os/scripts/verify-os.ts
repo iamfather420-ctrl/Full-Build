@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { createOsServer } from '../server.mjs';
 import { LocalInferenceRuntime } from '../../src/inference/LocalInferenceRuntime.ts';
 
-const inference = new LocalInferenceRuntime({ modelPath: null, enginePath: null });
+const inference = new LocalInferenceRuntime({ modelPath: '', enginePath: '' });
 const { server } = createOsServer({
   apiToken: 'daisy-os-test-token',
   root: process.cwd(),
