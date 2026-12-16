@@ -211,8 +211,8 @@ export const EnterpriseAuditRunner: React.FC = () => {
   // Distinct domains in 32 DH contracts
   const allDomains = ['ALL', ...Array.from(new Set(AUTHORITATIVE_32_DH_CONTRACTS.map((c) => c.domain)))];
   const filteredDhContracts = selectedDomain === 'ALL'
-    ? REAL_32_DH_FORMAL_REGISTRY
-    : REAL_32_DH_FORMAL_REGISTRY.filter((c) => c.domain === selectedDomain);
+    ? AUTHORITATIVE_32_DH_CONTRACTS
+    : AUTHORITATIVE_32_DH_CONTRACTS.filter((c) => c.domain === selectedDomain);
 
   return (
     <div className="space-y-6">
@@ -398,7 +398,7 @@ export const EnterpriseAuditRunner: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80">
                 <span className="text-white font-bold block mb-1">32 DH Formal Contracts</span>
                 <p className="text-slate-400 text-[11px] leading-relaxed">
-                  Defined in <code className="text-cyan-300">dhParadoxFormalRegistry.ts</code>. Real Z3 WASM solver executions with fresh contexts & cleanroom replays (30 UNSAT, 2 SAT).
+                  Defined in <code className="text-cyan-300">dhAuthoritativeFormalContracts.ts</code>. Authoritative 32-record Z3 verification with fresh contexts and cleanroom replays.
                 </p>
                 <div className="mt-2 text-[10px] text-cyan-400 font-semibold">→ Contributes to 120 Formal Cases</div>
               </div>
