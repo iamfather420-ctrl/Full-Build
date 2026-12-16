@@ -16,6 +16,20 @@ export function hasUsableInferenceCompletion(result: { status: string; text?: st
   return result.status === 'OK' && typeof result.text === 'string' && result.text.trim().length > 0;
 }
 
+export async function routeModelCompletionToBrainPlanner(
+  result: { status: string; text?: string },
+  executeNode: (nodeId: string, payload?: Record<string, unknown>) => Promise<{ status: string; evidence?: Record<string, unknown> }>,
+): Promise<{ status: 'COMPLETED' | 'BLOCKED'; detail: string }> {
+  if (!hasUsableInferenceCompletion(result)) {
+    return { status: 'BLOCKED', detail: 'No verified non-empty local model completion was available for the brain planner.' };
+  }
+  const planned = await executeNode('DN-43', { goal: result.text!.trim() });
+  if (planned.status !== 'SUCCESS' || planned.evidence?.goal_decomposition_executed !== true) {
+    return { status: 'BLOCKED', detail: 'DN-43 did not produce successful deterministic goal-decomposition evidence.' };
+  }
+  return { status: 'COMPLETED', detail: 'A verified local model completion was passed to DN-43; deterministic planning completed. This is not execution authorization.' };
+}
+
 export interface EcosystemStep {
   step: string;
   status: 'COMPLETED' | 'WITHHELD' | 'BLOCKED';
@@ -52,7 +66,12 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     steps.push({ step: 'tether-graph', status: graph.valid ? 'COMPLETED' : 'BLOCKED', detail: graph.valid ? `Loaded ${graph.tether_count} source-backed tethers across ${graph.node_count} logical nodes.` : graph.errors.join(' ') });
   }
 
-  const genesis = await new DaisySubsystemExecutors().executeNode('DN-01');
+  const subsystemExecutors = new DaisySubsystemExecutors();
+  const brainPlan = await routeModelCompletionToBrainPlanner(generation, (nodeId, payload) =>
+    subsystemExecutors.executeNode(nodeId, payload));
+  steps.push({ step: 'model-to-brain-planner', status: brainPlan.status, detail: brainPlan.detail });
+
+  const genesis = await subsystemExecutors.executeNode('DN-01');
   steps.push({
     step: 'node-dn-01',
     status: genesis.status === 'SUCCESS' ? 'COMPLETED' : 'BLOCKED',
