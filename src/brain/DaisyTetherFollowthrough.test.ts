@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { ingestWithParadoxEater } from "../../artifacts/api-server/src/lib/paradox-eater";
 import { runSourceBackedParadoxExecutions } from "./ActivatedParadoxExecution";
-import { DaisyLearningBubbleCapture } from "./DaisyLearningBubbleCapture";
+import { captureLearningBubbleFromParadoxRun } from "./DaisyLearningBubbleCapture";
 import { FileLearningBubbleStore } from "./FileLearningBubbleStore";
 import { DaisySubsystemExecutors } from "../nodes/DaisySubsystemExecutors";
 
@@ -60,7 +60,7 @@ test("isolated Daisy follow-through: real Paradox Eater events route through the
   };
   const solutionSha256 = sha256(JSON.stringify(solution));
   const problemId = `PRB-${sha256(JSON.stringify(problem)).slice(0, 24)}`;
-  const capture = DaisyLearningBubbleCapture.captureLearningBubbleFromParadoxRun({
+  const capture = captureLearningBubbleFromParadoxRun({
     tenantId,
     problemId,
     problem,
