@@ -633,7 +633,7 @@ export const EnterpriseAuditRunner: React.FC = () => {
           {/* 32 Cases List */}
           <div className="space-y-2">
             {filteredDhContracts.map((c) => {
-              const runResult = dhReport?.results.find((r) => r.case_id === c.canonical_case_id);
+              const runResult = dhReport?.results.find((r) => r.case_id === c.canonical_case_id && r.contract_hash === c.contract_hash);
               const isExpanded = expandedDhCase === c.catalog_record_id;
 
               return (
@@ -675,7 +675,7 @@ export const EnterpriseAuditRunner: React.FC = () => {
                             : 'bg-rose-950 border border-rose-700 text-rose-300'
                           : 'bg-slate-950 border border-slate-800 text-slate-400'
                       }`}>
-                        {runResult ? (runResult.verified ? 'VERIFIED' : 'FAILED') : 'FORMALIZED'}
+                        {runResult ? (runResult.verified ? 'VERIFIED' : 'FAILED') : 'NOT RUN'}
                       </span>
 
                       {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
