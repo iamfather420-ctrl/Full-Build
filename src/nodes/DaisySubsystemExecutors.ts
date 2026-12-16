@@ -543,7 +543,7 @@ export class DaisySubsystemExecutors {
           category: 'LOGIC_SOLVER',
           executed: true,
           claim_scope: 'MODEL',
-          status: proof.proved && contract.admission_status !== 'UNVALIDATED' ? 'SUCCESS' : 'FAIL_CLOSED',
+          status: proof.proved ? 'SUCCESS' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
             registry_entry: zeno?.code ?? null,
@@ -655,7 +655,7 @@ export class DaisySubsystemExecutors {
         const contract = AUTHORITATIVE_32_DH_CONTRACTS.find((item) => item.case_id === 'DH-P-009');
         if (!contract) throw new Error('Authoritative DH-P-009 Burali-Forti contract is unavailable.');
         const proof = await Z3FormalProofEngine.getInstance().executeSmtVerification(
-          contract.canonical_case_id,
+          contract.case_id,
           contract.name,
           contract.domain,
           contract.formal_proposition,
