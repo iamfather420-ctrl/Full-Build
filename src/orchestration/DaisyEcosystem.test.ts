@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
-import { hasUsableInferenceCompletion, runUnifiedScenario } from './DaisyEcosystem.ts';
+import { hasUsableInferenceCompletion, routeModelCompletionToBrainPlanner, runUnifiedScenario } from './DaisyEcosystem.ts';
 
 const token = 'discovery-test-token-32-characters-min';
 
@@ -37,6 +37,36 @@ function startDiscoverEngine(): Promise<{ url: string; stop: () => void }> {
     });
   });
 }
+
+test('verified model completion reaches DN-43 without granting execution authority', async () => {
+  let receivedNode = '';
+  let receivedGoal = '';
+  const result = await routeModelCompletionToBrainPlanner(
+    { status: 'OK', text: 'Break the objective into reviewable steps.' },
+    async (nodeId, payload) => {
+      receivedNode = nodeId;
+      receivedGoal = String(payload?.goal ?? '');
+      return { status: 'SUCCESS', evidence: { goal_decomposition_executed: true } };
+    },
+  );
+  assert.equal(receivedNode, 'DN-43');
+  assert.equal(receivedGoal, 'Break the objective into reviewable steps.');
+  assert.equal(result.status, 'COMPLETED');
+  assert.match(result.detail, /not execution authorization/i);
+});
+
+test('blocked inference never reaches the brain planner', async () => {
+  let invoked = false;
+  const result = await routeModelCompletionToBrainPlanner(
+    { status: 'MODEL_UNAVAILABLE' },
+    async () => {
+      invoked = true;
+      return { status: 'SUCCESS', evidence: { goal_decomposition_executed: true } };
+    },
+  );
+  assert.equal(invoked, false);
+  assert.equal(result.status, 'BLOCKED');
+});
 
 test('Daisy accepts only a non-empty OK result as successful language-model inference', () => {
   assert.equal(hasUsableInferenceCompletion({ status: 'OK', text: 'A real model completion.' }), true);
