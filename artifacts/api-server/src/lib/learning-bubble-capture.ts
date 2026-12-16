@@ -47,6 +47,8 @@ export function captureLearningBubbleFromParadoxRun(input: {
   paradoxCount: number;
   nodeCount: number;
   tetherEventCount: number;
+  daisyReasoningStatus?: "BLOCKED" | "VERIFICATION_PENDING";
+  daisyReasoningReason?: string;
   reason?: string;
 } {
   if (!storageDirectory?.trim() || !path.isAbsolute(storageDirectory)) {
@@ -176,11 +178,15 @@ export function captureLearningBubbleFromParadoxRun(input: {
       paradoxCount: paradoxIds.length,
       nodeCount: nodeIds.length,
       tetherEventCount: tetherIds.length,
+      daisyReasoningStatus: daisyReasoning.status,
+      ...(daisyReasoning.reason ? { daisyReasoningReason: daisyReasoning.reason } : {}),
     };
   } catch (error) {
     return {
       status: "BLOCKED", persisted: false, bubbleId: null, trainingEligibility: "INELIGIBLE",
       paradoxCount: paradoxIds.length, nodeCount: nodeIds.length, tetherEventCount: tetherIds.length,
+      daisyReasoningStatus: daisyReasoning.status,
+      ...(daisyReasoning.reason ? { daisyReasoningReason: daisyReasoning.reason } : {}),
       reason: error instanceof Error ? error.message : "Learning Bubble persistence failed.",
     };
   }
