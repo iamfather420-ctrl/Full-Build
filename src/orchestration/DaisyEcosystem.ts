@@ -47,7 +47,7 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
 }> {
   const steps: EcosystemStep[] = [];
   const runtime = new LocalInferenceRuntime();
-  const info = await runtime.probe();
+  await runtime.probe();
   const generation = await runtime.generate({ messages: [{ role: 'user', content: objective }] });
   steps.push({
     step: 'language-model-plan',
