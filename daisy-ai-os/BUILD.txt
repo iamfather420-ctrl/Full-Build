@@ -1,6 +1,12 @@
-UNIFIED DAISY AI OS — BUILD
-Date: 2026-10-06T01:59:44Z
-Verify: 14/14 PASS
-Kernel: machine-os/boot/daisy-kernel.elf (Multiboot)
-Userspace: server.mjs ACTIVE
-Platforms: linux arm64 windows macos android
+DAISY AI OS — LOCAL APPLICATION SHELL
+
+Verification: run `bun run verify` from this directory.
+Current activation: BLOCKED until a commit-bound verified activation record exists.
+Node registry: 54 registered nodes; live execution has not been probed by this shell.
+Paradox corpus: 88 DFRL + 32 DH = 120 required records; this package does not claim a current execution receipt.
+Inference: configured first-party local model only. Missing weights or local engine return MODEL_UNAVAILABLE; no hosted-provider fallback is implemented.
+Tools: read-only diagnostics only. Filesystem inspection is confined to the configured root.
+Process layer: logical in-memory handles only; this package does not claim to manage host processes.
+Platform targets in types.ts are declarations, not build or certification evidence.
+
+This package is an application-level shell. It is not a bootable Linux, Windows, macOS, Android, or iOS kernel.
