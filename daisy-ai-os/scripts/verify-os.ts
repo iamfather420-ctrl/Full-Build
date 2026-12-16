@@ -14,7 +14,7 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
-  assert.ok(address && typeof address === 'object');
+  if (!address || typeof address === 'string') throw new Error('SERVER_ADDRESS_UNAVAILABLE');
   const base = 'http://127.0.0.1:' + address.port;
 
   const healthResponse = await fetch(base + '/api/os/health');
