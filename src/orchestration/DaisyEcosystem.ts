@@ -9,6 +9,7 @@ import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngi
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
 import { LocalInferenceRuntime } from '../inference/LocalInferenceRuntime.ts';
 import { DaisySubsystemExecutors } from '../nodes/DaisySubsystemExecutors.ts';
+import { runTetherNetwork } from '../../artifacts/api-server/src/lib/tether-network.ts';
 import { SwarmForge } from '../swarm/SwarmForge.ts';
 import { applySgd, assembleTensors, evaluate, generateDataset, loadKernel, planBuild, splitParts, validateWeights } from '../../packages/daisy-weight-engine/src/index.ts';
 
@@ -73,13 +74,43 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
         : 'GGUF model or inference engine is not configured. No simulated plan was generated.',
   });
 
+  let tetherNetworkReady = false;
+  try {
+    const tether = runTetherNetwork({
+      title: objective.slice(0, 160),
+      description: objective,
+      category: 'GENERAL_PURPOSE',
+    });
+    tetherNetworkReady = tether.corpus.considered === 120
+      && tether.corpus.composition.dfrl === 88
+      && tether.corpus.composition.dh === 32
+      && tether.brain.canonical_nodes === 54;
+    steps.push({
+      step: 'tether-event-network',
+      status: tetherNetworkReady ? 'COMPLETED' : 'BLOCKED',
+      detail: `Evaluated ${tether.corpus.considered} paradox records (88 DFRL + 32 DH); observed ${tether.tether_bubble.event_links} runtime-derived event links across ${tether.brain.activated_nodes} activated nodes of 54. Routing/activation only—not semantic proof or execution of every node.`,
+    });
+  } catch {
+    steps.push({
+      step: 'tether-event-network',
+      status: 'BLOCKED',
+      detail: 'The source-backed 120-record corpus or canonical 54-node registry failed runtime validation.',
+    });
+  }
+
+  // An optional static manifest is an additional source-backed artifact, not
+  // a prerequisite for the event-derived Tether Bubble architecture.
   const manifestPath = process.env.DAISY_TETHER_MANIFEST;
-  if (!manifestPath) {
-    steps.push({ step: 'tether-graph', status: 'BLOCKED', detail: 'No authoritative source-backed tether manifest was configured. No tether count or edge relationships were invented.' });
-  } else {
+  if (manifestPath) {
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as TetherManifest;
     const graph = DaisyTetherGraph.validate(manifest);
-    steps.push({ step: 'tether-graph', status: graph.valid ? 'COMPLETED' : 'BLOCKED', detail: graph.valid ? `Loaded ${graph.tether_count} source-backed tethers across ${graph.node_count} logical nodes.` : graph.errors.join(' ') });
+    steps.push({
+      step: 'canonical-tether-manifest',
+      status: graph.valid ? 'COMPLETED' : 'BLOCKED',
+      detail: graph.valid
+        ? `Loaded ${graph.tether_count} source-backed manifest links across ${graph.node_count} logical nodes.`
+        : graph.errors.join(' '),
+    });
   }
 
   const subsystemExecutors = new DaisySubsystemExecutors();
