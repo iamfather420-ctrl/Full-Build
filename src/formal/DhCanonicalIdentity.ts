@@ -1,0 +1,108 @@
+import { DH_BOOTSTRAP_PARADOXES } from '../paradoxes/DHBootstrapParadoxRegistry';
+import { AUTHORITATIVE_32_DH_CONTRACTS } from './dhAuthoritativeFormalContracts';
+
+/** Canonical DH identity is anchored to the bootstrap registry and authoritative contracts. */
+export interface DhIdentityRecord {
+  case_id: string;
+  public_name: string;
+  authoritative_name: string;
+  same_identity: boolean;
+  public_source: 'src/paradoxes/DHBootstrapParadoxRegistry.ts';
+  authoritative_source: 'src/formal/dhAuthoritativeFormalContracts.ts';
+}
+
+const FAMILY_RULES: Array<{ key: string; pattern: RegExp }> = [
+  { key: 'achilles', pattern: /achilles/ },
+  { key: 'russell', pattern: /russell/ },
+  { key: 'barber', pattern: /barber/ },
+  { key: 'liar', pattern: /liar|epimenides/ },
+  { key: 'grelling', pattern: /grelling|heterological/ },
+  { key: 'curry', pattern: /curry/ },
+  { key: 'berry', pattern: /berry/ },
+  { key: 'richard', pattern: /richard/ },
+  { key: 'burali', pattern: /burali/ },
+  { key: 'cantor', pattern: /cantor/ },
+  { key: 'sorites', pattern: /sorites|heap/ },
+  { key: 'theseus', pattern: /theseus/ },
+  { key: 'grandfather', pattern: /grandfather/ },
+  { key: 'bootstrap', pattern: /bootstrap/ },
+  { key: 'raven', pattern: /raven|hempel/ },
+  { key: 'grue', pattern: /grue|goodman/ },
+  { key: 'newcomb', pattern: /newcomb/ },
+  { key: 'prisoner', pattern: /prisoner/ },
+  { key: 'simpson', pattern: /simpson/ },
+  { key: 'monty-hall', pattern: /monty/ },
+  { key: 'birthday', pattern: /birthday/ },
+  { key: 'banach-tarski', pattern: /banach/ },
+  { key: 'gabriel-horn', pattern: /gabriel|torricelli/ },
+  { key: 'olbers', pattern: /olbers/ },
+  { key: 'fermi', pattern: /fermi/ },
+  { key: 'twin', pattern: /twin/ },
+  { key: 'epr', pattern: /epr/ },
+  { key: 'schrodinger', pattern: /schrodinger/ },
+  { key: 'zeno-arrow', pattern: /arrow/ },
+  { key: 'zeno-dichotomy', pattern: /dichotomy/ },
+  { key: 'braess', pattern: /braess/ },
+  { key: 'byzantine', pattern: /byzantine/ },
+];
+
+export function normalizeParadoxName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+export function paradoxFamilyKey(name: string): string | null {
+  const normalized = normalizeParadoxName(name);
+  for (const rule of FAMILY_RULES) {
+    if (rule.pattern.test(normalized)) return rule.key;
+  }
+  return null;
+}
+
+/** One row per original DH-P identity, not one row per historical source row. */
+export function dhIdentityRecords(): DhIdentityRecord[] {
+  if (DH_BOOTSTRAP_PARADOXES.length !== 32) {
+    throw new Error(`Canonical DH bootstrap must contain 32 records, found ${DH_BOOTSTRAP_PARADOXES.length}.`);
+  }
+  const authoritative = new Map(AUTHORITATIVE_32_DH_CONTRACTS.map((item) => [item.case_id, item]));
+  if (authoritative.size !== 32) {
+    throw new Error(`Authoritative DH contracts must contain 32 unique IDs, found ${authoritative.size}.`);
+  }
+  const canonicalIds = DH_BOOTSTRAP_PARADOXES.map((item) => item.code);
+  if (new Set(canonicalIds).size !== 32) throw new Error('Canonical DH bootstrap contains duplicate IDs.');
+
+  return DH_BOOTSTRAP_PARADOXES.map((item) => {
+    const contract = authoritative.get(item.code);
+    if (!contract) throw new Error(`Authoritative DH contracts have no ${item.code}.`);
+    const bootstrapKey = paradoxFamilyKey(item.name);
+    const contractKey = paradoxFamilyKey(contract.name);
+    const sameIdentity = bootstrapKey !== null && bootstrapKey === contractKey;
+    return {
+      case_id: item.code,
+      public_name: item.name,
+      authoritative_name: contract.name,
+      same_identity: sameIdentity,
+      public_source: 'src/paradoxes/DHBootstrapParadoxRegistry.ts',
+      authoritative_source: 'src/formal/dhAuthoritativeFormalContracts.ts',
+    };
+  });
+}
+
+export function dhIdentityConflicts(): DhIdentityRecord[] {
+  return dhIdentityRecords().filter((item) => !item.same_identity);
+}
+
+export function dhIdentityById(caseId: string): DhIdentityRecord | undefined {
+  return dhIdentityRecords().find((item) => item.case_id === caseId);
+}
+
+export function idsForFamily(family: 'curry' | 'grelling' | 'burali'): {
+  public_ids: string[];
+  authoritative_ids: string[];
+} {
+  const records = dhIdentityRecords();
+  return {
+    public_ids: records.filter((item) => paradoxFamilyKey(item.public_name) === family).map((item) => item.case_id),
+    authoritative_ids: records.filter((item) => paradoxFamilyKey(item.authoritative_name) === family).map((item) => item.case_id),
+  };
+}
+
