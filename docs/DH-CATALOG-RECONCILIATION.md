@@ -1,16 +1,18 @@
 # DH Catalog Reconciliation
 
-Status: source-backed identity audit; no live catalog renumbering or runtime activation.
+Status: implemented on `feat/daisy-corpus-acquisition-20261215`. Canonical ids were not renumbered. Daisy remains inactive. This document is not a solver receipt; the receipt is `src/paradoxes/DhCatalogAuthority.test.ts`.
 
 ## Decision
 
-The canonical original DH set is the 32 records in `src/paradoxes/DHBootstrapParadoxRegistry.ts`, independently matching the original `Solvexb2b/Proofs/src/paradoxes/ParadoxRegistry.ts` bootstrap source.
+The canonical DH set is the 32 records in `src/paradoxes/DHBootstrapParadoxRegistry.ts`. Those names and ids match `Solvexb2b/Proofs` `src/paradoxes/ParadoxRegistry.ts`. The source spells the eighteenth record `Prisoner Dilemma`, without an apostrophe. That spelling is preserved.
 
-`src/formal/dhAuthoritativeFormalContracts.ts` is intended to formalize that same original set. Its names and IDs align with the bootstrap source (for example DH-P-005 Grelling-Nelson, DH-P-006 Curry, DH-P-009 Burali-Forti). This is the correct identity sequence.
+`src/formal/dhAuthoritativeFormalContracts.ts` uses the same 32 ids and the same names. It is not a second catalog.
 
-The alternate `src/data/dhParadoxFormalRegistry.ts` is not a second independent set of 32. It reuses the same ID range for a mixed list containing aliases/overlaps, additional candidates, and non-paradox mathematical problems. It must not be added to the count as 32 extra DHs.
+The historical file `src/data/dhParadoxFormalRegistry.ts` at commit `d2b2ca28` reused DH-P-001..032 for a different list. That file is not restored as a competing registry. Its 32 rows are preserved as provenance in `src/paradoxes/dhAlternateProvenance.ts`. A historical id is never resolved as the canonical paradox.
 
-## Canonical original DH-P-001..DH-P-032
+`src/paradoxes/DhCatalogAuthority.ts` is the identity authority.
+
+## Canonical DH-P-001..DH-P-032
 
 | ID | Canonical name |
 |---|---|
@@ -31,7 +33,7 @@ The alternate `src/data/dhParadoxFormalRegistry.ts` is not a second independent 
 | DH-P-015 | Raven Paradox (Hempel) |
 | DH-P-016 | Goodman New Riddle of Induction (Grue) |
 | DH-P-017 | Newcomb Problem |
-| DH-P-018 | Prisoner's Dilemma |
+| DH-P-018 | Prisoner Dilemma |
 | DH-P-019 | Simpson Paradox |
 | DH-P-020 | Monty Hall Problem |
 | DH-P-021 | Birthday Paradox |
@@ -47,57 +49,56 @@ The alternate `src/data/dhParadoxFormalRegistry.ts` is not a second independent 
 | DH-P-031 | Braess Paradox |
 | DH-P-032 | Byzantine Generals Paradox |
 
-## Alternate registry: overlap and genuinely new candidates
+## What the canonical SMT actually does
 
-The alternate registry's following entries refer to identities already present in the canonical 32 and must be treated as aliases/duplicate references, not extra DHs:
+Every canonical script was executed with Z3. Matching `expected_result` is not a proof of the real-world claim. `proves_real_world_claim` is false for all 32.
 
-- Achilles and the Tortoise; Russell; Barber; Liar; Curry; Burali-Forti; Cantor; Berry; Grelling-Nelson; Zeno Dichotomy; Zeno Arrow; Ship of Theseus; Sorites; Banach-Tarski; Grandfather; Simpson; Monty Hall; Newcomb; Braess.
+Faithful skeletons, still not full proofs: Russell, Barber, Liar, Grelling-Nelson, Curry, Ship of Theseus, Grandfather, Bootstrap, Raven, Olbers, Fermi, Zeno Arrow.
 
-Names with a potentially distinct subject not present in the canonical 32 (candidate additions requiring their own stable IDs, source review, and valid problem-specific formal contracts):
+Bounded or hardcoded instances: Achilles (speeds 10 and 1, lead 9), Prisoner Dilemma, Monty Hall, Birthday, Twin, EPR, Byzantine (only n=3, m=1).
 
-1. Yablo's Paradox
-2. Two Generals Problem
-3. FLP Impossibility
-4. Unexpected Hanging Paradox
-5. St. Petersburg Paradox
-6. Condorcet Voting Paradox
-7. Allais Paradox
-8. Crocodile Paradox
+Planted contradictions or missing definitions: Berry, Richard, Burali-Forti, Cantor, Grue, Newcomb, Banach-Tarski, Gabriel Horn, Schrodinger, Zeno Dichotomy.
 
-These eight are candidates, not yet accepted into the live DH corpus. Their formalizations must be independently checked for semantic fidelity, non-vacuity, and correct solver result before admission.
+SAT witnesses that do not derive the paradox: Simpson (totals are independent reals) and Braess (latencies 1.5 and 2.0 are constants).
 
-## Entries not to count as DH paradoxes on the current evidence
+The wasm solver's `unsatCore()` returned an empty core for a named-assertion encoding loaded through `fromString`. No unsat core is claimed.
 
-- Pigeonhole Collision Theorem: a theorem/principle, not itself a paradox. It can be a useful reasoning rule or formal capability.
-- Collatz Conjecture Convergence Bound: an open conjecture/problem; a bounded trajectory check is not a proof of the general conjecture.
-- Riemann Hypothesis Non-Trivial Zero Alignment: an open conjecture; reflection symmetry alone does not prove the Riemann Hypothesis.
-- P vs NP Polynomial Separation Hypothesis: an open complexity question; comparing n^2 and n^3 does not establish P != NP.
-- Goldbach Bounded Prime Decomposition: a bounded instance of an additive number theory conjecture, not a paradox.
+## Alternate list
 
-## Count and admission rule
+19 rows are aliases of the canonical 32, including the id swaps: historical DH-P-005 is Curry (canonical DH-P-006), historical DH-P-006 is Burali-Forti (canonical DH-P-009), historical DH-P-009 is Grelling-Nelson (canonical DH-P-005).
 
-- Canonical, source-grounded DH records: **32**.
-- Distinct additional paradox candidates identified in the alternate list: **8**, pending formal review.
-- Alternate-list theorem/conjecture/problem entries excluded from the DH paradox count: **5**.
-- The remaining alternate-list entries are overlaps/aliases, not new records.
+6 distinct paradox candidates were not admitted:
 
-Therefore the evidence currently supports **32 canonical DHs**, with **8 additional candidates** to validate. It does not support 64 distinct DH paradoxes. If all eight candidates pass review, the justified total would be 40, not 64.
+| Historical id | Name | Why it was not admitted |
+|---|---|---|
+| DH-P-010 | Yablo | Three-sentence prefix, not the infinite paradox. |
+| DH-P-015 | Two Generals | Message loss and mutual attack are both asserted. |
+| DH-P-016 | FLP | Bivalence is defined to contradict a decision. Not FLP. |
+| DH-P-022 | Unexpected Hanging | The induction result is assumed, then contradicted. |
+| DH-P-023 | St. Petersburg | Expected utility is hardcoded as 2 and also above 1000. |
+| DH-P-025 | Condorcet | Transitivity is assumed and a cycle is planted. Voting is absent. |
 
-## Required implementation work
+5 rows are not paradoxes:
 
-1. Treat `DHBootstrapParadoxRegistry.ts` as the canonical identity authority for the original 32.
-2. Ensure `dhAuthoritativeFormalContracts.ts` matches those exact IDs and identities.
-3. Do not infer identity from matching numeric IDs across registries.
-4. Give each accepted candidate a new, non-colliding ID in a separate extension range (for example `DH-X-001` onward); do not overwrite DH-P-001..032.
-5. Preserve alternate source IDs and names as provenance/aliases.
-6. Validate each candidate's formal contract against its actual mathematical statement; reject tautological, bounded-as-general, or axiom-assumed "proofs".
-7. Do not change the runtime's 120-record count until candidate admission and every consumer migration are tested.
-8. Daisy remains inactive. No deployment, merge to main, or activation is authorized by this audit.
+| Historical id | Name | Class |
+|---|---|---|
+| DH-P-028 | Pigeonhole | One 4-into-3 theorem instance. |
+| DH-P-029 | Collatz | Hardcoded trajectory that also denies its own last value. Not the conjecture. |
+| DH-P-030 | Riemann | `sigma = 1 - sigma` forces 1/2. Not the hypothesis. |
+| DH-P-031 | P vs NP | `n^2 < n^3` for n>10. Not a separation proof. |
+| DH-P-032 | Goldbach | Even 14 only, with no primality check. |
 
-## Source files
+## Admitted additions
 
-- `src/paradoxes/DHBootstrapParadoxRegistry.ts`
-- `src/formal/dhAuthoritativeFormalContracts.ts`
-- `src/data/dhParadoxFormalRegistry.ts`
-- `src/formal/DhCanonicalIdentity.ts`
-- Original source: `https://github.com/Solvexb2b/Proofs/blob/main/src/paradoxes/ParadoxRegistry.ts`
+Two alternate scripts are faithful formal skeletons and are admitted under new ids. They are not aliases and they are not part of the 88 DFRL + 32 DH solving runner.
+
+| Extension | Source name | Proves | Does not prove |
+|---|---|---|---|
+| DH-X-001 | Crocodile Paradox | The contradictory prediction case has no boolean value. | A general theory of promises. |
+| DH-X-002 | Allais Paradox | The stated linear-utility inequalities cannot both hold. | That observed Allais choices are impossible. |
+
+Counted paradox identities: 34 = 32 canonical + 2 extensions. Live solving corpus: 120. Not 64.
+
+## Activation
+
+`activation_authorized` is false. `brain_activation_gate` is INACTIVE. No merge to main and no deployment is authorized by this catalog.

@@ -1,4 +1,5 @@
 import { buildParadoxTopology, solveProblem } from '../src/brain/ParadoxNodeTopology';
+import { dhCatalogCensus } from '../src/paradoxes/DhCatalogAuthority';
 
 const command = process.argv[2];
 
@@ -26,6 +27,7 @@ if (command === 'describe') {
     dh_identity_conflict_ids: topology.paradoxes
       .filter((item) => item.identity && item.identity.same_identity === false)
       .map((item) => item.id),
+    dh_catalog: dhCatalogCensus(),
   }));
 } else if (command === 'solve') {
   const problem = process.argv.slice(3).join(' ').trim();
