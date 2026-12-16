@@ -9,6 +9,7 @@ import { runSourceBackedParadoxExecutions } from "./ActivatedParadoxExecution";
 import { captureLearningBubbleFromParadoxRun } from "./DaisyLearningBubbleCapture";
 import { FileLearningBubbleStore } from "./FileLearningBubbleStore";
 import { DaisySubsystemExecutors } from "../nodes/DaisySubsystemExecutors";
+import { NodeRegistry } from "../nodes/NodeRegistry";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -23,12 +24,14 @@ test("isolated Daisy follow-through: real Paradox Eater events route through the
   assert.equal(intake.receipt.paradoxCorpus.considered, 120);
   assert.deepEqual(intake.receipt.paradoxCorpus.composition, { dfrl: 88, dh: 32 });
   assert.equal(intake.receipt.nodeTopology.canonical, 54);
+  assert.equal(NodeRegistry.getInstance().getAllNodes().length, 54);
   assert.equal(intake.tetherNetwork.tether_bubble.topology, "RUNTIME_DERIVED_ACTIVATION_EVENTS_NOT_CANONICAL_MANIFEST");
 
   const events = intake.tetherNetwork.tether_bubble.events as Array<{
     event_id: string; from: string; to: string; relation: string;
   }>;
   assert.ok(events.length > 0, "the router must emit actual tether events");
+  assert.notEqual(events.length, 120, "runtime events must not be fabricated as a fixed 120-edge mapping");
   assert.ok(events.every((event) => /^[a-f0-9]{24}$/.test(event.event_id)));
   assert.ok(events.some((event) => event.from === "DH-P-001" && event.to === "DN-48"));
 
