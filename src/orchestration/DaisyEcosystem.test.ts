@@ -117,3 +117,21 @@ test('blocked or unready local inference never reaches DN-43', async () => {
   assert.equal(invoked, false);
   assert.equal(result.status, 'BLOCKED');
 });
+
+
+test('DN-43 planner failures and exceptions remain blocked', async () => {
+  const rejected = await routeModelCompletionToBrainPlanner(
+    { status: 'OK', text: 'A valid local plan.' },
+    true,
+    async () => ({ status: 'FAIL_CLOSED', evidence: { goal_decomposition_executed: false } }),
+  );
+  assert.equal(rejected.status, 'BLOCKED');
+
+  const thrown = await routeModelCompletionToBrainPlanner(
+    { status: 'OK', text: 'A valid local plan.' },
+    true,
+    async () => { throw new Error('planner unavailable'); },
+  );
+  assert.equal(thrown.status, 'BLOCKED');
+  assert.match(thrown.detail, /failed closed/i);
+});
