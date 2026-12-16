@@ -25,7 +25,7 @@ import { DFRLFormalVerifier, DFRL88VerificationReport, SMTMutationTestResult, Ar
 import { runDaisy54NodeCoverage, NodeCoverageReport } from '../tests/daisy54NodeCoverage';
 import { AuthoritativeVerificationPipeline, PipelineExecutionReport } from '../tests/authoritativeVerificationPipeline';
 import { DHFormalVerifier, DH32VerificationReport, DHSmtMutationResult, DHTamperTestResult, DHFailureInjectionResult } from '../proofs/DHFormalVerifier';
-import { REAL_32_DH_FORMAL_REGISTRY, DHFormalContract } from '../data/dhParadoxFormalRegistry';
+import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
 
 type AuditTab =
   | 'FORMAL_120_AGGREGATION'
@@ -209,7 +209,7 @@ export const EnterpriseAuditRunner: React.FC = () => {
   };
 
   // Distinct domains in 32 DH contracts
-  const allDomains = ['ALL', ...Array.from(new Set(REAL_32_DH_FORMAL_REGISTRY.map((c) => c.domain)))];
+  const allDomains = ['ALL', ...Array.from(new Set(AUTHORITATIVE_32_DH_CONTRACTS.map((c) => c.domain)))];
   const filteredDhContracts = selectedDomain === 'ALL'
     ? REAL_32_DH_FORMAL_REGISTRY
     : REAL_32_DH_FORMAL_REGISTRY.filter((c) => c.domain === selectedDomain);
@@ -633,23 +633,23 @@ export const EnterpriseAuditRunner: React.FC = () => {
           {/* 32 Cases List */}
           <div className="space-y-2">
             {filteredDhContracts.map((c) => {
-              const runResult = dhReport?.results.find((r) => r.case_id === c.canonical_case_id && r.contract_hash === c.contract_hash);
-              const isExpanded = expandedDhCase === c.catalog_record_id;
+              const runResult = dhReport?.results.find((r) => r.case_id === c.case_id && r.contract_hash === c.contract_hash);
+              const isExpanded = expandedDhCase === c.case_id;
 
               return (
                 <div
-                  key={c.catalog_record_id}
+                  key={c.case_id}
                   className="rounded-xl bg-slate-900/60 border border-slate-800 overflow-hidden font-mono text-xs"
                 >
                   <div
-                    onClick={() => setExpandedDhCase(isExpanded ? null : c.catalog_record_id)}
+                    onClick={() => setExpandedDhCase(isExpanded ? null : c.case_id)}
                     className="p-3.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 cursor-pointer hover:bg-slate-800/40 transition"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="text-cyan-400 font-bold w-20">{c.canonical_case_id}</span>
+                      <span className="text-cyan-400 font-bold w-20">{c.case_id}</span>
                       <div>
                         <span className="text-white font-medium block">{c.name}</span>
-                        <span className="text-slate-500 text-[10px]">{c.domain} · source {c.source_case_id} · {c.classification} · {c.formal_validation_status}</span>
+                        <span className="text-slate-500 text-[10px]">{c.domain} · {c.scope}</span>
                       </div>
                     </div>
 
