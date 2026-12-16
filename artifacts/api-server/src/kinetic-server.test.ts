@@ -1013,6 +1013,41 @@ test("customer Kinetic solve persists its real Paradox-to-Tether run as a withhe
   }
 });
 
+test("universal problem intake persists a tenant-bound withheld Learning Bubble", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "kinetic-problems-learning-bubble-"));
+  const previous = process.env.DAISY_LEARNING_BUBBLE_DIR;
+  const tenantId = "tenant:universal-learning-capture";
+  process.env.DAISY_LEARNING_BUBBLE_DIR = root;
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/problems`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-solvex-test-tenant-id": tenantId },
+      body: JSON.stringify({
+        tenantId: "tenant:attacker",
+        title: "Supplier invoice reconciliation delay",
+        description: "A business needs to reconcile supplier invoices with purchase orders and receiving records while keeping exceptions visible for human review.",
+        category: "operations",
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+    assert.equal(body.learningBubbleCapture.status, "PERSISTED_WITHHELD");
+    assert.equal(body.learningBubbleCapture.trainingEligibility, "INELIGIBLE");
+    assert.equal(body.learningBubbleCapture.persisted, true);
+    const tenantPartition = createHash("sha256").update(tenantId).digest("hex");
+    const records = new FileLearningBubbleStore(path.join(root, tenantPartition)).list();
+    assert.equal(records.length, 1);
+    assert.equal(records[0].source.source_id, body.problemId);
+    assert.equal(records[0].verification, "UNREVIEWED");
+    assert.equal(records[0].training_eligibility, "INELIGIBLE");
+  } finally {
+    if (previous === undefined) delete process.env.DAISY_LEARNING_BUBBLE_DIR;
+    else process.env.DAISY_LEARNING_BUBBLE_DIR = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
   const network = runTetherNetwork({
     title: "Russell self-reference set theory contradiction",
