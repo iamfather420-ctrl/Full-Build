@@ -58,7 +58,13 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     ''
   ).trim();
 
-  const learningBubbleBindingRefs = {\n    paradoxIds: [] as string[],\n    nodeIds: [] as string[],\n    tetherIds: [] as string[],\n  };\n\n  if (!learningBubbleManifestPath || !synapseManifestPath || !activeSourceCommitSha) {
+  const learningBubbleBindingRefs = {
+    paradoxIds: [] as string[],
+    nodeIds: [] as string[],
+    tetherIds: [] as string[],
+  };
+
+  if (!learningBubbleManifestPath || !synapseManifestPath || !activeSourceCommitSha) {
     steps.push({
       step: 'learning-bubble-120-tether-contract',
       status: 'BLOCKED',
