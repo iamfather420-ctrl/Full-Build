@@ -48,6 +48,10 @@ This event-derived model avoids inventing a static 120-edge graph and preserves 
 
 The Daisy AI OS local agent now runs the same Tether router for each accepted prompt and supplies its routing summary to the first-party local model as explicitly UNVERIFIED context. After a successful local answer, the OS can call the Learning Bubble capture adapter. A configured absolute DAISY_LEARNING_BUBBLE_DIR permits a PERSISTED_WITHHELD candidate; the stored record retains zero executed nodes, UNREVIEWED verification, UNKNOWN license, and INELIGIBLE training. The OS reports storage durability as NOT_ATTESTED because the process cannot prove that a mounted directory survives redeploys.
 
+## Platform boundary
+
+The current Daisy AI OS package is a Node/Bun application shell with a browser UI, not a native cross-device operating system. The platform-by-platform evidence inventory is maintained in docs/daisy/DAISY_PLATFORM_SUPPORT.md. PlatformTarget declarations do not prove native support.
+
 ## Maintenance rule
 
 When reconciling future Daisy archives, preserve the original source counts and provenance. Do not rename a 59-paradox legacy dataset as the 120-case corpus, do not count 120 paradox cases as 120 nodes, and do not infer tether edges from UI layout or labels.
