@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
-import { runUnifiedScenario } from './DaisyEcosystem.ts';
+import { hasUsableLocalPlan, runUnifiedScenario } from './DaisyEcosystem.ts';
 
 const token = 'discovery-test-token-32-characters-min';
 
@@ -74,4 +74,13 @@ test('Daisy calls Discover-Engine, blocks the language model, and trains only th
   } finally {
     engine.stop();
   }
+});
+
+
+test('Daisy accepts only a non-empty successful local inference result after runtime readiness', () => {
+  assert.equal(hasUsableLocalPlan({ status: 'OK', text: 'A real local plan.' }, true), true);
+  assert.equal(hasUsableLocalPlan({ status: 'OK', text: '   ' }, true), false);
+  assert.equal(hasUsableLocalPlan({ status: 'MODEL_UNAVAILABLE' }, false), false);
+  assert.equal(hasUsableLocalPlan({ status: 'COMPLETED', text: 'legacy status is not valid' }, true), false);
+  assert.equal(hasUsableLocalPlan({ status: 'OK', text: 'A plan.' }, false), false);
 });
