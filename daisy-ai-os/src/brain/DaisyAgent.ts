@@ -16,11 +16,15 @@ export interface DaisyTetherContext {
     canonical_nodes: number;
     activated_nodes: number;
     activated_node_ids: string[];
+    activated_node_ids_truncated: boolean;
   };
+  activated_paradox_count: number;
   activated_paradox_ids: string[];
+  activated_paradox_ids_truncated: boolean;
   tether_bubble: {
     event_links: number;
     topology: string;
+    events_truncated: boolean;
     events: Array<{
       event_id: string;
       from: string;
@@ -79,6 +83,10 @@ export class DaisyAgent {
       description: prompt,
       category: 'DAISY_LOCAL_OS_QUERY',
     });
+    const activatedParadoxIds = routed.paradox_activations
+      .filter((item) => item.status === 'ACTIVATED')
+      .map((item) => item.id);
+    const activatedNodeIds = routed.brain.activated_node_ids;
     const context: DaisyTetherContext = {
       model: routed.model,
       status: routed.status,
@@ -91,15 +99,17 @@ export class DaisyAgent {
       brain: {
         canonical_nodes: routed.brain.canonical_nodes,
         activated_nodes: routed.brain.activated_nodes,
-        activated_node_ids: routed.brain.activated_node_ids,
+        activated_node_ids: activatedNodeIds.slice(0, 24),
+        activated_node_ids_truncated: activatedNodeIds.length > 24,
       },
-      activated_paradox_ids: routed.paradox_activations
-        .filter((item) => item.status === 'ACTIVATED')
-        .map((item) => item.id),
+      activated_paradox_count: activatedParadoxIds.length,
+      activated_paradox_ids: activatedParadoxIds.slice(0, 24),
+      activated_paradox_ids_truncated: activatedParadoxIds.length > 24,
       tether_bubble: {
         event_links: routed.tether_bubble.event_links,
         topology: routed.tether_bubble.topology,
-        events: routed.tether_bubble.events.map((event) => ({
+        events_truncated: routed.tether_bubble.events.length > 48,
+        events: routed.tether_bubble.events.slice(0, 48).map((event) => ({
           event_id: event.event_id,
           from: event.from,
           to: event.to,
