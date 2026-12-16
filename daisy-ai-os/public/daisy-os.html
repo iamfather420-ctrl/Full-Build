@@ -23,7 +23,7 @@
 </head>
 <body>
   <h1>DAISY AI OS</h1>
-  <p class="muted">Local application shell · first-party inference only · read-only diagnostics</p>
+  <p class="muted">54-node / 120-case event-derived Tether Bubble · local inference · withheld-only Learning Bubble capture</p>
   <p class="warning">Activation is not implied by boot. Registered nodes are not live processes. Outputs remain unverified unless separate evidence is supplied.</p>
 
   <section class="grid">
@@ -31,6 +31,7 @@
     <div class="panel"><div class="muted">Activation gate</div><div id="gate" class="value">Loading…</div></div>
     <div class="panel"><div class="muted">Node registry</div><div id="nodes" class="value">Loading…</div></div>
     <div class="panel"><div class="muted">Local model</div><div id="model" class="value">Loading…</div></div>
+    <div class="panel"><div class="muted">Learning Bubble store</div><div id="bubbleStore" class="value">Loading…</div></div>
   </section>
 
   <section class="panel" style="margin-top:16px">
@@ -38,7 +39,7 @@
     <label for="token">API token (kept only for this browser session)</label>
     <input id="token" type="password" autocomplete="off" placeholder="DAISY_OS_API_TOKEN">
     <button id="saveToken" type="button">Use token for this session</button>
-    <p class="muted">If no token is configured on the local server, write-capable API routes remain unavailable. This shell exposes read-only tools only.</p>
+    <p class="muted">If no token is configured on the local server, POST routes remain unavailable. This shell exposes read-only diagnostics and local inference only.</p>
   </section>
 
   <section class="panel" style="margin-top:16px">
@@ -78,6 +79,7 @@
         $('gate').textContent = data.activation_gate.status + ' — ' + data.activation_gate.reason;
         $('nodes').textContent = data.nodes.registered + ' registered · ' + data.nodes.live_probed + ' live probes';
         $('model').textContent = data.inference.loadState + ' · ready=' + String(data.inference.ready);
+        $('bubbleStore').textContent = data.learning_bubble_store.status + ' · durability=' + data.learning_bubble_store.durability;
       } catch (error) {
         $('activation').textContent = 'STATUS_UNAVAILABLE';
         $('gate').textContent = String(error);
