@@ -36,7 +36,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
   solutionSha256: string;
   tetherNetwork: RuntimeNetwork;
   paradoxExecution: ExecutionReceipt;
-  sandboxVerification: { accepted?: boolean; [key: string]: unknown };
+  sandboxVerification: { accepted?: boolean };
 }, storageDirectory = process.env.DAISY_LEARNING_BUBBLE_DIR): {
   status: "PERSISTED_WITHHELD" | "BLOCKED";
   persisted: boolean;
