@@ -133,7 +133,7 @@ function sixthPathway(): CatalogExecutionReceipt["sixthPathway"] {
     status: "ADMITTED",
     observedNode: "DN-23",
     observedContract: "DH-P-006",
-    reason: "The existing DN-23 executor independently verifies the authoritative DH-P-005 Grelling-Nelson and DH-P-006 Curry contracts. Admission does not imply selection, execution, factual verification, or release authorization.",
+    reason: "DN-23 verifies the authoritative contracts DH-P-005 (Grelling-Nelson) and DH-P-006 (Curry). In the public registry those same ids are Curry and Burali-Forti, so DH-P-006 is not one paradox. Admission does not imply selection, execution, factual verification, or release authorization.",
   };
 }
 

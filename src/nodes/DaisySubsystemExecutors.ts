@@ -14,6 +14,7 @@ import { CrystalClearBox } from '../audit/CrystalClearBox';
 import { Z3FormalProofEngine } from '../proofs/Z3FormalProofEngine';
 import { DHFormalVerifier } from '../proofs/DHFormalVerifier';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
+import { dhIdentityById } from '../formal/DhCanonicalIdentity';
 import { REAL_32_DH_FORMAL_REGISTRY } from '../data/dhParadoxFormalRegistry';
 import { AuthService } from '../auth/AuthService';
 import { ReversibilityEngine } from '../database/ReversibilityEngine';
@@ -612,18 +613,21 @@ export class DaisySubsystemExecutors {
           });
         }
         const passed = results.length === 2 && results.every((item) => item.verified);
-        const curry = results.find((item) => item.paradox_id === 'DH-P-006');
-        const grelling = results.find((item) => item.paradox_id === 'DH-P-005');
+        const curry = results.find((item) => /curry/i.test(item.name));
+        const grelling = results.find((item) => /grelling|heterological/i.test(item.name));
         return {
           node_id: 'DN-23', name: 'Grelling-Nelson and Curry Canonical Self-Reference Verifier',
           category: 'LOGIC_SOLVER', executed: true, claim_scope: 'MODEL',
           status: passed ? 'SUCCESS' : 'FAIL_CLOSED', duration_ms: performance.now() - start,
           evidence: {
             paradox_ids: ['DH-P-005', 'DH-P-006'],
+            registry: 'authoritative',
+            identifier_collision: ['DH-P-005', 'DH-P-006'].map((caseId) => dhIdentityById(caseId) ?? null),
             grelling_result: grelling?.primary_result ?? 'MISSING',
             curry_result: curry?.primary_result ?? 'MISSING',
             theorem: 'THM-CURRY-04', result: curry?.primary_result ?? 'MISSING',
-            independent_verification: passed, contract_results: results
+            independent_verification: passed, contract_results: results,
+            did_not_verify: 'A submitted user problem. This is the node self-test only.',
           }
         };
       }
@@ -677,7 +681,9 @@ export class DaisySubsystemExecutors {
             solver_result: proof.solver_result,
             certificate_sha256: proof.certificate_sha256,
             proof_scope: contract.scope,
-            ordinal_hierarchy_verified: proof.proved
+            ordinal_hierarchy_verified: proof.proved,
+            identifier_collision: dhIdentityById('DH-P-009') ?? null,
+            did_not_verify: 'A submitted user problem. Public DH-P-009 is not assumed to be this Burali-Forti contract.',
           }
         };
       }

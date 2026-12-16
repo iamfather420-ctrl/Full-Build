@@ -21,11 +21,12 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parent
 MODEL_ROOT = Path(os.environ.get("DAISY_V12_ROOT", ROOT / "models" / "v12"))
 CHECKPOINT = MODEL_ROOT / "checkpoint"
 DATA = Path(os.environ.get("DAISY_DATA_DIR", ROOT / "data"))
-BRAIN_TS = Path("/workspace/scripts/daisy_brain_topology.ts")
-TSX = Path("/workspace/node_modules/.bin/tsx")
+BRAIN_TS = Path(os.environ.get("DAISY_BRAIN_SCRIPT", REPO / "scripts" / "daisy_brain_topology.ts"))
+TSX = Path(os.environ.get("DAISY_TSX", REPO / "node_modules" / ".bin" / "tsx"))
 BRAIN_CACHE: dict | None = None
 
 
@@ -37,7 +38,7 @@ def run_brain(args: list[str], timeout: int = 120) -> dict:
     env["DAISY_BRAIN_EXECUTE"] = "1" if args and args[0] == "solve" else "0"
     proc = subprocess.run(
         [str(TSX), str(BRAIN_TS), *args],
-        cwd="/workspace",
+        cwd=str(REPO),
         capture_output=True,
         text=True,
         timeout=timeout,

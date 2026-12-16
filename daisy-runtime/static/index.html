@@ -344,11 +344,26 @@
         });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "Brain solve failed");
-        const ids = (body.activated || []).map((item) => `${item.id} → ${item.primary_node_id}`).join(", ") || "none";
-        const execution = (body.node_execution || []).map((item) => `${item.node_id} ${item.status}`).join(", ") || "not run";
+        const ids = (body.activated || []).map((item) => `${item.id} → ${item.primary_node_id || "unassigned"}`).join(", ") || "none";
+        const execution = (body.node_execution || []).map((item) => `${item.node_id} ${item.status} (not the verdict)`).join(", ") || "not run";
         const bubble = body.learning_bubble;
-        const solved = body.problem_solved ? "solved" : "not solved";
-        brainResult.textContent = `${body.status} (${solved}). Selected: ${ids}. Node receipt: ${execution}. Bubble ${bubble ? bubble.verification + " " + bubble.training_eligibility + " " + bubble.recursion : "none"}. ${body.solution || body.note}`;
+        const label = body.status === "SOLVED" && body.resolution === "feasible"
+          ? "Solved and verified (feasible)"
+          : body.status === "SOLVED" && body.resolution === "impossible"
+            ? "Proved impossible (verified)"
+            : body.status === "SOLVED"
+              ? "Verified with separate conclusions"
+              : body.status === "INSUFFICIENT"
+                ? "Insufficiently specified"
+                : body.status === "NO_PARADOX_MATCH"
+                  ? "No paradox match"
+                  : body.status === "VERIFICATION_FAILED"
+                    ? "Rejected by verification"
+                    : body.status === "MALFORMED"
+                      ? "Malformed input"
+                      : body.status;
+        const recalled = body.fresh_execution === false ? " Recalled, not a new execution." : "";
+        brainResult.textContent = `${label}.${recalled} Selected: ${ids}. Node receipt: ${execution}. Bubble ${bubble ? bubble.verification + " " + bubble.training_eligibility + " " + bubble.recursion : "none"}. Model did not verify. Gate ${body.brain_activation_gate}. ${body.solution || body.note}`;
       } catch (error) {
         brainResult.textContent = error.message || "Brain solve failed";
       }

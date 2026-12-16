@@ -206,7 +206,11 @@ export class DHFormalVerifier {
   }
 
   /**
-   * Generates the canonical reconciliation table between original local DH registry and public contracts.
+   * Historical bootstrap reconciliation. It is not the live identity map.
+   * Live collisions, including public DH-P-006 Burali-Forti versus
+   * authoritative DH-P-006 Curry, are dhIdentityRecords() in
+   * src/formal/DhCanonicalIdentity.ts. Do not treat one DH-P-00N row as the
+   * only paradox for that identifier.
    */
   public getReconciliationTable(): DHReconciliationRow[] {
     return [

@@ -21,7 +21,11 @@ if (command === 'describe') {
       domain: item.domain,
       primary_node_id: item.primary_node_id,
       binding_rule: item.binding_rule,
+      identity: item.identity,
     })),
+    dh_identity_conflict_ids: topology.paradoxes
+      .filter((item) => item.identity && item.identity.same_identity === false)
+      .map((item) => item.id),
   }));
 } else if (command === 'solve') {
   const problem = process.argv.slice(3).join(' ').trim();
