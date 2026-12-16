@@ -1150,7 +1150,7 @@ export class DaisySubsystemExecutors {
           category: 'LOGIC_SOLVER',
           executed: true,
           claim_scope: 'MODEL',
-          status: proof.proved ? 'SUCCESS' : 'FAIL_CLOSED',
+          status: proof.proved && contract.admission_status !== 'UNVALIDATED' ? 'SUCCESS' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
             paradox_id: contract.canonical_case_id,
