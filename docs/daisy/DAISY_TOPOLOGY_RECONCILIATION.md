@@ -62,4 +62,6 @@ The Daisy ecosystem reference orchestration now invokes the source-backed runTet
 
 When the local inference runtime is ready and returns a non-empty OK completion, the orchestration passes that goal to DN-43 for deterministic goal decomposition. The handoff requires successful DN-43 execution evidence and fails closed on exceptions or missing evidence. DN-43 planning does not execute customer actions, authorize release, or establish factual proof.
 
+The orchestration supplies the local model with a bounded summary of the activated paradox IDs, activated node IDs, and observed tether events. The prompt explicitly labels this as unverified routing context and forbids treating it as proof or claiming node execution without an execution receipt.
+
 A static DAISY_TETHER_MANIFEST remains an optional additional artifact. It is not required to run the event-derived Tether Bubble and must never be fabricated to satisfy a fixed edge count.
