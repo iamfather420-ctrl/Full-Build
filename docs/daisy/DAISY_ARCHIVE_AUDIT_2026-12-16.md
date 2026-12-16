@@ -89,11 +89,11 @@ The current Full-Build implementation remains the source of truth for the curren
 
 - 120 paradox cases = 88 DFRL + 32 DH.
 - 54 canonical functional nodes.
-- Tether links are derived from actual routing/activation events; the 120 count is not a claim of 120 static synapse edges.
+- Tether links are derived from actual routing/activation events; the 120 count is not a claim of 120 static synapse edges. The current router performs deterministic lexical matching against paradox/node metadata; it is not a learned neural graph or trained synaptic-weight system.
 - Daisy's local agent sends a bounded, explicitly UNVERIFIED Tether routing summary to first-party local inference.
 - The Tether router does not execute nodes. Daisy's tool_execution remains NOT_PERFORMED.
 - The Learning Bubble capture is idempotent and versioned by stable problem identity: identical captures do not create duplicates; changed answer/content/evidence creates a revision with history.
-- Captured bubbles remain UNREVIEWED, license UNKNOWN, and training INELIGIBLE. No automatic model training or activation occurs.
+- Captured bubbles remain UNREVIEWED, license UNKNOWN, and training INELIGIBLE. Versioned capture preserves changed answers/evidence as history, but does not update model weights, paradox weights, or node behavior. No automatic model training or activation occurs.
 - DaisySubsystemExecutors is a separate in-process executor surface with database, audit, marketplace, payment-adapter, and external-prover dependencies. It was not called during this audit and is not invoked by the Daisy local agent.
 
 The historical DAISY_COMPLETE_MODEL_BRAIN_WIRING_AUDIT.md records that all_passed in the 54-node coverage contract means all cases produced recognized guarded outcomes; it does not mean 54 functional successes. Its 2026-11-17 run recorded 23 functionally passed, 4 safety passed, 3 provider required, 1 prohibited, and 23 not verified. Treat those counts as a historical snapshot, not a fresh 2026-12-16 execution receipt.
