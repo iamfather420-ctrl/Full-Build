@@ -12,6 +12,10 @@ import { DaisySubsystemExecutors } from '../nodes/DaisySubsystemExecutors.ts';
 import { SwarmForge } from '../swarm/SwarmForge.ts';
 import { applySgd, assembleTensors, evaluate, generateDataset, loadKernel, planBuild, splitParts, validateWeights } from '../../packages/daisy-weight-engine/src/index.ts';
 
+export function hasUsableInferenceCompletion(result: { status: string; text?: string }): boolean {
+  return result.status === 'OK' && typeof result.text === 'string' && result.text.trim().length > 0;
+}
+
 export interface EcosystemStep {
   step: string;
   status: 'COMPLETED' | 'WITHHELD' | 'BLOCKED';
@@ -33,10 +37,10 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
   const generation = await runtime.generate({ messages: [{ role: 'user', content: objective }] });
   steps.push({
     step: 'language-model-plan',
-    status: generation.status === 'COMPLETED' ? 'COMPLETED' : 'BLOCKED',
-    detail: info.ready
-      ? `Model ${info.modelId ?? 'unlabeled'} returned a plan.`
-      : 'GGUF model or inference engine is not configured. No simulated plan was generated.',
+    status: hasUsableInferenceCompletion(generation) ? 'COMPLETED' : 'BLOCKED',
+    detail: hasUsableInferenceCompletion(generation)
+      ? `Model ${runtime.getInfo().modelId ?? 'unlabeled'} returned a verified non-empty completion.`
+      : generation.error ?? 'GGUF model or inference engine is not configured. No simulated plan was generated.',
   });
 
   const manifestPath = process.env.DAISY_TETHER_MANIFEST;
@@ -132,5 +136,5 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     detail: 'Production deployment, payment capture, and live Neon migration were not authorized.',
   });
   BuildLedger.close(build.buildId);
-  return { steps, discovery: discoveryReview, languageModelReady: info.ready, parameterCount: plan.totalParameters, artifactSha256 };
+  return { steps, discovery: discoveryReview, languageModelReady: runtime.isReady(), parameterCount: plan.totalParameters, artifactSha256 };
 }
