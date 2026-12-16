@@ -104,3 +104,17 @@ test('never accepts execution authorization or evidence promotion', () => {
   assert.ok(result.errors.some((error) => error.includes('executionAuthorized')));
   assert.ok(result.errors.some((error) => error.includes('WITHHELD_ONLY')));
 });
+
+test('rejects malformed synapse manifest records without throwing', () => {
+  const malformed = JSON.stringify({
+    expectedSynapses: 120,
+    synapses: [null, ...synapseManifest.synapses.slice(1)],
+  });
+  const result = validateLearningBubbleManifest(validManifest(), {
+    activeSourceCommitSha: activeCommit,
+    synapseManifestRaw: malformed,
+  });
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.includes('exact loaded synapse manifest bytes')));
+  assert.ok(result.errors.some((error) => error.includes('non-empty and unique')));
+});
