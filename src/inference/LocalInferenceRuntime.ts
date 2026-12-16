@@ -34,8 +34,7 @@ export function extractCompletion(stdout: string, prompt: string): string {
   // A CLI that prints help/version diagnostics with exit code 0 is not a
   // language-model completion. Reject the whole response rather than
   // accidentally presenting setup text or echoed system instructions as Daisy.
-  if (/^\s*(?:usage:\s*(?:llama|gguf)|available commands\s*:|build\s*:\s*|llama\.cpp\s+version|error:\s*unknown argument)/im.test(normalized) ||
-      /<\|im_start\|>(?:system|user|assistant)/.test(normalized)) return '';
+  if (/^\s*(?:usage:\s*(?:llama|gguf)|llama\.cpp\s+version|error:\s*unknown argument)/im.test(normalized)) return '';
 
   const timingAt = normalized.search(/\n?\[ Prompt:/);
   const body = (timingAt >= 0 ? normalized.slice(0, timingAt) : normalized).trim();
