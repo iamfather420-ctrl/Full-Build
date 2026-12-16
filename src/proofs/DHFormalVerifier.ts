@@ -247,7 +247,7 @@ export class DHFormalVerifier {
    */
   public async executeInFreshZ3Context(
     smtString: string
-  ): Promise<{ result: 'unsat' | 'sat' | 'unknown' | 'error'; solver_version: string; duration_ms: number; error?: string }> {
+  ): Promise<{ result: 'unsat' | 'sat' | 'unknown' | 'error'; solver_version: string; duration_ms: number; error?: string; model?: string }> {
     const start = performance.now();
     try {
       const z3 = await this.getZ3Module();
@@ -263,7 +263,11 @@ export class DHFormalVerifier {
         const dur = performance.now() - start;
 
         if (checkRes === 'unsat') return { result: 'unsat', solver_version: this.solverVersion, duration_ms: dur };
-        if (checkRes === 'sat') return { result: 'sat', solver_version: this.solverVersion, duration_ms: dur };
+        if (checkRes === 'sat') {
+          let model: string | undefined;
+          try { model = String(await solver.model()); } catch {}
+          return { result: 'sat', solver_version: this.solverVersion, duration_ms: dur, model };
+        }
         return { result: 'unknown', solver_version: this.solverVersion, duration_ms: dur };
       } catch (subErr: any) {
         return {
