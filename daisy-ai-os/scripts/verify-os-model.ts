@@ -43,6 +43,8 @@ try {
   assert.equal(bubble.verification, 'UNREVIEWED');
   assert.equal(bubble.license_status, 'UNKNOWN');
   assert.equal(bubble.training_eligibility, 'INELIGIBLE');
+  assert.equal(bubble.version, 1);
+  assert.deepEqual(bubble.history, []);
   assert.deepEqual(bubble.node_ids, []);
   const capturedContent = JSON.parse(bubble.content);
   assert.equal(capturedContent.paradoxExecution.status, 'NOT_EXECUTED');
