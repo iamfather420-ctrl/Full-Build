@@ -253,7 +253,8 @@ export class DaisyAgent {
     const solution = {
       kind: 'DAISY_LOCAL_INFERENCE_CANDIDATE',
       answer: result.text ?? '',
-      modelId: this.inference.publicStatus().modelId,
+      modelId: result.modelId,
+      modelVersion: result.modelVersion,
       inputSha256,
       evidenceLabel: 'UNVERIFIED',
       tetherContext,
