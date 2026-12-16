@@ -1,0 +1,35 @@
+# Daisy platform support inventory
+
+## Current Full-Build implementation
+
+The current Daisy AI OS package is a Node/Bun application shell with a browser UI:
+
+- Server entrypoint: daisy-ai-os/server.mjs
+- Browser interface: daisy-ai-os/public/daisy-os.html
+- Local inference: the first-party LocalInferenceRuntime and approved local model/engine configuration
+- Cognitive routing: the event-derived 120-case / 54-node Tether Bubble
+- Learning Bubble capture: withheld-only file capture when an absolute storage directory is configured
+- Diagnostics: fixed read-only tool allowlist
+
+This is usable as a local application shell. It does not boot or replace the host operating system.
+
+## Platform status
+
+| Platform | Current evidence | Status |
+|---|---|---|
+| Linux | Node/Bun server and browser UI | Local application shell; no bootable kernel |
+| Android | Legacy Android UI source exists in archived Daisy material | Not built or verified by the current Full-Build package |
+| macOS | Browser UI can be opened from a supported browser | No native macOS adapter or app build in the current package |
+| iOS | Browser UI can be opened from a supported browser | No native iOS adapter or app build in the current package |
+
+The PlatformTarget union in the native-os types file is a declaration of intended targets, not proof of native adapters, device integration, or platform certification.
+
+## Kernel boundary
+
+The current Full-Build branch does not contain the archived machine-os kernel skeleton. No bootloader, device drivers, filesystem kernel, scheduler, or hardware abstraction layer is built by the current Daisy AI OS package.
+
+Do not describe the current package as a bootable Linux, Android, iOS, or macOS operating system. The browser shell does not receive host process or device-management authority.
+
+## Required evidence before claiming native support
+
+A platform should be marked implemented only after its native adapter, platform build, installable artifact, device-level tests, secure storage and permission boundary, and a real run receipt exist. A declared target or browser rendering is not a native platform implementation.
