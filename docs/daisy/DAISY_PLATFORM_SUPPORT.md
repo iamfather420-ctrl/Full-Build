@@ -17,7 +17,7 @@ This is usable as a local application shell. It does not boot or replace the hos
 
 | Platform | Current evidence | Status |
 |---|---|---|
-| Linux | Node/Bun server and browser UI | Local application shell; no bootable kernel |
+| Linux | Node/Bun server and browser UI in current Full-Build; separate archived i386 kernel source | Current app shell is usable; archived kernel is not integrated and reports 0/54 native nodes |
 | Android | Legacy Android UI source exists in archived Daisy material | Not built or verified by the current Full-Build package |
 | macOS | Browser UI can be opened from a supported browser | No native macOS adapter or app build in the current package |
 | iOS | Browser UI can be opened from a supported browser | No native iOS adapter or app build in the current package |
@@ -26,7 +26,7 @@ The PlatformTarget union in the native-os types file is a declaration of intende
 
 ## Kernel boundary
 
-The current Full-Build branch does not contain the archived machine-os kernel skeleton. No bootloader, device drivers, filesystem kernel, scheduler, or hardware abstraction layer is built by the current Daisy AI OS package.
+The current Full-Build branch does not contain the archived machine-os kernel source. The source was recovered from solvex-kernel-ui-final8.zip and audited separately; its host tests and ELF checks pass, but QEMU could not be rerun in this environment. It is a minimal i386 Multiboot kernel and explicitly reports 0/54 native nodes. It is not integrated with the current Daisy AI OS shell or local model. See docs/daisy/DAISY_ARCHIVE_AUDIT_2026-12-16.md for the source audit and memory-accounting defect. No bootloader, device drivers, filesystem kernel, scheduler, or hardware abstraction layer is built by the current Daisy AI OS package.
 
 Do not describe the current package as a bootable Linux, Android, iOS, or macOS operating system. The browser shell does not receive host process or device-management authority.
 
@@ -48,3 +48,8 @@ The existing Render service daisy-haminja-staging is a separate live service:
 The new Daisy AI OS shell starts through daisy-ai-os/server.mjs and also owns its HTTP listener. It is not currently mounted into the existing root API server. Replacing the Render entrypoint would replace the currently deployed service process, not add a second listener safely.
 
 The existing service was inspected but not modified or redeployed. A separate deployment or an explicitly designed route integration is required before exposing this shell on Render. A separate web service must explicitly configure DAISY_OS_ALLOW_REMOTE=true, DAISY_OS_API_TOKEN, and a persistent DAISY_LEARNING_BUBBLE_DIR mount; model and engine configuration must remain pinned to the approved local release. File-backed Learning Bubble capture must use an actual persistent mount; an ephemeral container directory must not be represented as durable storage.
+
+
+## Archived source audit
+
+The recovered i386 kernel, old Android prototype, health-only PipelineKernel, Grok workspace, and release-verification tools are assessed in docs/daisy/DAISY_ARCHIVE_AUDIT_2026-12-16.md. None of those legacy runtimes were deployed or integrated into the current local-first Daisy shell.
