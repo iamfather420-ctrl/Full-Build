@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
-import { runUnifiedScenario } from './DaisyEcosystem.ts';
+import { hasUsableInferenceCompletion, runUnifiedScenario } from './DaisyEcosystem.ts';
 
 const token = 'discovery-test-token-32-characters-min';
 
@@ -37,6 +37,13 @@ function startDiscoverEngine(): Promise<{ url: string; stop: () => void }> {
     });
   });
 }
+
+test('Daisy accepts only a non-empty OK result as successful language-model inference', () => {
+  assert.equal(hasUsableInferenceCompletion({ status: 'OK', text: 'A real model completion.' }), true);
+  assert.equal(hasUsableInferenceCompletion({ status: 'OK', text: '   ' }), false);
+  assert.equal(hasUsableInferenceCompletion({ status: 'BLOCKED', text: 'not a completion' }), false);
+  assert.equal(hasUsableInferenceCompletion({ status: 'MODEL_UNAVAILABLE' }), false);
+});
 
 test('Daisy calls Discover-Engine, blocks the language model, and trains only the reference MLP', async () => {
   BuildLedger.resetForTest();
