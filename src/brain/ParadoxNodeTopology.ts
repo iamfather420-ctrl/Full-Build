@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { REAL_32_DH_FORMAL_REGISTRY } from '../data/dhParadoxFormalRegistry';
+import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
 import { REAL_88_PARADOX_REGISTRY } from '../data/paradoxData';
 import { dhIdentityRecords } from '../formal/DhCanonicalIdentity';
 import { NodeRegistry, type NodeEntity } from '../nodes/NodeRegistry';
@@ -217,7 +217,7 @@ function paradoxRecords(): BrainParadox[] {
       identity: null,
     };
   });
-  const dh: BrainParadox[] = REAL_32_DH_FORMAL_REGISTRY.map((item) => {
+  const dh: BrainParadox[] = AUTHORITATIVE_32_DH_CONTRACTS.map((item) => {
     const bound = bindParadox(item.name, item.domain);
     const identity = identities.get(item.case_id);
     if (!identity) throw new Error(`DH identity map has no ${item.case_id}.`);
