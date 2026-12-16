@@ -15,7 +15,6 @@ import { Z3FormalProofEngine } from '../proofs/Z3FormalProofEngine';
 import { DHFormalVerifier } from '../proofs/DHFormalVerifier';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
 import { dhIdentityById, dhAlternateRecordByCanonicalId } from '../formal/DhCanonicalIdentity';
-import { REAL_32_DH_FORMAL_REGISTRY } from '../data/dhParadoxFormalRegistry';
 import { AuthService } from '../auth/AuthService';
 import { ReversibilityEngine } from '../database/ReversibilityEngine';
 import { ParadoxRegistry } from '../paradoxes/ParadoxRegistry';
@@ -670,7 +669,7 @@ export class DaisySubsystemExecutors {
           category: 'LOGIC_SOLVER',
           executed: true,
           claim_scope: 'MODEL',
-          status: proof.proved ? 'SUCCESS' : 'FAIL_CLOSED',
+          status: proof.proved && contract.admission_status !== 'UNVALIDATED' ? 'SUCCESS' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
             paradox_id: contract.case_id,
@@ -1137,13 +1136,13 @@ export class DaisySubsystemExecutors {
           };
         }
         const proof = await Z3FormalProofEngine.getInstance().executeSmtVerification(
-          contract.case_id,
+          contract.canonical_case_id,
           contract.name,
           contract.domain,
           contract.formal_proposition,
           contract.z3_smt_assertion,
           contract.expected_result,
-          'Z3 checked the DH-P-015 lossy-channel attack formula. This is not a live network execution.'
+          'Z3 checked the DH-X-002 candidate formula for diagnostic purposes only. This is not a validated impossibility proof or live network execution.'
         );
         return {
           node_id: 'DN-45',
