@@ -46,6 +46,8 @@ export class UnifiedDaisyAIOS {
   async status() {
     const record = this.refreshActivation();
     const nodes = NodeRegistry.getInstance().getAllNodes();
+    const bubbleDirectory = process.env.DAISY_LEARNING_BUBBLE_DIR?.trim() ?? '';
+    const bubbleStoreConfigured = bubbleDirectory.length > 0 && path.isAbsolute(bubbleDirectory);
     return {
       os_name: 'Daisy AI OS',
       package_mode: 'APPLICATION_SHELL',
@@ -73,10 +75,8 @@ export class UnifiedDaisyAIOS {
         host_processes_inspected: false,
       },
       learning_bubble_store: {
-        configured: Boolean(process.env.DAISY_LEARNING_BUBBLE_DIR?.trim() && path.isAbsolute(process.env.DAISY_LEARNING_BUBBLE_DIR)),
-        status: process.env.DAISY_LEARNING_BUBBLE_DIR?.trim() && path.isAbsolute(process.env.DAISY_LEARNING_BUBBLE_DIR)
-          ? 'CONFIGURED_UNVERIFIED'
-          : 'NOT_CONFIGURED',
+        configured: bubbleStoreConfigured,
+        status: bubbleStoreConfigured ? 'CONFIGURED_UNVERIFIED' : 'NOT_CONFIGURED',
         durability: 'NOT_ATTESTED',
         path_exposed: false,
       },
