@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Daisy AI OS — Local Shell</title>
+  <style>
+    :root { color-scheme: dark; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background:#0b1020; color:#e6edf7; }
+    body { margin:0; padding:24px; max-width:1000px; margin-inline:auto; }
+    h1 { letter-spacing:.04em; }
+    .muted { color:#9aa8bf; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+    .panel { border:1px solid #2b3851; border-radius:12px; padding:16px; background:#111a2d; }
+    .value { font-size:1.25rem; margin-top:8px; overflow-wrap:anywhere; }
+    label { display:block; margin:8px 0; }
+    input,textarea,button { font:inherit; color:inherit; background:#0b1020; border:1px solid #42516c; border-radius:8px; padding:10px; width:100%; box-sizing:border-box; }
+    button { cursor:pointer; background:#1d2b45; margin-top:8px; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#080d18; border-radius:8px; padding:12px; }
+    .warning { color:#f5c66b; }
+  </style>
+</head>
+<body>
+  <h1>DAISY AI OS</h1>
+  <p class="muted">Local application shell · first-party inference only · read-only diagnostics</p>
+  <p class="warning">Activation is not implied by boot. Registered nodes are not live processes. Outputs remain unverified unless separate evidence is supplied.</p>
+
+  <section class="grid">
+    <div class="panel"><div class="muted">Runtime activation</div><div id="activation" class="value">Loading…</div></div>
+    <div class="panel"><div class="muted">Activation gate</div><div id="gate" class="value">Loading…</div></div>
+    <div class="panel"><div class="muted">Node registry</div><div id="nodes" class="value">Loading…</div></div>
+    <div class="panel"><div class="muted">Local model</div><div id="model" class="value">Loading…</div></div>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
+    <h2>Local API access</h2>
+    <label for="token">API token (kept only for this browser session)</label>
+    <input id="token" type="password" autocomplete="off" placeholder="DAISY_OS_API_TOKEN">
+    <button id="saveToken" type="button">Use token for this session</button>
+    <p class="muted">If no token is configured on the local server, write-capable API routes remain unavailable. This shell exposes read-only tools only.</p>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
+    <h2>Ask Daisy (local model only)</h2>
+    <textarea id="prompt" rows="3" maxlength="4000" placeholder="Ask a question…"></textarea>
+    <button id="ask" type="button">Ask local Daisy</button>
+    <pre id="answer">No request made.</pre>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
+    <h2>Read-only diagnostics</h2>
+    <div class="grid">
+      <button type="button" data-tool="node_ping">Inspect node registry</button>
+      <button type="button" data-tool="mem_summary">Inspect process memory</button>
+      <button type="button" data-tool="proc_status">Inspect logical processes</button>
+      <button type="button" data-tool="audit_tail">Inspect permission audit</button>
+    </div>
+    <pre id="toolResult">No diagnostic request made.</pre>
+  </section>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let apiToken = sessionStorage.getItem('daisyOsToken') || '';
+    $('token').value = apiToken;
+
+    function authHeaders() {
+      return apiToken ? { Authorization: 'Bearer ' + apiToken } : {};
+    }
+
+    async function loadStatus() {
+      try {
+        const response = await fetch('/api/os/status', { cache: 'no-store' });
+        const payload = await response.json();
+        if (!response.ok || !payload.data) throw new Error(payload.error || 'STATUS_UNAVAILABLE');
+        const data = payload.data;
+        $('activation').textContent = data.runtime.activation;
+        $('gate').textContent = data.activation_gate.status + ' — ' + data.activation_gate.reason;
+        $('nodes').textContent = data.nodes.registered + ' registered · ' + data.nodes.live_probed + ' live probes';
+        $('model').textContent = data.inference.loadState + ' · ready=' + String(data.inference.ready);
+      } catch (error) {
+        $('activation').textContent = 'STATUS_UNAVAILABLE';
+        $('gate').textContent = String(error);
+      }
+    }
+
+    $('saveToken').addEventListener('click', () => {
+      apiToken = $('token').value.trim();
+      sessionStorage.setItem('daisyOsToken', apiToken);
+    });
+
+    $('ask').addEventListener('click', async () => {
+      $('answer').textContent = 'Requesting local inference…';
+      try {
+        const response = await fetch('/api/os/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({ prompt: $('prompt').value })
+        });
+        $('answer').textContent = JSON.stringify(await response.json(), null, 2);
+      } catch (error) {
+        $('answer').textContent = String(error);
+      }
+    });
+
+    document.querySelectorAll('[data-tool]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        $('toolResult').textContent = 'Inspecting…';
+        try {
+          const response = await fetch('/api/os/tool', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ tool: button.dataset.tool, args: {} })
+          });
+          $('toolResult').textContent = JSON.stringify(await response.json(), null, 2);
+        } catch (error) {
+          $('toolResult').textContent = String(error);
+        }
+      });
+    });
+
+    loadStatus();
+  </script>
+</body>
+</html>
