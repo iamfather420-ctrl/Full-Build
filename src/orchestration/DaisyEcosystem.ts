@@ -20,6 +20,13 @@ export interface EcosystemStep {
 
 const ARCHITECTURE = { name: 'daisy-seed', family: 'mlp-classifier' as const, inputSize: 2, hiddenSizes: [8], outputSize: 1, seed: 42 };
 
+export function hasUsableLocalPlan(
+  generation: { status: string; text?: string },
+  runtimeReady: boolean,
+): boolean {
+  return runtimeReady && generation.status === 'OK' && Boolean(generation.text?.trim());
+}
+
 export async function runUnifiedScenario(objective: string, discovery?: { baseUrl: string; token: string; body: unknown }): Promise<{
   steps: EcosystemStep[];
   discovery: DiscoveryReview | null;
@@ -29,14 +36,17 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
 }> {
   const steps: EcosystemStep[] = [];
   const runtime = new LocalInferenceRuntime();
-  const info = await runtime.probe();
+  const beforeGeneration = await runtime.probe();
   const generation = await runtime.generate({ messages: [{ role: 'user', content: objective }] });
+  const generatedPlanReady = hasUsableLocalPlan(generation, runtime.isReady());
   steps.push({
     step: 'language-model-plan',
-    status: generation.status === 'COMPLETED' ? 'COMPLETED' : 'BLOCKED',
-    detail: info.ready
-      ? `Model ${info.modelId ?? 'unlabeled'} returned a plan.`
-      : 'GGUF model or inference engine is not configured. No simulated plan was generated.',
+    status: generatedPlanReady ? 'COMPLETED' : 'BLOCKED',
+    detail: generatedPlanReady
+      ? `Model ${runtime.getInfo().modelId ?? 'unlabeled'} returned a non-empty local plan after generation.`
+      : beforeGeneration.ready
+        ? 'The model was loadable but did not return a valid non-empty completion. No simulated plan was generated.'
+        : 'GGUF model or inference engine is not configured. No simulated plan was generated.',
   });
 
   const manifestPath = process.env.DAISY_TETHER_MANIFEST;
@@ -132,5 +142,5 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     detail: 'Production deployment, payment capture, and live Neon migration were not authorized.',
   });
   BuildLedger.close(build.buildId);
-  return { steps, discovery: discoveryReview, languageModelReady: info.ready, parameterCount: plan.totalParameters, artifactSha256 };
+  return { steps, discovery: discoveryReview, languageModelReady: runtime.isReady(), parameterCount: plan.totalParameters, artifactSha256 };
 }

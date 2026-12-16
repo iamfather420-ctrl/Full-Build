@@ -30,6 +30,12 @@ export function extractCompletion(stdout: string, prompt: string): string {
     .replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')
     .replace(/\u0008/g, '')
     .replace(/\r/g, '');
+
+  // A CLI that prints help/version diagnostics with exit code 0 is not a
+  // language-model completion. Reject the whole response rather than
+  // accidentally presenting setup text or echoed system instructions as Daisy.
+  if (/^\s*(?:usage:\s*(?:llama|gguf)|llama\.cpp\s+version|error:\s*unknown argument)/im.test(normalized)) return '';
+
   const timingAt = normalized.search(/\n?\[ Prompt:/);
   const body = (timingAt >= 0 ? normalized.slice(0, timingAt) : normalized).trim();
   const normalizedPrompt = prompt.trimEnd();
@@ -56,7 +62,7 @@ export function extractCompletion(stdout: string, prompt: string): string {
 
   const stopAt = region.indexOf('<|im_end|>');
   if (stopAt >= 0) region = region.slice(0, stopAt);
-  return region
+  const completion = region
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0
@@ -75,6 +81,16 @@ export function extractCompletion(stdout: string, prompt: string): string {
       && !/[▄▀█]/.test(line))
     .join('\n')
     .trim();
+
+  // If a partial/wrapped prompt echo survived extraction, fail closed. A
+  // response must not expose Daisy's foundational instruction or user prompt.
+  const normalizedPrompt = prompt.replace(/\s+/g, ' ').trim();
+  const normalizedCompletion = completion.replace(/\s+/g, ' ').trim();
+  const promptFingerprint = normalizedPrompt.slice(0, Math.min(48, normalizedPrompt.length));
+  if (promptFingerprint.length >= 48 &&
+      normalizedCompletion.toLowerCase().includes(promptFingerprint.toLowerCase())) return '';
+  if (/^(?:usage:|available commands|build:|model:|ftype:|modalities:)/i.test(completion)) return '';
+  return completion;
 }
 
 export function formatMessagesAsChatML(messages: readonly InferenceMessage[]): string {
@@ -130,7 +146,7 @@ function validateRequest(request: InferenceRequest): string | null {
  * Requires:
  * - DAISY_MODEL_PATH: path to model weights (e.g. GGUF)
  * - DAISY_INFERENCE_ENGINE: path to a local CLI engine (e.g. llama-cli) that accepts
- *   --model, --prompt, and prints completion text to stdout
+ *   --model, --prompt, --no-display-prompt, --simple-io, and prints completion text to stdout
  * - optional DAISY_MODEL_ID / DAISY_MODEL_VERSION for evidence labels
  *
  * Without both model and engine present and readable, every generate() call returns
@@ -330,7 +346,7 @@ export class LocalInferenceRuntime implements InferenceRuntime {
       const model = path.resolve(this.modelPath!);
       // Generic CLI contract: engine --model <path> --prompt <text>
       // Operators may wrap llama.cpp / similar behind a thin adapter script.
-      const child = spawn(engine, ['--model', model, '--prompt', prompt, '--max-tokens', String(maxOutputTokens), '--temperature', String(temperature)], {
+      const child = spawn(engine, ['--model', model, '--prompt', prompt, '--max-tokens', String(maxOutputTokens), '--temperature', String(temperature), '--no-display-prompt', '--simple-io'], {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: createInferenceChildEnvironment(),
       });
