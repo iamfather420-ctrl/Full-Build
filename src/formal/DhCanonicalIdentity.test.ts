@@ -64,4 +64,14 @@ test('the second 32-row source catalog is preserved without reusing its legacy D
   assert.equal(new Set(theoremIds).size, 5);
   assert.ok(theoremIds.every((id) => /^MATH-X-\d{3}$/.test(id)));
   assert.ok(records.every((item) => item.formal_validation_status === 'NOT_RUN'));
+
+  for (const item of records.filter((record) => record.classification === 'CANONICAL_ALIAS')) {
+    const canonical = dhIdentityById(item.canonical_case_id);
+    assert.ok(canonical, `missing canonical identity for ${item.catalog_record_id}`);
+    assert.equal(
+      paradoxFamilyKey(item.name),
+      paradoxFamilyKey(canonical.public_name),
+      `alternate alias mismatch: ${item.source_case_id} -> ${item.canonical_case_id}`,
+    );
+  }
 });
