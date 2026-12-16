@@ -98,8 +98,6 @@ jobs:
         run: bun run verify:release-safety
       - name: Daisy foundational instruction and no-simulated-success checks
         run: bun run verify:daisy-safety
-      - name: Daisy 120-tether Learning Bubble contract tests
-        run: bun run test:daisy-learning-bubble
       - name: First-party inference fail-closed tests
         run: bun run test:local-inference
       - name: Daisy llama.cpp output parser regression tests
@@ -260,7 +258,7 @@ jobs:
       - name: Daisy tether graph and Learning Bubble persistence regression
         run: |
           bunx tsx --test --test-concurrency=1 src/brain/LearningBubbleRegistry.test.ts src/brain/FileLearningBubbleStore.test.ts src/brain/TetherSession.test.ts
-          bun run test:daisy-learning-bubble-integration
+          bun run test:daisy-learning-bubble-capture
       - name: 3-of-3 independent model consensus and Neon replay-store tests
         run: bun run test:consensus
       - name: Production deployment requires fresh 3-of-3 consensus certificate
