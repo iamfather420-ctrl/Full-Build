@@ -27,6 +27,25 @@ export function hasUsableLocalPlan(
   return runtimeReady && generation.status === 'OK' && Boolean(generation.text?.trim());
 }
 
+export function hasUsableInferenceCompletion(result: { status: string; text?: string }): boolean {
+  return result.status === 'OK' && typeof result.text === 'string' && result.text.trim().length > 0;
+}
+
+export async function routeModelCompletionToBrainPlanner(
+  result: { status: string; text?: string },
+  runtimeReady: boolean,
+  executeNode: (nodeId: string, payload?: Record<string, unknown>) => Promise<{ status: string; evidence?: Record<string, unknown> }>,
+): Promise<{ status: 'COMPLETED' | 'BLOCKED'; detail: string }> {
+  if (!runtimeReady || !hasUsableInferenceCompletion(result)) {
+    return { status: 'BLOCKED', detail: 'A ready local runtime and non-empty successful model completion are required before DN-43 planning.' };
+  }
+  const planned = await executeNode('DN-43', { goal: result.text!.trim() });
+  if (planned.status !== 'SUCCESS' || planned.evidence?.goal_decomposition_executed !== true) {
+    return { status: 'BLOCKED', detail: 'DN-43 did not produce successful deterministic goal-decomposition evidence.' };
+  }
+  return { status: 'COMPLETED', detail: 'The local model completion reached DN-43 and deterministic goal decomposition completed. This is not execution authorization.' };
+}
+
 export async function runUnifiedScenario(objective: string, discovery?: { baseUrl: string; token: string; body: unknown }): Promise<{
   steps: EcosystemStep[];
   discovery: DiscoveryReview | null;
@@ -58,7 +77,15 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     steps.push({ step: 'tether-graph', status: graph.valid ? 'COMPLETED' : 'BLOCKED', detail: graph.valid ? `Loaded ${graph.tether_count} source-backed tethers across ${graph.node_count} logical nodes.` : graph.errors.join(' ') });
   }
 
-  const genesis = await new DaisySubsystemExecutors().executeNode('DN-01');
+  const subsystemExecutors = new DaisySubsystemExecutors();
+  const brainPlan = await routeModelCompletionToBrainPlanner(
+    generation,
+    runtime.isReady(),
+    (nodeId, payload) => subsystemExecutors.executeNode(nodeId, payload),
+  );
+  steps.push({ step: 'model-to-brain-planner', status: brainPlan.status, detail: brainPlan.detail });
+
+  const genesis = await subsystemExecutors.executeNode('DN-01');
   steps.push({
     step: 'node-dn-01',
     status: genesis.status === 'SUCCESS' ? 'COMPLETED' : 'BLOCKED',
