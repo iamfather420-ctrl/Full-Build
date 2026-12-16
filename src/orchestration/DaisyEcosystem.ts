@@ -3,7 +3,6 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DaisyTetherGraph, type TetherManifest } from '../brain/DaisyBrainGraph.ts';
-import { validateLearningBubbleManifest } from '../brain/DaisyLearningBubbleContract.ts';
 import { FileLearningBubbleStore } from '../brain/FileLearningBubbleStore.ts';
 import { LearningBubbleRegistry } from '../brain/LearningBubbleRegistry.ts';
 import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngineClient.ts';
@@ -49,61 +48,6 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     steps.push({ step: 'tether-graph', status: graph.valid ? 'COMPLETED' : 'BLOCKED', detail: graph.valid ? `Loaded ${graph.tether_count} source-backed tethers across ${graph.node_count} logical nodes.` : graph.errors.join(' ') });
   }
 
-  const learningBubbleManifestPath = process.env.DAISY_LEARNING_BUBBLE_MANIFEST;
-  const synapseManifestPath = process.env.DAISY_SYNAPSE_MANIFEST;
-  const activeSourceCommitSha = (
-    process.env.SOLVEX_SOURCE_COMMIT ||
-    process.env.VERCEL_GIT_COMMIT_SHA ||
-    process.env.GITHUB_SHA ||
-    ''
-  ).trim();
-
-  const learningBubbleBindingRefs = {
-    paradoxIds: [] as string[],
-    nodeIds: [] as string[],
-    tetherIds: [] as string[],
-  };
-
-  if (!learningBubbleManifestPath || !synapseManifestPath || !activeSourceCommitSha) {
-    steps.push({
-      step: 'learning-bubble-120-tether-contract',
-      status: 'BLOCKED',
-      detail: 'Authoritative Learning Bubble manifest, synapse manifest, and active source commit are all required. No tether bindings were inferred or generated.',
-    });
-  } else {
-    try {
-      const [learningManifestRaw, synapseManifestRaw] = await Promise.all([
-        readFile(learningBubbleManifestPath, 'utf8'),
-        readFile(synapseManifestPath, 'utf8'),
-      ]);
-      const result = validateLearningBubbleManifest(
-        JSON.parse(learningManifestRaw),
-        { activeSourceCommitSha, synapseManifestRaw },
-      );
-      if (result.valid && result.manifest) {
-        learningBubbleBindingRefs.paradoxIds = result.manifest.tethers.map((tether) => tether.contractId);
-        learningBubbleBindingRefs.nodeIds = [...new Set(result.manifest.tethers.flatMap((tether) => [
-          tether.sourceNodeId,
-          tether.targetNodeId,
-        ]))];
-        learningBubbleBindingRefs.tetherIds = result.manifest.tethers.map((tether) => tether.tetherId);
-      }
-      steps.push({
-        step: 'learning-bubble-120-tether-contract',
-        status: result.valid ? 'COMPLETED' : 'BLOCKED',
-        detail: result.valid
-          ? 'Validated 120 ordered tether-to-synapse-to-contract bindings against the live 54-node registry and active source commit. Evidence remains WITHHELD_ONLY; no execution or training authorization was granted.'
-          : result.errors.join(' '),
-      });
-    } catch (error) {
-      steps.push({
-        step: 'learning-bubble-120-tether-contract',
-        status: 'BLOCKED',
-        detail: `Learning Bubble contract could not be loaded or validated: ${error instanceof Error ? error.message : 'unknown error'}`,
-      });
-    }
-  }
-
   const genesis = await new DaisySubsystemExecutors().executeNode('DN-01');
   steps.push({
     step: 'node-dn-01',
@@ -125,15 +69,15 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     evidence_refs: [],
     verification: 'UNREVIEWED',
     license_status: 'UNKNOWN',
-    paradox_ids: learningBubbleBindingRefs.paradoxIds,
-    node_ids: learningBubbleBindingRefs.nodeIds.length > 0 ? learningBubbleBindingRefs.nodeIds : ['DN-01'],
-    tether_ids: learningBubbleBindingRefs.tetherIds,
+    paradox_ids: [],
+    node_ids: ['DN-01'],
+    tether_ids: [],
     contradiction_refs: [],
   });
   steps.push({
     step: 'learning-bubble',
     status: bubble.training_eligibility === 'INELIGIBLE' ? 'WITHHELD' : 'BLOCKED',
-    detail: `Bubble ${bubble.bubble_id} reloaded from disk with ${bubble.tether_ids.length} validated tether references as ${bubble.training_eligibility}. It was not sent to training.`,
+    detail: `Bubble ${bubble.bubble_id} reloaded from disk as ${bubble.training_eligibility}. It was not sent to training.`,
   });
 
   let discoveryReview: DiscoveryReview | null = null;
