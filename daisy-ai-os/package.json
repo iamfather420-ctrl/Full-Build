@@ -8,6 +8,7 @@
     "dev": "bun server.mjs",
     "start": "bun server.mjs",
     "verify": "bun scripts/verify-os.ts",
-    "test": "bun scripts/verify-os.ts"
+    "test": "bun scripts/verify-os.ts",
+    "verify:model": "bun scripts/verify-os-model.ts"
   }
 }
