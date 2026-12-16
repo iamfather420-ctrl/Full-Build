@@ -8,8 +8,9 @@ export interface DhIdentityCollision {
 }
 
 /**
- * Same DH id, two paradox names. The authoritative contract list is the
- * original corpus. The public registry is not renamed here.
+ * Rejects a candidate that would reuse a canonical DH id for a different paradox.
+ * The live registry and the authoritative contracts now share one identity.
+ * Retired alternate names are provenance only and are not consulted here.
  */
 export function dhIdentityCollisions(): DhIdentityCollision[] {
   const authoritative = new Map(AUTHORITATIVE_32_DH_CONTRACTS.map(contract => [contract.case_id, contract.name]));

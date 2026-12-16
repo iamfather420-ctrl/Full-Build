@@ -3,23 +3,19 @@ import test from "node:test";
 import { AUTHORITATIVE_32_DH_CONTRACTS } from "../formal/dhAuthoritativeFormalContracts";
 import { dhIdentityCollisions, submitParadoxCandidate } from "./paradoxCandidateIntake";
 
-test("DH-P-017 is an identity collision and is not admitted", () => {
+test("canonical DH ids are occupied and are not identity collisions", () => {
   const before = AUTHORITATIVE_32_DH_CONTRACTS.map(contract => `${contract.case_id}:${contract.name}`);
-  const collisions = dhIdentityCollisions();
-  assert.equal(collisions.length, 30);
-  const collision = collisions.find(item => item.case_id === "DH-P-017");
-  assert.ok(collision);
-  assert.equal(collision.authoritative_name, "Newcomb Problem");
-  assert.equal(collision.public_name, "Banach-Tarski Paradox");
+  assert.equal(dhIdentityCollisions().length, 0);
   const result = submitParadoxCandidate({
     caseId: "DH-P-017",
     name: "Transparency versus Privacy",
     statement: "A customer requires both public audit evidence and private operational data.",
   });
-  assert.equal(result.status, "IDENTITY_COLLISION");
+  assert.equal(result.status, "CORPUS_ID_OCCUPIED");
   assert.equal(result.admitted, false);
   assert.equal(result.corpus_modified, false);
   assert.equal(result.verification, "NOT_RUN");
+  assert.equal(AUTHORITATIVE_32_DH_CONTRACTS.find(contract => contract.case_id === "DH-P-017")?.name, "Newcomb Problem");
   assert.deepEqual(AUTHORITATIVE_32_DH_CONTRACTS.map(contract => `${contract.case_id}:${contract.name}`), before);
 });
 
