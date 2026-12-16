@@ -43,6 +43,7 @@ export interface DHFormalVerificationResult {
   solver: string;
   solver_version: string;
   contract_hash: string;
+  contract_integrity: 'PASS' | 'FAIL';
   source_hash: string;
   source_content_hash: string;
   evidence_hash: string;
@@ -296,6 +297,9 @@ export class DHFormalVerifier {
   ): Promise<{ result: DHFormalVerificationResult; replay: DHReplayRecord }> {
     const timestamp = new Date().toISOString();
     const commitSha = this.getCommitSha();
+    const { contract_hash: storedContractHash, ...contractPayload } = contract;
+    const computedContractHash = computeSha256(JSON.stringify(contractPayload));
+    const contractIntegrity = computedContractHash === storedContractHash;
     const sourceContent = this.getSourceContent(contract.source_file);
     const sourceContentHash = sourceContent === null ? 'UNAVAILABLE' : computeSha256(sourceContent);
     const sourceHash = sourceContent === null || commitSha === 'UNKNOWN'
@@ -323,7 +327,7 @@ export class DHFormalVerifier {
     const nonError = actualResult !== 'unknown' && actualResult !== 'error';
     const evidencePass = computeSha256(evidenceSeed) === evidenceHash;
     const sourcePass = sourceContent !== null && commitSha !== 'UNKNOWN' && /^[a-f0-9]{64}$/i.test(sourceHash);
-    const verified = resultMatch && replayMatch && nonError && evidencePass && sourcePass;
+    const verified = resultMatch && replayMatch && nonError && evidencePass && contractIntegrity && sourcePass;
 
     const result: DHFormalVerificationResult = {
       case_id: contract.case_id,
@@ -343,6 +347,7 @@ export class DHFormalVerifier {
       solver: 'z3-wasm',
       solver_version: this.solverVersion,
       contract_hash: contract.contract_hash,
+      contract_integrity: contractIntegrity ? 'PASS' : 'FAIL',
       source_hash: sourceHash,
       source_content_hash: sourceContentHash,
       evidence_hash: evidenceHash,
