@@ -57,7 +57,7 @@ export interface LearningBubbleValidation {
 
 interface LoadedSynapseManifest {
   expectedSynapses: number;
-  synapses: Array<{ id?: string; synapseId?: string }>;
+  synapses: unknown[];
 }
 
 function sha256(value: string): string {
@@ -125,7 +125,7 @@ export function validateLearningBubbleManifest(
     errors.push('synapseManifestSha256 does not match the exact loaded synapse manifest bytes.');
   }
 
-  const synapseIds = (loadedSynapses?.synapses ?? []).map((entry) => entry.id ?? entry.synapseId ?? '');
+  const synapseIds = (loadedSynapses?.synapses ?? []).map((entry): string => {\n    if (typeof entry !== 'object' || entry === null) return '';\n    const record = entry as { id?: unknown; synapseId?: unknown };\n    const id = record.id ?? record.synapseId;\n    return typeof id === 'string' ? id : '';\n  });
   if (loadedSynapses && loadedSynapses.expectedSynapses !== 120) {
     errors.push(`Loaded synapse manifest must declare 120 entries; found ${loadedSynapses.expectedSynapses}.`);
   }
