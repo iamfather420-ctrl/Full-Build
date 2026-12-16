@@ -53,12 +53,12 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
   const synapseManifestPath = process.env.DAISY_SYNAPSE_MANIFEST;
   const activeSourceCommitSha = (
     process.env.SOLVEX_SOURCE_COMMIT ||
-    process.env.GITHUB_SHA ||
     process.env.VERCEL_GIT_COMMIT_SHA ||
+    process.env.GITHUB_SHA ||
     ''
   ).trim();
 
-  if (!learningBubbleManifestPath || !synapseManifestPath || !activeSourceCommitSha) {
+  const learningBubbleBindingRefs = {\n    paradoxIds: [] as string[],\n    nodeIds: [] as string[],\n    tetherIds: [] as string[],\n  };\n\n  if (!learningBubbleManifestPath || !synapseManifestPath || !activeSourceCommitSha) {
     steps.push({
       step: 'learning-bubble-120-tether-contract',
       status: 'BLOCKED',
@@ -74,6 +74,14 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
         JSON.parse(learningManifestRaw),
         { activeSourceCommitSha, synapseManifestRaw },
       );
+      if (result.valid && result.manifest) {
+        learningBubbleBindingRefs.paradoxIds = result.manifest.tethers.map((tether) => tether.contractId);
+        learningBubbleBindingRefs.nodeIds = [...new Set(result.manifest.tethers.flatMap((tether) => [
+          tether.sourceNodeId,
+          tether.targetNodeId,
+        ]))];
+        learningBubbleBindingRefs.tetherIds = result.manifest.tethers.map((tether) => tether.tetherId);
+      }
       steps.push({
         step: 'learning-bubble-120-tether-contract',
         status: result.valid ? 'COMPLETED' : 'BLOCKED',
@@ -111,9 +119,9 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     evidence_refs: [],
     verification: 'UNREVIEWED',
     license_status: 'UNKNOWN',
-    paradox_ids: [],
-    node_ids: ['DN-01'],
-    tether_ids: [],
+    paradox_ids: learningBubbleBindingRefs.paradoxIds,
+    node_ids: learningBubbleBindingRefs.nodeIds.length > 0 ? learningBubbleBindingRefs.nodeIds : ['DN-01'],
+    tether_ids: learningBubbleBindingRefs.tetherIds,
     contradiction_refs: [],
   });
   steps.push({
