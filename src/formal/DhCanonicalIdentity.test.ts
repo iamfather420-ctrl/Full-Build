@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  dhAlternateCatalogRecords,
+  dhAlternateCatalogSummary,
+  dhAlternateRecordByCanonicalId,
+  dhAlternateRecordBySourceId,
   dhIdentityById,
   dhIdentityConflicts,
   dhIdentityRecords,
@@ -8,35 +12,54 @@ import {
   paradoxFamilyKey,
 } from './DhCanonicalIdentity';
 
-test('every DH identifier keeps both registry names and refuses a single identity when they differ', () => {
+test('the bootstrap registry and authoritative formal contracts share all 32 canonical DH identities', () => {
   const records = dhIdentityRecords();
   assert.equal(records.length, 32);
   assert.equal(new Set(records.map((item) => item.case_id)).size, 32);
-  const conflicts = dhIdentityConflicts();
+  assert.equal(dhIdentityConflicts().length, 0);
+
   const byId = new Map(records.map((item) => [item.case_id, item]));
-  assert.equal(byId.get('DH-P-001')?.same_identity, true);
-  assert.equal(paradoxFamilyKey(byId.get('DH-P-001')!.public_name), paradoxFamilyKey(byId.get('DH-P-001')!.authoritative_name));
-  assert.equal(byId.get('DH-P-003')?.same_identity, true);
-  assert.equal(byId.get('DH-P-005')?.public_name.includes('Curry'), true);
-  assert.equal(byId.get('DH-P-005')?.authoritative_name.includes('Grelling'), true);
-  assert.equal(byId.get('DH-P-005')?.same_identity, false);
-  assert.equal(byId.get('DH-P-006')?.public_name.includes('Burali'), true);
-  assert.equal(byId.get('DH-P-006')?.authoritative_name.includes('Curry'), true);
-  assert.equal(byId.get('DH-P-006')?.same_identity, false);
-  assert.equal(byId.get('DH-P-009')?.public_name.includes('Grelling'), true);
-  assert.equal(byId.get('DH-P-009')?.authoritative_name.includes('Burali'), true);
-  assert.equal(byId.get('DH-P-009')?.same_identity, false);
-  assert.ok(conflicts.some((item) => item.case_id === 'DH-P-006'));
-  assert.deepEqual(idsForFamily('curry'), { public_ids: ['DH-P-005'], authoritative_ids: ['DH-P-006'] });
-  assert.deepEqual(idsForFamily('grelling'), { public_ids: ['DH-P-009'], authoritative_ids: ['DH-P-005'] });
-  assert.deepEqual(idsForFamily('burali'), { public_ids: ['DH-P-006'], authoritative_ids: ['DH-P-009'] });
-  const ambiguous = dhIdentityById('DH-P-006');
-  assert.notEqual(ambiguous?.public_name, ambiguous?.authoritative_name);
+  assert.equal(byId.get('DH-P-005')?.public_name, 'Grelling-Nelson Paradox');
+  assert.equal(byId.get('DH-P-005')?.authoritative_name, 'Grelling-Nelson Paradox');
+  assert.equal(byId.get('DH-P-006')?.public_name, 'Curry Paradox');
+  assert.equal(byId.get('DH-P-006')?.authoritative_name, 'Curry Paradox');
+  assert.equal(byId.get('DH-P-009')?.public_name, 'Burali-Forti Paradox');
+  assert.equal(byId.get('DH-P-009')?.authoritative_name, 'Burali-Forti Paradox');
+  assert.equal(dhIdentityById('DH-P-006')?.same_identity, true);
+
+  assert.deepEqual(idsForFamily('curry'), { public_ids: ['DH-P-006'], authoritative_ids: ['DH-P-006'] });
+  assert.deepEqual(idsForFamily('grelling'), { public_ids: ['DH-P-005'], authoritative_ids: ['DH-P-005'] });
+  assert.deepEqual(idsForFamily('burali'), { public_ids: ['DH-P-009'], authoritative_ids: ['DH-P-009'] });
+
   for (const record of records) {
-    const same = paradoxFamilyKey(record.public_name) !== null
-      && paradoxFamilyKey(record.public_name) === paradoxFamilyKey(record.authoritative_name);
-    assert.equal(record.same_identity, same, record.case_id);
+    assert.equal(paradoxFamilyKey(record.public_name), paradoxFamilyKey(record.authoritative_name), record.case_id);
     assert.notEqual(record.public_name, '');
     assert.notEqual(record.authoritative_name, '');
   }
+});
+
+test('the second 32-row source catalog is preserved without reusing its legacy DH-P IDs as identities', () => {
+  const records = dhAlternateCatalogRecords();
+  const summary = dhAlternateCatalogSummary();
+  assert.equal(records.length, 32);
+  assert.equal(summary.total_records, 32);
+  assert.equal(summary.unique_catalog_record_ids, 32);
+  assert.equal(summary.unique_source_case_ids, 32);
+  assert.equal(summary.canonical_aliases, 19);
+  assert.equal(summary.additional_candidates, 8);
+  assert.equal(summary.theorem_or_conjecture_records, 5);
+
+  assert.equal(dhAlternateRecordBySourceId('DH-P-015')?.name, 'Two Generals Problem');
+  assert.equal(dhAlternateRecordByCanonicalId('DH-X-002')?.name, 'Two Generals Problem');
+  assert.equal(dhAlternateRecordByCanonicalId('DH-X-002')?.admission_status, 'UNVALIDATED');
+  assert.equal(dhAlternateRecordByCanonicalId('DH-P-005')?.name, 'Grelling-Nelson (Heterological Paradox)');
+  assert.equal(dhAlternateRecordByCanonicalId('MATH-X-001')?.name, 'Pigeonhole Collision Theorem');
+
+  const candidateIds = records.filter((item) => item.classification === 'ADDITIONAL_CANDIDATE').map((item) => item.canonical_case_id);
+  assert.equal(new Set(candidateIds).size, 8);
+  assert.ok(candidateIds.every((id) => /^DH-X-\d{3}$/.test(id)));
+  const theoremIds = records.filter((item) => item.classification === 'THEOREM_OR_CONJECTURE').map((item) => item.canonical_case_id);
+  assert.equal(new Set(theoremIds).size, 5);
+  assert.ok(theoremIds.every((id) => /^MATH-X-\d{3}$/.test(id)));
+  assert.ok(records.every((item) => item.formal_validation_status === 'NOT_RUN'));
 });
