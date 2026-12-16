@@ -56,6 +56,10 @@ assert.match(learningBubbleCapture, /DAISY_LEARNING_BUBBLE_DIR must be configure
 assert.match(learningBubbleCapture, /verification: "UNREVIEWED"/);
 assert.match(learningBubbleCapture, /trainingEligibility: "INELIGIBLE"/);
 assert.match(learningBubbleCapture, /CAPTURED_CANDIDATE_ONLY/);
+assert.match(learningBubbleCapture, /DaisyActivationGate\.isActive\(\)/);
+assert.match(learningBubbleCapture, /proposeCompositeCandidate/);
+assert.match(learningBubbleCapture, /verified: false/);
+assert.match(learningBubbleCapture, /VERIFICATION_PENDING/);
 assert.match(learningBubbleCapture, /ROUTING_AND_SANDBOX_RESULTS_ARE_NOT_INDEPENDENT_PROOF/);
 assert.match(kineticRoute, /captureLearningBubbleFromParadoxRun\(\{/);
 assert.match(kineticRoute, /learningBubbleCapture,/);
