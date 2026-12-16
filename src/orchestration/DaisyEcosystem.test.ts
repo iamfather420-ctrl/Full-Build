@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
+import { REAL_88_PARADOX_REGISTRY } from '../data/paradoxData.ts';
+import { DH_BOOTSTRAP_PARADOXES } from '../paradoxes/DHBootstrapParadoxRegistry.ts';
 import { runUnifiedScenario } from './DaisyEcosystem.ts';
 
 const token = 'discovery-test-token-32-characters-min';
@@ -65,6 +71,7 @@ test('Daisy calls Discover-Engine, blocks the language model, and trains only th
     assert.equal(result.languageModelReady, false);
     assert.equal(result.steps.find((step) => step.step === 'language-model-plan')?.status, 'BLOCKED');
     assert.equal(result.steps.find((step) => step.step === 'tether-graph')?.status, 'BLOCKED');
+    assert.equal(result.steps.find((step) => step.step === 'learning-bubble-120-tether-contract')?.status, 'BLOCKED');
     assert.equal(result.steps.find((step) => step.step === 'node-dn-01')?.status, 'COMPLETED');
     assert.equal(result.steps.find((step) => step.step === 'learning-bubble')?.status, 'WITHHELD');
     assert.equal(result.steps.find((step) => step.step === 'gpu-worker')?.status, 'BLOCKED');
@@ -73,5 +80,69 @@ test('Daisy calls Discover-Engine, blocks the language model, and trains only th
     assert.equal(BuildLedger.current(), null);
   } finally {
     engine.stop();
+  }
+});
+
+test('validated 120 tether bindings are persisted on the Learning Bubble without authorizing training', async () => {
+  BuildLedger.resetForTest();
+  const directory = await mkdtemp(path.join(tmpdir(), 'daisy-120-tether-contract-'));
+  const activeCommit = 'a'.repeat(40);
+  const synapseManifestRaw = JSON.stringify({
+    expectedSynapses: 120,
+    synapses: Array.from({ length: 120 }, (_, index) => ({ id: `SYN-${String(index + 1).padStart(3, '0')}` })),
+  });
+  const synapseManifest = JSON.parse(synapseManifestRaw) as { synapses: Array<{ id: string }> };
+  const dfrl = REAL_88_PARADOX_REGISTRY.map((entry) => entry.code);
+  const dh = DH_BOOTSTRAP_PARADOXES.map((entry) => entry.code);
+  const learningManifest = {
+    schemaVersion: '1.0.0',
+    nodeRegistryCount: 54,
+    expectedTethers: 120,
+    dfrlContractCount: 88,
+    dhContractCount: 32,
+    sourceCommitSha: activeCommit,
+    synapseManifestSha256: createHash('sha256').update(synapseManifestRaw).digest('hex'),
+    tethers: Array.from({ length: 120 }, (_, index) => {
+      const dfrlBinding = index < 88;
+      return {
+        tetherIndex: index + 1,
+        tetherId: `TETHER-${String(index + 1).padStart(3, '0')}`,
+        synapseId: synapseManifest.synapses[index].id,
+        sourceNodeId: 'DN-01',
+        targetNodeId: 'DN-02',
+        contractDomain: dfrlBinding ? 'DFRL' : 'DH',
+        contractId: dfrlBinding ? dfrl[index] : dh[index - 88],
+        evidencePolicy: 'WITHHELD_ONLY',
+        executionAuthorized: false,
+        weightBindingState: 'UNBOUND',
+      };
+    }),
+  };
+  const learningManifestPath = path.join(directory, 'learning-bubble.json');
+  const synapseManifestPath = path.join(directory, 'synapses.json');
+  await Promise.all([
+    writeFile(learningManifestPath, JSON.stringify(learningManifest), 'utf8'),
+    writeFile(synapseManifestPath, synapseManifestRaw, 'utf8'),
+  ]);
+
+  const keys = ['DAISY_LEARNING_BUBBLE_MANIFEST', 'DAISY_SYNAPSE_MANIFEST', 'SOLVEX_SOURCE_COMMIT'];
+  const previous = new Map(keys.map((key) => [key, process.env[key]]));
+  process.env.DAISY_LEARNING_BUBBLE_MANIFEST = learningManifestPath;
+  process.env.DAISY_SYNAPSE_MANIFEST = synapseManifestPath;
+  process.env.SOLVEX_SOURCE_COMMIT = activeCommit;
+  try {
+    const result = await runUnifiedScenario('Persist the validated tether bindings without authorizing learning.');
+    assert.equal(result.steps.find((step) => step.step === 'learning-bubble-120-tether-contract')?.status, 'COMPLETED');
+    const bubbleStep = result.steps.find((step) => step.step === 'learning-bubble');
+    assert.equal(bubbleStep?.status, 'WITHHELD');
+    assert.match(bubbleStep?.detail ?? '', /120 validated tether references/);
+    assert.match(bubbleStep?.detail ?? '', /INELIGIBLE/);
+  } finally {
+    for (const key of keys) {
+      const value = previous.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(directory, { recursive: true, force: true });
   }
 });
