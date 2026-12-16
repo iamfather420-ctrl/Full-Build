@@ -108,3 +108,9 @@ test('rejects a CLI help banner that appears after a model output', () => {
   const output = 'A noun names a person, place, thing, or idea.\n\nusage: llama-cli --model MODEL';
   assert.equal(extractCompletion(output, 'Explain a noun.'), '');
 });
+
+
+test('rejects command-option listings emitted by a CLI help response', () => {
+  const output = 'Available commands:\n  --model PATH\n  --prompt TEXT\n  --no-display-prompt';
+  assert.equal(extractCompletion(output, 'Explain a noun.'), '');
+});
