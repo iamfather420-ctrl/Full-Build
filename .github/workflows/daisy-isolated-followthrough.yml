@@ -29,5 +29,5 @@ jobs:
         run: bunx tsx --test --test-concurrency=1 src/brain/DaisyTetherFollowthrough.test.ts
       - name: Run existing Daisy tether persistence regression
         run: bunx tsx --test --test-concurrency=1 src/brain/TetherSession.test.ts
-      - name: Typecheck without running SOLVEX gates or lifecycle stages
-        run: bun run lint
+      - name: Run existing six-pathway Daisy executor regression
+        run: bunx tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts
