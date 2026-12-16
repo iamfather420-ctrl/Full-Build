@@ -1024,9 +1024,9 @@ test("universal problem intake persists a tenant-bound withheld Learning Bubble"
       headers: { "content-type": "application/json", "x-solvex-test-tenant-id": tenantId },
       body: JSON.stringify({
         tenantId: "tenant:attacker",
-        title: "Supplier invoice reconciliation delay",
-        description: "A business needs to reconcile supplier invoices with purchase orders and receiving records while keeping exceptions visible for human review.",
-        category: "operations",
+        title: "Russell self-reference set theory contradiction",
+        description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction.",
+        category: "SET_THEORY",
       }),
     });
     const body = await response.json() as Record<string, any>;
