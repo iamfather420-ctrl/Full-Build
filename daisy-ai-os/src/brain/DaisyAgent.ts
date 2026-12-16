@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
 import { runTetherNetwork } from '../../../artifacts/api-server/src/lib/tether-network.ts';
+import { captureLearningBubbleFromParadoxRun } from '../../../src/brain/DaisyLearningBubbleCapture.ts';
 
 export interface DaisyTetherContext {
   model: string;
@@ -35,6 +37,17 @@ export interface DaisyTetherContext {
   };
 }
 
+type NotPersistedCapture = {
+  status: 'NOT_PERSISTED';
+  persisted: false;
+  bubbleId: null;
+  trainingEligibility: 'INELIGIBLE';
+  paradoxCount: number;
+  nodeCount: 0;
+  tetherEventCount: number;
+  reason: string;
+};
+
 export interface DaisyAgentResponse {
   status: string;
   text?: string;
@@ -43,28 +56,30 @@ export interface DaisyAgentResponse {
   evidence_label: 'UNVERIFIED';
   tool_execution: 'NOT_PERFORMED';
   tether_context: DaisyTetherContext | null;
-  learning_bubble_capture: {
-    status: 'NOT_PERSISTED';
-    reason: string;
-  };
+  learning_bubble_capture: ReturnType<typeof captureLearningBubbleFromParadoxRun> | NotPersistedCapture;
   model: ReturnType<LocalInferenceRuntime['publicStatus']>;
+}
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
 }
 
 /**
  * Daisy uses the same 120-case / 54-node event-derived tether router as the
  * Full-Build runtime. The route is a deterministic hypothesis, not proof and
- * not node execution. Inference remains local-only and has no provider fallback.
+ * not node execution. Successful local answers are captured as withheld-only
+ * Learning Bubble candidates; training remains ineligible.
  */
 export class DaisyAgent {
   constructor(private readonly inference = new LocalInferenceRuntime()) {}
 
-  private buildTetherContext(prompt: string): DaisyTetherContext {
+  private buildTetherContext(prompt: string) {
     const routed = runTetherNetwork({
       title: prompt.slice(0, 120),
       description: prompt,
       category: 'DAISY_LOCAL_OS_QUERY',
     });
-    return {
+    const context: DaisyTetherContext = {
       model: routed.model,
       status: routed.status,
       corpus: {
@@ -99,6 +114,7 @@ export class DaisyAgent {
         executed_node_ids: [],
       },
     };
+    return { routed, context };
   }
 
   async ask(prompt: string): Promise<DaisyAgentResponse> {
@@ -113,6 +129,12 @@ export class DaisyAgent {
         tether_context: null,
         learning_bubble_capture: {
           status: 'NOT_PERSISTED',
+          persisted: false,
+          bubbleId: null,
+          trainingEligibility: 'INELIGIBLE',
+          paradoxCount: 0,
+          nodeCount: 0,
+          tetherEventCount: 0,
           reason: 'No prompt was accepted.',
         },
         model,
@@ -128,15 +150,24 @@ export class DaisyAgent {
         tether_context: null,
         learning_bubble_capture: {
           status: 'NOT_PERSISTED',
+          persisted: false,
+          bubbleId: null,
+          trainingEligibility: 'INELIGIBLE',
+          paradoxCount: 0,
+          nodeCount: 0,
+          tetherEventCount: 0,
           reason: 'Prompt exceeds the local shell limit.',
         },
         model,
       };
     }
 
+    let routed: ReturnType<typeof runTetherNetwork>;
     let tetherContext: DaisyTetherContext;
     try {
-      tetherContext = this.buildTetherContext(prompt.trim());
+      const result = this.buildTetherContext(prompt.trim());
+      routed = result.routed;
+      tetherContext = result.context;
     } catch (error) {
       return {
         status: 'TETHER_ROUTING_BLOCKED',
@@ -147,6 +178,12 @@ export class DaisyAgent {
         tether_context: null,
         learning_bubble_capture: {
           status: 'NOT_PERSISTED',
+          persisted: false,
+          bubbleId: null,
+          trainingEligibility: 'INELIGIBLE',
+          paradoxCount: 0,
+          nodeCount: 0,
+          tetherEventCount: 0,
           reason: 'No verified tether context was produced.',
         },
         model,
@@ -169,10 +206,6 @@ export class DaisyAgent {
       temperature: 0,
     });
 
-    const learningBubbleCapture = {
-      status: 'NOT_PERSISTED' as const,
-      reason: 'No authorized durable Learning Bubble store is configured for this Daisy OS process.',
-    };
     if (result.status !== 'OK') {
       return {
         status: result.status,
@@ -181,8 +214,62 @@ export class DaisyAgent {
         evidence_label: 'UNVERIFIED',
         tool_execution: 'NOT_PERFORMED',
         tether_context: tetherContext,
-        learning_bubble_capture: learningBubbleCapture,
+        learning_bubble_capture: {
+          status: 'NOT_PERSISTED',
+          persisted: false,
+          bubbleId: null,
+          trainingEligibility: 'INELIGIBLE',
+          paradoxCount: tetherContext.corpus.activated,
+          nodeCount: 0,
+          tetherEventCount: tetherContext.tether_bubble.event_links,
+          reason: 'No solution candidate was generated because local inference did not complete.',
+        },
         model: this.inference.publicStatus(),
+      };
+    }
+
+    const tenantId = process.env.DAISY_TENANT_ID ?? 'local-daisy-os';
+    const inputSha256 = sha256(prompt.trim());
+    const solution = {
+      kind: 'DAISY_LOCAL_INFERENCE_CANDIDATE',
+      answer: result.text ?? '',
+      modelId: this.inference.publicStatus().modelId,
+      inputSha256,
+      evidenceLabel: 'UNVERIFIED',
+      tetherContext,
+      execution: { status: 'NOT_EXECUTED', nodeExecutionPerformed: false, executedNodeIds: [] },
+    };
+    const solutionSha256 = sha256(JSON.stringify(solution));
+    const problemId = 'PRB-' + sha256(tenantId + ':' + inputSha256).slice(0, 24);
+
+    let learningBubbleCapture: ReturnType<typeof captureLearningBubbleFromParadoxRun>;
+    try {
+      learningBubbleCapture = captureLearningBubbleFromParadoxRun({
+        tenantId,
+        problemId,
+        problem: {
+          title: prompt.slice(0, 120),
+          description: prompt.trim(),
+          category: 'DAISY_LOCAL_OS_QUERY',
+        },
+        inputSha256,
+        solution,
+        solutionSha256,
+        tetherNetwork: routed,
+        paradoxExecution: { status: 'NOT_EXECUTED', executedNodeIds: [], tracks: [] },
+        sandboxVerification: { accepted: false },
+      });
+    } catch (error) {
+      learningBubbleCapture = {
+        status: 'BLOCKED',
+        persisted: false,
+        bubbleId: null,
+        trainingEligibility: 'INELIGIBLE',
+        paradoxCount: tetherContext.corpus.activated,
+        nodeCount: 0,
+        activatedNodeCount: tetherContext.brain.activated_nodes,
+        tetherEventCount: tetherContext.tether_bubble.event_links,
+        reason: error instanceof Error ? error.message : 'Learning Bubble capture failed closed.',
       };
     }
 
