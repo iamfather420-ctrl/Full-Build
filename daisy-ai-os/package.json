@@ -1,15 +1,13 @@
 {
-  "name": "daisy-ai-os-freedom-sim",
+  "name": "daisy-ai-os-local-shell",
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "description": "Local application shell; not a host operating-system kernel.",
   "scripts": {
-    "dev": "node --experimental-strip-types server.mjs",
-    "start": "node --experimental-strip-types server.mjs",
-    "activate": "node --experimental-strip-types scripts/activate-os.ts",
-    "verify": "node --experimental-strip-types scripts/verify-complete.ts",
-    "build:native": "bash scripts/build-native.sh",
-    "build:image": "bash scripts/make-linux-image.sh",
-    "install:linux": "bash scripts/install-linux.sh"
+    "dev": "bun server.mjs",
+    "start": "bun server.mjs",
+    "verify": "bun scripts/verify-os.ts",
+    "test": "bun scripts/verify-os.ts"
   }
 }
