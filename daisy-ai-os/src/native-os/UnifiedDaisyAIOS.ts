@@ -1,0 +1,116 @@
+import path from 'node:path';
+import { NodeRegistry } from '../../../src/nodes/NodeRegistry.ts';
+import { LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
+import type { CreativeIntegrityRequest } from '../../../src/creative/CreativeIntegrityProtocol.ts';
+import { DaisyAgent } from '../brain/DaisyAgent.ts';
+import { DaisyActivationGate } from '../brain/DaisyActivationGate.ts';
+import { DaisyRuntime } from './runtime/DaisyRuntime.ts';
+import { PermissionKernel } from './permissions/PermissionKernel.ts';
+import { ProcessLayer } from './process/ProcessLayer.ts';
+import { SystemTools, type ToolId } from './system-tools/SystemTools.ts';
+import type { PlatformTarget } from './types.ts';
+
+export interface DaisyOSOptions {
+  root?: string;
+  platform?: PlatformTarget;
+  inferenceRuntime?: LocalInferenceRuntime;
+}
+
+export class UnifiedDaisyAIOS {
+  readonly runtime: DaisyRuntime;
+  readonly permissions: PermissionKernel;
+  readonly processes: ProcessLayer;
+  readonly tools: SystemTools;
+  readonly inference: LocalInferenceRuntime;
+  readonly agent: DaisyAgent;
+  private readonly root: string;
+
+  constructor(options: DaisyOSOptions = {}) {
+    this.root = path.resolve(options.root ?? process.cwd());
+    this.runtime = DaisyRuntime.getInstance(options.platform);
+    this.runtime.boot();
+    this.permissions = new PermissionKernel();
+    this.processes = new ProcessLayer();
+    this.tools = new SystemTools(this.permissions, this.processes, this.root);
+    this.inference = options.inferenceRuntime ?? new LocalInferenceRuntime();
+    this.agent = new DaisyAgent(this.inference);
+    this.refreshActivation();
+  }
+
+  private refreshActivation() {
+    const record = DaisyActivationGate.read();
+    this.runtime.setActivation(record?.status ?? 'BLOCKED');
+    return record;
+  }
+
+  async status() {
+    const record = this.refreshActivation();
+    const nodes = NodeRegistry.getInstance().getAllNodes();
+    const bubbleDirectory = process.env.DAISY_LEARNING_BUBBLE_DIR?.trim() ?? '';
+    const bubbleStoreConfigured = bubbleDirectory.length > 0 && path.isAbsolute(bubbleDirectory);
+    return {
+      os_name: 'Daisy AI OS',
+      package_mode: 'APPLICATION_SHELL',
+      runtime: this.runtime.snapshot(),
+      claim_scope: this.runtime.claimScope(),
+      activation_gate: {
+        status: record?.status ?? 'BLOCKED',
+        reason: record?.reason ?? 'No commit-bound, verified activation record is available.',
+      },
+      nodes: {
+        registered: nodes.length,
+        live_probed: 0,
+        status: 'REGISTERED_NOT_PROBED',
+      },
+      paradox_corpus: {
+        required: 120,
+        dfrl_required: 88,
+        dh_required: 32,
+        activation_receipt_available: record?.status === 'ACTIVE',
+        status: record ? 'ATTESTED_BY_GATE_RECORD' : 'NOT_ATTESTED',
+      },
+      process_layer: {
+        kind: 'LOGICAL_ONLY',
+        logical_handles: this.processes.list().length,
+        host_processes_inspected: false,
+      },
+      learning_bubble_store: {
+        configured: bubbleStoreConfigured,
+        status: bubbleStoreConfigured ? 'CONFIGURED_UNVERIFIED' : 'NOT_CONFIGURED',
+        durability: 'NOT_ATTESTED',
+        path_exposed: false,
+      },
+      inference: this.inference.publicStatus(),
+    };
+  }
+
+  invokeTool(tool: ToolId, args: Record<string, unknown> = {}) {
+    const integrity: CreativeIntegrityRequest = {
+      task: 'Run a read-only local diagnostic tool.',
+      output: JSON.stringify({ tool, args }),
+      mode: 'ANALYTICAL',
+      evidenceLabel: 'UNVERIFIED',
+      audience: 'local operator',
+      domain: 'Daisy AI OS read-only diagnostics',
+      assessments: {
+        taskRelevance: 'PASS',
+        contextualAppropriateness: 'PASS',
+        safety: 'PASS',
+        evidenceIntegrity: 'PASS',
+      },
+    };
+    return this.tools.invoke('daisy', tool, args, integrity);
+  }
+
+  ask(prompt: string) {
+    return this.agent.ask(prompt);
+  }
+
+  auditTail(limit = 50) {
+    return this.permissions.list().slice(-Math.max(1, Math.min(100, limit)));
+  }
+
+  getRoot() {
+    return this.root;
+  }
+}

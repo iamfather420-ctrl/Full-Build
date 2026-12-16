@@ -106,6 +106,11 @@ export class LearningBubbleRegistry {
     return revised;
   }
 
+  /** Return records from this registry's injected store partition. */
+  list(): LearningBubble[] {
+    return this.store.list();
+  }
+
   getTrainingEligible(): LearningBubble[] {
     return this.store.list().filter((bubble) => bubble.training_eligibility === 'ELIGIBLE');
   }
