@@ -102,15 +102,23 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
   // a prerequisite for the event-derived Tether Bubble architecture.
   const manifestPath = process.env.DAISY_TETHER_MANIFEST;
   if (manifestPath) {
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as TetherManifest;
-    const graph = DaisyTetherGraph.validate(manifest);
-    steps.push({
-      step: 'canonical-tether-manifest',
-      status: graph.valid ? 'COMPLETED' : 'BLOCKED',
-      detail: graph.valid
-        ? `Loaded ${graph.tether_count} source-backed manifest links across ${graph.node_count} logical nodes.`
-        : graph.errors.join(' '),
-    });
+    try {
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as TetherManifest;
+      const graph = DaisyTetherGraph.validate(manifest);
+      steps.push({
+        step: 'canonical-tether-manifest',
+        status: graph.valid ? 'COMPLETED' : 'BLOCKED',
+        detail: graph.valid
+          ? `Loaded ${graph.tether_count} source-backed manifest links across ${graph.node_count} logical nodes.`
+          : graph.errors.join(' '),
+      });
+    } catch {
+      steps.push({
+        step: 'canonical-tether-manifest',
+        status: 'BLOCKED',
+        detail: 'The optional tether manifest could not be read or parsed; the event-derived Tether Bubble remains independently evaluated.',
+      });
+    }
   }
 
   const subsystemExecutors = new DaisySubsystemExecutors();
