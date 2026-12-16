@@ -55,3 +55,11 @@ The current Daisy AI OS package is a Node/Bun application shell with a browser U
 ## Maintenance rule
 
 When reconciling future Daisy archives, preserve the original source counts and provenance. Do not rename a 59-paradox legacy dataset as the 120-case corpus, do not count 120 paradox cases as 120 nodes, and do not infer tether edges from UI layout or labels.
+
+## Runtime repair follow-through — 2026-12-16
+
+The Daisy ecosystem reference orchestration now invokes the source-backed runTetherNetwork implementation directly. It checks that the runtime evaluates all 120 paradox records (88 DFRL + 32 DH) against the canonical 54-node registry and reports the observed event-link and activated-node counts. A zero-activation result is reported as a valid no-match outcome; it is not fabricated into a positive reasoning result.
+
+When the local inference runtime is ready and returns a non-empty OK completion, the orchestration passes that goal to DN-43 for deterministic goal decomposition. The handoff requires successful DN-43 execution evidence and fails closed on exceptions or missing evidence. DN-43 planning does not execute customer actions, authorize release, or establish factual proof.
+
+A static DAISY_TETHER_MANIFEST remains an optional additional artifact. It is not required to run the event-derived Tether Bubble and must never be fabricated to satisfy a fixed edge count.
