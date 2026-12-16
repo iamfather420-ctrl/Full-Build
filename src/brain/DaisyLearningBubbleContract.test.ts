@@ -97,7 +97,7 @@ test('rejects source commit or exact synapse-manifest hash mismatch', () => {
 test('never accepts execution authorization or evidence promotion', () => {
   const manifest = validManifest();
   const unsafe = { ...manifest, tethers: manifest.tethers.map((tether, index) => index === 0
-    ? { ...tether, executionAuthorized: true }
+    ? { ...tether, executionAuthorized: true, evidencePolicy: 'MODEL_VERIFIED' }
     : tether) };
   const result = validateLearningBubbleManifest(unsafe, context);
   assert.equal(result.valid, false);
