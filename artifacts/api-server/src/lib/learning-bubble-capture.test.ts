@@ -69,6 +69,14 @@ test("real Paradox Eater run is captured with paradox, node, and tether-event li
     assert.equal(captured.paradoxCorpus.considered, 120);
     assert.equal(captured.solutionSha256, sha("solution"));
     assert.equal(captured.semantics, "CAPTURED_CANDIDATE_ONLY; ROUTING_AND_SANDBOX_RESULTS_ARE_NOT_INDEPENDENT_PROOF");
+    assert.ok(["BLOCKED", "VERIFICATION_PENDING"].includes(captured.daisyReasoning.status));
+    if (captured.daisyReasoning.status === "VERIFICATION_PENDING") {
+      assert.equal(captured.daisyReasoning.candidate.status, "VERIFICATION_PENDING");
+      assert.equal(captured.daisyReasoning.candidate.requires_fresh_verification, true);
+      assert.ok(captured.daisyReasoning.candidate.components.every((component: any) => component.verified === false));
+    } else {
+      assert.equal(captured.daisyReasoning.candidate, null);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
