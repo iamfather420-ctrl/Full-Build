@@ -118,3 +118,16 @@ test('rejects malformed synapse manifest records without throwing', () => {
   assert.ok(result.errors.some((error) => error.includes('exact loaded synapse manifest bytes')));
   assert.ok(result.errors.some((error) => error.includes('non-empty and unique')));
 });
+
+test('rejects VERIFIED_ARTIFACT until a separate signed evaluation receipt exists', () => {
+  const manifest = validManifest();
+  const unsafe = {
+    ...manifest,
+    tethers: manifest.tethers.map((tether, index) => index === 0
+      ? { ...tether, weightBindingState: 'VERIFIED_ARTIFACT' }
+      : tether),
+  };
+  const result = validateLearningBubbleManifest(unsafe, context);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.includes('weightBindingState')));
+});
