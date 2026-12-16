@@ -20,7 +20,7 @@
 
 import { AUTHORITATIVE_32_DH_CONTRACTS, DHAuthoritativeContract, DHScope } from '../formal/dhAuthoritativeFormalContracts';
 import { computeSha256 } from '../database/DatabaseSchema';
-import { dhIdentityRecords, dhAlternateRecordByCanonicalId } from '../formal/DhCanonicalIdentity';
+import { dhIdentityRecords } from '../formal/DhCanonicalIdentity';
 
 export type { DHScope };
 export type { DHAuthoritativeContract as DHFormalContract };
@@ -209,38 +209,19 @@ export class DHFormalVerifier {
   }
 
   /**
-   * Reconciles the canonical bootstrap identities against the historical
-   * alternate catalog using explicit canonical_case_id metadata, never reused
-   * source DH-P numbers.
+   * Reconciles the bootstrap identities directly against their authoritative
+   * contracts. No alternate catalog or cross-catalog ID mapping is consulted.
    */
   public getReconciliationTable(): DHReconciliationRow[] {
-    return dhIdentityRecords().map((identity) => {
-      const alternate = dhAlternateRecordByCanonicalId(identity.case_id);
-      if (!alternate) {
-        return {
-          original_case_id: identity.case_id,
-          original_name: identity.public_name,
-          public_case_id: 'NONE',
-          public_name: 'None (not present in alternate catalog)',
-          identity_match: false,
-          mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY',
-          action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT',
-        };
-      }
-      const direct = alternate.source_case_id === identity.case_id;
-      const bounded = alternate.scope !== 'MODEL_VERIFIED';
-      return {
-        original_case_id: identity.case_id,
-        original_name: identity.public_name,
-        public_case_id: alternate.source_case_id,
-        public_name: alternate.name,
-        identity_match: true,
-        mapping_status: direct ? 'DIRECT_MATCH' : 'REMAPPED_FROM_PUBLIC',
-        action_required: bounded
-          ? 'REMAP_AND_BOUND_SCOPE'
-          : direct ? 'RETAIN_AND_VERIFY' : 'REMAP_TO_ORIGINAL_ID',
-      };
-    });
+    return dhIdentityRecords().map((identity) => ({
+      original_case_id: identity.case_id,
+      original_name: identity.public_name,
+      public_case_id: identity.case_id,
+      public_name: identity.authoritative_name,
+      identity_match: identity.same_identity,
+      mapping_status: 'DIRECT_MATCH',
+      action_required: 'RETAIN_AND_VERIFY',
+    }));
   }
 
   /**
