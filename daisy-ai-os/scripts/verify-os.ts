@@ -9,6 +9,8 @@ import { LocalInferenceRuntime } from '../../src/inference/LocalInferenceRuntime
 import type { InferenceRequest, InferenceResult } from '../../src/inference/InferenceRuntime.ts';
 
 class TestInferenceRuntime extends LocalInferenceRuntime {
+  answer = 'A test-only local answer.';
+
   constructor() {
     super({ modelPath: '', enginePath: '', modelId: 'daisy-os-test-model', modelVersion: 'test' });
   }
@@ -20,7 +22,7 @@ class TestInferenceRuntime extends LocalInferenceRuntime {
   override async generate(_request: InferenceRequest): Promise<InferenceResult> {
     return {
       status: 'OK',
-      text: 'A test-only local answer.',
+      text: this.answer,
       runtimeId: 'daisy-os-test-runtime',
       modelId: 'daisy-os-test-model',
       modelVersion: 'test',
@@ -135,8 +137,10 @@ const previousTenantId = process.env.DAISY_TENANT_ID;
 try {
   process.env.DAISY_LEARNING_BUBBLE_DIR = bubbleDirectory;
   process.env.DAISY_TENANT_ID = 'local-daisy-os-test';
-  const agent = new DaisyAgent(new TestInferenceRuntime());
-  const agentResult = await agent.ask('Trace the Daisy tether bubble across paradoxes and nodes.');
+  const testInference = new TestInferenceRuntime();
+  const agent = new DaisyAgent(testInference);
+  const prompt = 'Trace the Daisy tether bubble across paradoxes and nodes.';
+  const agentResult = await agent.ask(prompt);
   assert.equal(agentResult.status, 'OK');
   assert.equal(agentResult.tether_context?.corpus.considered, 120);
   assert.equal(agentResult.tether_context?.brain.canonical_nodes, 54);
@@ -146,10 +150,23 @@ try {
   assert.equal(agentResult.tether_context?.execution.node_execution_performed, false);
   assert.equal(agentResult.tool_execution, 'NOT_PERFORMED');
   assert.equal(agentResult.learning_bubble_capture.status, 'PERSISTED_WITHHELD');
+  assert.equal(agentResult.learning_bubble_capture.action, 'CREATED');
+  assert.equal(agentResult.learning_bubble_capture.version, 1);
   assert.equal(agentResult.learning_bubble_capture.persisted, true);
   assert.equal(agentResult.learning_bubble_capture.trainingEligibility, 'INELIGIBLE');
   assert.equal(agentResult.learning_bubble_capture.nodeCount, 0);
   assert.equal('daisyReasoningStatus' in agentResult.learning_bubble_capture ? agentResult.learning_bubble_capture.daisyReasoningStatus : undefined, 'BLOCKED');
+
+  const unchangedResult = await agent.ask(prompt);
+  assert.equal(unchangedResult.learning_bubble_capture.action, 'UNCHANGED');
+  assert.equal(unchangedResult.learning_bubble_capture.version, 1);
+  assert.equal(unchangedResult.learning_bubble_capture.bubbleId, agentResult.learning_bubble_capture.bubbleId);
+
+  testInference.answer = 'A revised test-only local answer.';
+  const revisedResult = await agent.ask(prompt);
+  assert.equal(revisedResult.learning_bubble_capture.action, 'REVISED');
+  assert.equal(revisedResult.learning_bubble_capture.version, 2);
+  assert.equal(revisedResult.learning_bubble_capture.bubbleId, agentResult.learning_bubble_capture.bubbleId);
 
   const tenantDirectory = readdirSync(bubbleDirectory)[0];
   assert.ok(tenantDirectory);
@@ -159,13 +176,16 @@ try {
   assert.equal(bubble.verification, 'UNREVIEWED');
   assert.equal(bubble.license_status, 'UNKNOWN');
   assert.equal(bubble.training_eligibility, 'INELIGIBLE');
+  assert.equal(bubble.version, 2);
+  assert.equal(bubble.history.length, 1);
   assert.deepEqual(bubble.node_ids, []);
   const capturedContent = JSON.parse(bubble.content);
   assert.deepEqual(capturedContent.executedNodeIds, []);
   assert.equal(capturedContent.paradoxExecution.status, 'NOT_EXECUTED');
   assert.equal(capturedContent.sandboxVerification.accepted, false);
   assert.equal(capturedContent.daisyReasoning.status, 'BLOCKED');
-  console.log('Daisy OS tether-to-Learning-Bubble integration passed: persisted withheld candidate, zero executed nodes, training ineligible.');
+  assert.equal(capturedContent.solution.answer, 'A revised test-only local answer.');
+  console.log('Daisy OS tether-to-Learning-Bubble integration passed: idempotent capture, versioned revision, zero executed nodes, training ineligible.');
 } finally {
   if (previousBubbleDirectory === undefined) delete process.env.DAISY_LEARNING_BUBBLE_DIR;
   else process.env.DAISY_LEARNING_BUBBLE_DIR = previousBubbleDirectory;
