@@ -18,14 +18,22 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn11?.status, 'PROVIDER_REQUIRED',
     'the local pipeline must run and preserve its external-oracle boundary without making a third-party AI call');
   assert.equal(dn11?.evidence.external_provider_required, true);
+  assert.equal(dn11?.evidence.source_bound, true,
+    'the local source hash is bound; only the independent external oracle remains unavailable');
+  assert.equal(dn11?.evidence.proof_bundle_verified, false,
+    'a provider-required result is not a verified proof bundle');
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
   assert.equal(dn05?.status, 'PROVIDER_REQUIRED',
     'missing independent oracle trust must remain provider-required, never a false verification or generic failure');
   assert.equal(dn05?.evidence.proof_integrity_verified, false);
   assert.equal(dn05?.evidence.public_audit_token_present, false);
+  assert.equal(dn05?.evidence.external_provider_required, true,
+    'the source-bound partial proof must preserve the independent-oracle boundary');
   const dn29 = report.results.find((node) => node.node_id === 'DN-29');
   assert.equal(dn29?.status, 'PROVIDER_REQUIRED',
     'the dependent solution must remain provider-required until the independent oracle trust root exists');
+  assert.equal(dn29?.evidence.external_provider_required, true);
+  assert.equal(dn29?.evidence.proof_bundle_integrity_verified, false);
   const dn07 = report.results.find((node) => node.node_id === 'DN-07');
   assert.equal(dn07?.status, 'PROVIDER_REQUIRED',
     'local tamper detection must not be represented as cross-restart durability');
