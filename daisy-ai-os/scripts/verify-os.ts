@@ -83,6 +83,12 @@ try {
   const ask = await askResponse.json();
   assert.equal(ask.data.status, 'MODEL_UNAVAILABLE');
   assert.equal(ask.data.tool_execution, 'NOT_PERFORMED');
+  assert.equal(ask.data.tether_context.corpus.considered, 120);
+  assert.equal(ask.data.tether_context.brain.canonical_nodes, 54);
+  assert.equal(ask.data.tether_context.execution.node_execution_performed, false);
+  assert.equal(ask.data.tether_context.execution.status, 'NOT_EXECUTED_BY_TETHER_ROUTER');
+  assert.equal(ask.data.tether_context.proof_boundary.status, 'NOT_PERFORMED_BY_TETHER_ROUTER');
+  assert.equal(ask.data.learning_bubble_capture.status, 'NOT_PERSISTED');
 
   const headers = healthResponse.headers;
   assert.equal(headers.get('access-control-allow-origin'), null);
