@@ -31,7 +31,7 @@ try {
   assert.equal(result.learning_bubble_capture.persisted, true);
   assert.equal(result.learning_bubble_capture.trainingEligibility, 'INELIGIBLE');
   assert.equal(result.learning_bubble_capture.nodeCount, 0);
-  assert.equal(result.learning_bubble_capture.daisyReasoningStatus, 'BLOCKED');
+  assert.equal('daisyReasoningStatus' in result.learning_bubble_capture ? result.learning_bubble_capture.daisyReasoningStatus : undefined, 'BLOCKED');
 
   const tenantDirectory = readdirSync(bubbleDirectory)[0];
   assert.ok(tenantDirectory);
