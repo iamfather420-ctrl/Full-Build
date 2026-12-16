@@ -633,23 +633,23 @@ export const EnterpriseAuditRunner: React.FC = () => {
           {/* 32 Cases List */}
           <div className="space-y-2">
             {filteredDhContracts.map((c) => {
-              const runResult = dhReport?.results.find((r) => r.case_id === c.case_id);
-              const isExpanded = expandedDhCase === c.case_id;
+              const runResult = dhReport?.results.find((r) => r.case_id === c.canonical_case_id);
+              const isExpanded = expandedDhCase === c.catalog_record_id;
 
               return (
                 <div
-                  key={c.case_id}
+                  key={c.catalog_record_id}
                   className="rounded-xl bg-slate-900/60 border border-slate-800 overflow-hidden font-mono text-xs"
                 >
                   <div
-                    onClick={() => setExpandedDhCase(isExpanded ? null : c.case_id)}
+                    onClick={() => setExpandedDhCase(isExpanded ? null : c.catalog_record_id)}
                     className="p-3.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 cursor-pointer hover:bg-slate-800/40 transition"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="text-cyan-400 font-bold w-20">{c.case_id}</span>
+                      <span className="text-cyan-400 font-bold w-20">{c.canonical_case_id}</span>
                       <div>
                         <span className="text-white font-medium block">{c.name}</span>
-                        <span className="text-slate-500 text-[10px]">{c.domain}</span>
+                        <span className="text-slate-500 text-[10px]">{c.domain} · source {c.source_case_id} · {c.classification} · {c.formal_validation_status}</span>
                       </div>
                     </div>
 
