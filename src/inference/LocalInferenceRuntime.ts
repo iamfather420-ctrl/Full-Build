@@ -84,9 +84,9 @@ export function extractCompletion(stdout: string, prompt: string): string {
 
   // If a partial/wrapped prompt echo survived extraction, fail closed. A
   // response must not expose Daisy's foundational instruction or user prompt.
-  const normalizedPrompt = prompt.replace(/\s+/g, ' ').trim();
+  const flattenedPrompt = prompt.replace(/\s+/g, ' ').trim();
   const normalizedCompletion = completion.replace(/\s+/g, ' ').trim();
-  const promptFingerprint = normalizedPrompt.slice(0, Math.min(48, normalizedPrompt.length));
+  const promptFingerprint = flattenedPrompt.slice(0, Math.min(48, flattenedPrompt.length));
   if (promptFingerprint.length >= 48 &&
       normalizedCompletion.toLowerCase().includes(promptFingerprint.toLowerCase())) return '';
   if (/^(?:usage:|available commands|build:|model:|ftype:|modalities:)/i.test(completion)) return '';
