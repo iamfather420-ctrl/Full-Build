@@ -55,6 +55,7 @@ test("real Paradox Eater run is captured with paradox, node, and tether-event li
     assert.equal(result.paradoxCount, 1);
     assert.equal(result.nodeCount, 2);
     assert.equal(result.tetherEventCount, 2);
+    assert.ok(["BLOCKED", "VERIFICATION_PENDING"].includes(result.daisyReasoningStatus ?? ""));
 
     const bubbles = new FileLearningBubbleStore(path.join(root, tenantPartition)).list();
     assert.equal(bubbles.length, 1);
