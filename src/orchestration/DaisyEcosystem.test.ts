@@ -126,7 +126,8 @@ test('validated 120 tether bindings are persisted on the Learning Bubble without
   ]);
 
   const keys = ['DAISY_LEARNING_BUBBLE_MANIFEST', 'DAISY_SYNAPSE_MANIFEST', 'SOLVEX_SOURCE_COMMIT'];
-  const previous = new Map(keys.map((key) => [key, process.env[key]]));
+  const previous = new Map<string, string | undefined>();
+  for (const key of keys) previous.set(key, process.env[key]);
   process.env.DAISY_LEARNING_BUBBLE_MANIFEST = learningManifestPath;
   process.env.DAISY_SYNAPSE_MANIFEST = synapseManifestPath;
   process.env.SOLVEX_SOURCE_COMMIT = activeCommit;
