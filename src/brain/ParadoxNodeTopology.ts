@@ -23,7 +23,7 @@ import { Z3FormalProofEngine, type Z3ProofResult } from '../proofs/Z3FormalProof
  * replay a stored catalog assertion as the answer to a submitted problem,
  * and does not activate the brain.
  */
-export const TOPOLOGY_SCHEMA = 'daisy-problem-brain/v1';
+export const TOPOLOGY_SCHEMA = 'daisy-problem-brain/v1' as const;
 export const TOPOLOGY_SOURCE = 'src/brain/ParadoxNodeTopology.ts';
 const SOLVER_ENGINE = 'Microsoft Research Z3 WASM (z3-solver)';
 
