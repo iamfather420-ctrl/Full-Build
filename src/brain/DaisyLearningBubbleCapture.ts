@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { FileLearningBubbleStore } from "./FileLearningBubbleStore";
-import { LearningBubbleRegistry } from "./LearningBubbleRegistry";
+import { LearningBubbleRegistry, type LearningBubble, type LearningBubbleInput } from "./LearningBubbleRegistry";
 import { DaisyActivationGate } from "./DaisyActivationGate";
 import { DaisyReasoningKernel } from "./DaisyReasoningKernel";
 
@@ -42,6 +42,8 @@ export function captureLearningBubbleFromParadoxRun(input: {
   sandboxVerification: { accepted?: boolean };
 }, storageDirectory = process.env.DAISY_LEARNING_BUBBLE_DIR): {
   status: "PERSISTED_WITHHELD" | "BLOCKED";
+  action: "CREATED" | "REVISED" | "UNCHANGED" | "BLOCKED";
+  version: number | null;
   persisted: boolean;
   bubbleId: string | null;
   trainingEligibility: "INELIGIBLE";
@@ -55,7 +57,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
 } {
   if (!storageDirectory?.trim() || !path.isAbsolute(storageDirectory)) {
     return {
-      status: "BLOCKED", persisted: false, bubbleId: null, trainingEligibility: "INELIGIBLE",
+      status: "BLOCKED", action: "BLOCKED", version: null, persisted: false, bubbleId: null, trainingEligibility: "INELIGIBLE",
       paradoxCount: 0, nodeCount: 0, tetherEventCount: 0,
       reason: "DAISY_LEARNING_BUBBLE_DIR must be configured as an absolute persistent-storage path.",
     };
@@ -65,7 +67,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
       !/^[a-f0-9]{64}$/i.test(input.inputSha256) ||
       !/^[a-f0-9]{64}$/i.test(input.solutionSha256)) {
     return {
-      status: "BLOCKED", persisted: false, bubbleId: null, trainingEligibility: "INELIGIBLE",
+      status: "BLOCKED", action: "BLOCKED", version: null, persisted: false, bubbleId: null, trainingEligibility: "INELIGIBLE",
       paradoxCount: 0, nodeCount: 0, tetherEventCount: 0, reason: "Learning Bubble source identity or digest is invalid.",
     };
   }
@@ -150,7 +152,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
   try {
     const tenantDirectory = path.join(storageDirectory, tenantPartition);
     const registry = new LearningBubbleRegistry(new FileLearningBubbleStore(tenantDirectory));
-    const bubble = registry.create({
+    const bubbleInput: LearningBubbleInput = {
       content,
       source: {
         source_id: input.problemId,
@@ -174,9 +176,25 @@ export function captureLearningBubbleFromParadoxRun(input: {
         sandboxAccepted: input.sandboxVerification.accepted === true,
         evidenceSemantics: "REFERENCE_ONLY_NOT_PROOF",
       },
-    });
+    };
+    const existing = registry.list().find((candidate) => candidate.source.source_id === input.problemId);
+    let bubble: LearningBubble;
+    let action: "CREATED" | "REVISED" | "UNCHANGED";
+    if (!existing) {
+      bubble = registry.create(bubbleInput);
+      action = "CREATED";
+    } else if (existing.content_sha256 === contentSha256
+      && JSON.stringify(existing.evidence_refs) === JSON.stringify(evidenceRefs)) {
+      bubble = existing;
+      action = "UNCHANGED";
+    } else {
+      bubble = registry.revise(existing.bubble_id, bubbleInput);
+      action = "REVISED";
+    }
     return {
       status: "PERSISTED_WITHHELD",
+      action,
+      version: bubble.version,
       persisted: true,
       bubbleId: bubble.bubble_id,
       trainingEligibility: "INELIGIBLE",
@@ -189,7 +207,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
     };
   } catch (error) {
     return {
-      status: "BLOCKED", persisted: false, bubbleId: null, trainingEligibility: "INELIGIBLE",
+      status: "BLOCKED", action: "BLOCKED", version: null, persisted: false, bubbleId: null, trainingEligibility: "INELIGIBLE",
       paradoxCount: paradoxIds.length, nodeCount: executedNodeIds.length, activatedNodeCount: activatedNodeIds.length, tetherEventCount: tetherIds.length,
       daisyReasoningStatus: daisyReasoning.status,
       ...(daisyReasoning.reason ? { daisyReasoningReason: daisyReasoning.reason } : {}),
