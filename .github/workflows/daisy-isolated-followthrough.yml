@@ -3,7 +3,7 @@ name: Daisy Isolated Follow-through
 on:
   push:
     branches:
-      - daisy-isolated-tether-followthrough
+      - daisy-isolated-followthrough-verified
 
 permissions:
   contents: read
