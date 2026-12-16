@@ -157,10 +157,10 @@ try {
   assert.equal(bubble.license_status, 'UNKNOWN');
   assert.equal(bubble.training_eligibility, 'INELIGIBLE');
   assert.deepEqual(bubble.node_ids, []);
-  assert.equal(bubble.context.executionStatus, 'NOT_EXECUTED');
-  assert.equal(bubble.context.sandboxAccepted, false);
   const capturedContent = JSON.parse(bubble.content);
   assert.deepEqual(capturedContent.executedNodeIds, []);
+  assert.equal(capturedContent.paradoxExecution.status, 'NOT_EXECUTED');
+  assert.equal(capturedContent.sandboxVerification.accepted, false);
   assert.equal(capturedContent.daisyReasoning.status, 'BLOCKED');
   console.log('Daisy OS tether-to-Learning-Bubble integration passed: persisted withheld candidate, zero executed nodes, training ineligible.');
 } finally {
