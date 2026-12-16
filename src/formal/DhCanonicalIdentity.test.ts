@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  dhAlternateCatalogRecords,
-  dhAlternateCatalogSummary,
-  dhAlternateRecordByCanonicalId,
-  dhAlternateRecordBySourceId,
   dhIdentityById,
   dhIdentityConflicts,
   dhIdentityRecords,
