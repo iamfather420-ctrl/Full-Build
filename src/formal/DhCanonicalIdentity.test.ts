@@ -52,6 +52,8 @@ test('the second 32-row source catalog is preserved without reusing its legacy D
   assert.equal(dhAlternateRecordBySourceId('DH-P-015')?.name, 'Two Generals Problem');
   assert.equal(dhAlternateRecordByCanonicalId('DH-X-002')?.name, 'Two Generals Problem');
   assert.equal(dhAlternateRecordByCanonicalId('DH-X-002')?.admission_status, 'UNVALIDATED');
+  assert.equal(dhAlternateRecordByCanonicalId('DH-X-006')?.expected_result, 'sat');
+  assert.equal(dhAlternateRecordByCanonicalId('DH-X-006')?.scope, 'MODEL_VERIFIED_BOUNDED');
   assert.equal(dhAlternateRecordByCanonicalId('DH-P-005')?.name, 'Grelling-Nelson (Heterological Paradox)');
   assert.equal(dhAlternateRecordByCanonicalId('DH-P-029')?.name, "Zeno's Arrow Paradox");
   assert.equal(dhAlternateRecordByCanonicalId('DH-P-030')?.name, "Zeno's Dichotomy (Runner at the Track)");
