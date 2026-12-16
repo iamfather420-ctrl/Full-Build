@@ -1,6 +1,5 @@
 import { DH_BOOTSTRAP_PARADOXES } from '../paradoxes/DHBootstrapParadoxRegistry';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from './dhAuthoritativeFormalContracts';
-import { REAL_32_DH_FORMAL_REGISTRY, DHFormalContract } from '../data/dhParadoxFormalRegistry';
 
 /**
  * Canonical DH identity is anchored to the bootstrap registry and its matching
@@ -125,27 +124,3 @@ export function idsForFamily(family: 'curry' | 'grelling' | 'burali'): {
   };
 }
 
-/** Historical second catalog. Its source DH-P IDs are provenance only. */
-export function dhAlternateCatalogRecords(): DHFormalContract[] {
-  return [...REAL_32_DH_FORMAL_REGISTRY];
-}
-
-export function dhAlternateRecordByCanonicalId(canonicalCaseId: string): DHFormalContract | undefined {
-  return REAL_32_DH_FORMAL_REGISTRY.find((item) => item.canonical_case_id === canonicalCaseId);
-}
-
-export function dhAlternateRecordBySourceId(sourceCaseId: string): DHFormalContract | undefined {
-  return REAL_32_DH_FORMAL_REGISTRY.find((item) => item.source_case_id === sourceCaseId);
-}
-
-export function dhAlternateCatalogSummary(): DhAlternateCatalogSummary {
-  const records = dhAlternateCatalogRecords();
-  return {
-    total_records: records.length,
-    canonical_aliases: records.filter((item) => item.classification === 'CANONICAL_ALIAS').length,
-    additional_candidates: records.filter((item) => item.classification === 'ADDITIONAL_CANDIDATE').length,
-    theorem_or_conjecture_records: records.filter((item) => item.classification === 'THEOREM_OR_CONJECTURE').length,
-    unique_catalog_record_ids: new Set(records.map((item) => item.catalog_record_id)).size,
-    unique_source_case_ids: new Set(records.map((item) => item.source_case_id)).size,
-  };
-}
