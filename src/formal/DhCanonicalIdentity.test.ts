@@ -53,6 +53,8 @@ test('the second 32-row source catalog is preserved without reusing its legacy D
   assert.equal(dhAlternateRecordByCanonicalId('DH-X-002')?.name, 'Two Generals Problem');
   assert.equal(dhAlternateRecordByCanonicalId('DH-X-002')?.admission_status, 'UNVALIDATED');
   assert.equal(dhAlternateRecordByCanonicalId('DH-P-005')?.name, 'Grelling-Nelson (Heterological Paradox)');
+  assert.equal(dhAlternateRecordByCanonicalId('DH-P-029')?.name, "Zeno's Arrow Paradox");
+  assert.equal(dhAlternateRecordByCanonicalId('DH-P-030')?.name, "Zeno's Dichotomy (Runner at the Track)");
   assert.equal(dhAlternateRecordByCanonicalId('MATH-X-001')?.name, 'Pigeonhole Collision Theorem');
 
   const candidateIds = records.filter((item) => item.classification === 'ADDITIONAL_CANDIDATE').map((item) => item.canonical_case_id);
