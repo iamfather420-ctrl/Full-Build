@@ -64,7 +64,7 @@ export class UnifiedDaisyAIOS {
         required: 120,
         dfrl_required: 88,
         dh_required: 32,
-        activation_receipt_available: Boolean(record),
+        activation_receipt_available: record?.status === 'ACTIVE',
         status: record ? 'ATTESTED_BY_GATE_RECORD' : 'NOT_ATTESTED',
       },
       process_layer: {
