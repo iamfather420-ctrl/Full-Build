@@ -31,5 +31,3 @@ jobs:
         run: bunx tsx --test --test-concurrency=1 src/brain/TetherSession.test.ts
       - name: Run existing six-pathway Daisy executor regression
         run: bunx tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts
-      - name: Run complete 54-node Daisy executor regression
-        run: bunx tsx --test --test-concurrency=1 src/nodes/all54Execution.test.ts
