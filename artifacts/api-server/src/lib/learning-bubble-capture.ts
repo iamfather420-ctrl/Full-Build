@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { FileLearningBubbleStore } from "../../../../src/brain/FileLearningBubbleStore";
 import { LearningBubbleRegistry } from "../../../../src/brain/LearningBubbleRegistry";
+import { DaisyActivationGate } from "../../../../src/brain/DaisyActivationGate";
+import { DaisyReasoningKernel } from "../../../../src/brain/DaisyReasoningKernel";
 
 type RuntimeTetherEvent = { event_id: string; from: string; to: string; relation: string };
 type RuntimeNetwork = {
@@ -66,6 +68,43 @@ export function captureLearningBubbleFromParadoxRun(input: {
 
   const paradoxIds = [...new Set((input.tetherNetwork.paradox_activations ?? [])
     .filter((item) => item.status === "ACTIVATED").map((item) => item.id))].sort();
+  const daisyActivation = DaisyActivationGate.read();
+  let daisyReasoning: {
+    status: "BLOCKED" | "VERIFICATION_PENDING";
+    candidate: ReturnType<DaisyReasoningKernel["proposeCompositeCandidate"]> | null;
+    reason?: string;
+  };
+  if (!DaisyActivationGate.isActive()) {
+    daisyReasoning = {
+      status: "BLOCKED",
+      candidate: null,
+      reason: daisyActivation?.reason ?? "No fresh, source-matched, signed Daisy activation record is ACTIVE.",
+    };
+  } else {
+    try {
+      const candidate = new DaisyReasoningKernel().proposeCompositeCandidate(
+        input.problemId,
+        [
+          ...paradoxIds.map((id) => ({ id, kind: "PARADOX" as const, verified: false, provenance: "PROBLEM_CONDITIONED_PARADOX_EATER_ACTIVATION" })),
+          { id: `solution:${input.problemId}`, kind: "SOLUTION" as const, verified: false, provenance: input.solutionSha256 },
+          ...((input.tetherNetwork.tether_bubble?.events ?? []).map((event) => ({
+            id: event.event_id, kind: "TETHER" as const, verified: false, provenance: "RUNTIME_DERIVED_TETHER_BUBBLE_EVENT",
+          }))),
+        ],
+        (input.tetherNetwork.tether_bubble?.events ?? []).map((event) => ({
+          from: event.from, to: event.to, relation: event.relation,
+        })),
+        "Candidate composition from actual Paradox Eater activations, runtime Tether Bubble events, and the generated solution. Every component remains unverified and requires fresh independent verification.",
+      );
+      daisyReasoning = { status: "VERIFICATION_PENDING", candidate };
+    } catch (error) {
+      daisyReasoning = {
+        status: "BLOCKED",
+        candidate: null,
+        reason: error instanceof Error ? error.message : "Daisy reasoning candidate composition failed closed.",
+      };
+    }
+  }
   const nodeIds = [...new Set((input.tetherNetwork.node_activations ?? [])
     .map((item) => item.id).filter((id) => /^DN-\d{2}$/.test(id)))].sort();
   const events = [...(input.tetherNetwork.tether_bubble?.events ?? [])]
@@ -83,6 +122,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
     tetherTopology: input.tetherNetwork.tether_bubble?.topology ?? "UNSPECIFIED",
     tetherEvents: events,
     paradoxExecution: input.paradoxExecution,
+    daisyReasoning,
     solution: input.solution,
     solutionSha256: input.solutionSha256,
     sandboxVerification: input.sandboxVerification,
