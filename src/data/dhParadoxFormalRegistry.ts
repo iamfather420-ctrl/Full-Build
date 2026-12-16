@@ -3,7 +3,14 @@ import { computeSha256 } from '../database/DatabaseSchema';
 export type DHScope = 'MODEL_VERIFIED' | 'MODEL_VERIFIED_BOUNDED' | 'MODEL_VERIFIED_AXIOMATIC';
 
 export interface DHFormalContract {
+  /** Legacy source key; not globally unique across DH catalogs. */
   case_id: string;
+  catalog_record_id: string;
+  source_case_id: string;
+  canonical_case_id: string;
+  classification: 'CANONICAL_ALIAS' | 'ADDITIONAL_CANDIDATE' | 'THEOREM_OR_CONJECTURE';
+  admission_status: 'ALIAS_ONLY' | 'UNVALIDATED' | 'NON_PARADOX';
+  formal_validation_status: 'NOT_RUN';
   name: string;
   domain: string;
   statement: string;
@@ -487,6 +494,45 @@ const RAW_32_DH_CONTRACTS: RawDHContractDef[] = [
   }
 ];
 
+const ALTERNATE_DH_IDENTITY: Record<string, {
+  canonical_case_id: string;
+  classification: DHFormalContract['classification'];
+  admission_status: DHFormalContract['admission_status'];
+}> = {
+  'DH-P-001': { canonical_case_id: 'DH-P-001', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-002': { canonical_case_id: 'DH-P-002', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-003': { canonical_case_id: 'DH-P-003', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-004': { canonical_case_id: 'DH-P-004', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-005': { canonical_case_id: 'DH-P-006', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-006': { canonical_case_id: 'DH-P-009', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-007': { canonical_case_id: 'DH-P-010', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-008': { canonical_case_id: 'DH-P-007', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-009': { canonical_case_id: 'DH-P-005', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-010': { canonical_case_id: 'DH-X-001', classification: 'ADDITIONAL_CANDIDATE', admission_status: 'UNVALIDATED' },
+  'DH-P-011': { canonical_case_id: 'DH-P-029', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-012': { canonical_case_id: 'DH-P-030', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-013': { canonical_case_id: 'DH-P-012', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-014': { canonical_case_id: 'DH-P-011', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-015': { canonical_case_id: 'DH-X-002', classification: 'ADDITIONAL_CANDIDATE', admission_status: 'UNVALIDATED' },
+  'DH-P-016': { canonical_case_id: 'DH-X-003', classification: 'ADDITIONAL_CANDIDATE', admission_status: 'UNVALIDATED' },
+  'DH-P-017': { canonical_case_id: 'DH-P-022', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-018': { canonical_case_id: 'DH-P-013', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-019': { canonical_case_id: 'DH-P-019', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-020': { canonical_case_id: 'DH-P-020', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-021': { canonical_case_id: 'DH-P-017', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-022': { canonical_case_id: 'DH-X-004', classification: 'ADDITIONAL_CANDIDATE', admission_status: 'UNVALIDATED' },
+  'DH-P-023': { canonical_case_id: 'DH-X-005', classification: 'ADDITIONAL_CANDIDATE', admission_status: 'UNVALIDATED' },
+  'DH-P-024': { canonical_case_id: 'DH-P-031', classification: 'CANONICAL_ALIAS', admission_status: 'ALIAS_ONLY' },
+  'DH-P-025': { canonical_case_id: 'DH-X-006', classification: 'ADDITIONAL_CANDIDATE', admission_status: 'UNVALIDATED' },
+  'DH-P-026': { canonical_case_id: 'DH-X-007', classification: 'ADDITIONAL_CANDIDATE', admission_status: 'UNVALIDATED' },
+  'DH-P-027': { canonical_case_id: 'DH-X-008', classification: 'ADDITIONAL_CANDIDATE', admission_status: 'UNVALIDATED' },
+  'DH-P-028': { canonical_case_id: 'MATH-X-001', classification: 'THEOREM_OR_CONJECTURE', admission_status: 'NON_PARADOX' },
+  'DH-P-029': { canonical_case_id: 'MATH-X-002', classification: 'THEOREM_OR_CONJECTURE', admission_status: 'NON_PARADOX' },
+  'DH-P-030': { canonical_case_id: 'MATH-X-003', classification: 'THEOREM_OR_CONJECTURE', admission_status: 'NON_PARADOX' },
+  'DH-P-031': { canonical_case_id: 'MATH-X-004', classification: 'THEOREM_OR_CONJECTURE', admission_status: 'NON_PARADOX' },
+  'DH-P-032': { canonical_case_id: 'MATH-X-005', classification: 'THEOREM_OR_CONJECTURE', admission_status: 'NON_PARADOX' },
+};
+
 export const REAL_32_DH_FORMAL_REGISTRY: DHFormalContract[] = RAW_32_DH_CONTRACTS.map(def => {
   const serialized = JSON.stringify({
     case_id: def.case_id,
@@ -505,8 +551,16 @@ export const REAL_32_DH_FORMAL_REGISTRY: DHFormalContract[] = RAW_32_DH_CONTRACT
   const contractHash = computeSha256(serialized);
   const sourceHash = computeSha256(`${PARADOX_REGISTRY_SOURCE_REF}:${def.case_id}:${def.name}`);
 
+  const identity = ALTERNATE_DH_IDENTITY[def.case_id];
+  if (!identity) throw new Error(`Missing alternate DH identity metadata for ${def.case_id}.`);
   return {
     ...def,
+    catalog_record_id: `DH-ALT-${String(RAW_32_DH_CONTRACTS.indexOf(def) + 1).padStart(3, '0')}`,
+    source_case_id: def.case_id,
+    canonical_case_id: identity.canonical_case_id,
+    classification: identity.classification,
+    admission_status: identity.admission_status,
+    formal_validation_status: 'NOT_RUN',
     contract_hash: contractHash,
     source_hash: sourceHash
   };
