@@ -158,7 +158,7 @@ export class SystemTools {
             registered_count: nodes.length,
             live_probe_count: 0,
             status: 'REGISTERED_NOT_PROBED',
-            node_ids: nodes.map((node) => node.node_id),
+            node_ids: nodes.map((node) => node.id),
           },
           message: 'Node registry inspected. Registration does not establish process liveness.',
           evidence_label: 'UNVERIFIED',
