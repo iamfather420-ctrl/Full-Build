@@ -7,6 +7,9 @@ Paradox corpus: 88 DFRL + 32 DH = 120 required records; this package does not cl
 Inference: configured first-party local model only. Missing weights or local engine return MODEL_UNAVAILABLE; no hosted-provider fallback is implemented.
 Tools: read-only diagnostics only. Filesystem inspection is confined to the configured root.
 Process layer: logical in-memory handles only; this package does not claim to manage host processes.
+Tether reasoning: prompts are routed through the event-derived 120-case / 54-node Tether Bubble and supplied to local inference as UNVERIFIED context; the router does not execute nodes.
+Learning Bubble capture: successful local answers can be persisted as PERSISTED_WITHHELD candidates when DAISY_LEARNING_BUBBLE_DIR is an absolute storage path. Captures retain zero executed nodes, UNREVIEWED verification, UNKNOWN license, and INELIGIBLE training. The process cannot attest that the mounted path survives redeploys; durability remains NOT_ATTESTED.
+Tenant partition: DAISY_TENANT_ID, default local-daisy-os. API POST token: DAISY_OS_API_TOKEN. Remote binding requires DAISY_OS_ALLOW_REMOTE=true.
 Platform targets in types.ts are declarations, not build or certification evidence.
 
 This package is an application-level shell. It is not a bootable Linux, Windows, macOS, Android, or iOS kernel.
