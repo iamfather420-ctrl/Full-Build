@@ -20,6 +20,13 @@ export interface EcosystemStep {
 
 const ARCHITECTURE = { name: 'daisy-seed', family: 'mlp-classifier' as const, inputSize: 2, hiddenSizes: [8], outputSize: 1, seed: 42 };
 
+export function hasUsableLocalPlan(
+  generation: { status: string; text?: string },
+  runtimeReady: boolean,
+): boolean {
+  return runtimeReady && generation.status === 'OK' && Boolean(generation.text?.trim());
+}
+
 export async function runUnifiedScenario(objective: string, discovery?: { baseUrl: string; token: string; body: unknown }): Promise<{
   steps: EcosystemStep[];
   discovery: DiscoveryReview | null;
@@ -31,7 +38,7 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
   const runtime = new LocalInferenceRuntime();
   const beforeGeneration = await runtime.probe();
   const generation = await runtime.generate({ messages: [{ role: 'user', content: objective }] });
-  const generatedPlanReady = generation.status === 'OK' && Boolean(generation.text?.trim()) && runtime.isReady();
+  const generatedPlanReady = hasUsableLocalPlan(generation, runtime.isReady());
   steps.push({
     step: 'language-model-plan',
     status: generatedPlanReady ? 'COMPLETED' : 'BLOCKED',
