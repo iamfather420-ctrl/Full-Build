@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import threading
 import time
 import traceback
@@ -23,6 +24,37 @@ ROOT = Path(__file__).resolve().parent
 MODEL_ROOT = Path(os.environ.get("DAISY_V12_ROOT", ROOT / "models" / "v12"))
 CHECKPOINT = MODEL_ROOT / "checkpoint"
 DATA = Path(os.environ.get("DAISY_DATA_DIR", ROOT / "data"))
+BRAIN_TS = Path("/workspace/scripts/daisy_brain_topology.ts")
+TSX = Path("/workspace/node_modules/.bin/tsx")
+BRAIN_CACHE: dict | None = None
+
+
+def run_brain(args: list[str], timeout: int = 120) -> dict:
+    if not TSX.is_file() or not BRAIN_TS.is_file():
+        raise RuntimeError("The Daisy brain topology runner is not installed.")
+    env = os.environ.copy()
+    env["DAISY_BRAIN_BUBBLE_DIR"] = str(DATA / "brain-bubbles")
+    env["DAISY_BRAIN_EXECUTE"] = "1" if args and args[0] == "solve" else "0"
+    proc = subprocess.run(
+        [str(TSX), str(BRAIN_TS), *args],
+        cwd="/workspace",
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=env,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "brain command failed").strip()
+        raise RuntimeError(detail[-2000:])
+    return json.loads(proc.stdout)
+
+
+def brain_description() -> dict:
+    global BRAIN_CACHE
+    if BRAIN_CACHE is None:
+        BRAIN_CACHE = run_brain(["describe"], timeout=60)
+    return BRAIN_CACHE
 CONVERSATIONS = DATA / "conversations"
 STATIC = ROOT / "static"
 PORT = int(os.environ.get("PORT", "8080"))
@@ -433,6 +465,9 @@ class Handler(BaseHTTPRequestHandler):
                 status = 200 if body["ready"] or path == "/api/model" else 503
                 self._send(status, body, "application/json")
                 return
+            if path == "/api/brain":
+                self._send(200, brain_description(), "application/json")
+                return
             if path == "/api/conversations":
                 self._send(200, {"conversations": list_conversations()}, "application/json")
                 return
@@ -463,6 +498,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/api/brain/solve":
+            try:
+                payload = self._read_json()
+                problem = payload.get("problem")
+                if not isinstance(problem, str) or not problem.strip():
+                    self._send(400, {"error": "problem is required", "activation_authorized": False}, "application/json")
+                    return
+                self._send(200, run_brain(["solve", problem.strip()]), "application/json")
+            except ValueError as exc:
+                self._send(400, {"error": str(exc), "activation_authorized": False}, "application/json")
+            except Exception as exc:
+                self._send(500, {"error": str(exc), "activation_authorized": False}, "application/json")
+            return
         if parsed.path != "/api/chat":
             self._send(404, {"error": "not found"}, "application/json")
             return
