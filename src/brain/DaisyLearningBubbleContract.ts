@@ -21,7 +21,6 @@ export const TetherBindingSchema = z.object({
     'UNBOUND',
     'REFERENCE_TRAINER_ONLY',
     'HELD_OUT_EVAL_PENDING',
-    'VERIFIED_ARTIFACT',
   ]),
 }).strict();
 
