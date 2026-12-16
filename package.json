@@ -19,7 +19,6 @@
     "verify:enterprise": "tsx scripts/verify_enterprise.ts",
     "verify:dfrl": "tsx scripts/verify_dfrl.ts",
     "verify:dh-formal": "tsx scripts/verify_dh_formal.ts",
-    "verify:dh-alternate-catalog": "tsx scripts/verify_dh_alternate_catalog.ts",
     "test:dh-catalog-identity": "tsx --test --test-concurrency=1 src/formal/DhCanonicalIdentity.test.ts",
     "verify:sixth-pathway-independent": "tsx scripts/verify_sixth_pathway_independent.ts",
     "verify:120": "tsx scripts/verify_120_aggregation.ts",
