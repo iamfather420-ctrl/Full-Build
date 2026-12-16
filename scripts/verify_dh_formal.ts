@@ -67,7 +67,8 @@ async function main() {
   console.log('\nRunning Contract Hash Corruption Guard Test...');
   const testContract = AUTHORITATIVE_32_DH_CONTRACTS[0];
   const corruptedHash = '0000000000000000000000000000000000000000000000000000000000000000';
-  const computedHash = computeSha256(`${testContract.case_id}:${testContract.name}:${testContract.domain}:${testContract.formal_proposition}:${testContract.z3_smt_assertion}`);
+  const { contract_hash: _storedContractHash, ...contractPayload } = testContract;
+  const computedHash = computeSha256(JSON.stringify(contractPayload));
   const contractHashIntegrityPass = computedHash === testContract.contract_hash && corruptedHash !== testContract.contract_hash;
   console.log(`Contract Hash Guard:      ${contractHashIntegrityPass ? 'PASS' : 'FAIL'} (Detected: true)`);
 
