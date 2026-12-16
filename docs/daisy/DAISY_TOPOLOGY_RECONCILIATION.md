@@ -1,0 +1,51 @@
+# Daisy topology reconciliation
+
+## Canonical count separation
+
+The active Full-Build topology keeps three different quantities separate:
+
+- **54 functional nodes** — the execution and capability registry.
+- **120 paradox cases** — 88 DFRL cases plus 32 DH cases.
+- **Tether relationships** — runtime event relationships between paradox execution and node activation/execution. These are not defined as 120 fixed edges.
+
+A paradox count is not a node count, and neither count is a tether-edge count.
+
+## Legacy source material
+
+The archived Solvex-Daisy-Haminja-Kernel-Update snapshot contains an older Daisy dataset with:
+
+- a 59-entry BRAIN_PARADOXES collection;
+- 105 solution anchors;
+- a separate 54-node registry;
+- a SynapticBaseTab presentation that describes 88 paradox operators and 105 solution anchors;
+- a tethers.json file containing two tether records.
+
+These are historical data structures from that snapshot. They are not a replacement for the current 88 DFRL + 32 DH corpus, and they do not define a complete 120-edge synaptic graph.
+
+The archived Android TetherManager manages user-created tether bubbles and their persistence. The TetherBubbleNetworkGraph code is a UI visualization. Neither is a source-backed cognitive edge manifest.
+
+## Separate Daisy UI/OS repository
+
+Solvexb2b/Daisy-Himinja-AI-UI-OS contains its own 54-node registry and separate DFRL/DH paradox registries. The repository scan did not find the current Full-Build Tether Session, Learning Bubble capture, or event-derived execution relationship modules there.
+
+Treat that repository as a separate legacy Daisy UI/OS source. Do not silently copy its 59-paradox dataset into the current 120-case corpus or represent its UI graph as live cognitive execution.
+
+## 22-file overlay
+
+The existing docs/daisy/22-file-overlay-reconciliation-2026-11-25.md records the 22-file source overlay and its per-file provenance decisions. That overlay is application/runtime source material; it does not supply model weights, a training corpus, or a canonical 120-edge tether manifest.
+
+## Current implementation direction
+
+The current Full-Build follow-through work uses source-backed runtime events:
+
+1. A paradox execution is recorded with its source and execution evidence.
+2. Node activation and node execution remain distinct.
+3. Only actually executed node IDs are included in execution evidence.
+4. Learning Bubble captures remain UNREVIEWED, license state remains UNKNOWN, and training eligibility remains INELIGIBLE until separate review and authorization.
+5. The capture path does not grant node execution authority, automatic training, promotion, release, or marketplace admission.
+
+This event-derived model avoids inventing a static 120-edge graph and preserves the distinction between registered capability, observed activation, execution, evidence, and authorization.
+
+## Maintenance rule
+
+When reconciling future Daisy archives, preserve the original source counts and provenance. Do not rename a 59-paradox legacy dataset as the 120-case corpus, do not count 120 paradox cases as 120 nodes, and do not infer tether edges from UI layout or labels.
