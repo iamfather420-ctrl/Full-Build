@@ -140,6 +140,9 @@ try {
   assert.equal(agentResult.status, 'OK');
   assert.equal(agentResult.tether_context?.corpus.considered, 120);
   assert.equal(agentResult.tether_context?.brain.canonical_nodes, 54);
+  assert.ok((agentResult.tether_context?.activated_paradox_ids.length ?? 0) <= 24);
+  assert.ok((agentResult.tether_context?.brain.activated_node_ids.length ?? 0) <= 24);
+  assert.ok((agentResult.tether_context?.tether_bubble.events.length ?? 0) <= 48);
   assert.equal(agentResult.tether_context?.execution.node_execution_performed, false);
   assert.equal(agentResult.tool_execution, 'NOT_PERFORMED');
   assert.equal(agentResult.learning_bubble_capture.status, 'PERSISTED_WITHHELD');
