@@ -396,8 +396,14 @@ export class DHFormalVerifier {
       .join('|');
     const verificationRootSha256 = computeSha256(rootSeed);
 
+    const allReceiptsVerified = results.length === 32 && results.every((result) => result.verified);
     const overallStatus: 'VERIFIED' | 'FAILED' | 'PARTIAL' =
-      executed === 32 && expectedResultMatches === 32 && replayMatches === 32 && errorCount === 0
+      executed === 32
+        && expectedResultMatches === 32
+        && replayMatches === 32
+        && errorCount === 0
+        && allReceiptsVerified
+        && commitSha !== 'UNKNOWN'
         ? 'VERIFIED'
         : executed > 0 ? 'PARTIAL' : 'FAILED';
 
