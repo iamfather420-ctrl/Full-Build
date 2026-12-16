@@ -327,7 +327,7 @@
     fetch("/api/brain").then((response) => response.json()).then((body) => {
       if (!body.node_count) throw new Error(body.error || "Brain topology unavailable");
       const defined = (body.nodes || []).filter((node) => node.brain_definition).length;
-      brainSummary.textContent = `${body.paradox_count} paradoxes (${body.dfrl_count} DFRL + ${body.dh_count} DH) bound across ${defined} defined nodes. ${body.tether_count} source-backed tethers. Activation is not authorized.`;
+      brainSummary.textContent = `${body.paradox_count} paradoxes (${body.dfrl_count} DFRL + ${body.dh_count} DH) and ${defined} defined nodes. Activation is not authorized.`;
     }).catch((error) => {
       brainSummary.textContent = error.message || "Brain topology unavailable";
     });
@@ -347,7 +347,8 @@
         const ids = (body.activated || []).map((item) => `${item.id} → ${item.primary_node_id}`).join(", ") || "none";
         const execution = (body.node_execution || []).map((item) => `${item.node_id} ${item.status}`).join(", ") || "not run";
         const bubble = body.learning_bubble;
-        brainResult.textContent = `${body.status}. Activated: ${ids}. Node: ${execution}. Learning bubble ${bubble ? bubble.bubble_id + " " + bubble.training_eligibility + " (" + bubble.recursion + ")" : "none"}. ${body.note}`;
+        const solved = body.problem_solved ? "solved" : "not solved";
+        brainResult.textContent = `${body.status} (${solved}). Selected: ${ids}. Node receipt: ${execution}. Bubble ${bubble ? bubble.verification + " " + bubble.training_eligibility + " " + bubble.recursion : "none"}. ${body.solution || body.note}`;
       } catch (error) {
         brainResult.textContent = error.message || "Brain solve failed";
       }
