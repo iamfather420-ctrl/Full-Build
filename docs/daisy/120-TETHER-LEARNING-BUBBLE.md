@@ -34,7 +34,7 @@ The synapseManifestSha256 field must equal the SHA-256 digest of the exact UTF-8
 
 ## Verification boundaries
 
-The validator checks exactly 54 runtime nodes, 120 ordered tether records, the 88 DFRL + 32 DH partition against repository contract catalogs, one-to-one uniqueness and complete coverage of synapse and contract IDs, node membership, source-commit/hash pinning, WITHHELD_ONLY, and non-authorizing behavior.
+The validator checks exactly 54 runtime nodes, 120 ordered tether records, the 88 DFRL + 32 DH partition against repository contract catalogs, one-to-one uniqueness and complete coverage of synapse and contract IDs, node membership, source-commit/hash pinning, WITHHELD_ONLY, and non-authorizing behavior. When valid, DaisyEcosystem persists the validated contract IDs, referenced node IDs, and all 120 tether IDs onto the scenario Learning Bubble. The bubble remains UNREVIEWED and INELIGIBLE in the scenario; those references do not authorize training.
 
 The separate verification catalog has 67 definitions: 45 system gates, one closure gate, and 21 pipeline-stage gates. Its 67-entry catalog check proves catalog structure only; it is not evidence that all 67 gates executed or passed. Daisy activation currently has a separate 46-system-gate evidence contract. These counts must not be conflated.
 
