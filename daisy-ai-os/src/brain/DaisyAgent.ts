@@ -43,6 +43,8 @@ export interface DaisyTetherContext {
 
 type NotPersistedCapture = {
   status: 'NOT_PERSISTED';
+  action: 'NOT_ATTEMPTED';
+  version: null;
   persisted: false;
   bubbleId: null;
   trainingEligibility: 'INELIGIBLE';
@@ -139,6 +141,8 @@ export class DaisyAgent {
         tether_context: null,
         learning_bubble_capture: {
           status: 'NOT_PERSISTED',
+          action: 'NOT_ATTEMPTED',
+          version: null,
           persisted: false,
           bubbleId: null,
           trainingEligibility: 'INELIGIBLE',
@@ -272,6 +276,8 @@ export class DaisyAgent {
     } catch (error) {
       learningBubbleCapture = {
         status: 'BLOCKED',
+        action: 'BLOCKED',
+        version: null,
         persisted: false,
         bubbleId: null,
         trainingEligibility: 'INELIGIBLE',
