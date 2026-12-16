@@ -80,14 +80,15 @@ export class SystemTools {
           const target = realpathSync(path.resolve(root, requested));
           const insideRoot = target === root || target.startsWith(root + path.sep);
           if (!insideRoot) return this.blocked(tool, 'PATH_OUTSIDE_ROOT: filesystem inspection is confined to the configured Daisy OS root.', decision);
-          const entries = readdirSync(target, { withFileTypes: true }).slice(0, 100).map((entry) => ({
+          const allEntries = readdirSync(target, { withFileTypes: true });
+          const entries = allEntries.slice(0, 100).map((entry) => ({
             name: entry.name,
             kind: entry.isDirectory() ? 'directory' : entry.isSymbolicLink() ? 'symlink' : 'file',
           }));
           return {
             ok: true,
             tool,
-            result: { root_relative_path: path.relative(root, target) || '.', entries, truncated: entries.length === 100 },
+            result: { root_relative_path: path.relative(root, target) || '.', entries, truncated: allEntries.length > 100 },
             message: 'Read-only directory listing completed.',
             evidence_label: 'UNVERIFIED',
             side_effects: 'NONE',
