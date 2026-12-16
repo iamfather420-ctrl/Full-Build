@@ -843,6 +843,17 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     ? await verifySolutionOnly(universalSandboxPacket(problem, solution, universalEngine.decomposition.unknowns, universalEngine.decomposition.capabilitiesRequired))
     : sandboxSkipped("PARADOX_ENGINE_DID_NOT_EXECUTE");
   const remoteVerifier = await submitConfiguredVerifier(problem, { solution });
+  const learningBubbleCapture = captureLearningBubbleFromParadoxRun({
+    tenantId: universalEngine.tenantId,
+    problemId: universalEngine.problemId,
+    problem,
+    inputSha256: paradoxEater.receipt.inputSha256,
+    solution,
+    solutionSha256: universalEngine.jitArtifact.sha256,
+    tetherNetwork,
+    paradoxExecution,
+    sandboxVerification,
+  });
 
   res.setHeader("Cache-Control", "no-store");
   res.json({
@@ -880,6 +891,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
       persistence: universalEngine.persistence,
     },
     paradoxExecution,
+    learningBubbleCapture,
     tetherSynchronization,
     tetherNetwork,
     routingAssessment: heuristic,
