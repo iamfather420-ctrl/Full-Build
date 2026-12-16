@@ -13,7 +13,7 @@ type RuntimeNetwork = {
   paradox_activations?: Array<{ id: string; status: string }>;
   node_activations?: Array<{ id: string }>;
   tether_bubble?: { event_links?: number; topology?: string; events?: RuntimeTetherEvent[] };
-  hypothesis_analysis?: { conflictDetected?: boolean; hypotheses?: Array<{ id: string }> };
+  hypothesis_analysis?: { conflictDetected?: boolean; hypotheses?: Array<{ id: string }> } | null;
 };
 type ExecutionReceipt = {
   status: string;
