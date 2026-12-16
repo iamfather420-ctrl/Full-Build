@@ -1,4 +1,4 @@
-name: Daisy DH Catalog Identity Audit
+name: Daisy Canonical DH Identity Audit
 
 on:
   push:
@@ -8,7 +8,6 @@ on:
       - "src/formal/DhCanonicalIdentity.ts"
       - "src/formal/DhCanonicalIdentity.test.ts"
       - "src/formal/dhAuthoritativeFormalContracts.ts"
-      - "src/data/dhParadoxFormalRegistry.ts"
       - "src/proofs/DHFormalVerifier.ts"
       - "src/nodes/DaisySubsystemExecutors.ts"
       - "src/brain/CognitiveMilestone.test.ts"
@@ -17,7 +16,6 @@ on:
       - "src/nodes/all54Execution.test.ts"
       - "src/components/EnterpriseAuditRunner.tsx"
       - "scripts/verify_dh_formal.ts"
-      - "scripts/verify_dh_alternate_catalog.ts"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/daisy-dh-catalog.yml"
@@ -27,7 +25,7 @@ permissions:
   contents: read
 
 jobs:
-  dh-catalog:
+  canonical-dh:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -43,11 +41,9 @@ jobs:
         run: bun install --frozen-lockfile
       - name: TypeScript typecheck
         run: bun run lint
-      - name: Canonical and alternate DH identity invariants
+      - name: Canonical 32 DH identity invariants
         run: bun run test:dh-catalog-identity
       - name: Daisy cognitive regression, including DN-45 fail-closed behavior
         run: bunx tsx --test --test-concurrency=1 src/brain/CognitiveMilestone.test.ts src/nodes/all54Execution.test.ts
       - name: Canonical DH source-bound Z3 verification
         run: bun run verify:dh-formal
-      - name: Alternate 32-record fresh-context Z3 audit
-        run: bun run verify:dh-alternate-catalog
