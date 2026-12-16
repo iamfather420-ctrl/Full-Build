@@ -72,6 +72,14 @@ export class UnifiedDaisyAIOS {
         logical_handles: this.processes.list().length,
         host_processes_inspected: false,
       },
+      learning_bubble_store: {
+        configured: Boolean(process.env.DAISY_LEARNING_BUBBLE_DIR?.trim() && path.isAbsolute(process.env.DAISY_LEARNING_BUBBLE_DIR)),
+        status: process.env.DAISY_LEARNING_BUBBLE_DIR?.trim() && path.isAbsolute(process.env.DAISY_LEARNING_BUBBLE_DIR)
+          ? 'CONFIGURED_UNVERIFIED'
+          : 'NOT_CONFIGURED',
+        durability: 'NOT_ATTESTED',
+        path_exposed: false,
+      },
       inference: this.inference.publicStatus(),
     };
   }
