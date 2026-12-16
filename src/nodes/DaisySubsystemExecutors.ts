@@ -14,7 +14,7 @@ import { CrystalClearBox } from '../audit/CrystalClearBox';
 import { Z3FormalProofEngine } from '../proofs/Z3FormalProofEngine';
 import { DHFormalVerifier } from '../proofs/DHFormalVerifier';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
-import { dhIdentityById, dhAlternateRecordByCanonicalId } from '../formal/DhCanonicalIdentity';
+import { dhIdentityById } from '../formal/DhCanonicalIdentity';
 import { AuthService } from '../auth/AuthService';
 import { ReversibilityEngine } from '../database/ReversibilityEngine';
 import { ParadoxRegistry } from '../paradoxes/ParadoxRegistry';
@@ -1121,51 +1121,21 @@ export class DaisySubsystemExecutors {
       }
 
       // 45. DN-45: Two Generals Consensus Barrier Node
+      // The former Two Generals candidate was removed from the catalog.
+      // This node remains fail-closed until a validated contract exists inside the canonical 120.
       case 'DN-45': {
-        const contract = dhAlternateRecordByCanonicalId('DH-X-002');
-        if (!contract) {
-          return {
-            node_id: 'DN-45',
-            name: 'Two Generals Consensus Barrier Node',
-            category: 'LOGIC_SOLVER',
-            executed: true,
-            claim_scope: 'MODEL',
-            status: 'FAIL_CLOSED',
-            duration_ms: performance.now() - start,
-            evidence: { formal_model_executed: false, reason: 'The DH-X-002 Two Generals candidate is not in the alternate catalog.' }
-          };
-        }
-        const proof = await Z3FormalProofEngine.getInstance().executeSmtVerification(
-          contract.canonical_case_id,
-          contract.name,
-          contract.domain,
-          contract.formal_proposition,
-          contract.z3_smt_assertion,
-          contract.expected_result,
-          'Z3 checked the DH-X-002 candidate formula for diagnostic purposes only. This is not a validated impossibility proof or live network execution.'
-        );
         return {
           node_id: 'DN-45',
           name: 'Two Generals Consensus Barrier Node',
           category: 'LOGIC_SOLVER',
           executed: true,
           claim_scope: 'MODEL',
-          status: proof.proved && contract.admission_status !== 'UNVALIDATED' ? 'SUCCESS' : 'FAIL_CLOSED',
+          status: 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
-            paradox_id: contract.canonical_case_id,
-            legacy_source_case_id: contract.source_case_id,
-            catalog_record_id: contract.catalog_record_id,
-            contract_hash: contract.contract_hash,
-            expected_solver_result: contract.expected_result,
-            solver_result: proof.solver_result,
-            formal_model_executed: proof.proved,
-            semantic_validation_status: contract.formal_validation_status,
-            admission_status: contract.admission_status,
-            fail_closed_reason: contract.admission_status === 'UNVALIDATED'
-              ? 'The SMT assertion is solver-executable but has not been validated as a faithful formalization of the Two Generals impossibility result.'
-              : null,
-            distributed_network_executed: false
+            formal_model_executed: false,
+            admission_status: 'NOT_IN_CANONICAL_120',
+            reason: 'No validated Two Generals contract exists in the retained 88 DFRL + 32 DH corpus.'
           }
         };
       }
