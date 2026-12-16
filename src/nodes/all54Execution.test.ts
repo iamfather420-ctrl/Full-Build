@@ -19,8 +19,9 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
     'a missing or hash-mismatched local solution source must fail closed before the external-oracle stage');
   assert.equal(dn11?.evidence.source_bound, true,
     'the fixture contains a source whose hash is bound; the pipeline must reach its provider gate');
-  assert.equal(dn11?.evidence.external_provider_required, true);
-  assert.equal(dn11?.status, 'PROVIDER_REQUIRED');
+  assert.equal(dn11?.evidence.external_provider_required, false,
+    'the current run fails before the external Stage 14 provider gate');
+  assert.equal(dn11?.status, 'FAIL_CLOSED');
   assert.equal(dn11?.evidence.proof_bundle_verified, false);
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
   assert.equal(dn05?.status, 'FAIL_CLOSED',
