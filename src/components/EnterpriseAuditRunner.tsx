@@ -404,11 +404,11 @@ export const EnterpriseAuditRunner: React.FC = () => {
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80">
-                <span className="text-white font-bold block mb-1">32 DH Registry Records</span>
+                <span className="text-white font-bold block mb-1">54 Daisy Functional Nodes</span>
                 <p className="text-slate-400 text-[11px] leading-relaxed">
-                  Registered in <code className="text-emerald-300">ParadoxRegistry.ts</code>. Verified via canonical hashing, deduplication & metadata replay.
+                  Registered separately from the 120 paradox records. Node execution receipts are audited in the dedicated 54-node coverage run.
                 </p>
-                <div className="mt-2 text-[10px] text-emerald-400 font-semibold">→ Part of 286 Registry Items (Not a theorem execution)</div>
+                <div className="mt-2 text-[10px] text-emerald-400 font-semibold">→ 54 nodes; not additional paradox records</div>
               </div>
             </div>
           </div>
