@@ -14,7 +14,7 @@ import { CrystalClearBox } from '../audit/CrystalClearBox';
 import { Z3FormalProofEngine } from '../proofs/Z3FormalProofEngine';
 import { DHFormalVerifier } from '../proofs/DHFormalVerifier';
 import { AUTHORITATIVE_32_DH_CONTRACTS } from '../formal/dhAuthoritativeFormalContracts';
-import { dhIdentityById } from '../formal/DhCanonicalIdentity';
+import { dhIdentityById, dhAlternateRecordByCanonicalId } from '../formal/DhCanonicalIdentity';
 import { REAL_32_DH_FORMAL_REGISTRY } from '../data/dhParadoxFormalRegistry';
 import { AuthService } from '../auth/AuthService';
 import { ReversibilityEngine } from '../database/ReversibilityEngine';
@@ -544,7 +544,7 @@ export class DaisySubsystemExecutors {
           category: 'LOGIC_SOLVER',
           executed: true,
           claim_scope: 'MODEL',
-          status: proof.proved ? 'SUCCESS' : 'FAIL_CLOSED',
+          status: proof.proved && contract.admission_status !== 'UNVALIDATED' ? 'SUCCESS' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
             registry_entry: zeno?.code ?? null,
@@ -656,7 +656,7 @@ export class DaisySubsystemExecutors {
         const contract = AUTHORITATIVE_32_DH_CONTRACTS.find((item) => item.case_id === 'DH-P-009');
         if (!contract) throw new Error('Authoritative DH-P-009 Burali-Forti contract is unavailable.');
         const proof = await Z3FormalProofEngine.getInstance().executeSmtVerification(
-          contract.case_id,
+          contract.canonical_case_id,
           contract.name,
           contract.domain,
           contract.formal_proposition,
@@ -1123,7 +1123,7 @@ export class DaisySubsystemExecutors {
 
       // 45. DN-45: Two Generals Consensus Barrier Node
       case 'DN-45': {
-        const contract = REAL_32_DH_FORMAL_REGISTRY.find((item) => item.case_id === 'DH-P-015' && item.name === 'Two Generals Problem');
+        const contract = dhAlternateRecordByCanonicalId('DH-X-002');
         if (!contract) {
           return {
             node_id: 'DN-45',
@@ -1133,7 +1133,7 @@ export class DaisySubsystemExecutors {
             claim_scope: 'MODEL',
             status: 'FAIL_CLOSED',
             duration_ms: performance.now() - start,
-            evidence: { formal_model_executed: false, reason: 'The DH-P-015 Two Generals contract is not in the formal registry.' }
+            evidence: { formal_model_executed: false, reason: 'The DH-X-002 Two Generals candidate is not in the alternate catalog.' }
           };
         }
         const proof = await Z3FormalProofEngine.getInstance().executeSmtVerification(
@@ -1154,11 +1154,18 @@ export class DaisySubsystemExecutors {
           status: proof.proved ? 'SUCCESS' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
-            paradox_id: contract.case_id,
+            paradox_id: contract.canonical_case_id,
+            legacy_source_case_id: contract.source_case_id,
+            catalog_record_id: contract.catalog_record_id,
             contract_hash: contract.contract_hash,
             expected_solver_result: contract.expected_result,
             solver_result: proof.solver_result,
             formal_model_executed: proof.proved,
+            semantic_validation_status: contract.formal_validation_status,
+            admission_status: contract.admission_status,
+            fail_closed_reason: contract.admission_status === 'UNVALIDATED'
+              ? 'The SMT assertion is solver-executable but has not been validated as a faithful formalization of the Two Generals impossibility result.'
+              : null,
             distributed_network_executed: false
           }
         };
