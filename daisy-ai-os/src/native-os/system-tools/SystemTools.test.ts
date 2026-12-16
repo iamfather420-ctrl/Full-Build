@@ -50,6 +50,7 @@ test('node ping reports registry membership without claiming liveness', () => {
   assert.equal((result.result as { registered_count: number }).registered_count, 54);
   assert.equal((result.result as { live_probe_count: number }).live_probe_count, 0);
   assert.equal((result.result as { status: string }).status, 'REGISTERED_NOT_PROBED');
+  assert.ok((result.result as { node_ids: string[] }).node_ids.includes('DN-48'));
   assert.equal(result.evidence_label, 'UNVERIFIED');
   assert.equal(result.side_effects, 'NONE');
 });
