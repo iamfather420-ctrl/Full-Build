@@ -59,3 +59,5 @@ jobs:
         run: bunx tsx --test --test-concurrency=1 src/brain/CognitiveMilestone.test.ts src/nodes/all54Execution.test.ts
       - name: Canonical DH source-bound Z3 verification
         run: bun run verify:dh-formal
+      - name: Full authoritative 120-case regression (88 DFRL + 32 DH)
+        run: bun run verify:120
