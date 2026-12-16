@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { DaisyTetherGraph, type TetherManifest } from '../brain/DaisyBrainGraph.ts';
+import { DaisyTetherGraph, type TetherManifest } from '../brain/DaisyBrainGraph.ts';\nimport { validateLearningBubbleManifest } from '../brain/DaisyLearningBubbleContract.ts';
 import { FileLearningBubbleStore } from '../brain/FileLearningBubbleStore.ts';
 import { LearningBubbleRegistry } from '../brain/LearningBubbleRegistry.ts';
 import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngineClient.ts';
@@ -46,6 +46,47 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as TetherManifest;
     const graph = DaisyTetherGraph.validate(manifest);
     steps.push({ step: 'tether-graph', status: graph.valid ? 'COMPLETED' : 'BLOCKED', detail: graph.valid ? `Loaded ${graph.tether_count} source-backed tethers across ${graph.node_count} logical nodes.` : graph.errors.join(' ') });
+  }
+
+  const learningBubbleManifestPath = process.env.DAISY_LEARNING_BUBBLE_MANIFEST;
+  const synapseManifestPath = process.env.DAISY_SYNAPSE_MANIFEST;
+  const activeSourceCommitSha = (
+    process.env.SOLVEX_SOURCE_COMMIT ||
+    process.env.GITHUB_SHA ||
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    ''
+  ).trim();
+
+  if (!learningBubbleManifestPath || !synapseManifestPath || !activeSourceCommitSha) {
+    steps.push({
+      step: 'learning-bubble-120-tether-contract',
+      status: 'BLOCKED',
+      detail: 'Authoritative Learning Bubble manifest, synapse manifest, and active source commit are all required. No tether bindings were inferred or generated.',
+    });
+  } else {
+    try {
+      const [learningManifestRaw, synapseManifestRaw] = await Promise.all([
+        readFile(learningBubbleManifestPath, 'utf8'),
+        readFile(synapseManifestPath, 'utf8'),
+      ]);
+      const result = validateLearningBubbleManifest(
+        JSON.parse(learningManifestRaw),
+        { activeSourceCommitSha, synapseManifestRaw },
+      );
+      steps.push({
+        step: 'learning-bubble-120-tether-contract',
+        status: result.valid ? 'COMPLETED' : 'BLOCKED',
+        detail: result.valid
+          ? 'Validated 120 ordered tether-to-synapse-to-contract bindings against the live 54-node registry and active source commit. Evidence remains WITHHELD_ONLY; no execution or training authorization was granted.'
+          : result.errors.join(' '),
+      });
+    } catch (error) {
+      steps.push({
+        step: 'learning-bubble-120-tether-contract',
+        status: 'BLOCKED',
+        detail: `Learning Bubble contract could not be loaded or validated: ${error instanceof Error ? error.message : 'unknown error'}`,
+      });
+    }
   }
 
   const genesis = await new DaisySubsystemExecutors().executeNode('DN-01');
