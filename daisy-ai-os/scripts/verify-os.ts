@@ -1,7 +1,33 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createOsServer } from '../server.mjs';
+import { DaisyAgent } from '../src/brain/DaisyAgent.ts';
 import { LocalInferenceRuntime } from '../../src/inference/LocalInferenceRuntime.ts';
+import type { InferenceRequest, InferenceResult } from '../../src/inference/InferenceRuntime.ts';
+
+class TestInferenceRuntime extends LocalInferenceRuntime {
+  constructor() {
+    super({ modelPath: '', enginePath: '', modelId: 'daisy-os-test-model', modelVersion: 'test' });
+  }
+
+  override publicStatus() {
+    return { ...super.publicStatus(), ready: true, loadState: 'READY' as const };
+  }
+
+  override async generate(_request: InferenceRequest): Promise<InferenceResult> {
+    return {
+      status: 'OK',
+      text: 'A test-only local answer.',
+      runtimeId: 'daisy-os-test-runtime',
+      modelId: 'daisy-os-test-model',
+      modelVersion: 'test',
+      durationMs: 1,
+    };
+  }
+}
 
 const inference = new LocalInferenceRuntime({ modelPath: '', enginePath: '' });
 const { server } = createOsServer({
@@ -95,4 +121,47 @@ try {
   console.log('Daisy AI OS local shell verification passed: activation blocked, no fake node liveness, read-only tools, local inference fail-closed.');
 } finally {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve(undefined)));
+}
+
+
+const bubbleDirectory = mkdtempSync(path.join(tmpdir(), 'daisy-os-learning-bubbles-'));
+const previousBubbleDirectory = process.env.DAISY_LEARNING_BUBBLE_DIR;
+const previousTenantId = process.env.DAISY_TENANT_ID;
+try {
+  process.env.DAISY_LEARNING_BUBBLE_DIR = bubbleDirectory;
+  process.env.DAISY_TENANT_ID = 'local-daisy-os-test';
+  const agent = new DaisyAgent(new TestInferenceRuntime());
+  const agentResult = await agent.ask('Trace the Daisy tether bubble across paradoxes and nodes.');
+  assert.equal(agentResult.status, 'OK');
+  assert.equal(agentResult.tether_context?.corpus.considered, 120);
+  assert.equal(agentResult.tether_context?.brain.canonical_nodes, 54);
+  assert.equal(agentResult.tether_context?.execution.node_execution_performed, false);
+  assert.equal(agentResult.tool_execution, 'NOT_PERFORMED');
+  assert.equal(agentResult.learning_bubble_capture.status, 'PERSISTED_WITHHELD');
+  assert.equal(agentResult.learning_bubble_capture.persisted, true);
+  assert.equal(agentResult.learning_bubble_capture.trainingEligibility, 'INELIGIBLE');
+  assert.equal(agentResult.learning_bubble_capture.nodeCount, 0);
+  assert.equal(agentResult.learning_bubble_capture.daisyReasoningStatus, 'BLOCKED');
+
+  const tenantDirectory = readdirSync(bubbleDirectory)[0];
+  assert.ok(tenantDirectory);
+  const bubbleFiles = readdirSync(path.join(bubbleDirectory, tenantDirectory)).filter((name) => name.endsWith('.json'));
+  assert.equal(bubbleFiles.length, 1);
+  const bubble = JSON.parse(readFileSync(path.join(bubbleDirectory, tenantDirectory, bubbleFiles[0]), 'utf8'));
+  assert.equal(bubble.verification, 'UNREVIEWED');
+  assert.equal(bubble.license_status, 'UNKNOWN');
+  assert.equal(bubble.training_eligibility, 'INELIGIBLE');
+  assert.deepEqual(bubble.node_ids, []);
+  assert.equal(bubble.context.executionStatus, 'NOT_EXECUTED');
+  assert.equal(bubble.context.sandboxAccepted, false);
+  const capturedContent = JSON.parse(bubble.content);
+  assert.deepEqual(capturedContent.executedNodeIds, []);
+  assert.equal(capturedContent.daisyReasoning.status, 'BLOCKED');
+  console.log('Daisy OS tether-to-Learning-Bubble integration passed: persisted withheld candidate, zero executed nodes, training ineligible.');
+} finally {
+  if (previousBubbleDirectory === undefined) delete process.env.DAISY_LEARNING_BUBBLE_DIR;
+  else process.env.DAISY_LEARNING_BUBBLE_DIR = previousBubbleDirectory;
+  if (previousTenantId === undefined) delete process.env.DAISY_TENANT_ID;
+  else process.env.DAISY_TENANT_ID = previousTenantId;
+  rmSync(bubbleDirectory, { recursive: true, force: true });
 }
