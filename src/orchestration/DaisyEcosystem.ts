@@ -133,7 +133,7 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
   steps.push({
     step: 'learning-bubble',
     status: bubble.training_eligibility === 'INELIGIBLE' ? 'WITHHELD' : 'BLOCKED',
-    detail: `Bubble ${bubble.bubble_id} reloaded from disk as ${bubble.training_eligibility}. It was not sent to training.`,
+    detail: `Bubble ${bubble.bubble_id} reloaded from disk with ${bubble.tether_ids.length} validated tether references as ${bubble.training_eligibility}. It was not sent to training.`,
   });
 
   let discoveryReview: DiscoveryReview | null = null;
