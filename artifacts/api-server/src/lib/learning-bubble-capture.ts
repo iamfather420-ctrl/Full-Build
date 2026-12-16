@@ -17,6 +17,7 @@ type RuntimeNetwork = {
 };
 type ExecutionReceipt = {
   status: string;
+  executedNodeIds?: string[];
   tracks?: Array<{ paradoxCode: string; pathExecutionTrace?: Array<{ eventId: string; evidenceSha256: string; status: string }> }>;
 };
 
@@ -46,6 +47,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
   trainingEligibility: "INELIGIBLE";
   paradoxCount: number;
   nodeCount: number;
+  activatedNodeCount?: number;
   tetherEventCount: number;
   daisyReasoningStatus?: "BLOCKED" | "VERIFICATION_PENDING";
   daisyReasoningReason?: string;
@@ -107,8 +109,10 @@ export function captureLearningBubbleFromParadoxRun(input: {
       };
     }
   }
-  const nodeIds = [...new Set((input.tetherNetwork.node_activations ?? [])
+  const activatedNodeIds = [...new Set((input.tetherNetwork.node_activations ?? [])
     .map((item) => item.id).filter((id) => /^DN-\d{2}$/.test(id)))].sort();
+  const executedNodeIds = [...new Set((input.paradoxExecution.executedNodeIds ?? [])
+    .filter((id) => /^DN-\d{2}$/.test(id)))].sort();
   const events = [...(input.tetherNetwork.tether_bubble?.events ?? [])]
     .filter((event) => event.event_id && event.from && /^DN-\d{2}$/.test(event.to) && event.relation)
     .sort((a, b) => a.event_id.localeCompare(b.event_id));
@@ -120,7 +124,8 @@ export function captureLearningBubbleFromParadoxRun(input: {
     problem: { problemId: input.problemId, ...input.problem, inputSha256: input.inputSha256 },
     paradoxCorpus: input.tetherNetwork.corpus ?? null,
     activatedParadoxIds: paradoxIds,
-    activatedNodeIds: nodeIds,
+    activatedNodeIds,
+    executedNodeIds,
     tetherTopology: input.tetherNetwork.tether_bubble?.topology ?? "UNSPECIFIED",
     tetherEvents: events,
     paradoxExecution: input.paradoxExecution,
@@ -159,7 +164,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
       verification: "UNREVIEWED",
       license_status: "UNKNOWN",
       paradox_ids: paradoxIds,
-      node_ids: nodeIds,
+      node_ids: executedNodeIds,
       tether_ids: tetherIds,
       contradiction_refs: contradictionRefs,
       context: {
@@ -176,7 +181,8 @@ export function captureLearningBubbleFromParadoxRun(input: {
       bubbleId: bubble.bubble_id,
       trainingEligibility: "INELIGIBLE",
       paradoxCount: paradoxIds.length,
-      nodeCount: nodeIds.length,
+      nodeCount: executedNodeIds.length,
+      activatedNodeCount: activatedNodeIds.length,
       tetherEventCount: tetherIds.length,
       daisyReasoningStatus: daisyReasoning.status,
       ...(daisyReasoning.reason ? { daisyReasoningReason: daisyReasoning.reason } : {}),
@@ -184,7 +190,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
   } catch (error) {
     return {
       status: "BLOCKED", persisted: false, bubbleId: null, trainingEligibility: "INELIGIBLE",
-      paradoxCount: paradoxIds.length, nodeCount: nodeIds.length, tetherEventCount: tetherIds.length,
+      paradoxCount: paradoxIds.length, nodeCount: executedNodeIds.length, activatedNodeCount: activatedNodeIds.length, tetherEventCount: tetherIds.length,
       daisyReasoningStatus: daisyReasoning.status,
       ...(daisyReasoning.reason ? { daisyReasoningReason: daisyReasoning.reason } : {}),
       reason: error instanceof Error ? error.message : "Learning Bubble persistence failed.",
