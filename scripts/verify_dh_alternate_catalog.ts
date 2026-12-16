@@ -32,11 +32,15 @@ async function main() {
       primary_duration_ms: primary.duration_ms,
       replay_duration_ms: replay.duration_ms,
       sat_countermodel: primary.result === 'sat' ? primary.model ?? null : null,
+      sat_witness_captured: primary.result === 'sat' && typeof primary.model === 'string' && primary.model.length > 0,
       solver_error: primary.error ?? replay.error ?? null,
       semantic_fidelity: 'NOT_ESTABLISHED_BY_SOLVER_RESULT',
     });
   }
 
+  const condorcetWitness = results.find((r) => r.canonical_case_id === 'DH-X-006');
+  const condorcetWitnessVerified = condorcetWitness?.actual_result === 'sat'
+    && condorcetWitness?.sat_witness_captured === true;
   const expectedMatches = results.filter((r) => r.expected_match === true).length;
   const replayMatches = results.filter((r) => r.replay_match === true).length;
   const errors = results.filter((r) => r.actual_result === 'error' || r.actual_result === 'unknown').length;
@@ -55,6 +59,7 @@ async function main() {
     solver_execution_status: results.length === 32 && expectedMatches === 32 && replayMatches === 32 && errors === 0
       ? 'ALL_EXPECTED_SOLVER_RESULTS_MATCHED'
       : results.length > 0 ? 'PARTIAL_OR_FAILED' : 'FAILED',
+    condorcet_witness_status: condorcetWitnessVerified ? 'SAT_WITNESS_CAPTURED' : 'MISSING',
     semantic_fidelity_status: 'NOT_ESTABLISHED',
     candidates_admitted: 0,
     results,
@@ -68,7 +73,7 @@ async function main() {
     'utf8',
   );
   console.log(JSON.stringify(report, null, 2));
-  if (report.solver_execution_status !== 'ALL_EXPECTED_SOLVER_RESULTS_MATCHED') process.exitCode = 1;
+  if (report.solver_execution_status !== 'ALL_EXPECTED_SOLVER_RESULTS_MATCHED' || !condorcetWitnessVerified) process.exitCode = 1;
 }
 
 main().catch((error) => {
