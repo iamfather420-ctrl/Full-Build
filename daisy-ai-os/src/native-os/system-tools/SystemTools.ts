@@ -77,7 +77,10 @@ export class SystemTools {
         const requested = typeof args.path === 'string' ? args.path : '.';
         try {
           const root = realpathSync(this.root);
-          const target = realpathSync(path.resolve(root, requested));
+          const candidate = path.resolve(root, requested);
+          const lexicalInsideRoot = candidate === root || candidate.startsWith(root + path.sep);
+          if (!lexicalInsideRoot) return this.blocked(tool, 'PATH_OUTSIDE_ROOT: filesystem inspection is confined to the configured Daisy OS root.', decision);
+          const target = realpathSync(candidate);
           const insideRoot = target === root || target.startsWith(root + path.sep);
           if (!insideRoot) return this.blocked(tool, 'PATH_OUTSIDE_ROOT: filesystem inspection is confined to the configured Daisy OS root.', decision);
           const allEntries = readdirSync(target, { withFileTypes: true });
