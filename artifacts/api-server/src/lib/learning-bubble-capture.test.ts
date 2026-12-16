@@ -41,6 +41,7 @@ test("real Paradox Eater run is captured with paradox, node, and tether-event li
       },
       paradoxExecution: {
         status: "PARADOX_EXECUTION_COMPLETE",
+        executedNodeIds: ["DN-48"],
         tracks: [{
           paradoxCode: "DFRL-P-001",
           pathExecutionTrace: [{ eventId: "b".repeat(24), evidenceSha256: sha("execution"), status: "SUCCESS" }],
@@ -53,7 +54,8 @@ test("real Paradox Eater run is captured with paradox, node, and tether-event li
     assert.equal(result.persisted, true);
     assert.equal(result.trainingEligibility, "INELIGIBLE");
     assert.equal(result.paradoxCount, 1);
-    assert.equal(result.nodeCount, 2);
+    assert.equal(result.nodeCount, 1);
+    assert.equal(result.activatedNodeCount, 2);
     assert.equal(result.tetherEventCount, 2);
     assert.ok(["BLOCKED", "VERIFICATION_PENDING"].includes(result.daisyReasoningStatus ?? ""));
 
@@ -64,10 +66,12 @@ test("real Paradox Eater run is captured with paradox, node, and tether-event li
     assert.equal(bubble.license_status, "UNKNOWN");
     assert.equal(bubble.training_eligibility, "INELIGIBLE");
     assert.deepEqual(bubble.paradox_ids, ["DFRL-P-001"]);
-    assert.deepEqual(bubble.node_ids, ["DN-24", "DN-48"]);
+    assert.deepEqual(bubble.node_ids, ["DN-48"]);
     assert.deepEqual(bubble.tether_ids, ["a".repeat(24), "b".repeat(24)]);
     const captured = JSON.parse(bubble.content);
     assert.equal(captured.paradoxCorpus.considered, 120);
+    assert.deepEqual(captured.activatedNodeIds, ["DN-24", "DN-48"]);
+    assert.deepEqual(captured.executedNodeIds, ["DN-48"]);
     assert.equal(captured.solutionSha256, sha("solution"));
     assert.equal(captured.semantics, "CAPTURED_CANDIDATE_ONLY; ROUTING_AND_SANDBOX_RESULTS_ARE_NOT_INDEPENDENT_PROOF");
     assert.ok(["BLOCKED", "VERIFICATION_PENDING"].includes(captured.daisyReasoning.status));
