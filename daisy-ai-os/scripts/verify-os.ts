@@ -29,6 +29,8 @@ class TestInferenceRuntime extends LocalInferenceRuntime {
   }
 }
 
+const initialBubbleDirectory = process.env.DAISY_LEARNING_BUBBLE_DIR;
+process.env.DAISY_LEARNING_BUBBLE_DIR = '';
 const inference = new LocalInferenceRuntime({ modelPath: '', enginePath: '' });
 const { server } = createOsServer({
   apiToken: 'daisy-os-test-token',
@@ -60,6 +62,9 @@ try {
   assert.equal(status.data.paradox_corpus.required, 120);
   assert.equal(status.data.paradox_corpus.activation_receipt_available, false);
   assert.equal(status.data.inference.ready, false);
+  assert.equal(status.data.learning_bubble_store.configured, false);
+  assert.equal(status.data.learning_bubble_store.status, 'NOT_CONFIGURED');
+  assert.equal(status.data.learning_bubble_store.durability, 'NOT_ATTESTED');
 
   const unauthenticated = await fetch(base + '/api/os/tool', {
     method: 'POST',
@@ -165,3 +170,5 @@ try {
   else process.env.DAISY_TENANT_ID = previousTenantId;
   rmSync(bubbleDirectory, { recursive: true, force: true });
 }
+if (initialBubbleDirectory === undefined) delete process.env.DAISY_LEARNING_BUBBLE_DIR;
+else process.env.DAISY_LEARNING_BUBBLE_DIR = initialBubbleDirectory;
