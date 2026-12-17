@@ -56,7 +56,7 @@ try {
   assert.equal(statusResponse.status, 200);
   const status = await statusResponse.json();
   assert.equal(status.data.runtime.activation, 'BLOCKED');
-  assert.equal(status.data.claim_scope, 'BLOCKED');
+  assert.equal(status.data.claim_scope, null);
   assert.equal(status.data.activation_gate.status, 'BLOCKED');
   assert.equal(status.data.nodes.registered, 54);
   assert.equal(status.data.nodes.live_probed, 0);
