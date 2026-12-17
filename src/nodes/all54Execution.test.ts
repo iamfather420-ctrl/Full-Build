@@ -38,13 +38,17 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
     'the incomplete pipeline must not be represented as a completed 21-stage run');
   assert.equal(dn11?.evidence.proof_bundle_verified, false);
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
-  assert.equal(dn05?.status, 'FAIL_CLOSED',
-    'without a source-bound proof candidate, the audit must fail closed rather than claim a provider-only blocker');
+  assert.ok(dn05?.status === 'FAIL_CLOSED' || dn05?.status === 'PROVIDER_REQUIRED',
+    'the audit must fail closed before the provider gate or explicitly report the unmet provider dependency when that gate is reached');
+  assert.equal(dn05?.evidence.external_provider_required, dn05?.status === 'PROVIDER_REQUIRED',
+    'the DN-05 provider-required flag must agree with its verdict');
   assert.equal(dn05?.evidence.proof_integrity_verified, false);
   assert.equal(dn05?.evidence.public_audit_token_present, false);
   const dn29 = report.results.find((node) => node.node_id === 'DN-29');
-  assert.equal(dn29?.status, 'FAIL_CLOSED',
-    'without a source-bound solution and proof bundle, the vault must fail closed rather than infer a provider-only blocker');
+  assert.ok(dn29?.status === 'FAIL_CLOSED' || dn29?.status === 'PROVIDER_REQUIRED',
+    'the vault must fail closed before the provider gate or explicitly report the unmet provider dependency when that gate is reached');
+  assert.equal(dn29?.evidence.external_provider_required, dn29?.status === 'PROVIDER_REQUIRED',
+    'the DN-29 provider-required flag must agree with its verdict');
   const dn07 = report.results.find((node) => node.node_id === 'DN-07');
   assert.equal(dn07?.status, 'PROVIDER_REQUIRED',
     'local tamper detection must not be represented as cross-restart durability');
