@@ -17,12 +17,13 @@ on:
       - "register_database_url.sh"
       - "package.json"
       - "bun.lock"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: daisy-render-image-${{ github.event.pull_request.number }}
+  group: daisy-render-image-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,7 +44,6 @@ jobs:
         uses: docker/setup-buildx-action@v4
       - name: Build dedicated Full-Build Daisy image without publishing
         run: docker buildx build --load --file Dockerfile.render-daisy --tag solvex-daisy-render:pr-validation .
-
       - name: Run the pinned Daisy model through real first-party conversation scenarios
         shell: bash
         run: |
