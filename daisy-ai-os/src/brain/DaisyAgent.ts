@@ -163,11 +163,11 @@ export class DaisyAgent {
         model,
       };
     }
-    if (prompt.length > 4000) {
+    if (prompt.length > 8000) {
       return {
         status: 'MALFORMED_INPUT',
         code: 'PROMPT_TOO_LARGE',
-        error: 'Prompt exceeds the 4000-character limit.',
+        error: 'Prompt exceeds the 8000-character limit.',
         evidence_label: 'UNVERIFIED',
         tool_execution: 'NOT_PERFORMED',
         tether_context: null,
@@ -255,7 +255,7 @@ export class DaisyAgent {
         'For this conversational request, no paradox execution, node execution, customer-system mutation, JIT generation, sandbox verification, or release authorization occurred. Do not claim otherwise.',
         'When a customer explicitly asks to run a business problem, explain that the authenticated SOLVEX problem-run workflow must perform the canonical Paradox Eater, source-backed execution, solution generation, and independent Stage 6 checks. Ordinary explanation questions must never trigger that lifecycle.',
         JSON.stringify(tetherContext),
-      ].join('\\n\\n'),
+      ].join('\n\n'),
     });
     const result = await this.inference.generate({
       messages,
