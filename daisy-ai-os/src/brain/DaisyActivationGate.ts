@@ -1,44 +1,26 @@
-export type DaisyActivationStatus = 'INACTIVE' | 'ACTIVE' | 'BLOCKED';
+import {
+  DaisyActivationGate as AuthoritativeDaisyActivationGate,
+} from '../../../src/brain/DaisyActivationGate.ts';
 
-export interface DaisyActivationGateRecord {
-  schema_version: '1.0.0';
-  status: DaisyActivationStatus;
-  reason: string;
-  corpus: {
-    total_required: 120;
-    dfrl_required: 88;
-    dh_required: 32;
-    executed: number;
-    deterministic_replays: number;
-    unknown: number;
-    errors: number;
-  };
-  mandatory_gates: { total: number; passed: number; failed: number };
-  verification_root_sha256: string;
-  source_commit_sha: string;
-  generated_at: string;
-}
+export type {
+  DaisyActivationStatus,
+  DaisyActivationGateRecord,
+} from '../../../src/brain/DaisyActivationGate.ts';
 
 /**
- * No embedded/default activation is permitted.
- * The OS remains inactive until a future implementation loads and validates
- * a real, commit-bound verification record produced by the authoritative
- * verification pipeline.
+ * Daisy OS delegates activation to the authoritative commit-bound gate.
+ * This wrapper deliberately adds no weaker local activation path.
  */
 export class DaisyActivationGate {
-  public static read(): DaisyActivationGateRecord | null {
-    return null;
+  static read() {
+    return AuthoritativeDaisyActivationGate.read();
   }
 
-  public static assertActive(): DaisyActivationGateRecord {
-    const record = this.read();
-    if (!record || record.status !== 'ACTIVE') {
-      throw new Error('DAISY_BRAIN_FAIL_CLOSED: no verified activation record is available');
-    }
-    return record;
+  static assertActive() {
+    return AuthoritativeDaisyActivationGate.assertActive();
   }
 
-  public static isActive(): boolean {
-    return this.read()?.status === 'ACTIVE';
+  static isActive() {
+    return AuthoritativeDaisyActivationGate.isActive();
   }
 }
