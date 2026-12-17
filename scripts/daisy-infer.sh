@@ -42,4 +42,4 @@ if ! command -v "$LLAMA_CLI" >/dev/null 2>&1 && [[ ! -x "$LLAMA_CLI" ]]; then
   exit 2
 fi
 
-exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --no-display-prompt --simple-io
+exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --simple-io
