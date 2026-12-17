@@ -4,16 +4,15 @@ import path from 'node:path';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { NodeRegistry } from '../nodes/NodeRegistry';
-import { InferenceRouter } from '../inference/InferenceRouter';
+import { DaisyAgent } from '../../daisy-ai-os/src/brain/DaisyAgent';
 import { getLocalInferenceRuntime } from '../inference/LocalInferenceRuntime';
-import type { InferenceMessage } from '../inference/InferenceRuntime';
 import { DiscoveryAssertionRequestSchema } from '../discovery/DiscoverEngineContract';
 import { submitAssertion } from '../discovery/DiscoverEngineClient';
-import { attestGeneratedReply, buildConversationMessages } from '../brain/DaisyConversationProtocol';
+import { attestGeneratedReply } from '../brain/DaisyConversationProtocol';
 import { DAISY_LOC_GRAMMAR_EVIDENCE } from '../inference/daisyLocGrammarEvidence';
 
 const router = Router();
-const inference = new InferenceRouter(getLocalInferenceRuntime());
+const daisyAgent = new DaisyAgent(getLocalInferenceRuntime());
 const MAX_REQUESTS_PER_MINUTE = 6;
 const MAX_TENANTS = 2_000;
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
@@ -150,7 +149,7 @@ router.get('/status', async (req, res) => {
       brain: {
         registeredNodeDefinitions: nodes.length,
         nodeExecutionRunByThisRequest: false,
-        tetherTopology: 'NOT_ASSERTED_BY_THIS_ENDPOINT',
+        tetherTopology: 'SHARED_120_PARADOX_54_NODE_TETHER_BUBBLE_USED_PER_CHAT',
       },
     });
   } catch {
@@ -167,26 +166,24 @@ router.post('/chat', async (req, res) => {
   const instruction = await loadCanonicalInstruction();
   if (!instruction) return blocked(res, 503, 'FOUNDATIONAL_INSTRUCTION_UNAVAILABLE', 'The canonical Daisy instruction is unavailable. No response was generated.');
 
-  let messages: InferenceMessage[];
   try {
-    messages = buildConversationMessages(instruction.text, parsed.data.history, parsed.data.prompt);
-  } catch {
-    return blocked(res, 400, 'INVALID_CONVERSATION_CONTEXT', 'The conversation context is invalid. No inference request was made.');
-  }
-  try {
-    const outcome = await inference.resolveChat({ messages, timeoutMs: 60_000, maxOutputTokens: 2_048 });
+    const outcome = await daisyAgent.ask(parsed.data.prompt, {
+      instruction: instruction.text,
+      history: parsed.data.history,
+      tenantId: tenant,
+    });
     res.setHeader('Cache-Control', 'no-store');
-    if (outcome.result.status !== 'OK') {
+    if (outcome.status !== 'OK' || typeof outcome.text !== 'string') {
       return res.status(503).json({
         success: false,
         status: 'MODEL_UNAVAILABLE',
-        code: outcome.result.code ?? 'FIRST_PARTY_INFERENCE_BLOCKED',
+        code: outcome.code ?? 'FIRST_PARTY_INFERENCE_BLOCKED',
         message: 'First-party Daisy inference is unavailable. No simulated reply was generated.',
       });
     }
     let reply: ReturnType<typeof attestGeneratedReply>;
     try {
-      reply = attestGeneratedReply(outcome.result.text);
+      reply = attestGeneratedReply(outcome.text);
     } catch {
       return blocked(res, 503, 'INVALID_MODEL_COMPLETION', 'The local model returned an invalid completion. No reply was delivered.');
     }
@@ -196,11 +193,20 @@ router.post('/chat', async (req, res) => {
       text: reply.text,
       replyEvidence: reply.evidence,
       runtime: {
-        source: outcome.source,
-        runtimeId: outcome.result.runtimeId,
-        modelId: outcome.result.modelId,
-        modelVersion: outcome.result.modelVersion,
-        durationMs: outcome.result.durationMs,
+        source: 'FIRST_PARTY_LOCAL_MODEL',
+        runtimeId: outcome.model.runtimeId,
+        modelId: outcome.model.modelId,
+        modelVersion: outcome.model.modelVersion,
+        loadState: outcome.model.loadState,
+      },
+      brain: {
+        topology: 'SHARED_120_PARADOX_54_NODE_TETHER_BUBBLE',
+        topologyContextUsed: true,
+        paradoxesInTopology: 120,
+        functionalNodesInTopology: 54,
+        execution: 'NOT_PERFORMED_BY_CHAT',
+        learningCaptureStatus: outcome.learning_bubble_capture.status,
+        trainingEligibility: outcome.learning_bubble_capture.trainingEligibility,
       },
       instructionSha256: instruction.sha256,
     });

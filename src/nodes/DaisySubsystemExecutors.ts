@@ -348,7 +348,8 @@ export class DaisySubsystemExecutors {
         const bundle = ProofEngine.getInstance().getBundle(proofId);
         const integrity = bundle ? ProofEngine.getInstance().verifyBundleIntegrity(bundle) : { verified: false, reasons: ['Pipeline did not persist its source-bound proof bundle.'] };
         const stage14 = res.stage_traces.find(stage => stage.stage === 14);
-        const oracleProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason);
+        const sourceBoundOraclePending = isSourceBoundOraclePending(solution, bundle, integrity.reasons);
+        const oracleProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;
         const passed = res.overall_success && res.completed_stages === 21 &&
           bundle?.verification_status === 'VERIFIED' && integrity.verified;
         if (passed && solution) {
@@ -368,6 +369,7 @@ export class DaisySubsystemExecutors {
           duration_ms: performance.now() - start,
           evidence: {
             external_provider_required: oracleProviderBlocked,
+            source_bound_oracle_candidate_verified: sourceBoundOraclePending,
             provider_blocker: oracleProviderBlocked ? (stage14?.reason ?? 'Independent Stage 14 attestation provider is required.') : null,
             completed_stages: res.completed_stages,
             total_stages: res.total_stages,

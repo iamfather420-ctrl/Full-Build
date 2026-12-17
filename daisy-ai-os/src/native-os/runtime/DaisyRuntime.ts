@@ -1,6 +1,6 @@
 /**
- * AI-OS NATIVE BRANCH — Runtime
- * Boots Daisy core and binds CURRENT MAIN capabilities into the native process space.
+ * Daisy application-shell runtime.
+ * Booting the process is not proof of activation or production authority.
  */
 import type { PlatformTarget, RuntimeState, ClaimScope } from '../types.ts';
 
@@ -28,15 +28,20 @@ export class DaisyRuntime {
   }
 
   boot(): RuntimeState {
-    this.state.activation = 'ACTIVE';
     this.state.uptime_ms = Date.now() - this.startedAt;
     return this.snapshot();
   }
 
+  setActivation(status: RuntimeState['activation']): RuntimeState {
+    this.state.activation = status;
+    return this.snapshot();
+  }
+
   halt(reason = 'operator'): RuntimeState {
+    void reason;
     this.state.activation = 'BLOCKED';
     this.state.uptime_ms = Date.now() - this.startedAt;
-    return { ...this.snapshot(), environment: this.state.environment };
+    return this.snapshot();
   }
 
   snapshot(): RuntimeState {
@@ -44,7 +49,12 @@ export class DaisyRuntime {
     return { ...this.state };
   }
 
-  claimScope(): ClaimScope {
-    return this.state.environment === 'production' ? 'PRODUCTION_VERIFIED' : 'LOCAL_VERIFIED';
+  /**
+   * A blocked or inactive runtime has no claim scope. Returning null prevents
+   * operational state from being mislabeled as a verified capability.
+   */
+  claimScope(): ClaimScope | null {
+    if (this.state.activation !== 'ACTIVE') return null;
+    return this.state.environment === 'local' ? 'LOCAL_VERIFIED' : 'SANDBOX_VERIFIED';
   }
 }

@@ -8,12 +8,14 @@ MODEL=""
 PROMPT=""
 MAX_TOKENS=64
 TEMPERATURE=0
+SIMPLE_IO=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --model) MODEL="${2:-}"; shift 2 ;;
     --prompt) PROMPT="${2:-}"; shift 2 ;;
     --max-tokens) MAX_TOKENS="${2:-}"; shift 2 ;;
     --temperature) TEMPERATURE="${2:-}"; shift 2 ;;
+    --simple-io) SIMPLE_IO=1; shift ;;
     *) echo "BLOCKED: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -42,4 +44,7 @@ if ! command -v "$LLAMA_CLI" >/dev/null 2>&1 && [[ ! -x "$LLAMA_CLI" ]]; then
   exit 2
 fi
 
-exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --no-display-prompt --simple-io
+if [[ "$SIMPLE_IO" -eq 1 ]]; then
+  exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --simple-io
+fi
+exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE"
