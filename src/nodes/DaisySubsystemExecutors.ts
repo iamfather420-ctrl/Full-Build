@@ -29,7 +29,7 @@ import { runRangeProofSelfTest } from '../security/RangeProof';
 import { verifyCoqProof, verifyIsabelleProof, verifyLeanProof } from '../proofs/ExternalProver';
 import { IsolatedExecutionSandbox } from '../security/IsolatedExecutionSandbox';
 import { planGoal } from './goalPlanner';
-import { simulateChandyLamportSnapshot, simulateRaftConsensus, simulateEscrowQuorum, simulateTwoGeneralsImpossibility } from './distributedProtocolModels';
+import { simulateChandyLamportSnapshot, simulateRaftConsensus, simulateEscrowQuorum } from './distributedProtocolModels';
 
 export interface RawNodeExecutionResult {
   node_id: string;
@@ -1096,28 +1096,22 @@ export class DaisySubsystemExecutors {
       }
 
       // 45. DN-45: Two Generals Consensus Barrier Node
-      // Separate distributed-protocol impossibility model; not an entry in the canonical 120.
+      // A separate protocol model is not executable until its own reviewed contract exists.
+      // It is not one of the canonical 120 paradox records and cannot inherit their authority.
       case 'DN-45': {
-        const model = simulateTwoGeneralsImpossibility(12);
         return {
           node_id: 'DN-45',
           name: 'Two Generals Consensus Barrier Node',
           category: 'LOGIC_SOLVER',
-          executed: true,
+          executed: false,
           claim_scope: 'MODEL',
-          status: model.passed ? 'SUCCESS' : 'FAIL_CLOSED',
+          status: 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
-            formal_model_executed: true,
-            admission_status: 'SEPARATE_DISTRIBUTED_PROTOCOL_MODEL_NOT_IN_CANONICAL_120',
-            maximum_acknowledgements_checked: model.maximum_acknowledgements_checked,
-            finite_protocols_checked: model.finite_protocols_checked,
-            final_message_loss_witnesses: model.final_message_loss_witnesses,
-            indistinguishable_sender_histories_verified: model.indistinguishable_sender_histories_verified,
-            inductive_final_message_argument_verified: model.inductive_final_message_argument_verified,
-            no_finite_acknowledgement_guarantees_common_knowledge: model.no_finite_acknowledgement_guarantees_common_knowledge,
-            canonical_120_mutated: false,
-            model_scope: 'BOUNDED_EXECUTABLE_WITNESSES_WITH_INDUCTIVE_FINAL_MESSAGE_ARGUMENT'
+            formal_model_executed: false,
+            admission_status: 'NOT_IN_CANONICAL_120',
+            reason: 'No validated Two Generals contract is registered for DN-45 execution.',
+            canonical_120_mutated: false
           }
         };
       }
