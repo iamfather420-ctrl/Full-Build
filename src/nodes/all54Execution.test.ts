@@ -47,12 +47,19 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn29.evidence.proof_bundle_integrity_verified, false);
   const dn30 = report.results.find((node) => node.node_id === 'DN-30');
   assert.equal(dn30?.status, 'PROVIDER_REQUIRED');
+  assert.equal(dn30?.claim_scope, 'SANDBOX');
+  assert.equal(dn30?.evidence.external_provider_required, true);
+  assert.equal(dn30?.evidence.independent_oracle_attestation_verified, false);
   assert.equal(dn30?.evidence.third_party_evaluator_invoked, false);
   assert.equal(dn30?.evidence.production_activation_authorized, false);
 
   const dn45 = report.results.find((node) => node.node_id === 'DN-45');
   assert.equal(dn45?.status, 'PROVIDER_REQUIRED');
+  assert.equal(dn45?.claim_scope, 'SANDBOX');
   assert.equal(dn45?.executed, true, 'the contract-admission guard executes');
+  assert.equal(dn45?.evidence.provider_required, true);
+  assert.equal(dn45?.evidence.external_provider_required, true);
+  assert.equal(dn45?.evidence.execution_kind, 'CONTRACT_ADMISSION_GUARD');
   assert.equal(dn45?.evidence.formal_model_executed, false);
   assert.equal(dn45?.evidence.canonical_120_mutated, false);
   assert.equal(dn45?.evidence.production_activation_authorized, false);
