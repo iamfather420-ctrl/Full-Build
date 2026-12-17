@@ -52,4 +52,4 @@ ARGS=(-m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --no-displ
 if [[ -n "$SYSTEM_PROMPT_FILE" ]]; then
   ARGS+=(--system-prompt-file "$SYSTEM_PROMPT_FILE")
 fi
-exec "$LLAMA_CLI" "\${ARGS[@]}"
+exec "$LLAMA_CLI" "${ARGS[@]}"
