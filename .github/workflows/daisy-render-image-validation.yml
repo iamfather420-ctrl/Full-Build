@@ -17,6 +17,13 @@ on:
       - "register_database_url.sh"
       - "package.json"
       - "bun.lock"
+      - "daisy-ai-os/**"
+      - "src/brain/DaisyActivationGate.ts"
+      - "src/brain/DaisyLearningBubbleCapture.ts"
+      - "src/brain/DaisyReasoningKernel.ts"
+      - "src/brain/FileLearningBubbleStore.ts"
+      - "src/brain/LearningBubbleRegistry.ts"
+      - "artifacts/api-server/src/lib/tether-network.ts"
 
 permissions:
   contents: read
@@ -75,3 +82,4 @@ jobs:
           fi
           docker exec "$container" test -x /usr/local/bin/llama-cli
           docker exec "$container" bun scripts/verify_daisy_conversation.ts
+          docker exec "$container" bun daisy-ai-os/scripts/verify-os-model.ts
