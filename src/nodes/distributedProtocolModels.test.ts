@@ -32,7 +32,7 @@ test('escrow model enforces a two-of-three signature quorum and rejects replay',
   assert.equal(result.contract_deployed, false);
 });
 
-test('Two Generals final-message-loss model rejects every finite acknowledgement bound without altering the paradox catalog', async () => {
+test('Two Generals model exhibits a final-message-loss witness for every finite acknowledgement bound', async () => {
   const { simulateTwoGeneralsImpossibility } = await import('./distributedProtocolModels');
   const result = simulateTwoGeneralsImpossibility(16);
   assert.equal(result.passed, true);

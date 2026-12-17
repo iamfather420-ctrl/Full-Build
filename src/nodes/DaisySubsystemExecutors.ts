@@ -29,7 +29,7 @@ import { runRangeProofSelfTest } from '../security/RangeProof';
 import { verifyCoqProof, verifyIsabelleProof, verifyLeanProof } from '../proofs/ExternalProver';
 import { IsolatedExecutionSandbox } from '../security/IsolatedExecutionSandbox';
 import { planGoal } from './goalPlanner';
-import { simulateChandyLamportSnapshot, simulateTwoGeneralsImpossibility, simulateRaftConsensus, simulateEscrowQuorum } from './distributedProtocolModels';
+import { simulateChandyLamportSnapshot, simulateRaftConsensus, simulateEscrowQuorum, simulateTwoGeneralsImpossibility } from './distributedProtocolModels';
 
 export interface RawNodeExecutionResult {
   node_id: string;
@@ -785,10 +785,9 @@ export class DaisySubsystemExecutors {
 
       // 30. DN-30: Independent Oracle Attestor
       case 'DN-30': {
-        // The currently deployed Stage 14 path uses a third-party OpenAI evaluator.
-        // This project policy requires a first-party/local independent verifier and
-        // separately governed trust root. Do not call the external evaluator or
-        // convert an unavailable trust provider into a fabricated attestation.
+        // The available Stage 14 route uses a third-party OpenAI evaluator.
+        // First-party/local independent verification and a separately governed
+        // trust root are required by policy; never call the external evaluator.
         return {
           node_id: 'DN-30',
           name: 'Independent Oracle Attestor',
@@ -1097,8 +1096,7 @@ export class DaisySubsystemExecutors {
       }
 
       // 45. DN-45: Two Generals Consensus Barrier Node
-      // This is a separate distributed-protocol impossibility model, not an
-      // additional entry in the canonical 120-paradox catalog.
+      // Separate distributed-protocol impossibility model; not an entry in the canonical 120.
       case 'DN-45': {
         const model = simulateTwoGeneralsImpossibility(12);
         return {

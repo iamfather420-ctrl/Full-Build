@@ -3,6 +3,29 @@ import type { InferenceMessage } from '../inference/InferenceRuntime';
 
 export const DAISY_CONVERSATION_PROTOCOL = 'daisy-conversation/v1';
 
+const INTERNAL_OUTPUT_PATTERNS = [
+  /(?:^|\n)\s*\/(?:regen|clear|read|glob|exit|help)\b/im,
+  /(?:^|\n)\s*available commands:?/im,
+  /(?:^|\n)\s*(?:User|Assistant):/im,
+  /using custom system prompt/i,
+  /foundational system instruction/i,
+  /#\s*SOLVEX\s*\+\s*DAISY\s+HAMINJA/i,
+  /you are Daisy Haminja, the unified intelligence and operating-system layer of SOLVEX/i,
+  /\bI(?:['’]m| am) not a lawyer\b[\s\S]{0,80}\bbut\b[\s\S]{0,40}\bI(?:['’]m| am) a lawyer\b/i,
+] as const;
+
+function rejectLowQualityLoop(text: string): void {
+  const sentences = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [])
+    .map((sentence) => sentence.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim())
+    .filter((sentence) => sentence.length >= 18);
+  const counts = new Map<string, number>();
+  for (const sentence of sentences) {
+    const count = (counts.get(sentence) ?? 0) + 1;
+    counts.set(sentence, count);
+    if (count >= 3) throw new Error('MODEL_REPLY_REPETITIVE_LOOP');
+  }
+}
+
 export interface ConversationTurn {
   role: 'user' | 'assistant';
   content: string;
@@ -53,6 +76,10 @@ export function attestGeneratedReply(value: unknown): { text: string; evidence: 
   if (!text || text.length > 32_000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
     throw new Error('MODEL_REPLY_INVALID');
   }
+  if (INTERNAL_OUTPUT_PATTERNS.some((pattern) => pattern.test(text))) {
+    throw new Error('MODEL_REPLY_CONTAINS_INTERNAL_PROMPT_OR_CLI_OUTPUT');
+  }
+  rejectLowQualityLoop(text);
   const sentenceCount = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [])
     .map((sentence) => sentence.trim())
     .filter(Boolean).length;

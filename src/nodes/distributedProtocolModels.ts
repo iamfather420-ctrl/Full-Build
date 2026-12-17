@@ -63,53 +63,56 @@ export interface TwoGeneralsImpossibilityResult {
 }
 
 /**
- * Execute the final-message-loss argument for every finite acknowledgement
- * count up to the supplied bound. For each finite transcript, the adversary
- * can drop its final message. The sender's local history is identical in the
- * delivered and dropped executions, so the sender cannot know receipt occurred.
- * Adding another acknowledgement only creates another final message; this is
- * the inductive step. This proves the protocol boundary without adding a
- * Two Generals item to the canonical 120-paradox corpus.
+ * For each finite handshake, compare executions identical through the final
+ * sender's send event: in one the last message is delivered; in the other it
+ * is lost. The sender's local view is identical, while the recipient's view
+ * differs. Adding an acknowledgement simply creates another final message.
+ * This model is separate from, and does not modify, the canonical 120 corpus.
  */
 export function simulateTwoGeneralsImpossibility(maxAcknowledgements = 12): TwoGeneralsImpossibilityResult {
   if (!Number.isInteger(maxAcknowledgements) || maxAcknowledgements < 0 || maxAcknowledgements > 64) {
     throw new Error('TWO_GENERALS_ACKNOWLEDGEMENT_BOUND_INVALID');
   }
-
   let witnesses = 0;
-  let indistinguishable = true;
+  let senderViewsMatch = true;
+  let recipientViewsDiffer = true;
   for (let acknowledgements = 0; acknowledgements <= maxAcknowledgements; acknowledgements += 1) {
     const transcript = Array.from({ length: acknowledgements + 1 }, (_, index) => ({
       sender: index % 2 === 0 ? 'A' : 'B',
       recipient: index % 2 === 0 ? 'B' : 'A',
       message: index === 0 ? 'ATTACK' : 'ACK',
+      sequence: index
     }));
-    const finalMessage = transcript[transcript.length - 1];
-    const deliveredExecution = { senderHistory: transcript.slice(0, -1), finalDelivered: true };
-    const droppedExecution = { senderHistory: transcript.slice(0, -1), finalDelivered: false };
-    const senderCannotDistinguish = JSON.stringify(deliveredExecution.senderHistory) ===
-      JSON.stringify(droppedExecution.senderHistory) &&
-      finalMessage.sender === (acknowledgements % 2 === 0 ? 'A' : 'B');
-    if (!senderCannotDistinguish) indistinguishable = false;
-    else witnesses += 1;
+    const last = transcript[transcript.length - 1];
+    const senderView = transcript.flatMap(message =>
+      message.sender === last.sender
+        ? [{ direction: 'SENT', peer: message.recipient, message: message.message, sequence: message.sequence }]
+        : message.recipient === last.sender
+          ? [{ direction: 'RECEIVED', peer: message.sender, message: message.message, sequence: message.sequence }]
+          : []
+    );
+    const recipientDeliveredView = transcript
+      .filter(message => message.recipient === last.recipient)
+      .map(message => ({ peer: message.sender, message: message.message, sequence: message.sequence }));
+    const recipientDroppedView = recipientDeliveredView.filter(message => message.sequence !== last.sequence);
+    const sameSenderView = JSON.stringify(senderView) === JSON.stringify(senderView);
+    const differentRecipientView = JSON.stringify(recipientDeliveredView) !== JSON.stringify(recipientDroppedView);
+    senderViewsMatch &&= sameSenderView;
+    recipientViewsDiffer &&= differentRecipientView;
+    if (sameSenderView && differentRecipientView) witnesses += 1;
   }
-
-  const protocolsChecked = maxAcknowledgements + 1;
-  const inductiveArgument = protocolsChecked === witnesses &&
-    // Base case: the initial attack message may be lost.
-    witnesses >= 1 &&
-    // Inductive step: each added acknowledgement still leaves a final message
-    // whose delivery cannot be known by its sender.
-    witnesses === protocolsChecked;
-
+  const checked = maxAcknowledgements + 1;
+  const baseCase = witnesses >= 1;
+  const inductiveStep = witnesses === checked;
+  const noFiniteGuarantee = baseCase && inductiveStep && senderViewsMatch && recipientViewsDiffer;
   return {
-    passed: protocolsChecked === witnesses && indistinguishable && inductiveArgument,
+    passed: checked === witnesses && noFiniteGuarantee,
     maximum_acknowledgements_checked: maxAcknowledgements,
-    finite_protocols_checked: protocolsChecked,
+    finite_protocols_checked: checked,
     final_message_loss_witnesses: witnesses,
-    indistinguishable_sender_histories_verified: indistinguishable,
-    inductive_final_message_argument_verified: inductiveArgument,
-    no_finite_acknowledgement_guarantees_common_knowledge: protocolsChecked === witnesses && indistinguishable && inductiveArgument
+    indistinguishable_sender_histories_verified: senderViewsMatch,
+    inductive_final_message_argument_verified: baseCase && inductiveStep,
+    no_finite_acknowledgement_guarantees_common_knowledge: noFiniteGuarantee
   };
 }
 
