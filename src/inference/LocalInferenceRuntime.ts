@@ -147,7 +147,7 @@ function validateRequest(request: InferenceRequest): string | null {
  * Requires:
  * - DAISY_MODEL_PATH: path to model weights (e.g. GGUF)
  * - DAISY_INFERENCE_ENGINE: path to a local CLI engine (e.g. llama-cli) that accepts
- *   --model, --prompt, --no-display-prompt, --simple-io, and prints completion text to stdout
+ *   --model, --prompt, --simple-io, and prints completion text to stdout
  * - optional DAISY_MODEL_ID / DAISY_MODEL_VERSION for evidence labels
  *
  * Without both model and engine present and readable, every generate() call returns
@@ -347,7 +347,7 @@ export class LocalInferenceRuntime implements InferenceRuntime {
       const model = path.resolve(this.modelPath!);
       // Generic CLI contract: engine --model <path> --prompt <text>
       // Operators may wrap llama.cpp / similar behind a thin adapter script.
-      const child = spawn(engine, ['--model', model, '--prompt', prompt, '--max-tokens', String(maxOutputTokens), '--temperature', String(temperature), '--no-display-prompt', '--simple-io'], {
+      const child = spawn(engine, ['--model', model, '--prompt', prompt, '--max-tokens', String(maxOutputTokens), '--temperature', String(temperature), '--simple-io'], {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: createInferenceChildEnvironment(),
       });
