@@ -11,6 +11,7 @@ import { DiscoveryAssertionRequestSchema } from '../discovery/DiscoverEngineCont
 import { submitAssertion } from '../discovery/DiscoverEngineClient';
 import { attestGeneratedReply, buildConversationMessages } from '../brain/DaisyConversationProtocol';
 import { DAISY_LOC_GRAMMAR_EVIDENCE } from '../inference/daisyLocGrammarEvidence';
+import { DAISY_CUSTOMER_CHAT_INSTRUCTION } from '../brain/DaisyCustomerChatInstruction';
 
 const router = Router();
 const inference = new InferenceRouter(getLocalInferenceRuntime());
@@ -110,12 +111,14 @@ router.get('/status', async (req, res) => {
     ]);
     const nodes = NodeRegistry.getInstance().getAllNodes();
     const modelLoadable = runtime.canAttempt();
+    const customerChatInstruction = DAISY_CUSTOMER_CHAT_INSTRUCTION.trim();
+    const customerChatInstructionSha256 = createHash('sha256').update(customerChatInstruction, 'utf8').digest('hex');
     const runtimeEvidence = runtime.publicStatus();
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
       status: modelLoadable && instruction ? 'CONFIGURED_NOT_LOAD_TESTED' : 'BLOCKED',
       inference: {
-        chatEnabled: Boolean(modelLoadable && instruction),
+        chatEnabled: Boolean(modelLoadable && instruction && customerChatInstruction),
         state: !instruction ? 'BLOCKED_INSTRUCTION_UNAVAILABLE'
           : runtimeEvidence.loadState === 'LOADABLE' ? 'LOADABLE_NOT_YET_INFERRED'
             : runtimeEvidence.loadState === 'READY' ? 'READY_AFTER_REAL_INFERENCE'
@@ -141,6 +144,11 @@ router.get('/status', async (req, res) => {
         sha256: instruction?.sha256 ?? null,
         source: instruction ? 'repository-file' : 'unavailable',
       },
+      customerChatInstruction: {
+        available: Boolean(customerChatInstruction),
+        sha256: customerChatInstruction ? customerChatInstructionSha256 : null,
+        source: 'customer-policy-module',
+      },
       discovery: {
         reviewConfigured: Boolean(discoveryConfig()),
         sourceSearchAvailable: false,
@@ -164,12 +172,15 @@ router.post('/chat', async (req, res) => {
   if (!allowRequest(tenant)) return blocked(res, 429, 'TENANT_RATE_LIMITED', 'The Daisy chat request limit has been reached.');
   const parsed = ChatBodySchema.safeParse(req.body);
   if (!parsed.success) return blocked(res, 400, 'INVALID_CHAT_REQUEST', 'The chat request is invalid or exceeds the allowed size.');
-  const instruction = await loadCanonicalInstruction();
-  if (!instruction) return blocked(res, 503, 'FOUNDATIONAL_INSTRUCTION_UNAVAILABLE', 'The canonical Daisy instruction is unavailable. No response was generated.');
+  const foundationalInstruction = await loadCanonicalInstruction();
+  if (!foundationalInstruction) return blocked(res, 503, 'FOUNDATIONAL_INSTRUCTION_UNAVAILABLE', 'The canonical Daisy instruction is unavailable. No response was generated.');
+  const customerInstruction = DAISY_CUSTOMER_CHAT_INSTRUCTION.trim();
+  if (!customerInstruction) return blocked(res, 503, 'CUSTOMER_CHAT_POLICY_UNAVAILABLE', 'The customer-safe Daisy chat policy is unavailable. No response was generated.');
+  const customerInstructionSha256 = createHash('sha256').update(customerInstruction, 'utf8').digest('hex');
 
   let messages: InferenceMessage[];
   try {
-    messages = buildConversationMessages(instruction.text, parsed.data.history, parsed.data.prompt);
+    messages = buildConversationMessages(customerInstruction, parsed.data.history, parsed.data.prompt);
   } catch {
     return blocked(res, 400, 'INVALID_CONVERSATION_CONTEXT', 'The conversation context is invalid. No inference request was made.');
   }
@@ -202,7 +213,8 @@ router.post('/chat', async (req, res) => {
         modelVersion: outcome.result.modelVersion,
         durationMs: outcome.result.durationMs,
       },
-      instructionSha256: instruction.sha256,
+      instructionSha256: customerInstructionSha256,
+      foundationalInstructionSha256: foundationalInstruction.sha256,
     });
   } catch {
     return blocked(res, 503, 'FIRST_PARTY_INFERENCE_FAILED', 'First-party Daisy inference failed. No simulated reply was generated.');
