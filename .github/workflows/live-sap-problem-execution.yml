@@ -66,8 +66,8 @@ jobs:
           ready=0
           for attempt in $(seq 1 18); do
             status="$(curl --silent --show-error --output verifier-health.json --write-out '%{http_code}' --max-time 20 "$verifier/healthz" 2>/dev/null || true)"
-            if [ "$status" = "200" ] && node -e 'const fs=require("node:fs"); const x=JSON.parse(fs.readFileSync("verifier-health.json","utf8")); process.exit(x.status === "READY_FOR_INTEGRITY_ASSESSMENT" && x.signing === "DISABLED" && x.factual_verification === "NOT_CONFIGURED" ? 0 : 1)'; then
-              echo "Independent verifier is ready for integrity assessment; signing remains disabled."
+            if [ "$status" = "200" ] && node -e 'const fs=require("node:fs"); const x=JSON.parse(fs.readFileSync("verifier-health.json","utf8")); process.exit(x.status === "READY_FOR_SIGNED_ATTESTATION" && x.verifier_profile_attestation === "CONFIGURED" && x.signing === "ENABLED" && x.factual_verification === "NOT_CONFIGURED" ? 0 : 1)'; then
+              echo "Independent verifier is ready to sign integrity attestations; factual verification remains unconfigured and release stays blocked."
               cat verifier-health.json
               ready=1
               break
