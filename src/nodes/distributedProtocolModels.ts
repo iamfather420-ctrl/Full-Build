@@ -84,22 +84,28 @@ export function simulateTwoGeneralsImpossibility(maxAcknowledgements = 12): TwoG
       sequence: index
     }));
     const last = transcript[transcript.length - 1];
-    const senderView = transcript.flatMap(message =>
-      message.sender === last.sender
-        ? [{ direction: 'SENT', peer: message.recipient, message: message.message, sequence: message.sequence }]
-        : message.recipient === last.sender
-          ? [{ direction: 'RECEIVED', peer: message.sender, message: message.message, sequence: message.sequence }]
-          : []
-    );
-    const recipientDeliveredView = transcript
-      .filter(message => message.recipient === last.recipient)
-      .map(message => ({ peer: message.sender, message: message.message, sequence: message.sequence }));
-    const recipientDroppedView = recipientDeliveredView.filter(message => message.sequence !== last.sequence);
-    const sameSenderView = JSON.stringify(senderView) === JSON.stringify(senderView);
-    const differentRecipientView = JSON.stringify(recipientDeliveredView) !== JSON.stringify(recipientDroppedView);
+    const senderEvents = transcript.filter(message =>
+      message.sender === last.sender || message.recipient === last.sender
+    ).map(message => ({
+      direction: message.sender === last.sender ? 'SENT' : 'RECEIVED',
+      peer: message.sender === last.sender ? message.recipient : message.sender,
+      message: message.message,
+      sequence: message.sequence
+    }));
+    const deliveredExecution = {
+      senderView: [...senderEvents],
+      recipientView: transcript.filter(message => message.recipient === last.recipient)
+        .map(message => ({ peer: message.sender, message: message.message, sequence: message.sequence }))
+    };
+    const droppedExecution = {
+      senderView: [...senderEvents],
+      recipientView: deliveredExecution.recipientView.filter(message => message.sequence !== last.sequence)
+    };
+    const sameSenderView = JSON.stringify(deliveredExecution.senderView) === JSON.stringify(droppedExecution.senderView);
+    const recipientViewDiffers = JSON.stringify(deliveredExecution.recipientView) !== JSON.stringify(droppedExecution.recipientView);
     senderViewsMatch &&= sameSenderView;
-    recipientViewsDiffer &&= differentRecipientView;
-    if (sameSenderView && differentRecipientView) witnesses += 1;
+    recipientViewsDiffer &&= recipientViewDiffers;
+    if (sameSenderView && recipientViewDiffers) witnesses += 1;
   }
   const checked = maxAcknowledgements + 1;
   const baseCase = witnesses >= 1;
