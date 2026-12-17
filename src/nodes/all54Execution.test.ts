@@ -29,11 +29,13 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn06?.evidence.signed, false);
   const dn11 = report.results.find((node) => node.node_id === 'DN-11');
   assert.equal(dn11?.status, 'FAIL_CLOSED',
-    'the isolated run must fail closed when its sandbox prerequisite is not configured');
+    'source binding alone is not proof that the 21-stage pipeline reached its independent provider gate');
   assert.equal(dn11?.evidence.source_bound, true,
     'the canonical source fixture is present and its hash is bound');
   assert.equal(dn11?.evidence.external_provider_required, false,
-    'the isolated run stops before the external Stage 14 provider gate');
+    'do not claim a Stage 14 provider blocker unless the stage trace proves that gate was reached');
+  assert.notEqual(dn11?.evidence.completed_stages, 21,
+    'the incomplete pipeline must not be represented as a completed 21-stage run');
   assert.equal(dn11?.evidence.proof_bundle_verified, false);
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
   assert.equal(dn05?.status, 'FAIL_CLOSED',
