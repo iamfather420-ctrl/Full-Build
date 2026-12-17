@@ -179,7 +179,6 @@ router.post('/chat', async (req, res) => {
         status: 'MODEL_UNAVAILABLE',
         code: outcome.code ?? 'FIRST_PARTY_INFERENCE_BLOCKED',
         message: 'First-party Daisy inference is unavailable. No simulated reply was generated.',
-        tetherContext: outcome.tether_context,
       });
     }
     let reply: ReturnType<typeof attestGeneratedReply>;
@@ -202,9 +201,12 @@ router.post('/chat', async (req, res) => {
       },
       brain: {
         topology: 'SHARED_120_PARADOX_54_NODE_TETHER_BUBBLE',
-        tetherContext: outcome.tether_context,
+        topologyContextUsed: true,
+        paradoxesInTopology: 120,
+        functionalNodesInTopology: 54,
         execution: 'NOT_PERFORMED_BY_CHAT',
-        learningBubbleCapture: outcome.learning_bubble_capture,
+        learningCaptureStatus: outcome.learning_bubble_capture.status,
+        trainingEligibility: outcome.learning_bubble_capture.trainingEligibility,
       },
       instructionSha256: instruction.sha256,
     });
