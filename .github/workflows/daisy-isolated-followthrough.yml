@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - daisy-isolated-tether-followthrough
+      - 'ci/**'
   pull_request:
     branches:
       - main
