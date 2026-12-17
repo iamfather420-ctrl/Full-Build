@@ -1,0 +1,55 @@
+# Daisy platform support inventory
+
+## Current Full-Build implementation
+
+The current Daisy AI OS package is a Node/Bun application shell with a browser UI:
+
+- Server entrypoint: daisy-ai-os/server.mjs
+- Browser interface: daisy-ai-os/public/daisy-os.html
+- Local inference: the first-party LocalInferenceRuntime and approved local model/engine configuration
+- Cognitive routing: the event-derived 120-case / 54-node Tether Bubble
+- Learning Bubble capture: withheld-only file capture when an absolute storage directory is configured
+- Diagnostics: fixed read-only tool allowlist
+
+This is usable as a local application shell. It does not boot or replace the host operating system.
+
+## Platform status
+
+| Platform | Current evidence | Status |
+|---|---|---|
+| Linux | Node/Bun server and browser UI in current Full-Build; separate archived i386 kernel source | Current app shell is usable; archived kernel is not integrated and reports 0/54 native nodes |
+| Android | Legacy Android UI source exists in archived Daisy material | Not built or verified by the current Full-Build package |
+| macOS | Browser UI can be opened from a supported browser | No native macOS adapter or app build in the current package |
+| iOS | Browser UI can be opened from a supported browser | No native iOS adapter or app build in the current package |
+
+The PlatformTarget union in the native-os types file is a declaration of intended targets, not proof of native adapters, device integration, or platform certification.
+
+## Kernel boundary
+
+The current Full-Build branch does not contain the archived machine-os kernel source. The source was recovered from solvex-kernel-ui-final8.zip and audited separately; its host tests and ELF checks pass, but QEMU could not be rerun in this environment. It is a minimal i386 Multiboot kernel and explicitly reports 0/54 native nodes. It is not integrated with the current Daisy AI OS shell or local model. See docs/daisy/DAISY_ARCHIVE_AUDIT_2026-12-16.md for the source audit and memory-accounting defect. No bootloader, device drivers, filesystem kernel, scheduler, or hardware abstraction layer is built by the current Daisy AI OS package.
+
+Do not describe the current package as a bootable Linux, Android, iOS, or macOS operating system. The browser shell does not receive host process or device-management authority.
+
+## Required evidence before claiming native support
+
+A platform should be marked implemented only after its native adapter, platform build, installable artifact, device-level tests, secure storage and permission boundary, and a real run receipt exist. A declared target or browser rendering is not a native platform implementation.
+
+
+## Existing Render staging service boundary
+
+The existing Render service daisy-haminja-staging is a separate live service:
+
+- It is connected to Full-Build on the main branch and uses Dockerfile.render-daisy.
+- Auto-deploy is disabled; its latest live deployment is the November 27, 2026 build.
+- Its current entrypoint is render-daisy-entrypoint.sh, which starts the existing root server.ts API on the service port.
+- Its configured environment-variable names include DATABASE_URL and DAISY_PROXY_SHARED_SECRET. DAISY_OS_API_TOKEN and DAISY_LEARNING_BUBBLE_DIR are not configured.
+- No persistent disk is present in the service configuration.
+
+The new Daisy AI OS shell starts through daisy-ai-os/server.mjs and also owns its HTTP listener. It is not currently mounted into the existing root API server. Replacing the Render entrypoint would replace the currently deployed service process, not add a second listener safely.
+
+The existing service was inspected but not modified or redeployed. A separate deployment or an explicitly designed route integration is required before exposing this shell on Render. A separate web service must explicitly configure DAISY_OS_ALLOW_REMOTE=true, DAISY_OS_API_TOKEN, and a persistent DAISY_LEARNING_BUBBLE_DIR mount; model and engine configuration must remain pinned to the approved local release. File-backed Learning Bubble capture must use an actual persistent mount; an ephemeral container directory must not be represented as durable storage.
+
+
+## Archived source audit
+
+The recovered i386 kernel, old Android prototype, health-only PipelineKernel, Grok workspace, and release-verification tools are assessed in docs/daisy/DAISY_ARCHIVE_AUDIT_2026-12-16.md. None of those legacy runtimes were deployed or integrated into the current local-first Daisy shell.
