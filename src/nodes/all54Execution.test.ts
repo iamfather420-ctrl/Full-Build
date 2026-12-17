@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { DurableStore } from '../database/DurableStore';
+import { SolutionPipeline } from '../solutions/SolutionPipeline';
 import { DaisySubsystemExecutors } from './DaisySubsystemExecutors.ts';
 
 test('every canonical node is executed and fiat settlement stays prohibited', async () => {
+  // Explicitly initialize the canonical source fixture before the DN-11 regression.
+  // In this isolated workflow there is no earlier enterprise test to bootstrap it.
+  SolutionPipeline.getInstance();
+  const canonical = DurableStore.getInstance().getState().solutions['DH-S-001'];
+  assert.ok(canonical?.implementation_source, 'the canonical source fixture must be present');
+  assert.equal(
+    createHash('sha256').update(canonical.implementation_source).digest('hex'),
+    canonical.implementation_hash,
+    'the canonical source fixture must be hash-bound'
+  );
   const report = await new DaisySubsystemExecutors().executeAll54Nodes();
   const ids = report.results.map((node) => node.node_id);
   assert.deepEqual(ids, Array.from({ length: 54 }, (_, index) => `DN-${String(index + 1).padStart(2, '0')}`));
@@ -16,12 +29,11 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn06?.evidence.signed, false);
   const dn11 = report.results.find((node) => node.node_id === 'DN-11');
   assert.equal(dn11?.status, 'FAIL_CLOSED',
-    'a missing or hash-mismatched local solution source must fail closed before the external-oracle stage');
+    'the isolated run must fail closed when its sandbox prerequisite is not configured');
   assert.equal(dn11?.evidence.source_bound, true,
-    'the fixture contains a source whose hash is bound; the pipeline must reach its provider gate');
+    'the canonical source fixture is present and its hash is bound');
   assert.equal(dn11?.evidence.external_provider_required, false,
-    'the current run fails before the external Stage 14 provider gate');
-  assert.equal(dn11?.status, 'FAIL_CLOSED');
+    'the isolated run stops before the external Stage 14 provider gate');
   assert.equal(dn11?.evidence.proof_bundle_verified, false);
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
   assert.equal(dn05?.status, 'FAIL_CLOSED',
