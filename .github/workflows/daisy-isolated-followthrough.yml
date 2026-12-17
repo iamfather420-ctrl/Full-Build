@@ -3,6 +3,7 @@ name: Daisy Isolated Follow-through
 on:
   push:
     branches:
+      - main
       - daisy-isolated-tether-followthrough
   pull_request:
     branches:
