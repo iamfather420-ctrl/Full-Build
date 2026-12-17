@@ -182,37 +182,46 @@ export class DaisyActivationGate {
   }
 
   public static read(): DaisyActivationGateRecord | null {
-    if (typeof window === 'undefined' && typeof process !== 'undefined' && typeof process.cwd === 'function') {
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const fsMod = typeof require === 'function' ? require('fs') : null;
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const pathMod = typeof require === 'function' ? require('path') : null;
-        if (!fsMod || !pathMod) return null;
-
-        const file = pathMod.resolve(process.cwd(), this.RELATIVE_PATH);
-        if (!fsMod.existsSync(file)) return null;
-
-        const data = JSON.parse(fsMod.readFileSync(file, 'utf8')) as DaisyActivationGateRecord;
-        if (data?.status === 'ACTIVE' && !this.isFreshAndComplete(data)) {
-          const blocked = this.blockedCopy(data, 'Activation evidence is stale, incomplete, or does not match this source revision.');
-          inMemoryRecord = blocked;
-          return blocked;
-        }
-        inMemoryRecord = data;
-        return data;
-      } catch {
-        // Corrupt or unreadable disk evidence must never fall back to an older ACTIVE record.
-        inMemoryRecord = null;
-        return null;
-      }
-    }
-
-    // In-memory injection is only available in explicit test environments.
+    // Test injection takes precedence in explicit test runs; production never trusts it.
     if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') {
       return inMemoryRecord;
     }
-    return null;
+    if (typeof window !== 'undefined' || typeof process === 'undefined' || typeof process.cwd !== 'function') {
+      return null;
+    }
+
+    try {
+      const nodeProcess = process as NodeJS.Process & { getBuiltinModule?: (id: string) => any };
+      // Support ESM runtimes (Node 22+/Bun) without depending on a global require.
+      const fsMod = nodeProcess.getBuiltinModule?.('node:fs') ??
+        (typeof require === 'function' ? require('node:fs') : null);
+      const pathMod = nodeProcess.getBuiltinModule?.('node:path') ??
+        (typeof require === 'function' ? require('node:path') : null);
+      if (!fsMod || !pathMod) return null;
+
+      const configuredPath = process.env?.DAISY_BRAIN_ACTIVATION_GATE_PATH?.trim();
+      const candidates = configuredPath
+        ? [pathMod.resolve(configuredPath)]
+        : [
+            pathMod.resolve(process.cwd(), this.RELATIVE_PATH),
+            pathMod.resolve(process.cwd(), '..', this.RELATIVE_PATH)
+          ];
+      const file = candidates.find((candidate: string) => fsMod.existsSync(candidate));
+      if (!file) return null;
+
+      const data = JSON.parse(fsMod.readFileSync(file, 'utf8')) as DaisyActivationGateRecord;
+      if (data?.status === 'ACTIVE' && !this.isFreshAndComplete(data)) {
+        const blocked = this.blockedCopy(data, 'Activation evidence is stale, incomplete, or does not match this source revision.');
+        inMemoryRecord = blocked;
+        return blocked;
+      }
+      inMemoryRecord = data;
+      return data;
+    } catch {
+      // Corrupt or unreadable disk evidence must never fall back to an older ACTIVE record.
+      inMemoryRecord = null;
+      return null;
+    }
   }
 
   public static assertActive(): DaisyActivationGateRecord {
