@@ -1,0 +1,37 @@
+name: Daisy Isolated Follow-through
+
+on:
+  push:
+    branches:
+      - daisy-isolated-tether-followthrough
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daisy-isolated-followthrough
+  cancel-in-progress: false
+
+jobs:
+  daisy-followthrough:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout isolated Daisy branch
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install exact dependencies
+        run: bun install --frozen-lockfile
+      - name: Run isolated Daisy Paradox-to-Tether experiment
+        run: bunx tsx --test --test-concurrency=1 src/brain/DaisyTetherFollowthrough.test.ts
+      - name: Run existing Daisy tether persistence regression
+        run: bunx tsx --test --test-concurrency=1 src/brain/TetherSession.test.ts
+      - name: Run existing six-pathway Daisy executor regression
+        run: bunx tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts
+      - name: Run complete 54-node Daisy executor regression
+        run: bunx tsx --test --test-concurrency=1 src/nodes/all54Execution.test.ts
+      - name: Typecheck Daisy and connected runtime
+        run: bun run lint
