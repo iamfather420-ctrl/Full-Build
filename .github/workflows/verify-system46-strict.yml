@@ -1,0 +1,64 @@
+name: Strict 46-Gate Closure
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: solvex-system46-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-system46:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact reviewed source
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Execute all 45 sequential gates
+        id: sequence
+        continue-on-error: true
+        run: bun run verify:45-gates
+
+      - name: Execute separate GATE-46 closure
+        id: closure
+        if: always()
+        continue-on-error: true
+        run: bun run verify:46-closure
+
+      - name: Require all 46 gates to pass
+        if: always()
+        env:
+          SEQUENCE_OUTCOME: ${{ steps.sequence.outcome }}
+          CLOSURE_OUTCOME: ${{ steps.closure.outcome }}
+        run: |
+          set -euo pipefail
+          test "$SEQUENCE_OUTCOME" = "success"
+          test "$CLOSURE_OUTCOME" = "success"
+
+      - name: Upload exact-source gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-system46-${{ github.sha }}
+          path: |
+            artifacts/system-45-gates.json
+            artifacts/system-46-closure-gate.json
+            artifacts/execution-gates.json
+            artifacts/daisy-54-node-execution.json
+          if-no-files-found: warn
+          retention-days: 14
