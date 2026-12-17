@@ -10,6 +10,7 @@ import type { InferenceRequest, InferenceResult } from '../../src/inference/Infe
 
 class TestInferenceRuntime extends LocalInferenceRuntime {
   answer = 'A test-only local answer.';
+  lastMessages: InferenceRequest['messages'] = [];
 
   constructor() {
     super({ modelPath: '', enginePath: '', modelId: 'daisy-os-test-model', modelVersion: 'test' });
@@ -19,7 +20,8 @@ class TestInferenceRuntime extends LocalInferenceRuntime {
     return { ...super.publicStatus(), ready: true, loadState: 'READY' as const };
   }
 
-  override async generate(_request: InferenceRequest): Promise<InferenceResult> {
+  override async generate(request: InferenceRequest): Promise<InferenceResult> {
+    this.lastMessages = request.messages;
     return {
       status: 'OK',
       text: this.answer,
@@ -140,8 +142,17 @@ try {
   const testInference = new TestInferenceRuntime();
   const agent = new DaisyAgent(testInference);
   const prompt = 'Trace the Daisy tether bubble across paradoxes and nodes.';
-  const agentResult = await agent.ask(prompt);
+  const agentResult = await agent.ask(prompt, {
+    instruction: 'CANONICAL_DAISY_TEST_INSTRUCTION',
+    history: [{ role: 'user', content: 'Earlier conversation context.' }],
+    tenantId: 'local-daisy-os-test',
+  });
   assert.equal(agentResult.status, 'OK');
+  assert.equal(testInference.lastMessages[0]?.content, 'CANONICAL_DAISY_TEST_INSTRUCTION');
+  assert.match(testInference.lastMessages[1]?.content ?? '', /120-paradox corpus/);
+  assert.match(testInference.lastMessages[1]?.content ?? '', /54-node functional registry/);
+  assert.equal(testInference.lastMessages[2]?.content, 'Earlier conversation context.');
+  assert.equal(testInference.lastMessages.at(-1)?.content, prompt);
   assert.equal(agentResult.tether_context?.corpus.considered, 120);
   assert.equal(agentResult.tether_context?.brain.canonical_nodes, 54);
   assert.ok((agentResult.tether_context?.activated_paradox_ids.length ?? 0) <= 24);
