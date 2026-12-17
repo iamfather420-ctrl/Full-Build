@@ -45,6 +45,19 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn29.evidence.external_provider_required, dn29ProviderRequired);
   assert.equal(dn29.claim_scope, dn29ProviderRequired ? 'SANDBOX' : 'LOCAL');
   assert.equal(dn29.evidence.proof_bundle_integrity_verified, false);
+  const dn30 = report.results.find((node) => node.node_id === 'DN-30');
+  assert.equal(dn30?.status, 'PROVIDER_REQUIRED',
+    'the third-party OpenAI evaluator must not be used as a substitute for an approved first-party oracle');
+  assert.equal(dn30?.evidence.third_party_evaluator_invoked, false);
+  assert.equal(dn30?.evidence.production_activation_authorized, false);
+
+  const dn45 = report.results.find((node) => node.node_id === 'DN-45');
+  assert.equal(dn45?.status, 'SUCCESS',
+    'DN-45 must execute its separate Two Generals model without changing the canonical 120-paradox catalog');
+  assert.equal(dn45?.evidence.formal_model_executed, true);
+  assert.equal(dn45?.evidence.canonical_120_mutated, false);
+  assert.equal(dn45?.evidence.no_finite_acknowledgement_guarantees_common_knowledge, true);
+
   const dn07 = report.results.find((node) => node.node_id === 'DN-07');
   assert.equal(dn07?.status, 'PROVIDER_REQUIRED',
     'local tamper detection must not be represented as cross-restart durability');

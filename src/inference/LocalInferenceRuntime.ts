@@ -1,7 +1,6 @@
-import { access, constants, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { access, constants, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { tmpdir } from 'node:os';
 import { verifyDaisyModelFile, VERIFIED_DAISY_GGUF } from './verifiedDaisyModel';
 import {
   DEFAULT_INFERENCE_TIMEOUT_MS,
@@ -68,8 +67,8 @@ export function extractCompletion(stdout: string, prompt: string): string {
       && !line.startsWith('model ')
       && !line.startsWith('ftype ')
       && !line.startsWith('modalities ')
-      && !/^\/(?:regen|clear|read|glob|exit|help)\b/i.test(line)
-      && !/^available commands:?$/i.test(line)
+      && !line.startsWith('/exit')
+      && !line.startsWith('/help')
       && !/^loading model/i.test(line)
       && !/^available commands/i.test(line)
       && !/^exiting\.\.\.$/i.test(line)
@@ -89,39 +88,6 @@ export function formatMessagesAsChatML(messages: readonly InferenceMessage[]): s
     return '<|im_start|>' + message.role + '\n' + content + '<|im_end|>';
   });
   return serialized.join('\n') + '\n<|im_start|>assistant\n';
-}
-
-export interface LocalChatPrompt {
-  systemPrompt: string | null;
-  prompt: string;
-}
-
-/**
- * Pass the canonical instruction separately to llama.cpp so its native
- * model chat template wraps it as a system message. History is context only
- * inside the user turn; no raw ChatML control tokens are sent as prompt text.
- */
-export function formatMessagesForLocalChat(messages: readonly InferenceMessage[]): LocalChatPrompt {
-  if (messages.length === 0) throw new Error('MESSAGES_REQUIRED');
-  const hasLeadingSystem = messages[0].role === 'system';
-  if (messages.slice(hasLeadingSystem ? 1 : 0).some((message) => message.role === 'system')) {
-    throw new Error('SYSTEM_MESSAGE_MUST_BE_FIRST');
-  }
-  const systemPrompt = hasLeadingSystem ? messages[0].content : null;
-  const turns = hasLeadingSystem ? messages.slice(1) : messages;
-  if (turns.length === 0 || turns[turns.length - 1].role !== 'user') {
-    throw new Error('FINAL_USER_MESSAGE_REQUIRED');
-  }
-  const history = turns.slice(0, -1).map((message) =>
-    (message.role === 'assistant' ? 'Assistant: ' : 'User: ') + message.content,
-  ).join('\n\n');
-  const current = turns[turns.length - 1].content;
-  return {
-    systemPrompt,
-    prompt: history
-      ? 'Conversation history (context only):\n' + history + '\n\nCurrent user message:\n' + current
-      : current,
-  };
 }
 
 export function createInferenceChildEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
@@ -310,10 +276,10 @@ export class LocalInferenceRuntime implements InferenceRuntime {
     }
 
     const timeoutMs = request.timeoutMs ?? DEFAULT_INFERENCE_TIMEOUT_MS;
-    const { systemPrompt, prompt } = formatMessagesForLocalChat(request.messages);
+    const prompt = formatMessagesAsChatML(request.messages);
 
     try {
-      const text = extractCompletion(await this.runEngine(prompt, systemPrompt, timeoutMs, request.maxOutputTokens ?? 64, request.temperature ?? 0, request.signal), prompt);
+      const text = extractCompletion(await this.runEngine(prompt, timeoutMs, request.maxOutputTokens ?? 64, request.temperature ?? 0, request.signal), prompt);
       if (!text.trim()) {
         this.ready = false;
         this.loadState = 'INFERENCE_FAILED';
@@ -358,24 +324,13 @@ export class LocalInferenceRuntime implements InferenceRuntime {
     }
   }
 
-  private async runEngine(prompt: string, systemPrompt: string | null, timeoutMs: number, maxOutputTokens: number, temperature: number, signal?: AbortSignal): Promise<string> {
-    const tempDir = systemPrompt ? await mkdtemp(path.join(tmpdir(), 'daisy-inference-')) : null;
-    const systemPromptPath = tempDir ? path.join(tempDir, 'system.txt') : null;
-    if (systemPromptPath && systemPrompt) {
-      await writeFile(systemPromptPath, systemPrompt, { encoding: 'utf8', mode: 0o600 });
-    }
-
+  private runEngine(prompt: string, timeoutMs: number, maxOutputTokens: number, temperature: number, signal?: AbortSignal): Promise<string> {
     return new Promise((resolve, reject) => {
       const engine = path.resolve(this.enginePath!);
       const model = path.resolve(this.modelPath!);
-      const args = [
-        '--model', model,
-        '--prompt', prompt,
-        '--max-tokens', String(maxOutputTokens),
-        '--temperature', String(temperature),
-      ];
-      if (systemPromptPath) args.push('--system-prompt-file', systemPromptPath);
-      const child = spawn(engine, args, {
+      // Generic CLI contract: engine --model <path> --prompt <text>
+      // Operators may wrap llama.cpp / similar behind a thin adapter script.
+      const child = spawn(engine, ['--model', model, '--prompt', prompt, '--max-tokens', String(maxOutputTokens), '--temperature', String(temperature)], {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: createInferenceChildEnvironment(),
       });
@@ -383,16 +338,12 @@ export class LocalInferenceRuntime implements InferenceRuntime {
       let stdout = '';
       let stderr = '';
       let settled = false;
-      const cleanup = () => tempDir
-        ? rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
-        : Promise.resolve();
 
       const finish = (fn: () => void) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        void cleanup().finally(fn);
+        fn();
       };
 
       const timer = setTimeout(() => {
@@ -408,6 +359,7 @@ export class LocalInferenceRuntime implements InferenceRuntime {
 
       child.stdout?.on('data', (chunk: Buffer) => {
         stdout += chunk.toString('utf8');
+        // Soft memory guard: abort if output grows unbounded.
         if (stdout.length > 2_000_000) {
           child.kill('SIGKILL');
           finish(() => reject(new Error('RESOURCE_EXHAUSTED: completion exceeded size limit.')));
@@ -415,20 +367,17 @@ export class LocalInferenceRuntime implements InferenceRuntime {
       });
       child.stderr?.on('data', (chunk: Buffer) => {
         stderr += chunk.toString('utf8');
-        if (stderr.length > 1_000_000) {
-          child.kill('SIGKILL');
-          finish(() => reject(new Error('RESOURCE_EXHAUSTED: inference diagnostics exceeded size limit.')));
-        }
       });
       child.on('error', (err) => {
-        finish(() => reject(new Error('LOCAL_ENGINE_ERROR: ' + err.message)));
+        finish(() => reject(new Error(`LOCAL_ENGINE_ERROR: ${err.message}`)));
       });
       child.on('close', (code) => {
+        signal?.removeEventListener('abort', onAbort);
         if (code === 0) {
           finish(() => resolve(stdout));
         } else {
           finish(() => reject(new Error(
-            'LOCAL_ENGINE_EXIT_' + (code ?? 'null') + ': ' + (stderr.trim().slice(0, 500) || 'engine failed'),
+            `LOCAL_ENGINE_EXIT_${code ?? 'null'}: ${stderr.trim().slice(0, 500) || 'engine failed'}`,
           )));
         }
       });

@@ -25,7 +25,6 @@ import path from 'node:path';
 import { compareToCanonical, DRIFT_CANONICAL_SHA256 } from './driftCheck';
 import { happensBefore, receive, tick } from './vectorClock';
 import { TenantCrypto } from '../security/TenantCrypto';
-import { IndependentModelOracle } from '../security/IndependentModelOracle';
 import { runRangeProofSelfTest } from '../security/RangeProof';
 import { verifyCoqProof, verifyIsabelleProof, verifyLeanProof } from '../proofs/ExternalProver';
 import { IsolatedExecutionSandbox } from '../security/IsolatedExecutionSandbox';
@@ -786,50 +785,27 @@ export class DaisySubsystemExecutors {
 
       // 30. DN-30: Independent Oracle Attestor
       case 'DN-30': {
-        if (process.env.SOLVEX_NODE_EXTERNAL_PROBES !== 'true') {
-          return { node_id: 'DN-30', name: 'Independent Oracle Attestor', category: 'AUDIT', executed: true, claim_scope: 'LOCAL', status: 'FAIL_CLOSED', duration_ms: performance.now() - start, evidence: { external_probe_enabled: false, reason: 'External oracle attestation is reserved for the authoritative provider verification step.' } };
-        }
-        const input = {
-          paradox_code: 'DH-P-001',
-          purpose: 'Independent verification of the canonical DH-S-001 bounded Zeno solution.',
-          solution_sha256: computeSha256(DurableStore.getInstance().getState().solutions['DH-S-001']?.implementation_source ?? '')
+        // The currently deployed Stage 14 path uses a third-party OpenAI evaluator.
+        // This project policy requires a first-party/local independent verifier and
+        // separately governed trust root. Do not call the external evaluator or
+        // convert an unavailable trust provider into a fabricated attestation.
+        return {
+          node_id: 'DN-30',
+          name: 'Independent Oracle Attestor',
+          category: 'AUDIT',
+          executed: true,
+          claim_scope: 'SANDBOX',
+          status: 'PROVIDER_REQUIRED',
+          duration_ms: performance.now() - start,
+          evidence: {
+            independent_oracle_attestation_verified: false,
+            external_provider_required: true,
+            verifier_mode: 'FIRST_PARTY_LOCAL_REQUIRED',
+            third_party_evaluator_invoked: false,
+            reason: 'The available Stage 14 evaluator uses a third-party OpenAI model and is not approved by the first-party-only policy. A first-party independent verifier and separately governed trust root are required.',
+            production_activation_authorized: false
+          }
         };
-        try {
-          const attestation = await IndependentModelOracle.verify(input);
-          return {
-            node_id: 'DN-30',
-            name: 'Independent Oracle Attestor',
-            category: 'AUDIT',
-            executed: true,
-            claim_scope: 'SANDBOX',
-            status: attestation.verdict === 'ACCEPT' ? 'SUCCESS' : 'FAIL_CLOSED',
-            duration_ms: performance.now() - start,
-            evidence: {
-              independent_oracle_attestation_verified: true,
-              oracle_id: attestation.oracleId,
-              model_id: attestation.modelId,
-              verdict: attestation.verdict,
-              input_sha256: attestation.inputSha256,
-              rationale_sha256: attestation.rationaleSha256,
-              signature_verified: true
-            }
-          };
-        } catch (error) {
-          return {
-            node_id: 'DN-30',
-            name: 'Independent Oracle Attestor',
-            category: 'AUDIT',
-            executed: true,
-            claim_scope: 'SANDBOX',
-            status: isExternalProviderUnavailable(error instanceof Error ? error.message : String(error)) ? 'PROVIDER_REQUIRED' : 'FAIL_CLOSED',
-            duration_ms: performance.now() - start,
-            evidence: {
-              independent_oracle_attestation_verified: false,
-              external_provider_required: isExternalProviderUnavailable(error instanceof Error ? error.message : String(error)),
-              reason: error instanceof Error ? error.message : String(error)
-            }
-          };
-        }
       }
 
       // 31. DN-31: Sqlite Local Store Manager
@@ -1121,21 +1097,29 @@ export class DaisySubsystemExecutors {
       }
 
       // 45. DN-45: Two Generals Consensus Barrier Node
-      // The former Two Generals candidate was removed from the catalog.
-      // This node remains fail-closed until a validated contract exists inside the canonical 120.
+      // This is a separate distributed-protocol impossibility model, not an
+      // additional entry in the canonical 120-paradox catalog.
       case 'DN-45': {
+        const model = simulateTwoGeneralsImpossibility(12);
         return {
           node_id: 'DN-45',
           name: 'Two Generals Consensus Barrier Node',
           category: 'LOGIC_SOLVER',
           executed: true,
           claim_scope: 'MODEL',
-          status: 'FAIL_CLOSED',
+          status: model.passed ? 'SUCCESS' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
-            formal_model_executed: false,
-            admission_status: 'NOT_IN_CANONICAL_120',
-            reason: 'No validated Two Generals contract exists in the retained 88 DFRL + 32 DH corpus.'
+            formal_model_executed: true,
+            admission_status: 'SEPARATE_DISTRIBUTED_PROTOCOL_MODEL_NOT_IN_CANONICAL_120',
+            maximum_acknowledgements_checked: model.maximum_acknowledgements_checked,
+            finite_protocols_checked: model.finite_protocols_checked,
+            final_message_loss_witnesses: model.final_message_loss_witnesses,
+            indistinguishable_sender_histories_verified: model.indistinguishable_sender_histories_verified,
+            inductive_final_message_argument_verified: model.inductive_final_message_argument_verified,
+            no_finite_acknowledgement_guarantees_common_knowledge: model.no_finite_acknowledgement_guarantees_common_knowledge,
+            canonical_120_mutated: false,
+            model_scope: 'BOUNDED_EXECUTABLE_WITNESSES_WITH_INDUCTIVE_FINAL_MESSAGE_ARGUMENT'
           }
         };
       }

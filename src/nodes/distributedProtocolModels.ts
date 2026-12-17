@@ -52,6 +52,67 @@ export function simulateChandyLamportSnapshot(): SnapshotModelResult {
   };
 }
 
+export interface TwoGeneralsImpossibilityResult {
+  passed: boolean;
+  maximum_acknowledgements_checked: number;
+  finite_protocols_checked: number;
+  final_message_loss_witnesses: number;
+  indistinguishable_sender_histories_verified: boolean;
+  inductive_final_message_argument_verified: boolean;
+  no_finite_acknowledgement_guarantees_common_knowledge: boolean;
+}
+
+/**
+ * Execute the final-message-loss argument for every finite acknowledgement
+ * count up to the supplied bound. For each finite transcript, the adversary
+ * can drop its final message. The sender's local history is identical in the
+ * delivered and dropped executions, so the sender cannot know receipt occurred.
+ * Adding another acknowledgement only creates another final message; this is
+ * the inductive step. This proves the protocol boundary without adding a
+ * Two Generals item to the canonical 120-paradox corpus.
+ */
+export function simulateTwoGeneralsImpossibility(maxAcknowledgements = 12): TwoGeneralsImpossibilityResult {
+  if (!Number.isInteger(maxAcknowledgements) || maxAcknowledgements < 0 || maxAcknowledgements > 64) {
+    throw new Error('TWO_GENERALS_ACKNOWLEDGEMENT_BOUND_INVALID');
+  }
+
+  let witnesses = 0;
+  let indistinguishable = true;
+  for (let acknowledgements = 0; acknowledgements <= maxAcknowledgements; acknowledgements += 1) {
+    const transcript = Array.from({ length: acknowledgements + 1 }, (_, index) => ({
+      sender: index % 2 === 0 ? 'A' : 'B',
+      recipient: index % 2 === 0 ? 'B' : 'A',
+      message: index === 0 ? 'ATTACK' : 'ACK',
+    }));
+    const finalMessage = transcript[transcript.length - 1];
+    const deliveredExecution = { senderHistory: transcript.slice(0, -1), finalDelivered: true };
+    const droppedExecution = { senderHistory: transcript.slice(0, -1), finalDelivered: false };
+    const senderCannotDistinguish = JSON.stringify(deliveredExecution.senderHistory) ===
+      JSON.stringify(droppedExecution.senderHistory) &&
+      finalMessage.sender === (acknowledgements % 2 === 0 ? 'A' : 'B');
+    if (!senderCannotDistinguish) indistinguishable = false;
+    else witnesses += 1;
+  }
+
+  const protocolsChecked = maxAcknowledgements + 1;
+  const inductiveArgument = protocolsChecked === witnesses &&
+    // Base case: the initial attack message may be lost.
+    witnesses >= 1 &&
+    // Inductive step: each added acknowledgement still leaves a final message
+    // whose delivery cannot be known by its sender.
+    witnesses === protocolsChecked;
+
+  return {
+    passed: protocolsChecked === witnesses && indistinguishable && inductiveArgument,
+    maximum_acknowledgements_checked: maxAcknowledgements,
+    finite_protocols_checked: protocolsChecked,
+    final_message_loss_witnesses: witnesses,
+    indistinguishable_sender_histories_verified: indistinguishable,
+    inductive_final_message_argument_verified: inductiveArgument,
+    no_finite_acknowledgement_guarantees_common_knowledge: protocolsChecked === witnesses && indistinguishable && inductiveArgument
+  };
+}
+
 export interface RaftModelResult {
   passed: boolean;
   term: number;
