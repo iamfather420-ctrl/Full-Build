@@ -20,6 +20,7 @@
 
 import { AUTHORITATIVE_32_DH_CONTRACTS, DHAuthoritativeContract, DHScope } from '../formal/dhAuthoritativeFormalContracts';
 import { computeSha256 } from '../database/DatabaseSchema';
+import { dhIdentityRecords } from '../formal/DhCanonicalIdentity';
 
 export type { DHScope };
 export type { DHAuthoritativeContract as DHFormalContract };
@@ -42,6 +43,7 @@ export interface DHFormalVerificationResult {
   solver: string;
   solver_version: string;
   contract_hash: string;
+  contract_integrity: 'PASS' | 'FAIL';
   source_hash: string;
   source_content_hash: string;
   evidence_hash: string;
@@ -196,53 +198,30 @@ export class DHFormalVerifier {
   /**
    * Computes the actual content hash of the source file on disk.
    */
-  public getSourceContent(sourceFilePath: string): string {
+  public getSourceContent(sourceFilePath: string): string | null {
     try {
       if (platformContext?.fs && platformContext.fs.existsSync(sourceFilePath)) {
         return platformContext.fs.readFileSync(sourceFilePath, 'utf8');
       }
     } catch {}
-    return `CANONICAL_SOURCE_REF:${sourceFilePath}:DH_BOOTSTRAP_PARADOX_REGISTRY_V1`;
+    // Missing source bytes are a hard evidence failure, never replaced by a synthetic string.
+    return null;
   }
 
   /**
-   * Generates the canonical reconciliation table between original local DH registry and public contracts.
+   * Reconciles the bootstrap identities directly against their authoritative
+   * contracts. No alternate catalog or cross-catalog ID mapping is consulted.
    */
   public getReconciliationTable(): DHReconciliationRow[] {
-    return [
-      { original_case_id: 'DH-P-001', original_name: 'Achilles and the Tortoise', public_case_id: 'DH-P-001', public_name: "Zeno's Achilles and the Tortoise", identity_match: true, mapping_status: 'DIRECT_MATCH', action_required: 'RETAIN_AND_VERIFY' },
-      { original_case_id: 'DH-P-002', original_name: 'Russell Set Paradox', public_case_id: 'DH-P-002', public_name: "Russell's Paradox (Naive Comprehension)", identity_match: true, mapping_status: 'DIRECT_MATCH', action_required: 'RETAIN_AND_VERIFY' },
-      { original_case_id: 'DH-P-003', original_name: 'Barber Paradox', public_case_id: 'DH-P-003', public_name: 'Barber Paradox', identity_match: true, mapping_status: 'DIRECT_MATCH', action_required: 'RETAIN_AND_VERIFY' },
-      { original_case_id: 'DH-P-004', original_name: 'Liar Paradox', public_case_id: 'DH-P-004', public_name: 'Liar Paradox (Epimenides)', identity_match: true, mapping_status: 'DIRECT_MATCH', action_required: 'RETAIN_AND_VERIFY' },
-      { original_case_id: 'DH-P-005', original_name: 'Grelling-Nelson Paradox', public_case_id: 'DH-P-009', public_name: 'Grelling-Nelson (Heterological Paradox)', identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-006', original_name: 'Curry Paradox', public_case_id: 'DH-P-005', public_name: "Curry's Paradox", identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-007', original_name: 'Berry Paradox', public_case_id: 'DH-P-008', public_name: 'Berry Paradox (Least Unnameable Integer)', identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-008', original_name: 'Richard Paradox', public_case_id: 'NONE', public_name: 'None (Absent from public repo)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-009', original_name: 'Burali-Forti Paradox', public_case_id: 'DH-P-006', public_name: 'Burali-Forti Paradox', identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-010', original_name: 'Cantor Paradox', public_case_id: 'DH-P-007', public_name: "Cantor's Paradox (Universal Cardinal)", identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-011', original_name: 'Sorites Paradox', public_case_id: 'DH-P-014', public_name: 'Sorites Paradox (Heap of Sand)', identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_AND_BOUND_SCOPE' },
-      { original_case_id: 'DH-P-012', original_name: 'Ship of Theseus', public_case_id: 'DH-P-013', public_name: 'Ship of Theseus', identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_AND_BOUND_SCOPE' },
-      { original_case_id: 'DH-P-013', original_name: 'Grandfather Paradox', public_case_id: 'DH-P-018', public_name: 'Grandfather Paradox (Closed Timelike Curves)', identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-014', original_name: 'Bootstrap Paradox', public_case_id: 'NONE', public_name: 'None (Public DH-P-014 was Sorites)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-015', original_name: 'Raven Paradox (Hempel)', public_case_id: 'NONE', public_name: 'None (Public DH-P-015 was Two Generals)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-016', original_name: 'Goodman New Riddle of Induction (Grue)', public_case_id: 'NONE', public_name: 'None (Public DH-P-016 was FLP Impossibility)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-017', original_name: 'Newcomb Problem', public_case_id: 'DH-P-021', public_name: "Newcomb's Paradox", identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_AND_BOUND_SCOPE' },
-      { original_case_id: 'DH-P-018', original_name: 'Prisoner Dilemma', public_case_id: 'NONE', public_name: 'None (Public DH-P-018 was Grandfather)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-019', original_name: 'Simpson Paradox', public_case_id: 'DH-P-019', public_name: "Simpson's Paradox", identity_match: true, mapping_status: 'DIRECT_MATCH', action_required: 'RETAIN_AND_VERIFY' },
-      { original_case_id: 'DH-P-020', original_name: 'Monty Hall Problem', public_case_id: 'DH-P-020', public_name: 'Monty Hall Problem', identity_match: true, mapping_status: 'DIRECT_MATCH', action_required: 'RETAIN_AND_VERIFY' },
-      { original_case_id: 'DH-P-021', original_name: 'Birthday Paradox', public_case_id: 'NONE', public_name: 'None (Public DH-P-021 was Newcomb)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-022', original_name: 'Banach-Tarski Paradox', public_case_id: 'DH-P-017', public_name: 'Banach-Tarski Paradox', identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_AND_BOUND_SCOPE' },
-      { original_case_id: 'DH-P-023', original_name: 'Gabriel Horn (Torricelli Trumpet)', public_case_id: 'NONE', public_name: 'None (Public DH-P-023 was St. Petersburg)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-024', original_name: 'Olbers Paradox', public_case_id: 'NONE', public_name: 'None (Public DH-P-024 was Braess)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-025', original_name: 'Fermi Paradox', public_case_id: 'NONE', public_name: 'None (Public DH-P-025 was Condorcet)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-026', original_name: 'Twin Paradox', public_case_id: 'NONE', public_name: 'None (Public DH-P-026 was Allais)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-027', original_name: 'EPR Paradox', public_case_id: 'NONE', public_name: 'None (Public DH-P-027 was Crocodile)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-028', original_name: 'Schrodinger Cat Paradox', public_case_id: 'NONE', public_name: 'None (Public DH-P-028 was Pigeonhole)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' },
-      { original_case_id: 'DH-P-029', original_name: 'Zeno Arrow Paradox', public_case_id: 'DH-P-012', public_name: "Zeno's Arrow Paradox", identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-030', original_name: 'Zeno Dichotomy Paradox', public_case_id: 'DH-P-011', public_name: "Zeno's Dichotomy (Runner at the Track)", identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-031', original_name: 'Braess Paradox', public_case_id: 'DH-P-024', public_name: "Braess's Paradox", identity_match: true, mapping_status: 'REMAPPED_FROM_PUBLIC', action_required: 'REMAP_TO_ORIGINAL_ID' },
-      { original_case_id: 'DH-P-032', original_name: 'Byzantine Generals Paradox', public_case_id: 'NONE', public_name: 'None (Public DH-P-032 was Goldbach)', identity_match: false, mapping_status: 'AUTHORED_FOR_LOCAL_REGISTRY', action_required: 'AUTHORED_AUTHORITATIVE_CONTRACT' }
-    ];
+    return dhIdentityRecords().map((identity) => ({
+      original_case_id: identity.case_id,
+      original_name: identity.public_name,
+      public_case_id: identity.case_id,
+      public_name: identity.authoritative_name,
+      identity_match: identity.same_identity,
+      mapping_status: 'DIRECT_MATCH',
+      action_required: 'RETAIN_AND_VERIFY',
+    }));
   }
 
   /**
@@ -250,7 +229,7 @@ export class DHFormalVerifier {
    */
   public async executeInFreshZ3Context(
     smtString: string
-  ): Promise<{ result: 'unsat' | 'sat' | 'unknown' | 'error'; solver_version: string; duration_ms: number; error?: string }> {
+  ): Promise<{ result: 'unsat' | 'sat' | 'unknown' | 'error'; solver_version: string; duration_ms: number; error?: string; model?: string }> {
     const start = performance.now();
     try {
       const z3 = await this.getZ3Module();
@@ -266,7 +245,11 @@ export class DHFormalVerifier {
         const dur = performance.now() - start;
 
         if (checkRes === 'unsat') return { result: 'unsat', solver_version: this.solverVersion, duration_ms: dur };
-        if (checkRes === 'sat') return { result: 'sat', solver_version: this.solverVersion, duration_ms: dur };
+        if (checkRes === 'sat') {
+          let model: string | undefined;
+          try { model = String(await solver.model()); } catch {}
+          return { result: 'sat', solver_version: this.solverVersion, duration_ms: dur, model };
+        }
         return { result: 'unknown', solver_version: this.solverVersion, duration_ms: dur };
       } catch (subErr: any) {
         return {
@@ -295,9 +278,14 @@ export class DHFormalVerifier {
   ): Promise<{ result: DHFormalVerificationResult; replay: DHReplayRecord }> {
     const timestamp = new Date().toISOString();
     const commitSha = this.getCommitSha();
+    const { contract_hash: storedContractHash, ...contractPayload } = contract;
+    const computedContractHash = computeSha256(JSON.stringify(contractPayload));
+    const contractIntegrity = computedContractHash === storedContractHash;
     const sourceContent = this.getSourceContent(contract.source_file);
-    const sourceContentHash = computeSha256(sourceContent);
-    const sourceHash = computeSha256(`${contract.source_file}:${sourceContentHash}:${contract.contract_hash}:${commitSha}`);
+    const sourceContentHash = sourceContent === null ? 'UNAVAILABLE' : computeSha256(sourceContent);
+    const sourceHash = sourceContent === null || commitSha === 'UNKNOWN'
+      ? ''
+      : computeSha256(`${contract.source_file}:${sourceContentHash}:${contract.contract_hash}:${commitSha}`);
 
     // Execution in Fresh Z3 Context #1
     const execOutcome = await this.executeInFreshZ3Context(contract.z3_smt_assertion);
@@ -319,8 +307,8 @@ export class DHFormalVerifier {
     const resultMatch = actualResult === contract.expected_result;
     const nonError = actualResult !== 'unknown' && actualResult !== 'error';
     const evidencePass = computeSha256(evidenceSeed) === evidenceHash;
-    const sourcePass = sourceHash.length === 64;
-    const verified = resultMatch && replayMatch && nonError && evidencePass && sourcePass;
+    const sourcePass = sourceContent !== null && commitSha !== 'UNKNOWN' && /^[a-f0-9]{64}$/i.test(sourceHash);
+    const verified = resultMatch && replayMatch && nonError && evidencePass && contractIntegrity && sourcePass;
 
     const result: DHFormalVerificationResult = {
       case_id: contract.case_id,
@@ -340,6 +328,7 @@ export class DHFormalVerifier {
       solver: 'z3-wasm',
       solver_version: this.solverVersion,
       contract_hash: contract.contract_hash,
+      contract_integrity: contractIntegrity ? 'PASS' : 'FAIL',
       source_hash: sourceHash,
       source_content_hash: sourceContentHash,
       evidence_hash: evidenceHash,
@@ -397,8 +386,14 @@ export class DHFormalVerifier {
       .join('|');
     const verificationRootSha256 = computeSha256(rootSeed);
 
+    const allReceiptsVerified = results.length === 32 && results.every((result) => result.verified);
     const overallStatus: 'VERIFIED' | 'FAILED' | 'PARTIAL' =
-      executed === 32 && expectedResultMatches === 32 && replayMatches === 32 && errorCount === 0
+      executed === 32
+        && expectedResultMatches === 32
+        && replayMatches === 32
+        && errorCount === 0
+        && allReceiptsVerified
+        && commitSha !== 'UNKNOWN'
         ? 'VERIFIED'
         : executed > 0 ? 'PARTIAL' : 'FAILED';
 
@@ -421,7 +416,7 @@ export class DHFormalVerifier {
       error_count: errorCount,
       solver: 'z3-wasm',
       solver_version: this.solverVersion,
-      claim_scope: 'MODEL_VERIFIED_SUITE (32/32 FORMAL SMT CLOSURE)',
+      claim_scope: '32 canonical contracts: solver-result and cleanroom-replay verification only; semantic fidelity is a separate review requirement',
       overall_status: overallStatus,
       verification_root_sha256: verificationRootSha256,
       results,

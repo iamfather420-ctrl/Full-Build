@@ -95,10 +95,12 @@ test('tether runs all six canonical DH pathways including Grelling-Nelson and Cu
   assert.equal(sixthPath.evidence.curry_result, 'unsat');
   assert.equal(sixthPath.evidence.independent_verification, true);
   const twoGenerals = await executors.executeNode('DN-45');
-  assert.equal(twoGenerals.status, 'SUCCESS');
-  assert.equal(twoGenerals.evidence.paradox_id, 'DH-P-015');
-  assert.equal(twoGenerals.evidence.solver_result, 'unsat');
-  assert.equal(twoGenerals.evidence.distributed_network_executed, false);
+  assert.equal(twoGenerals.status, 'FAIL_CLOSED');
+  assert.equal(twoGenerals.evidence.admission_status, 'NOT_IN_CANONICAL_120');
+  assert.equal(twoGenerals.evidence.formal_model_executed, false);
+  assert.match(String(twoGenerals.evidence.reason), /No validated Two Generals contract/);
+  assert.equal('paradox_id' in twoGenerals.evidence, false);
+  assert.equal('solver_result' in twoGenerals.evidence, false);
   const settlement = await executors.executeNode('DN-36');
   assert.equal(settlement.status, 'PROHIBITED_BLOCKED');
   const lean = await executors.executeNode('DN-40');
