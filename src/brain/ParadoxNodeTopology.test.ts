@@ -112,7 +112,7 @@ test('a structurally plausible but fabricated Z3 receipt is not authentic', () =
     theorem_name: 'forged',
     domain: 'SUBMITTED_PROBLEM',
     claim: 'forged claim',
-    smt_lib_script: '(assert false)\\n(check-sat)',
+    smt_lib_script: '(assert false)\n(check-sat)',
     solver_result: 'unsat',
     proved: true,
     explanation: 'forged',
