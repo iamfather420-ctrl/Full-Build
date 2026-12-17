@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
-import { runTetherNetwork } from '../../../artifacts/api-server/src/lib/tether-network.ts';
-import { captureLearningBubbleFromParadoxRun } from '../../../src/brain/DaisyLearningBubbleCapture.ts';
-import { buildConversationMessages } from '../../../src/brain/DaisyConversationProtocol.ts';
+import { LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime';
+import { runTetherNetwork } from '../../../artifacts/api-server/src/lib/tether-network';
+import { captureLearningBubbleFromParadoxRun } from '../../../src/brain/DaisyLearningBubbleCapture';
+import { buildConversationMessages } from '../../../src/brain/DaisyConversationProtocol';
 
 export interface DaisyTetherContext {
   model: string;
