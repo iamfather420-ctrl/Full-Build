@@ -29,7 +29,7 @@ import { runRangeProofSelfTest } from '../security/RangeProof';
 import { verifyCoqProof, verifyIsabelleProof, verifyLeanProof } from '../proofs/ExternalProver';
 import { IsolatedExecutionSandbox } from '../security/IsolatedExecutionSandbox';
 import { planGoal } from './goalPlanner';
-import { simulateChandyLamportSnapshot, simulateRaftConsensus, simulateEscrowQuorum } from './distributedProtocolModels';
+import { simulateChandyLamportSnapshot, simulateTwoGeneralsImpossibility, simulateRaftConsensus, simulateEscrowQuorum } from './distributedProtocolModels';
 
 export interface RawNodeExecutionResult {
   node_id: string;
