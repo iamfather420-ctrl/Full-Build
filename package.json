@@ -81,7 +81,7 @@
     "test:quickjs-guest-dispatch": "node --import tsx --test --test-concurrency=1 src/enterprise/quickjs-guest-dispatch.test.ts",
     "test:guest-preview-routes": "node --import tsx --test --test-concurrency=1 artifacts/api-server/src/routes/guest-preview.test.ts",
     "test:public-inquiries": "node --import tsx --test --test-concurrency=1 artifacts/api-server/src/routes/public-inquiries.test.ts",
-    "test:problem-brain": "tsx --test --test-concurrency=1 src/brain/ParadoxNodeTopology.test.ts"
+    "test:problem-brain": "node --import tsx --test --test-concurrency=1 src/brain/ParadoxNodeTopology.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
