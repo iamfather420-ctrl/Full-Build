@@ -1,83 +1,114 @@
-/**
- * UNIFIED DAISY AI OS — pure Node server
- * node --experimental-strip-types server.mjs
- */
-import http from 'http';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SovereignApiRouter } from './src/api/ApiRouter.ts';
 import { UnifiedDaisyAIOS } from './src/native-os/UnifiedDaisyAIOS.ts';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 3000);
-
-const api = SovereignApiRouter.getInstance();
-const os = new UnifiedDaisyAIOS('linux');
-const boot = os.activate();
-console.log(`[Daisy AI OS] ${boot.os} · act=${boot.runtime.activation} · procs=${boot.processes.length}`);
+const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url));
+const SECURITY_HEADERS = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+};
 
 function sendJson(res, status, body) {
   res.writeHead(status, {
-    'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    ...SECURITY_HEADERS,
+    'Content-Type': 'application/json; charset=utf-8',
   });
   res.end(JSON.stringify(body));
 }
 
-function readBody(req) {
-  return new Promise((resolve) => {
-    const chunks = [];
-    req.on('data', (c) => chunks.push(c));
-    req.on('end', () => {
-      const raw = Buffer.concat(chunks).toString('utf8');
-      if (!raw) return resolve(undefined);
-      try { resolve(JSON.parse(raw)); } catch { resolve({ raw }); }
-    });
-  });
+async function readJsonBody(req, maxBytes = 16384) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error('BODY_TOO_LARGE');
+    chunks.push(chunk);
+  }
+  if (size === 0) return {};
+  let value;
+  try {
+    value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new Error('INVALID_JSON');
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('JSON_OBJECT_REQUIRED');
+  }
+  return value;
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const method = (req.method || 'GET').toUpperCase();
+export function createOsServer(options = {}) {
+  const os = options.os ?? new UnifiedDaisyAIOS({
+    root: options.root ?? PACKAGE_ROOT,
+    platform: options.platform ?? 'linux',
+    inferenceRuntime: options.inferenceRuntime,
+  });
+  const api = new SovereignApiRouter(os, {
+    apiToken: options.apiToken ?? process.env.DAISY_OS_API_TOKEN ?? null,
+  });
 
-  if (method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,Authorization',
-    });
-    return res.end();
-  }
-
-  if (url.pathname.startsWith('/api')) {
-    const body = ['POST', 'PUT', 'PATCH'].includes(method) ? await readBody(req) : undefined;
+  const server = createServer(async (req, res) => {
     try {
-      const result = await api.handleRequest(url.pathname, method, body);
-      return sendJson(res, result.status, result);
-    } catch (e) {
-      return sendJson(res, 500, { status: 500, error: String(e?.message || e), timestamp: Date.now() });
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const method = (req.method ?? 'GET').toUpperCase();
+
+      if (method === 'GET' && ['/', '/index.html', '/daisy-os.html'].includes(url.pathname)) {
+        try {
+          const html = await readFile(path.join(PACKAGE_ROOT, 'public', 'daisy-os.html'), 'utf8');
+          res.writeHead(200, {
+            ...SECURITY_HEADERS,
+            'Content-Type': 'text/html; charset=utf-8',
+          });
+          res.end(html);
+        } catch {
+          sendJson(res, 503, { ok: false, error: 'UI_ASSET_UNAVAILABLE' });
+        }
+        return;
+      }
+
+      if (url.pathname.startsWith('/api/')) {
+        let body = {};
+        if (method === 'POST') {
+          try {
+            body = await readJsonBody(req);
+          } catch (error) {
+            const code = error instanceof Error ? error.message : 'INVALID_REQUEST';
+            const status = code === 'BODY_TOO_LARGE' ? 413 : 400;
+            sendJson(res, status, { ok: false, error: code });
+            return;
+          }
+        }
+        const result = await api.handleRequest(url.pathname, method, body, req.headers.authorization);
+        sendJson(res, result.status, result.body);
+        return;
+      }
+
+      sendJson(res, 404, { ok: false, error: 'NOT_FOUND' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'INTERNAL_ERROR';
+      sendJson(res, 500, { ok: false, error: message });
     }
+  });
+
+  return { server, os, api };
+}
+
+const isMain = process.argv[1]
+  && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isMain) {
+  const host = process.env.DAISY_OS_HOST ?? '127.0.0.1';
+  if (host !== '127.0.0.1' && process.env.DAISY_OS_ALLOW_REMOTE !== 'true') {
+    throw new Error('REMOTE_BIND_REQUIRES_DAISY_OS_ALLOW_REMOTE=true');
   }
-
-  if (url.pathname === '/' || url.pathname === '/index.html') {
-    const file = path.join(__dirname, 'public', 'daisy-os.html');
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(file, 'utf8'));
-  }
-
-  const rel = url.pathname.replace(/^\/+/, '');
-  const candidate = path.join(__dirname, 'public', rel);
-  if (rel && !rel.includes('..') && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-    res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
-    return res.end(fs.readFileSync(candidate));
-  }
-
-  sendJson(res, 404, { status: 404, error: 'not found', path: url.pathname, timestamp: Date.now() });
-});
-
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[Daisy AI OS] listening http://127.0.0.1:${PORT}`);
-});
+  const port = Number(process.env.PORT ?? 3000);
+  const { server } = createOsServer();
+  server.listen(port, host, () => {
+    process.stdout.write('[Daisy AI OS] local application shell listening on ' + host + ':' + port + '\n');
+  });
+}
