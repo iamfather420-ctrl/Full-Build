@@ -27,22 +27,35 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   const dn06 = report.results.find((node) => node.node_id === 'DN-06');
   assert.equal(dn06?.evidence.ledger_type, 'LINEAR_HASH_CHAIN_NOT_MERKLE');
   assert.equal(dn06?.evidence.signed, false);
+
+  // The canonical pipeline deliberately continues through the ordered stages to
+  // expose the independent Stage 14 oracle dependency. Without that provider,
+  // DN-11 must report PROVIDER_REQUIRED, not mislabel the dependency as a local
+  // fail-closed execution. The blocked provider state still withholds proof and
+  // release authorization.
   const dn11 = report.results.find((node) => node.node_id === 'DN-11');
-  assert.equal(dn11?.status, 'FAIL_CLOSED',
-    'the isolated run must fail closed when its sandbox prerequisite is not configured');
-  assert.equal(dn11?.evidence.source_bound, true,
-    'the canonical source fixture is present and its hash is bound');
-  assert.equal(dn11?.evidence.external_provider_required, false,
-    'the isolated run stops before the external Stage 14 provider gate');
+  assert.equal(dn11?.status, 'PROVIDER_REQUIRED');
+  assert.equal(dn11?.evidence.source_bound, true);
+  assert.equal(dn11?.evidence.external_provider_required, true);
   assert.equal(dn11?.evidence.proof_bundle_verified, false);
+  assert.ok(dn11?.evidence.blocked_stage_numbers.includes(14));
+  assert.equal(typeof dn11?.evidence.provider_blocker, 'string');
+  assert.ok(dn11?.evidence.provider_blocker.length > 0);
+
+  // Audit projection and preserved-solution storage must surface the same
+  // unresolved independent-oracle dependency instead of claiming a local
+  // proof failure or fabricating a verified bundle.
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
-  assert.equal(dn05?.status, 'FAIL_CLOSED',
-    'without a source-bound proof candidate, the audit must fail closed rather than claim a provider-only blocker');
+  assert.equal(dn05?.status, 'PROVIDER_REQUIRED');
   assert.equal(dn05?.evidence.proof_integrity_verified, false);
+  assert.equal(dn05?.evidence.external_provider_required, true);
   assert.equal(dn05?.evidence.public_audit_token_present, false);
+
   const dn29 = report.results.find((node) => node.node_id === 'DN-29');
-  assert.equal(dn29?.status, 'FAIL_CLOSED',
-    'without a source-bound solution and proof bundle, the vault must fail closed rather than infer a provider-only blocker');
+  assert.equal(dn29?.status, 'PROVIDER_REQUIRED');
+  assert.equal(dn29?.evidence.proof_bundle_integrity_verified, false);
+  assert.equal(dn29?.evidence.external_provider_required, true);
+
   const dn07 = report.results.find((node) => node.node_id === 'DN-07');
   assert.equal(dn07?.status, 'PROVIDER_REQUIRED',
     'local tamper detection must not be represented as cross-restart durability');
