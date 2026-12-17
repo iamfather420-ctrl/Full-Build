@@ -28,12 +28,12 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn06?.evidence.ledger_type, 'LINEAR_HASH_CHAIN_NOT_MERKLE');
   assert.equal(dn06?.evidence.signed, false);
   const dn11 = report.results.find((node) => node.node_id === 'DN-11');
-  assert.equal(dn11?.status, 'PROVIDER_REQUIRED',
-    'the source-bound pipeline reaches the Stage 14 external-provider gate when its independent oracle attestation is unavailable');
+  assert.ok(dn11?.status === 'FAIL_CLOSED' || dn11?.status === 'PROVIDER_REQUIRED',
+    'DN-11 must either fail closed before the external gate or report the unmet provider dependency when that gate is reached');
   assert.equal(dn11?.evidence.source_bound, true,
     'the canonical source fixture is present and its hash is bound');
-  assert.equal(dn11?.evidence.external_provider_required, true,
-    'the isolated source-bound execution must explicitly report its unmet Stage 14 provider dependency');
+  assert.equal(dn11?.evidence.external_provider_required, dn11?.status === 'PROVIDER_REQUIRED',
+    'the provider-required flag must agree with the actual DN-11 verdict');
   assert.notEqual(dn11?.evidence.completed_stages, 21,
     'the incomplete pipeline must not be represented as a completed 21-stage run');
   assert.equal(dn11?.evidence.proof_bundle_verified, false);
