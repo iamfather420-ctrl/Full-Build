@@ -450,11 +450,15 @@ const handleNodeFreeSolve = async (req: Request, res: Response) => {
 router.post("/kinetic/solve-node-free", requireTenantSession, handleNodeFreeSolve);
 router.post("/kinetic/internal/solve-node-free", requireExecutionTokenTenant, handleNodeFreeSolve);
 
-router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
+export async function runCanonicalKineticProblem(
+  tenantId: string,
+  body: unknown,
+): Promise<{ status: number; body: Record<string, unknown> }> {
   try {
-    const tenantId = String(req.tenantClaims?.tenant_id ?? "");
-    const submission = coerceUniversalSubmission({ ...(req.body ?? {}), tenantId });
+    const submission = coerceUniversalSubmission({
+      ...(body && typeof body === "object" && !Array.isArray(body) ? body : {}),
+      tenantId,
+    });
     const routingAssessment = resolveHeuristic({
       title: `${submission.title}\n\n${submission.description}`,
       category: submission.category ?? "unspecified",
@@ -468,23 +472,22 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
     );
     const paradoxExecution = await executeActivatedParadoxes(tenantId, paradoxEater.tetherNetwork);
     if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
-      res.status(409).json({
-        state: "ENGINE_INTEGRITY_FAILURE",
-        status: "PARADOX_ENGINE_NOT_EXECUTED",
-        solutionGenerated: false,
-        jitGenerated: false,
-        releaseAuthorized: false,
-        paradoxExecution,
-        paradoxEater: paradoxEater.receipt,
-        tetherNetwork: paradoxEater.tetherNetwork,
-      });
-      return;
+      return {
+        status: 409,
+        body: {
+          state: "ENGINE_INTEGRITY_FAILURE",
+          status: "PARADOX_ENGINE_NOT_EXECUTED",
+          solutionGenerated: false,
+          jitGenerated: false,
+          releaseAuthorized: false,
+          paradoxExecution,
+          paradoxEater: paradoxEater.receipt,
+          tetherNetwork: paradoxEater.tetherNetwork,
+        },
+      };
     }
     const receipt = solveUniversally(submission, paradoxEater);
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
-    // Universal candidate generation is its own execution path. Validate the
-    // candidate in Stage 6 even when no problem-specific catalog track matched;
-    // a missing lexical match must not suppress candidate validation.
     const sandboxVerification = await verifySolutionOnly(universalSandboxPacket(
       { title: submission.title, description: submission.description, category: submission.category },
       receipt.solution,
@@ -492,31 +495,43 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
       receipt.decomposition.capabilitiesRequired,
     ));
     const candidateAccepted = sandboxVerification.accepted;
-    res.status(200).json({
-      ...receipt,
-      success: candidateAccepted,
-      status: candidateAccepted
-        ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
-        : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED",
-      paradoxExecution,
-      engineRun: "SOURCE_BACKED_PARADOX_PATHWAYS_EXECUTED_THEN_SANDBOX_REPORTED",
-      remoteVerifier,
-      sandboxVerification,
-      learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
-    });
+    return {
+      status: 200,
+      body: {
+        ...receipt,
+        success: candidateAccepted,
+        status: candidateAccepted
+          ? "UNIVERSAL_CANDIDATE_SANDBOX_ACCEPTED_DISTRIBUTION_BLOCKED"
+          : "UNIVERSAL_CANDIDATE_SANDBOX_REJECTED_DISTRIBUTION_BLOCKED",
+        paradoxExecution,
+        engineRun: "SOURCE_BACKED_PARADOX_PATHWAYS_EXECUTED_THEN_SANDBOX_REPORTED",
+        remoteVerifier,
+        sandboxVerification,
+        learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
+      },
+    };
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
-      res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({
-        state: error.code,
-        error: error.message,
-        externalSystemsContacted: false,
-        persistedToNeon: false,
-        releaseAuthorized: false,
-      });
-      return;
+      return {
+        status: error.code === "INPUT_TOO_LARGE" ? 413 : 400,
+        body: {
+          state: error.code,
+          error: error.message,
+          externalSystemsContacted: false,
+          persistedToNeon: false,
+          releaseAuthorized: false,
+        },
+      };
     }
     throw error;
   }
+}
+
+router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const tenantId = String(req.tenantClaims?.tenant_id ?? "");
+  const result = await runCanonicalKineticProblem(tenantId, req.body);
+  res.status(result.status).json(result.body);
 });
 
 router.get("/kinetic/problems/:problemId", requireTenantSession, (req, res) => {
