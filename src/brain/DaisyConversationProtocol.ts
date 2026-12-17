@@ -3,6 +3,14 @@ import type { InferenceMessage } from '../inference/InferenceRuntime';
 
 export const DAISY_CONVERSATION_PROTOCOL = 'daisy-conversation/v1';
 
+const INTERNAL_OUTPUT_PATTERNS = [
+  /(?:^|\n)\s*\/(?:regen|clear|read|glob|exit|help)\b/im,
+  /(?:^|\n)\s*available commands:?/im,
+  /foundational system instruction/i,
+  /#\s*SOLVEX\s*\+\s*DAISY\s+HAMINJA/i,
+  /you are Daisy Haminja, the unified intelligence and operating-system layer of SOLVEX/i,
+] as const;
+
 export interface ConversationTurn {
   role: 'user' | 'assistant';
   content: string;
@@ -52,6 +60,9 @@ export function attestGeneratedReply(value: unknown): { text: string; evidence: 
   const text = value.trim();
   if (!text || text.length > 32_000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
     throw new Error('MODEL_REPLY_INVALID');
+  }
+  if (INTERNAL_OUTPUT_PATTERNS.some((pattern) => pattern.test(text))) {
+    throw new Error('MODEL_REPLY_CONTAINS_INTERNAL_PROMPT_OR_CLI_OUTPUT');
   }
   const sentenceCount = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [])
     .map((sentence) => sentence.trim())

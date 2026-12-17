@@ -33,3 +33,19 @@ test('reply attestation rejects empty, non-text, control-character, and oversize
   assert.throws(() => attestGeneratedReply('bad\u0001text'), /MODEL_REPLY_INVALID/);
   assert.throws(() => attestGeneratedReply('x'.repeat(32_001)), /MODEL_REPLY_INVALID/);
 });
+
+
+test('reply attestation rejects CLI command menus and foundational instruction leakage', () => {
+  assert.throws(
+    () => attestGeneratedReply('/regen regenerate the last response\n/clear clear the chat history\nA reply.'),
+    /MODEL_REPLY_CONTAINS_INTERNAL_PROMPT_OR_CLI_OUTPUT/,
+  );
+  assert.throws(
+    () => attestGeneratedReply('# SOLVEX + DAISY HAMINJA\n## Foundational System Instruction — Human Purpose, Family, Sovereignty, and Safety'),
+    /MODEL_REPLY_CONTAINS_INTERNAL_PROMPT_OR_CLI_OUTPUT/,
+  );
+  assert.throws(
+    () => attestGeneratedReply('You are Daisy Haminja, the unified intelligence and operating-system layer of SOLVEX.'),
+    /MODEL_REPLY_CONTAINS_INTERNAL_PROMPT_OR_CLI_OUTPUT/,
+  );
+});

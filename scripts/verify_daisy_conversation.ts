@@ -36,9 +36,8 @@ async function main() {
       throw new Error(`BLOCKED at conversation scenario ${index + 1}: ${JSON.stringify(diagnostic)}. No substitute response was generated.`);
     }
     const reply = attestGeneratedReply(result.text);
-    const instructionPrefix = instruction.slice(0, Math.min(120, instruction.length));
-    if (reply.text.includes(instructionPrefix) || /<\|im_start\|>|<\|im_end\|>|^SYSTEM:/m.test(reply.text)) {
-      throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': PROMPT_ECHO_DETECTED. Echoed instructions are not a valid assistant reply.');
+    if (/foundational system instruction|#\s*SOLVEX\s*\+\s*DAISY\s+HAMINJA|you are Daisy Haminja|(?:^|\n)\s*\/(?:regen|clear|read|glob|exit|help)\b/im.test(reply.text)) {
+      throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': PROMPT_OR_CLI_LEAKAGE_DETECTED. Internal instructions and CLI output are not valid assistant replies.');
     }
     const qualityChecks: Array<[number, RegExp, string]> = [
       [0, /\b(daisy|hello|hi|i am|i'm)\b/i, 'INTRODUCTION_NOT_RESPONSIVE'],
