@@ -4,7 +4,6 @@ import { AUTHORITATIVE_32_DH_CONTRACTS } from "../../../../src/formal/dhAuthorit
 import { NodeRegistry } from "../../../../src/nodes/NodeRegistry";
 
 type ParadoxRecord = { id: string; name: string; domain: string; text: string; source: string; scope: string };
-type NodeRecord = { id: string; name: string; category: string; purpose: string; mode: string };
 type Activation = { id: string; score: number; matched_terms: string[]; named_matched_terms: string[]; status: "ACTIVATED" | "DORMANT"; activation_basis: "CORPUS_DERIVED_MATCH" | "KINETIC_RESOLVER_KEY" | "NONE" };
 type EvidenceHypothesis = { id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string };
 
@@ -156,7 +155,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
   const paradoxes = corpus();
   const resolverSelected = new Set(resolverSelectedParadoxIds.filter((id) => paradoxes.some((paradox) => paradox.id === id)));
   const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
-  const nodes = NodeRegistry.getInstance().getAllNodes() as NodeRecord[];
+  const nodes = NodeRegistry.getInstance().getAllNodes();
   if (nodes.length !== 54 || new Set(nodes.map((n) => n.id)).size !== 54) {
     throw new Error(`TETHER_RUNTIME_BLOCKED: expected 54 canonical nodes, found ${nodes.length}`);
   }
