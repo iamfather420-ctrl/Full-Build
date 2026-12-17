@@ -49,8 +49,12 @@ export class DaisyRuntime {
     return { ...this.state };
   }
 
-  claimScope(): ClaimScope {
-    if (this.state.activation !== 'ACTIVE') return 'BLOCKED';
+  /**
+   * A blocked or inactive runtime has no claim scope. Returning null prevents
+   * operational state from being mislabeled as a verified capability.
+   */
+  claimScope(): ClaimScope | null {
+    if (this.state.activation !== 'ACTIVE') return null;
     return this.state.environment === 'local' ? 'LOCAL_VERIFIED' : 'SANDBOX_VERIFIED';
   }
 }
