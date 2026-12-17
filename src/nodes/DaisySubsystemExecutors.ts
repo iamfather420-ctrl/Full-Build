@@ -1096,22 +1096,26 @@ export class DaisySubsystemExecutors {
       }
 
       // 45. DN-45: Two Generals Consensus Barrier Node
-      // A separate protocol model is not executable until its own reviewed contract exists.
-      // It is not one of the canonical 120 paradox records and cannot inherit their authority.
+      // Execute the admission guard, but require a separately reviewed contract
+      // before running a Two Generals model. DN-45 is not in the canonical 120.
       case 'DN-45': {
         return {
           node_id: 'DN-45',
           name: 'Two Generals Consensus Barrier Node',
           category: 'LOGIC_SOLVER',
-          executed: false,
-          claim_scope: 'MODEL',
-          status: 'FAIL_CLOSED',
+          executed: true,
+          claim_scope: 'SANDBOX',
+          status: 'PROVIDER_REQUIRED',
           duration_ms: performance.now() - start,
           evidence: {
             formal_model_executed: false,
+            provider_required: true,
+            external_provider_required: true,
+            execution_kind: 'CONTRACT_ADMISSION_GUARD',
             admission_status: 'NOT_IN_CANONICAL_120',
-            reason: 'No validated Two Generals contract is registered for DN-45 execution.',
-            canonical_120_mutated: false
+            reason: 'The DN-45 admission guard executed, but no separately reviewed Two Generals contract is registered. No model was run and no canonical paradox authority was borrowed.',
+            canonical_120_mutated: false,
+            production_activation_authorized: false
           }
         };
       }

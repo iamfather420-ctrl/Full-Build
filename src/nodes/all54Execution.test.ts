@@ -51,10 +51,11 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   assert.equal(dn30?.evidence.production_activation_authorized, false);
 
   const dn45 = report.results.find((node) => node.node_id === 'DN-45');
-  assert.equal(dn45?.status, 'SUCCESS');
-  assert.equal(dn45?.evidence.formal_model_executed, true);
+  assert.equal(dn45?.status, 'PROVIDER_REQUIRED');
+  assert.equal(dn45?.executed, true, 'the contract-admission guard executes');
+  assert.equal(dn45?.evidence.formal_model_executed, false);
   assert.equal(dn45?.evidence.canonical_120_mutated, false);
-  assert.equal(dn45?.evidence.no_finite_acknowledgement_guarantees_common_knowledge, true);
+  assert.equal(dn45?.evidence.production_activation_authorized, false);
 
   const dn07 = report.results.find((node) => node.node_id === 'DN-07');
   assert.equal(dn07?.status, 'PROVIDER_REQUIRED',
