@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { after, before, test } from "node:test";
 import { app, shouldInitializeTetherNodes, shouldRunB2bBootExecution } from "./kinetic-server";
 import { solveUniversally } from "./lib/universal-solution-engine";
@@ -6,6 +10,7 @@ import { createCrystalClearManifest, verifyCrystalClearManifest } from "./lib/cr
 import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
 import { runTetherNetwork, runUniversalTriggers } from "./lib/tether-network";
 import { getPhysicalNodeCount, getWorkerStatus, initializeWorkerPool, shutdownWorkerPool, triggerConsensusProbe } from "./lib/workers";
+import { FileLearningBubbleStore } from "../../../src/brain/FileLearningBubbleStore";
 
 let server: ReturnType<typeof app.listen>;
 let baseUrl: string;
@@ -963,6 +968,86 @@ test("Paradox Eater intake executes the bounded customer path and keeps verifica
   assert.equal(body.crystalClear?.distribution?.authorized, false);
   assert.equal(body.paradoxExecution.releaseAuthorization, "BLOCKED");
 });
+test("customer Kinetic solve persists its real Paradox-to-Tether run as a withheld Learning Bubble", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "kinetic-learning-bubble-http-"));
+  const previous = process.env.DAISY_LEARNING_BUBBLE_DIR;
+  const tenantId = "tenant:kinetic-learning-capture";
+  process.env.DAISY_LEARNING_BUBBLE_DIR = root;
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/solve`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-solvex-test-tenant-id": tenantId },
+      body: JSON.stringify({
+        title: "Enterprise late-invoice cash-flow pressure",
+        description: "B2B suppliers report customers paying after invoice due dates. Develop an operational proposal to reduce working-capital volatility without assuming public funding, tax transfers, or guaranteed collection outcomes.",
+        category: "b2b-cash-flow",
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+    assert.equal(body.learningBubbleCapture.status, "PERSISTED_WITHHELD");
+    assert.equal(body.learningBubbleCapture.persisted, true);
+    assert.equal(body.learningBubbleCapture.trainingEligibility, "INELIGIBLE");
+    assert.ok(body.learningBubbleCapture.paradoxCount > 0);
+    assert.ok(body.learningBubbleCapture.nodeCount > 0);
+    assert.ok(body.learningBubbleCapture.tetherEventCount > 0);
+    assert.equal(body.verification.status, "NOT_VERIFIED");
+    assert.equal(body.crystalClear.distribution.status, "BLOCKED");
+
+    const tenantPartition = createHash("sha256").update(tenantId).digest("hex");
+    const records = new FileLearningBubbleStore(path.join(root, tenantPartition)).list();
+    assert.equal(records.length, 1);
+    assert.equal(records[0].verification, "UNREVIEWED");
+    assert.equal(records[0].license_status, "UNKNOWN");
+    assert.equal(records[0].training_eligibility, "INELIGIBLE");
+    const captured = JSON.parse(records[0].content);
+    assert.equal(captured.paradoxCorpus.composition.dfrl, 88);
+    assert.equal(captured.paradoxCorpus.composition.dh, 32);
+    assert.ok(captured.tetherEvents.length > 0);
+    assert.equal(captured.semantics, "CAPTURED_CANDIDATE_ONLY; ROUTING_AND_SANDBOX_RESULTS_ARE_NOT_INDEPENDENT_PROOF");
+  } finally {
+    if (previous === undefined) delete process.env.DAISY_LEARNING_BUBBLE_DIR;
+    else process.env.DAISY_LEARNING_BUBBLE_DIR = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("universal problem intake persists a tenant-bound withheld Learning Bubble", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "kinetic-problems-learning-bubble-"));
+  const previous = process.env.DAISY_LEARNING_BUBBLE_DIR;
+  const tenantId = "tenant:universal-learning-capture";
+  process.env.DAISY_LEARNING_BUBBLE_DIR = root;
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/problems`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-solvex-test-tenant-id": tenantId },
+      body: JSON.stringify({
+        tenantId: "tenant:attacker",
+        title: "Russell self-reference set theory contradiction",
+        description: "Analyze the set of all sets that are not members of themselves and the resulting logical contradiction.",
+        category: "SET_THEORY",
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.equal(response.status, 200);
+    assert.equal(body.paradoxExecution.status, "PARADOX_EXECUTION_COMPLETE");
+    assert.equal(body.learningBubbleCapture.status, "PERSISTED_WITHHELD");
+    assert.equal(body.learningBubbleCapture.trainingEligibility, "INELIGIBLE");
+    assert.equal(body.learningBubbleCapture.persisted, true);
+    const tenantPartition = createHash("sha256").update(tenantId).digest("hex");
+    const records = new FileLearningBubbleStore(path.join(root, tenantPartition)).list();
+    assert.equal(records.length, 1);
+    assert.equal(records[0].source.source_id, body.problemId);
+    assert.equal(records[0].verification, "UNREVIEWED");
+    assert.equal(records[0].training_eligibility, "INELIGIBLE");
+  } finally {
+    if (previous === undefined) delete process.env.DAISY_LEARNING_BUBBLE_DIR;
+    else process.env.DAISY_LEARNING_BUBBLE_DIR = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("Tether Bubble considers 120 paradoxes and propagates relevant activations across the 54-node brain", () => {
   const network = runTetherNetwork({
     title: "Russell self-reference set theory contradiction",

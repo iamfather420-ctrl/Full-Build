@@ -27,6 +27,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Test deterministic corpus roots and run-specific receipts
         run: bun run test:formal-hash
+      - name: Paradox-to-Tether Learning Bubble capture integration
+        run: bun run test:daisy-learning-bubble-capture
       - name: Typecheck
         run: bun run lint
       - name: Build application bundle
