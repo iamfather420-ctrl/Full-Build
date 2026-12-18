@@ -29,7 +29,7 @@ export type Z3FailureCode =
 export function classifyZ3Failure(message?: string): Z3FailureCode {
   const value = typeof message === 'string' ? message : '';
   if (/SharedArrayBuffer|worker[_ -]?threads?|thread/i.test(value)) return 'SOLVER_RUNTIME_THREAD_UNAVAILABLE';
-  if (/WebAssembly|\\bWASM\\b|instantiate|compile|memory access out of bounds/i.test(value)) return 'SOLVER_WASM_INITIALIZATION_FAILED';
+  if (/WebAssembly|\bWASM\b|instantiate|compile|memory access out of bounds/i.test(value)) return 'SOLVER_WASM_INITIALIZATION_FAILED';
   if (/module not found|cannot find (?:package|module)|failed to resolve|package subpath/i.test(value)) return 'SOLVER_DEPENDENCY_UNAVAILABLE';
   if (/timeout|timed out/i.test(value)) return 'SOLVER_EXECUTION_TIMEOUT';
   return 'SOLVER_EXECUTION_FAILED';
