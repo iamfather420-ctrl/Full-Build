@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence";
 import { runEnterpriseAnalysis } from "./pipeline";
+import { classifyZ3Failure, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine";
 
 const rootKey = "enterprise-test-root-key-32b-minimum";
 
@@ -247,3 +248,58 @@ test("Stage 6 records exact generated JIT acceptance and missing-field rejection
   assert.equal(result.stages[5].customerEvidence.delivery, "BLOCKED");
 });
 
+
+
+test("Z3 runtime failures map to bounded customer-safe diagnostic codes", () => {
+  assert.equal(classifyZ3Failure("SharedArrayBuffer unavailable in worker thread"), "SOLVER_RUNTIME_THREAD_UNAVAILABLE");
+  assert.equal(classifyZ3Failure("WebAssembly.instantiate failed"), "SOLVER_WASM_INITIALIZATION_FAILED");
+  assert.equal(classifyZ3Failure("Cannot find package z3-solver"), "SOLVER_DEPENDENCY_UNAVAILABLE");
+  assert.equal(classifyZ3Failure("solver timed out"), "SOLVER_EXECUTION_TIMEOUT");
+  assert.equal(classifyZ3Failure("unclassified internal exception"), "SOLVER_EXECUTION_FAILED");
+});
+
+test("Stage 11 exposes sanitized solver diagnostics and blocks every later stage", async () => {
+  const engine = Z3FormalProofEngine.getInstance();
+  const original = engine.executeSmtVerification;
+  engine.executeSmtVerification = async () => ({
+    theorem_id: "THM-ENTERPRISE-INTAKE-BOUNDS",
+    theorem_name: "Enterprise intake bound satisfaction",
+    domain: "INTAKE_CONTRACT",
+    claim: "Intake bounds only.",
+    smt_lib_script: "(check-sat)",
+    solver_result: "error",
+    failure_code: "SOLVER_EXECUTION_TIMEOUT",
+    proved: false,
+    explanation: "RAW_PRIVATE_EXCEPTION /private/worker/secret-path",
+    solver_engine: "Z3 test double",
+    solver_version: "test",
+    execution_time_ms: 1,
+    certificate_sha256: "c".repeat(64),
+    timestamp: Date.now(),
+  });
+  try {
+    const result = await runEnterpriseAnalysis({
+      tenantId: "tenant-z3-failure",
+      problemId: "00000000-0000-4000-8000-000000000041",
+      title: "Late warehouse transfers",
+      description: "Inbound transfers arrive after the promised window and the dock cannot tell which shipment is late.",
+      industry: "logistics",
+      constraints: [],
+    });
+    const stage11 = result.stages[10];
+    assert.equal(stage11.status, "BLOCKED");
+    assert.equal(stage11.customerEvidence.solver_failure_code, "SOLVER_EXECUTION_TIMEOUT");
+    assert.equal(stage11.customerEvidence.customer_next_action,
+      "This run is safely blocked because the formal solver did not complete. Retry after solver availability is restored; no business claim was proven.");
+    assert.equal(stage11.customerEvidence.authentic_execution, false);
+    assert.equal(stage11.customerEvidence.business_claim_proven, false);
+    assert.equal(JSON.stringify(result).includes("RAW_PRIVATE_EXCEPTION"), false);
+    assert.equal(JSON.stringify(result).includes("/private/worker/secret-path"), false);
+    assert.equal(result.stages[11].status, "BLOCKED");
+    assert.equal(result.stages[11].customerEvidence.not_executed, true);
+    assert.equal(result.publicationAuthorized, false);
+    assert.equal(result.businessClaimProven, false);
+  } finally {
+    engine.executeSmtVerification = original;
+  }
+});
