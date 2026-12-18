@@ -1,0 +1,1 @@
+Trigger-only marker for the real pinned-model validation of diagnostic commit 53dee826fcbc51d150b69b91544062eaf097b962. No model result or validation outcome is asserted by this file.
