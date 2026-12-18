@@ -259,6 +259,8 @@ test("Z3 runtime failures map to bounded customer-safe diagnostic codes", () => 
 });
 
 test("Stage 11 exposes sanitized solver diagnostics and blocks every later stage", async () => {
+  const previousRootKey = process.env.SOLVEX_TENANT_ROOT_KEY;
+  process.env.SOLVEX_TENANT_ROOT_KEY = rootKey;
   const engine = Z3FormalProofEngine.getInstance();
   const original = engine.executeSmtVerification;
   engine.executeSmtVerification = async () => ({
@@ -301,5 +303,7 @@ test("Stage 11 exposes sanitized solver diagnostics and blocks every later stage
     assert.equal(result.businessClaimProven, false);
   } finally {
     engine.executeSmtVerification = original;
+    if (previousRootKey === undefined) delete process.env.SOLVEX_TENANT_ROOT_KEY;
+    else process.env.SOLVEX_TENANT_ROOT_KEY = previousRootKey;
   }
 });
