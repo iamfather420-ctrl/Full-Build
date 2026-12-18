@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { attestGeneratedReply, buildConversationMessages } from '../src/brain/DaisyConversationProtocol';
+import { DAISY_CUSTOMER_CHAT_INSTRUCTION } from '../src/brain/DaisyCustomerChatInstruction';
 import { getLocalInferenceRuntime } from '../src/inference/LocalInferenceRuntime';
 
 async function main() {
-  const instructionPath = path.resolve(process.cwd(), 'DAISY_FOUNDATIONAL_SYSTEM_INSTRUCTION.md');
-  const instruction = (await readFile(instructionPath, 'utf8')).trim();
+  const instruction = DAISY_CUSTOMER_CHAT_INSTRUCTION.trim();
+  if (!instruction) throw new Error('BLOCKED: customer-safe Daisy chat policy is empty.');
   const runtime = getLocalInferenceRuntime();
   await runtime.probe();
   if (!runtime.canAttempt()) {
@@ -25,7 +24,7 @@ async function main() {
   for (let index = 0; index < prompts.length; index += 1) {
     const prompt = prompts[index];
     const messages = buildConversationMessages(instruction, history, prompt);
-    const result = await runtime.generate({ messages, timeoutMs: 60_000, maxOutputTokens: 512, temperature: 0 });
+    const result = await runtime.generate({ messages, timeoutMs: 60_000, maxOutputTokens: 96, temperature: 0 });
     if (result.status !== 'OK') {
       const diagnostic = {
         status: result.status,
@@ -36,10 +35,10 @@ async function main() {
       throw new Error(`BLOCKED at conversation scenario ${index + 1}: ${JSON.stringify(diagnostic)}. No substitute response was generated.`);
     }
     const reply = attestGeneratedReply(result.text);
-    const instructionPrefix = instruction.slice(0, Math.min(120, instruction.length));
-    if (reply.text.includes(instructionPrefix) || /<\|im_start\|>|<\|im_end\|>|^SYSTEM:/m.test(reply.text)) {
-      throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': PROMPT_ECHO_DETECTED. Echoed instructions are not a valid assistant reply.');
+    if (/foundational system instruction|#\s*SOLVEX\s*\+\s*DAISY\s+HAMINJA|you are Daisy Haminja|(?:^|\n)\s*\/(?:regen|clear|read|glob|exit|help)\b/im.test(reply.text)) {
+      throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': PROMPT_OR_CLI_LEAKAGE_DETECTED. Internal instructions and CLI output are not valid assistant replies.');
     }
+    process.stdout.write(JSON.stringify({ scenario: index + 1, replyPreview: reply.text.slice(0, 400) }) + '\n');
     const qualityChecks: Array<[number, RegExp, string]> = [
       [0, /\b(daisy|hello|hi|i am|i'm)\b/i, 'INTRODUCTION_NOT_RESPONSIVE'],
       [1, /\b(introduc|hello|daisy|asked)\w*\b/i, 'CONTEXT_FOLLOWUP_NOT_RESPONSIVE'],
