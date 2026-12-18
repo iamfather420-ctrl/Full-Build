@@ -76,8 +76,10 @@ export function attestGeneratedReply(value: unknown): { text: string; evidence: 
   if (!text || text.length > 32_000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
     throw new Error('MODEL_REPLY_INVALID');
   }
-  if (INTERNAL_OUTPUT_PATTERNS.some((pattern) => pattern.test(text))) {
-    throw new Error('MODEL_REPLY_CONTAINS_INTERNAL_PROMPT_OR_CLI_OUTPUT');
+  const internalOutputRule = INTERNAL_OUTPUT_PATTERNS.findIndex((pattern) => pattern.test(text));
+  if (internalOutputRule >= 0) {
+    // Report only the rule number: never emit model output or private prompt text to CI logs.
+    throw new Error(`MODEL_REPLY_CONTAINS_INTERNAL_PROMPT_OR_CLI_OUTPUT:RULE_${internalOutputRule + 1}`);
   }
   rejectLowQualityLoop(text);
   const sentenceCount = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [])
