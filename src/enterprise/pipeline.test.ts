@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence";
 import { runEnterpriseAnalysis } from "./pipeline";
-import { classifyZ3Failure, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine";
+import { classifyZ3Failure, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine.js";
 
 const rootKey = "enterprise-test-root-key-32b-minimum";
 
