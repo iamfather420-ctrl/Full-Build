@@ -30,6 +30,22 @@ export interface GateResult {
   error?: string;
 }
 
+/**
+ * A complete local verification run can be safely blocked by an explicitly
+ * unverified node without representing that missing contract/provider as a
+ * failed local test. Any independent pre-production failure remains FAILED.
+ */
+export function classifyPreProductionStatus(
+  preProductionPassed: boolean,
+  blockers: string[]
+): GateResult['status'] {
+  if (preProductionPassed) return 'PASSED';
+  const onlyUnverifiedNodeBlockers = blockers.length > 0 && blockers.every(blocker =>
+    blocker.startsWith('GATE-09 Daisy nodes remain locally unverified: ')
+  );
+  return onlyUnverifiedNodeBlockers ? 'BLOCKED' : 'FAILED';
+}
+
 export interface PipelineExecutionReport {
   pipeline_name: string;
   version: string;
@@ -163,10 +179,16 @@ export class AuthoritativeVerificationPipeline {
           'production-gate-evaluation.md',
           'solvex-manifest.json'
         ]);
+        // Exact generated guest-preview compiler outputs are build products,
+        // not authored source changes. Keep this allowlist narrow and explicit.
+        const generatedBuildFiles = new Set([
+          'dist/guestpreviewrun/emscripten-module.wasm',
+          'dist/guestpreviewrun/index.mjs'
+        ]);
         const sourceChanges: string[] = [];
         for (const line of statusLines) {
           const changedPath = line.slice(3).replace(/^.* -> /, '');
-          if (changedPath.startsWith('artifacts/') || changedPath.startsWith('public/') || generatedRootReports.has(changedPath)) {
+          if (changedPath.startsWith('artifacts/') || changedPath.startsWith('public/') || generatedRootReports.has(changedPath) || generatedBuildFiles.has(changedPath)) {
             generatedReportFiles.push(changedPath);
           } else {
             sourceChanges.push(changedPath);
@@ -920,7 +942,7 @@ ${entRes.results.map(r => `| ${r.test_number.toString().padStart(2, '0')} | ${r.
     // execution requirements. Keep them visible in production_blockers and GATE-11,
     // but do not make a correctly verified local contract fail GATE-14.
     const preProductionPassed = preProductionBlockers.length === 0;
-    const preProductionStatus: GateResult['status'] = preProductionPassed ? 'PASSED' : 'FAILED';
+    const preProductionStatus = classifyPreProductionStatus(preProductionPassed, preProductionBlockers);
     const prodPassed = preProductionPassed && productionBlockers.length === 0;
     const prodVerdict: PipelineExecutionReport['production_gate_verdict'] = env !== 'production'
       ? 'NOT_EVALUATED_PREPRODUCTION'
