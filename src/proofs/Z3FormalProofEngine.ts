@@ -7,6 +7,8 @@ export interface Z3ProofResult {
   claim: string;
   smt_lib_script: string;
   solver_result: 'unsat' | 'sat' | 'unknown' | 'error';
+  /** Sanitized runtime classification; raw exception text is never customer-facing. */
+  failure_code?: Z3FailureCode;
   proved: boolean;
   explanation: string;
   counterexample_model?: Record<string, string>;
@@ -15,6 +17,22 @@ export interface Z3ProofResult {
   execution_time_ms: number;
   certificate_sha256: string;
   timestamp: number;
+}
+
+export type Z3FailureCode =
+  | 'SOLVER_RUNTIME_THREAD_UNAVAILABLE'
+  | 'SOLVER_WASM_INITIALIZATION_FAILED'
+  | 'SOLVER_DEPENDENCY_UNAVAILABLE'
+  | 'SOLVER_EXECUTION_TIMEOUT'
+  | 'SOLVER_EXECUTION_FAILED';
+
+export function classifyZ3Failure(message?: string): Z3FailureCode {
+  const value = typeof message === 'string' ? message : '';
+  if (/SharedArrayBuffer|worker[_ -]?threads?|thread/i.test(value)) return 'SOLVER_RUNTIME_THREAD_UNAVAILABLE';
+  if (/WebAssembly|\\bWASM\\b|instantiate|compile|memory access out of bounds/i.test(value)) return 'SOLVER_WASM_INITIALIZATION_FAILED';
+  if (/module not found|cannot find (?:package|module)|failed to resolve|package subpath/i.test(value)) return 'SOLVER_DEPENDENCY_UNAVAILABLE';
+  if (/timeout|timed out/i.test(value)) return 'SOLVER_EXECUTION_TIMEOUT';
+  return 'SOLVER_EXECUTION_FAILED';
 }
 
 const authenticExecutionReceipts = new WeakSet<object>();
@@ -291,8 +309,9 @@ export class Z3FormalProofEngine {
     const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const durationMs = Number((end - start).toFixed(2));
     const proved = solverResult === expectedResult;
+    const failureCode = solverResult === 'error' ? classifyZ3Failure(errorMessage) : undefined;
     const explanation = solverResult === 'error'
-      ? `Verification did not complete: actual Z3 execution failed closed. ${errorMessage || 'Unknown solver error'}`
+      ? `Verification did not complete: actual Z3 execution failed closed (${failureCode}).`
       : proved
         ? (provedExplanation || `Actual Z3 execution returned the expected status [${solverResult.toUpperCase()}].`)
         : `Verification failed: actual Z3 returned [${solverResult.toUpperCase()}], expected [${expectedResult.toUpperCase()}].`;
@@ -306,6 +325,7 @@ export class Z3FormalProofEngine {
       solverEngine,
       solverVersion,
       solverResult,
+      failureCode: failureCode || null,
       expectedResult,
       proved,
       smtScript,
@@ -321,6 +341,7 @@ export class Z3FormalProofEngine {
       claim,
       smt_lib_script: smtScript.trim(),
       solver_result: solverResult,
+      failure_code: failureCode,
       proved,
       explanation,
       counterexample_model: counterexample ? Object.freeze({ ...counterexample }) : undefined,
