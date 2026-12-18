@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence";
 import { runEnterpriseAnalysis } from "./pipeline";
+import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation.js";
 import { classifyZ3Failure, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine.js";
 
 const rootKey = "enterprise-test-root-key-32b-minimum";
@@ -260,7 +261,21 @@ test("Z3 runtime failures map to bounded customer-safe diagnostic codes", () => 
 
 test("Stage 11 exposes sanitized solver diagnostics and blocks every later stage", async () => {
   const previousRootKey = process.env.SOLVEX_TENANT_ROOT_KEY;
+  const originalMemorySnapshot = MemorySafetyInstrumentation.snapshot;
   process.env.SOLVEX_TENANT_ROOT_KEY = rootKey;
+  // This regression targets Stage 11 solver-failure handling. Keep the unrelated
+  // process-wide memory telemetry prerequisite deterministic so earlier test
+  // activity on a shared CI runner cannot prevent Stage 11 from being reached.
+  MemorySafetyInstrumentation.snapshot = async () => ({
+    rssBytes: 1024,
+    heapUsedBytes: 512,
+    heapLimitBytes: 1024 * 1024,
+    externalBytes: 0,
+    arrayBuffersBytes: 0,
+    maxRssBytes: 1024,
+    withinLimit: true,
+    instrumentationAvailable: true,
+  });
   const engine = Z3FormalProofEngine.getInstance();
   const original = engine.executeSmtVerification;
   engine.executeSmtVerification = async () => ({
@@ -303,6 +318,7 @@ test("Stage 11 exposes sanitized solver diagnostics and blocks every later stage
     assert.equal(result.businessClaimProven, false);
   } finally {
     engine.executeSmtVerification = original;
+    MemorySafetyInstrumentation.snapshot = originalMemorySnapshot;
     if (previousRootKey === undefined) delete process.env.SOLVEX_TENANT_ROOT_KEY;
     else process.env.SOLVEX_TENANT_ROOT_KEY = previousRootKey;
   }
