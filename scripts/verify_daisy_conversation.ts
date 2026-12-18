@@ -24,7 +24,7 @@ async function main() {
   for (let index = 0; index < prompts.length; index += 1) {
     const prompt = prompts[index];
     const messages = buildConversationMessages(instruction, history, prompt);
-    const result = await runtime.generate({ messages, timeoutMs: 60_000, maxOutputTokens: 512, temperature: 0 });
+    const result = await runtime.generate({ messages, timeoutMs: 60_000, maxOutputTokens: 96, temperature: 0 });
     if (result.status !== 'OK') {
       const diagnostic = {
         status: result.status,

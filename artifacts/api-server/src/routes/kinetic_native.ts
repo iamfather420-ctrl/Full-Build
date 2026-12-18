@@ -8,6 +8,7 @@ import { createCrystalClearManifest } from "../lib/crystal-clear-gate";
 import { ingestWithParadoxEater, ingestUniversalTriggers } from "../lib/paradox-eater";
 import { coerceUniversalSubmission, executeGeneratedValidator, readBackUniversalReceipt, solveUniversally, submitConfiguredVerifier, UniversalSubmissionError } from "../lib/universal-solution-engine";
 import { refuseUnverifiedLearningAdmission } from "../../../../src/brain/ParadoxTrackSession";
+import { captureLearningBubbleFromParadoxRun } from "../lib/learning-bubble-capture";
 import { runSourceBackedParadoxExecutions, type ActivatedParadoxExecutionReceipt } from "../../../../src/brain/ActivatedParadoxExecution";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
@@ -450,13 +451,17 @@ const handleNodeFreeSolve = async (req: Request, res: Response) => {
 router.post("/kinetic/solve-node-free", requireTenantSession, handleNodeFreeSolve);
 router.post("/kinetic/internal/solve-node-free", requireExecutionTokenTenant, handleNodeFreeSolve);
 
-router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
+export async function runCanonicalKineticProblem(
+  tenantId: string,
+  body: unknown,
+): Promise<{ status: number; body: Record<string, unknown> }> {
   try {
-    const tenantId = String(req.tenantClaims?.tenant_id ?? "");
-    const submission = coerceUniversalSubmission({ ...(req.body ?? {}), tenantId });
+    const submission = coerceUniversalSubmission({
+      ...(body && typeof body === "object" && !Array.isArray(body) ? body : {}),
+      tenantId,
+    });
     const routingAssessment = resolveHeuristic({
-      title: `${submission.title}\n\n${submission.description}`,
+      title: String(submission.title) + "\n\n" + String(submission.description),
       category: submission.category ?? "unspecified",
       entropy: 0,
       ageMs: 0,
@@ -468,7 +473,7 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
     );
     const paradoxExecution = await executeActivatedParadoxes(tenantId, paradoxEater.tetherNetwork);
     if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
-      res.status(409).json({
+      return { status: 409, body: {
         state: "ENGINE_INTEGRITY_FAILURE",
         status: "PARADOX_ENGINE_NOT_EXECUTED",
         solutionGenerated: false,
@@ -477,14 +482,10 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
         paradoxExecution,
         paradoxEater: paradoxEater.receipt,
         tetherNetwork: paradoxEater.tetherNetwork,
-      });
-      return;
+      } };
     }
     const receipt = solveUniversally(submission, paradoxEater);
     const remoteVerifier = await submitConfiguredVerifier(submission, receipt);
-    // Universal candidate generation is its own execution path. Validate the
-    // candidate in Stage 6 even when no problem-specific catalog track matched;
-    // a missing lexical match must not suppress candidate validation.
     const sandboxVerification = await verifySolutionOnly(universalSandboxPacket(
       { title: submission.title, description: submission.description, category: submission.category },
       receipt.solution,
@@ -492,7 +493,18 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
       receipt.decomposition.capabilitiesRequired,
     ));
     const candidateAccepted = sandboxVerification.accepted;
-    res.status(200).json({
+    const learningBubbleCapture = captureLearningBubbleFromParadoxRun({
+      tenantId,
+      problemId: receipt.problemId,
+      problem: { title: submission.title, description: submission.description, category: submission.category ?? "unspecified" },
+      inputSha256: paradoxEater.receipt.inputSha256,
+      solution: receipt.solution,
+      solutionSha256: receipt.jitArtifact.sha256,
+      tetherNetwork: paradoxEater.tetherNetwork,
+      paradoxExecution,
+      sandboxVerification,
+    });
+    return { status: 200, body: {
       ...receipt,
       success: candidateAccepted,
       status: candidateAccepted
@@ -503,22 +515,28 @@ router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
       remoteVerifier,
       sandboxVerification,
       learningAdmission: refuseUnverifiedLearningAdmission(submission.description),
-    });
+      learningBubbleCapture,
+    } };
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
-      res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({
+      return { status: error.code === "INPUT_TOO_LARGE" ? 413 : 400, body: {
         state: error.code,
         error: error.message,
         externalSystemsContacted: false,
         persistedToNeon: false,
         releaseAuthorized: false,
-      });
-      return;
+      } };
     }
     throw error;
   }
-});
+}
 
+router.post("/kinetic/problems", requireTenantSession, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const tenantId = String(req.tenantClaims?.tenant_id ?? "");
+  const result = await runCanonicalKineticProblem(tenantId, req.body);
+  res.status(result.status).json(result.body);
+});
 router.get("/kinetic/problems/:problemId", requireTenantSession, (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const tenantId = String(req.tenantClaims?.tenant_id ?? "");
@@ -826,6 +844,17 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     ? await verifySolutionOnly(universalSandboxPacket(problem, solution, universalEngine.decomposition.unknowns, universalEngine.decomposition.capabilitiesRequired))
     : sandboxSkipped("PARADOX_ENGINE_DID_NOT_EXECUTE");
   const remoteVerifier = await submitConfiguredVerifier(problem, { solution });
+  const learningBubbleCapture = captureLearningBubbleFromParadoxRun({
+    tenantId: universalEngine.tenantId,
+    problemId: universalEngine.problemId,
+    problem,
+    inputSha256: paradoxEater.receipt.inputSha256,
+    solution,
+    solutionSha256: universalEngine.jitArtifact.sha256,
+    tetherNetwork,
+    paradoxExecution,
+    sandboxVerification,
+  });
 
   res.setHeader("Cache-Control", "no-store");
   res.json({
@@ -863,6 +892,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
       persistence: universalEngine.persistence,
     },
     paradoxExecution,
+    learningBubbleCapture,
     tetherSynchronization,
     tetherNetwork,
     routingAssessment: heuristic,

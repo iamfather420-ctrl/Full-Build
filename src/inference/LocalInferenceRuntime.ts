@@ -57,11 +57,27 @@ export function extractCompletion(stdout: string, prompt: string): string {
 
   const stopAt = region.indexOf('<|im_end|>');
   if (stopAt >= 0) region = region.slice(0, stopAt);
-  return region
+  const lines = region
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line.length > 0
-      && line !== '>'
+    .filter((line) => line.length > 0);
+  // llama-cli writes this banner and a "> " echo to the same stdout as the
+  // completion. Drop those lines only when other engine chrome is present, so a
+  // model that itself emits the banner phrase is still visible to attestation.
+  const engineChrome = lines.some((line) =>
+    line.startsWith('>')
+    || line.startsWith('[ Prompt:')
+    || line.startsWith('build ')
+    || line.startsWith('model ')
+    || line.startsWith('ftype ')
+    || line.startsWith('modalities ')
+    || /^available commands:?$/i.test(line)
+    || /^loading model/i.test(line)
+    || /^exiting\.\.\.$/i.test(line)
+    || /[▄▀█]/.test(line)
+    || /^\/(?:regen|clear|read|glob|exit|help)\b/i.test(line));
+  return lines
+    .filter((line) => line !== '>'
       && !line.startsWith('>')
       && !line.startsWith('[ Prompt:')
       && !line.startsWith('build ')
@@ -73,7 +89,8 @@ export function extractCompletion(stdout: string, prompt: string): string {
       && !/^loading model/i.test(line)
       && !/^available commands/i.test(line)
       && !/^exiting\.\.\.$/i.test(line)
-      && !/[▄▀█]/.test(line))
+      && !/[▄▀█]/.test(line)
+      && !(engineChrome && /^using custom system prompt$/i.test(line)))
     .join('\n')
     .trim();
 }
@@ -96,10 +113,18 @@ export interface LocalChatPrompt {
   prompt: string;
 }
 
+function earlierUserAsk(content: string): string {
+  const parts = content.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((part) => part.trim()).filter(Boolean) ?? [];
+  const last = parts.length > 0 ? parts[parts.length - 1] : content.trim();
+  return last.replace(/^please\s+/i, '').replace(/[.!?]+$/g, '').slice(0, 180);
+}
+
 /**
  * Pass the canonical instruction separately to llama.cpp so its native
- * model chat template wraps it as a system message. History is context only
- * inside the user turn; no raw ChatML control tokens are sent as prompt text.
+ * model chat template wraps it as a system message. Prior user text stays
+ * in the user turn as one short context sentence. Assistant replies are not
+ * copied back in: the pinned 135M model echoes them, and "User:" / "Assistant:"
+ * labels are themselves rejected as transcript leakage.
  */
 export function formatMessagesForLocalChat(messages: readonly InferenceMessage[]): LocalChatPrompt {
   if (messages.length === 0) throw new Error('MESSAGES_REQUIRED');
@@ -112,14 +137,13 @@ export function formatMessagesForLocalChat(messages: readonly InferenceMessage[]
   if (turns.length === 0 || turns[turns.length - 1].role !== 'user') {
     throw new Error('FINAL_USER_MESSAGE_REQUIRED');
   }
-  const history = turns.slice(0, -1).map((message) =>
-    (message.role === 'assistant' ? 'Assistant: ' : 'User: ') + message.content,
-  ).join('\n\n');
+  const priorUsers = turns.slice(0, -1).filter((message) => message.role === 'user');
+  const lastPrior = priorUsers.length > 0 ? priorUsers[priorUsers.length - 1] : null;
   const current = turns[turns.length - 1].content;
   return {
     systemPrompt,
-    prompt: history
-      ? 'Conversation history (context only):\n' + history + '\n\nCurrent user message:\n' + current
+    prompt: lastPrior
+      ? 'Earlier turn: the user asked you to ' + earlierUserAsk(lastPrior.content) + '.\n\n' + current
       : current,
   };
 }

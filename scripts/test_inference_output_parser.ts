@@ -100,7 +100,7 @@ test('formats canonical system instruction separately from plain conversation co
   assert.equal(result.systemPrompt, 'Canonical Daisy instruction.');
   assert.equal(
     result.prompt,
-    'Conversation history (context only):\nUser: Hello.\n\nAssistant: Hello there.\n\nCurrent user message:\nContinue.',
+    'Earlier turn: the user asked you to Hello.\n\nContinue.',
   );
 });
 
@@ -140,4 +140,24 @@ test('removes all llama.cpp interactive command-menu lines from stdout', () => {
     'A clean Daisy response.',
   ].join('\n');
   assert.equal(extractCompletion(output, 'Hello.'), 'A clean Daisy response.');
+});
+
+test('drops the llama-cli custom-system-prompt banner only when other engine chrome is present', () => {
+  const prompt = 'x'.repeat(600);
+  const output = [
+    'build      : b1',
+    'model      : /opt/daisy/model.gguf',
+    'modalities : text',
+    'using custom system prompt',
+    'available commands:',
+    '  /exit or Ctrl+C     stop or exit',
+    `> ${prompt.slice(0, 500)} ... (truncated)`,
+    'She went to the store yesterday.',
+    'Exiting...',
+  ].join('\n');
+  assert.equal(extractCompletion(output, prompt), 'She went to the store yesterday.');
+  assert.equal(
+    extractCompletion('using custom system prompt', 'Hello.'),
+    'using custom system prompt',
+  );
 });
