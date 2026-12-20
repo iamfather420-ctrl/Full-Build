@@ -95,6 +95,10 @@ BEGIN
   END IF;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_runtime') THEN
+    REVOKE ALL PRIVILEGES ON solvex_enterprise.marketplace_listing_candidates
+      FROM solvex_enterprise_runtime;
+    REVOKE ALL PRIVILEGES ON solvex_enterprise.marketplace_listing_approvals
+      FROM solvex_enterprise_runtime;
     GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_runtime;
     GRANT SELECT, INSERT ON solvex_enterprise.marketplace_listing_candidates
       TO solvex_enterprise_runtime;
