@@ -108,6 +108,8 @@ RETURNS TABLE (
   description TEXT,
   price_cents BIGINT,
   currency TEXT,
+  artifact_sha256 TEXT,
+  evidence_bundle_sha256 TEXT,
   published_at TIMESTAMPTZ,
   solution_job_id UUID
 )
@@ -124,6 +126,8 @@ AS $$
          c.description,
          c.price_cents,
          c.currency,
+         c.source_sha256,
+         c.evidence_bundle_sha256,
          c.published_at,
          c.solution_job_id
     FROM solvex_enterprise.marketplace_listing_candidates c
