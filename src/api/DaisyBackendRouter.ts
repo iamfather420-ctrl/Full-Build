@@ -10,6 +10,7 @@ import type { InferenceMessage } from '../inference/InferenceRuntime';
 import { DiscoveryAssertionRequestSchema } from '../discovery/DiscoverEngineContract';
 import { submitAssertion } from '../discovery/DiscoverEngineClient';
 import { attestGeneratedReply, buildConversationMessages } from '../brain/DaisyConversationProtocol';
+import { projectKineticResultForCustomer } from './daisyKineticCustomerReceipt';
 import { DAISY_LOC_GRAMMAR_EVIDENCE } from '../inference/daisyLocGrammarEvidence';
 
 const router = Router();
@@ -74,6 +75,14 @@ async function loadCanonicalInstruction(): Promise<{ text: string; sha256: strin
     return null;
   }
 }
+
+const SubmitBodySchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  description: z.string().trim().min(20).max(12_000),
+  category: z.string().trim().min(1).max(120).optional(),
+  constraints: z.array(z.string().trim().min(1).max(500)).max(16).optional(),
+  customerConfirmed: z.literal(true),
+}).strict();
 
 function discoveryConfig(): { baseUrl: string; token: string } | null {
   const rawUrl = process.env.DAISY_DISCOVER_ENGINE_URL?.trim();
@@ -206,6 +215,29 @@ router.post('/chat', async (req, res) => {
     });
   } catch {
     return blocked(res, 503, 'FIRST_PARTY_INFERENCE_FAILED', 'First-party Daisy inference failed. No simulated reply was generated.');
+  }
+});
+
+router.post('/problems/submit', async (req, res) => {
+  const tenant = tenantId(req);
+  if (!tenant) return blocked(res, 401, 'AUTHENTICATED_TENANT_REQUIRED', 'An authenticated SolveX tenant session is required.');
+  const parsed = SubmitBodySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return blocked(res, 400, 'EXPLICIT_REVIEWED_SUBMISSION_REQUIRED', 'A reviewed problem with an explicit customer confirmation is required. Chat does not submit a problem.');
+  }
+  if (!allowRequest(tenant)) return blocked(res, 429, 'TENANT_RATE_LIMITED', 'The Daisy request limit has been reached.');
+  try {
+    const kinetic = await import('../../artifacts/api-server/src/routes/kinetic_native');
+    const result = await kinetic.runCanonicalKineticProblem(tenant, {
+      title: parsed.data.title,
+      description: parsed.data.description,
+      category: parsed.data.category,
+      constraints: parsed.data.constraints,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(result.status).json(projectKineticResultForCustomer(result.status, result.body));
+  } catch {
+    return blocked(res, 503, 'CANONICAL_ENGINE_NOT_EXECUTED', 'The canonical Kinetic lifecycle did not complete. No receipt was invented.');
   }
 });
 

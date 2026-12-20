@@ -5,6 +5,7 @@ import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } f
 import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
 import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
 import { issueGuestTestGrantToken } from "./guest-test-grants.js";
+import { ensureMarketplaceCandidateFromVerifiedJob } from "./marketplace-catalog.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -927,21 +928,44 @@ export async function recordEnterpriseVerifierAttestation(
       ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
       RETURNING id, tenant_id, solution_job_id, verifier_id, verdict, evidence_bundle_sha256, created_at
     ),
+    existing AS (
+      SELECT v.id, v.tenant_id, v.solution_job_id, v.verifier_id, v.verdict,
+             v.evidence_bundle_sha256, v.created_at
+        FROM solvex_enterprise.solution_job_verifications v
+       WHERE v.tenant_id = ${claims.tenant_id}
+         AND v.solution_job_id = ${claims.job_id}::uuid
+         AND v.verifier_id = ${claims.verifier_id}
+         AND v.source_sha256 = ${claims.source_sha256}
+         AND v.evidence_bundle_sha256 = ${claims.evidence_bundle_sha256}
+         AND NOT EXISTS (SELECT 1 FROM recorded)
+    ),
+    effective AS (
+      SELECT * FROM recorded
+      UNION ALL
+      SELECT * FROM existing
+    ),
     rejected AS (
       UPDATE solvex_enterprise.solution_jobs j
          SET status = 'BLOCKED', finished_at = NOW()
-        FROM recorded r
+        FROM effective r
        WHERE r.tenant_id = j.tenant_id AND r.solution_job_id = j.id
          AND r.verdict = 'REJECTED'
       RETURNING j.id
     )
-    SELECT recorded.*, (SELECT count(*) FROM rejected)::integer AS job_blocked
-      FROM recorded
+    SELECT effective.*, (SELECT count(*) FROM rejected)::integer AS job_blocked
+      FROM effective
   `);
   if (rows.length !== 1) {
     throw new EnterpriseSolutionJobConflict("Verifier attestation was not recorded: job state, source digest, evidence digest, or uniqueness check failed.");
   }
-  return rows[0];
+  const marketplaceCandidate = rows[0].verdict === "VERIFIED"
+    ? await ensureMarketplaceCandidateFromVerifiedJob({
+        tenantId: claims.tenant_id,
+        jobId: claims.job_id,
+        attestationId: String(rows[0].id),
+      })
+    : null;
+  return { ...rows[0], marketplace_candidate: marketplaceCandidate };
 }
 
 /** Customer-safe evidence is released only after independent verification and separate human acceptance. */

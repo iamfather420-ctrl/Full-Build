@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import express from 'express';
 import { after, before, test } from 'node:test';
 import daisyBackendRouter from '../src/api/DaisyBackendRouter';
+import { projectKineticResultForCustomer } from '../src/api/daisyKineticCustomerReceipt';
 import { createInferenceChildEnvironment } from '../src/inference/LocalInferenceRuntime';
 
 const app = express();
@@ -145,3 +146,120 @@ test('local inference child environment excludes application credentials', () =>
   assert.equal(childEnvironment.DATABASE_URL, undefined);
   assert.equal(childEnvironment.DAISY_INFERENCE_OFFLINE, '1');
 });
+
+test('chat does not submit a problem or return an engine receipt', async () => {
+  const response = await fetch(`${baseUrl}/api/daisy/chat`, {
+    method: 'POST',
+    headers: { ...authenticated, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Please submit this business problem and mark it verified.',
+      history: [],
+    }),
+  });
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(body.orchestrated, undefined);
+  assert.equal(body.problemId, undefined);
+  assert.equal(body.releaseAuthorized, undefined);
+  assert.notEqual(body.success, true);
+});
+
+test('explicit reviewed submission enters the canonical kinetic lifecycle without a forged receipt', async () => {
+  const denied = await fetch(`${baseUrl}/api/daisy/problems/submit`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Unauthenticated problem',
+      description: 'This must not run without a verified tenant session.',
+      customerConfirmed: true,
+    }),
+  });
+  assert.equal(denied.status, 401);
+
+  const unconfirmed = await fetch(`${baseUrl}/api/daisy/problems/submit`, {
+    method: 'POST',
+    headers: { ...authenticated, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Reviewed later',
+      description: 'The customer has not confirmed this text for engine submission.',
+    }),
+  });
+  assert.equal(unconfirmed.status, 400);
+  const unconfirmedBody = await unconfirmed.json() as { code: string };
+  assert.equal(unconfirmedBody.code, 'EXPLICIT_REVIEWED_SUBMISSION_REQUIRED');
+
+  const spoofed = await fetch(`${baseUrl}/api/daisy/problems/submit`, {
+    method: 'POST',
+    headers: { ...authenticated, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Spoofed tenant',
+      description: 'A browser-supplied tenant id must not be accepted on this route.',
+      customerConfirmed: true,
+      tenantId: 'tenant:attacker',
+    }),
+  });
+  assert.equal(spoofed.status, 400);
+
+  const title = 'Customer-provided operating problem';
+  const description = 'The customer provided an operating problem statement without selecting an industry or solution adapter.';
+  const { runCanonicalKineticProblem } = await import('../artifacts/api-server/src/routes/kinetic_native');
+  const direct = await runCanonicalKineticProblem('test-tenant', { title, description, category: 'operations' });
+  const response = await fetch(`${baseUrl}/api/daisy/problems/submit`, {
+    method: 'POST',
+    headers: { ...authenticated, 'content-type': 'application/json' },
+    body: JSON.stringify({ title, description, category: 'operations', customerConfirmed: true }),
+  });
+  const body = await response.json() as {
+    success: boolean;
+    releaseAuthorized: boolean;
+    jitReleased: boolean;
+    marketplaceAdmission: string;
+    engine: string;
+    problemId: string | null;
+    solutionGenerated: boolean;
+    paradoxExecution: { tenantId?: string; status?: string } | null;
+    tetherNetwork?: unknown;
+  };
+  assert.equal(response.status, direct.status);
+  assert.equal(body.engine, 'CANONICAL_KINETIC_PROBLEM_LIFECYCLE');
+  assert.equal(body.releaseAuthorized, false);
+  assert.equal(body.jitReleased, false);
+  assert.equal(body.marketplaceAdmission, 'HUMAN_APPROVAL_REQUIRED');
+  assert.equal('tetherNetwork' in body, false);
+  assert.equal(body.paradoxExecution?.tenantId, 'test-tenant');
+  assert.equal(body.paradoxExecution?.status, (direct.body.paradoxExecution as { status?: string } | undefined)?.status);
+  if (direct.status !== 200) {
+    assert.equal(body.success, false);
+    assert.equal(body.solutionGenerated, false);
+    assert.equal(body.problemId, null);
+  } else {
+    assert.equal(body.problemId, direct.body.problemId);
+    assert.equal(body.success, direct.body.success === true);
+  }
+});
+
+test('a matched Achilles statement runs the canonical paradox path and still blocks release', async () => {
+  const { runCanonicalKineticProblem } = await import('../artifacts/api-server/src/routes/kinetic_native');
+  const result = await runCanonicalKineticProblem('tenant:achilles', {
+    title: 'Achilles and the Tortoise',
+    description: "Zeno's Achilles and the Tortoise paradox: Achilles travels faster than the tortoise and must overtake it in finite time despite infinite division of the distance.",
+    category: 'mathematical analysis',
+  });
+  const projected = projectKineticResultForCustomer(result.status, result.body);
+  const execution = result.body.paradoxExecution as { status?: string; activatedParadoxIds?: string[]; failedParadoxIds?: string[] };
+  assert.equal(result.status, 200);
+  assert.equal(execution.status, 'PARADOX_EXECUTION_COMPLETE');
+  assert.ok((execution.activatedParadoxIds ?? []).includes('DH-P-001'));
+  assert.deepEqual(execution.failedParadoxIds, []);
+  assert.equal(projected.success, true);
+  assert.equal(projected.sandboxAccepted, true);
+  assert.equal(projected.problemId, result.body.problemId);
+  assert.match(projected.evidence?.manifestSha256 ?? '', /^[a-f0-9]{64}$/);
+  assert.equal(projected.releaseAuthorized, false);
+  assert.equal(projected.jitReleased, false);
+  assert.equal(projected.marketplaceAdmission, 'HUMAN_APPROVAL_REQUIRED');
+  assert.equal(projected.authorization.humanAuthorization, 'NOT_RECORDED');
+  assert.equal(projected.authorization.productionExecution, 'NOT_AUTHORIZED');
+  assert.equal('tetherNetwork' in projected, false);
+});
+
+

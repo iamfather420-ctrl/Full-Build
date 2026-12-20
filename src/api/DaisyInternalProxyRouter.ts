@@ -43,7 +43,7 @@ const verifyProxyAndTenant: (req: Request, res: Response, next: NextFunction) =>
         return;
       }
 
-      const request = req as Request & {
+      const request = req as unknown as {
         user?: { id: string };
         tenantClaims?: Record<string, unknown>;
         tenantToken?: string;
