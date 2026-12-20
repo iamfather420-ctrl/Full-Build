@@ -312,44 +312,83 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Request independent integrity assessment and persist pending marketplace candidate
+      - name: Run bounded Stage 4 customer test and persist integrity attestation
         shell: bash
         env:
           SOLVEX_API_BASE: https://solvex-kinetic-120-clone.onrender.com
         run: |
           set -euo pipefail
-          http_code="$(curl -sS --max-time 90 -o independent-assessment.json -w '%{http_code}' \
-            -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions/$WORKSPACE_SESSION_ID/jobs/$JOB_ID/independent-assessment" \
-            -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" \
-            -H 'accept: application/json')"
-          echo "Independent assessment HTTP status: $http_code"
+          grant_code="$(curl -sS --max-time 60 -o guest-test-grant.json -w '%{http_code}' \
+            -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions/$WORKSPACE_SESSION_ID/jobs/$JOB_ID/guest-test-grants" \
+            -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" -H 'accept: application/json')"
+          echo "Customer guest-test grant HTTP status: $grant_code"
+          test "$grant_code" = "201"
+          GRANT_TOKEN="$(node -e '
+            const x=require("./guest-test-grant.json");
+            if (x.state!=="CUSTOMER_GUEST_TEST_GRANT_CREATED" || !x.grantToken ||
+                x.purchaseAuthorized!==false || x.publicationAuthorized!==false ||
+                x.releaseAuthorized!==false || x.paymentsEnabled!==false) process.exit(1);
+            process.stdout.write(x.grantToken);
+          ')"
+          echo "::add-mask::$GRANT_TOKEN"
+          session_code="$(node -e 'process.stdout.write(JSON.stringify({grantToken:process.env.GRANT_TOKEN}))' | \
+            curl -sS --max-time 60 -o guest-test-session.json -w '%{http_code}' \
+              -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/sessions" \
+              -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" \
+              -H 'content-type: application/json' -H 'accept: application/json' --data-binary @-)"
+          echo "Customer guest-test session HTTP status: $session_code"
+          test "$session_code" = "201"
+          GUEST_TEST_SESSION_ID="$(node -e '
+            const x=require("./guest-test-session.json");
+            if (x.state!=="GUEST_TEST_SESSION_CREATED" || !x.sessionId ||
+                x.executionEnabled!==true || x.trialStage!==4 ||
+                x.purchaseAuthorized!==false || x.releaseAuthorized!==false) process.exit(1);
+            process.stdout.write(x.sessionId);
+          ')"
+          test -n "$GUEST_TEST_SESSION_ID"
+          echo "GUEST_TEST_SESSION_ID=$GUEST_TEST_SESSION_ID" >> "$GITHUB_ENV"
+          run_code="$(node -e 'process.stdout.write(JSON.stringify({testInput:{x:1}}))' | \
+            curl -sS --max-time 90 -o guest-customer-test-and-attestation.json -w '%{http_code}' \
+              -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/sessions/$GUEST_TEST_SESSION_ID/runs" \
+              -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" \
+              -H 'content-type: application/json' -H 'accept: application/json' --data-binary @-)"
+          echo "Customer Stage 4 execution HTTP status: $run_code"
+          test "$run_code" = "200"
           node - <<'NODE'
           const fs = require("node:fs");
-          const result = JSON.parse(fs.readFileSync("independent-assessment.json", "utf8"));
-          if (result.state !== "INDEPENDENT_INTEGRITY_ASSESSMENT_COMPLETE" ||
-              result.persistence?.status !== "PERSISTED" ||
-              result.signedVerification?.status !== "PERSISTED" ||
-              result.signedVerification?.verdict !== "VERIFIED" ||
-              result.factualVerification !== "UNVERIFIED" ||
-              result.releaseAuthorization !== "BLOCKED" ||
-              result.productionSignature !== "INTEGRITY_ATTESTATION_ISSUED") {
+          const result = JSON.parse(fs.readFileSync("guest-customer-test-and-attestation.json", "utf8"));
+          const receipt = result.receipt || {};
+          const verification = result.independentVerification || {};
+          const attestation = verification.attestation || {};
+          if (result.state !== "GUEST_PREVIEW_COMPLETE" ||
+              receipt.status !== "SUCCEEDED" || receipt.passed !== true ||
+              receipt.trialStage !== 4 ||
+              verification.state !== "ASSESSMENT_COMPLETE" ||
+              attestation.status !== "PERSISTED" ||
+              attestation.verdict !== "VERIFIED" ||
+              verification.factual_verdict !== "UNVERIFIED" ||
+              verification.release_authorized !== false ||
+              verification.marketplace_authorized !== false ||
+              result.purchaseAuthorized !== false ||
+              result.releaseAuthorized !== false) {
             console.error(JSON.stringify(result, null, 2));
             process.exit(1);
           }
           console.log(JSON.stringify({
             state: result.state,
-            persistence: result.persistence,
-            signedVerification: result.signedVerification,
-            factualVerification: result.factualVerification,
-            releaseAuthorization: result.releaseAuthorization,
-            productionSignature: result.productionSignature
+            customerTest: { status: receipt.status, passed: receipt.passed, trialStage: receipt.trialStage },
+            independentVerification: verification.state,
+            signedIntegrityAttestation: { status: attestation.status, verdict: attestation.verdict, id: attestation.id },
+            factualVerification: verification.factual_verdict,
+            marketplaceAuthorized: verification.marketplace_authorized,
+            releaseAuthorized: result.releaseAuthorized
           }, null, 2));
           NODE
-      - name: Preserve independent assessment receipt
+      - name: Preserve Stage 4 customer test and signed integrity attestation
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: live-enterprise-independent-assessment
-          path: independent-assessment.json
+          name: live-enterprise-stage4-integrity-handoff
+          path: guest-customer-test-and-attestation.json
           if-no-files-found: ignore
           retention-days: 14
