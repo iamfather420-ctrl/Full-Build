@@ -51,6 +51,23 @@ app.use(publicInquiriesRouter);
 // Reuse the existing OIDC authorization-code/PKCE and session lifecycle on
 // Render. The same middleware resolves the signed tenant principal before
 // enterprise routes run; no caller-supplied tenant identity is trusted.
+// The marketplace catalog is public, read-only, and contains only separately approved products.
+app.use("/api/enterprise/marketplace/catalog", (req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Accept");
+  res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  if (req.method !== "GET") {
+    res.status(405).json({ state: "METHOD_NOT_ALLOWED" });
+    return;
+  }
+  next();
+});
+
 app.use("/api", (req, res, next) => {
   Promise.resolve(authMiddleware(req, res, next)).catch(next);
 });

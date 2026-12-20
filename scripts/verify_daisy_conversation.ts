@@ -48,7 +48,7 @@ async function main() {
     ];
     const qualityCheck = qualityChecks[index];
     if (qualityCheck && !qualityCheck[1].test(reply.text)) {
-      throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': ' + qualityCheck[2] + '. Model output did not satisfy the scenario basic relevance check.');
+      throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': ' + qualityCheck[2] + '. Model output did not satisfy the scenario basic relevance check. Diagnostic: ' + JSON.stringify({ replyPreview: reply.text.slice(0, 1000), runtimeId: result.runtimeId, modelId: result.modelId, modelVersion: result.modelVersion }));
     }
     evidence.push({
       scenario: index + 1,
