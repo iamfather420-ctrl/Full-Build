@@ -43,6 +43,12 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.marketplace_listing_candidates (
   )
 );
 
+ALTER TABLE solvex_enterprise.marketplace_listing_candidates
+  DROP CONSTRAINT IF EXISTS marketplace_listing_candidates_status_check;
+ALTER TABLE solvex_enterprise.marketplace_listing_candidates
+  ADD CONSTRAINT marketplace_listing_candidates_status_check
+  CHECK (status IN ('DRAFT_PENDING_PRODUCT_VERIFICATION','DRAFT_READY','PUBLISHED','WITHDRAWN'));
+
 CREATE INDEX IF NOT EXISTS marketplace_candidates_tenant_created_idx
   ON solvex_enterprise.marketplace_listing_candidates (tenant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS marketplace_candidates_public_catalog_idx
