@@ -33,6 +33,14 @@ import {
 } from "./verifier-boundary.js";
 import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, probeEnterpriseWorkerReadiness, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
 import { createEnterpriseWorkerDispatchToken } from "./worker-dispatch-issuer.js";
+import {
+  approveMarketplaceCandidatePublication,
+  listPublishedMarketplaceCatalog,
+  listTenantMarketplaceCandidates,
+  MarketplaceCatalogConflict,
+  MarketplaceCatalogUnavailable,
+  setMarketplaceCandidatePrice,
+} from "./marketplace-catalog.js";
 
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -1114,6 +1122,140 @@ enterpriseRouter.get("/solution-jobs/:jobId/evidence", async (req, res) => {
       return;
     }
     res.status(503).json({ state: "EVIDENCE_NOT_CONFIRMED" });
+  }
+});
+
+
+/** Public catalog projection: only separately approved, product-verified listings are visible. */
+enterpriseRouter.get("/marketplace/catalog", async (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+  try {
+    const products = await listPublishedMarketplaceCatalog();
+    res.status(200).json({
+      state: "AUTHORITATIVE_PUBLISHED_CATALOG",
+      products: products.map((product: Record<string, unknown>) => ({
+        id: String(product.id),
+        slug: String(product.slug),
+        name: String(product.name),
+        category: String(product.category),
+        shortDescription: String(product.short_description),
+        description: String(product.description),
+        priceCents: Number(product.price_cents),
+        currency: String(product.currency),
+        availability: "available",
+        approvedForCommercialRelease: true,
+        purpose: "Purpose-built software generated from a tenant-submitted problem.",
+        problemAddressed: String(product.description),
+        capabilities: [],
+        features: [],
+        compatibility: [],
+        publishedAt: product.published_at,
+        solutionJobId: String(product.solution_job_id),
+      })),
+      execution_authorized: false,
+    });
+  } catch (error) {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(error instanceof MarketplaceCatalogUnavailable ? 503 : 503).json({
+      state: "AUTHORITATIVE_CATALOG_UNAVAILABLE",
+      products: [],
+      execution_authorized: false,
+    });
+  }
+});
+
+/** Seller-only tenant view. Candidate metadata and evidence digests are not public. */
+enterpriseRouter.get("/marketplace/candidates", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const candidates = await listTenantMarketplaceCandidates(principal.tenantId);
+    res.status(200).json({
+      state: "TENANT_SCOPED_MARKETPLACE_CANDIDATES",
+      candidates: candidates.map((candidate: Record<string, unknown>) => ({
+        id: String(candidate.id),
+        solutionJobId: String(candidate.solution_job_id),
+        problemId: String(candidate.problem_id),
+        title: String(candidate.title),
+        description: String(candidate.description),
+        category: String(candidate.category),
+        sourceSha256: String(candidate.source_sha256),
+        evidenceBundleSha256: String(candidate.evidence_bundle_sha256),
+        verificationScope: String(candidate.verification_scope),
+        productCorrectnessState: String(candidate.product_correctness_state),
+        status: String(candidate.status),
+        priceCents: candidate.price_cents === null ? null : Number(candidate.price_cents),
+        currency: String(candidate.currency),
+        publicationBlockedReason: candidate.product_correctness_state === "VERIFIED"
+          ? null : "PRODUCT_CORRECTNESS_VERIFICATION_REQUIRED",
+        executionAuthorized: false,
+      })),
+    });
+  } catch {
+    res.status(503).json({ state: "MARKETPLACE_CANDIDATES_UNAVAILABLE", candidates: [] });
+  }
+});
+
+/** OWNER/ADMIN may set commercial pricing; this does not publish or authorize execution. */
+enterpriseRouter.patch("/marketplace/candidates/:candidateId/pricing", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "OWNER_OR_ADMIN_REQUIRED" }); return;
+  }
+  if (!RESOURCE_ID.test(req.params.candidateId)) {
+    res.status(400).json({ state: "INVALID_MARKETPLACE_CANDIDATE_ID" }); return;
+  }
+  try {
+    const result = await setMarketplaceCandidatePrice({
+      tenantId: principal.tenantId,
+      candidateId: req.params.candidateId,
+      priceCents: req.body?.priceCents,
+      currency: typeof req.body?.currency === "string" ? req.body.currency : "",
+    });
+    res.status(200).json({ state: "CANDIDATE_PRICED_NOT_PUBLISHED", candidate: result, execution_authorized: false });
+  } catch (error) {
+    if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_CANDIDATE_PRICE", reason: error.message }); return; }
+    res.status(409).json({ state: "CANDIDATE_PRICING_NOT_CONFIRMED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+
+/** Publication is a distinct OWNER/ADMIN decision and requires product-correctness proof. */
+enterpriseRouter.post("/marketplace/candidates/:candidateId/publication-approval", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "OWNER_OR_ADMIN_REQUIRED" }); return;
+  }
+  if (!RESOURCE_ID.test(req.params.candidateId)) {
+    res.status(400).json({ state: "INVALID_MARKETPLACE_CANDIDATE_ID" }); return;
+  }
+  const notes = req.body?.notes === undefined ? "" : req.body.notes;
+  if (typeof notes !== "string" || notes.length > 2000) {
+    res.status(400).json({ state: "INVALID_PUBLICATION_REVIEW_NOTES" }); return;
+  }
+  try {
+    const result = await approveMarketplaceCandidatePublication({
+      tenantId: principal.tenantId,
+      candidateId: req.params.candidateId,
+      reviewerId: principal.userId,
+      reviewerRole: principal.role,
+      notes,
+    });
+    res.status(200).json({
+      state: "MARKETPLACE_PUBLICATION_APPROVED",
+      candidate: result,
+      execution_authorized: false,
+    });
+  } catch (error) {
+    if (error instanceof MarketplaceCatalogConflict) {
+      res.status(409).json({ state: "PUBLICATION_BLOCKED", reason: error.message, execution_authorized: false });
+      return;
+    }
+    res.status(503).json({ state: "PUBLICATION_NOT_CONFIRMED", execution_authorized: false });
   }
 });
 
