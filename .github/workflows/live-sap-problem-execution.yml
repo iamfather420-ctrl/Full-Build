@@ -14,9 +14,11 @@ on:
       - "scripts/test_security_controls.ts"
       - "services/enterprise-worker/**"
       - "Dockerfile.enterprise-worker"
-      - ".github/workflows/live-sap-problem-execution.yml"
 permissions:
   contents: read
+concurrency:
+  group: live-sap-problem-execution-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   execute-enterprise-problem:
     environment: PRODUCTION
@@ -322,7 +324,7 @@ jobs:
             -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions/$WORKSPACE_SESSION_ID/jobs/$JOB_ID/guest-test-grants" \
             -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" -H 'accept: application/json')"
           echo "Customer guest-test grant HTTP status: $grant_code"
-          test "$grant_code" = "201"
+          if [ "$grant_code" != "201" ]; then cat guest-test-grant.json; exit 1; fi
           GRANT_TOKEN="$(node -e '
             const x=require("./guest-test-grant.json");
             if (x.state!=="CUSTOMER_GUEST_TEST_GRANT_CREATED" || !x.grantToken ||
@@ -337,7 +339,7 @@ jobs:
               -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" \
               -H 'content-type: application/json' -H 'accept: application/json' --data-binary @-)"
           echo "Customer guest-test session HTTP status: $session_code"
-          test "$session_code" = "201"
+          if [ "$session_code" != "201" ]; then cat guest-test-session.json; exit 1; fi
           GUEST_TEST_SESSION_ID="$(node -e '
             const x=require("./guest-test-session.json");
             if (x.state!=="GUEST_TEST_SESSION_CREATED" || !x.sessionId ||
@@ -353,7 +355,7 @@ jobs:
               -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" \
               -H 'content-type: application/json' -H 'accept: application/json' --data-binary @-)"
           echo "Customer Stage 4 execution HTTP status: $run_code"
-          test "$run_code" = "200"
+          if [ "$run_code" != "200" ]; then cat guest-customer-test-and-attestation.json; exit 1; fi
           node - <<'NODE'
           const fs = require("node:fs");
           const result = JSON.parse(fs.readFileSync("guest-customer-test-and-attestation.json", "utf8"));
@@ -389,6 +391,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: live-enterprise-stage4-integrity-handoff
-          path: guest-customer-test-and-attestation.json
+          path: |
+            guest-test-grant.json
+            guest-test-session.json
+            guest-customer-test-and-attestation.json
           if-no-files-found: ignore
           retention-days: 14
