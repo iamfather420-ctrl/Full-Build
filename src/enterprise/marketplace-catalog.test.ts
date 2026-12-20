@@ -5,11 +5,11 @@ import { marketplacePublicationBlockers } from "./marketplace-catalog.js";
 test("integrity-only candidate cannot be published as a verified product", () => {
   assert.deepEqual(
     marketplacePublicationBlockers({
-      status: "DRAFT_READY",
+      status: "DRAFT_PENDING_PRODUCT_VERIFICATION",
       productCorrectnessState: "UNVERIFIED",
       priceCents: 12500,
     }),
-    ["PRODUCT_CORRECTNESS_VERIFICATION_REQUIRED"],
+    ["CANDIDATE_NOT_DRAFT_READY", "PRODUCT_CORRECTNESS_VERIFICATION_REQUIRED"],
   );
 });
 
