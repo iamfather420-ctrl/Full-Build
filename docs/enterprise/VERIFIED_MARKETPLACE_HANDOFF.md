@@ -8,15 +8,15 @@ The current independent verifier contract is explicitly **integrity-only**. Its 
 
 - `verification_scope=INTEGRITY_ONLY`
 - `product_correctness_state=UNVERIFIED`
-- `status=DRAFT_READY`
+- `status=DRAFT_PENDING_PRODUCT_VERIFICATION`
 
-This is a seller-side draft candidate, not a verified sale listing. It is never returned by the public catalog.
+This is a seller-side draft candidate, not a verified sale listing. It must move to `DRAFT_READY` through a separate signed product-correctness verification path before a human publication approval can succeed. It is never returned by the public catalog.
 
 ## API
 
 - `GET /api/enterprise/marketplace/catalog` — public projection of published products only.
 - `GET /api/enterprise/marketplace/candidates` — candidates for the authenticated active tenant.
-- `PATCH /api/enterprise/marketplace/candidates/:candidateId/pricing` — OWNER/ADMIN pricing metadata; does not publish.
+- `PATCH /api/enterprise/marketplace/candidates/:candidateId/pricing` — OWNER/ADMIN pricing metadata on a pending or ready draft; does not publish.
 - `POST /api/enterprise/marketplace/candidates/:candidateId/publication-approval` — separate OWNER/ADMIN publication decision. The database function rejects candidates unless product correctness is independently VERIFIED and a positive server-set price exists.
 
 The public projection contains no tenant identifier, source bytes, private object key, or verifier credentials. It returns only records with `status=PUBLISHED`, `product_correctness_state=VERIFIED`, and a positive price.
