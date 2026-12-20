@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.marketplace_listing_candidates (
   product_correctness_state TEXT NOT NULL DEFAULT 'UNVERIFIED'
     CHECK (product_correctness_state IN ('UNVERIFIED','VERIFIED','REJECTED')),
   status TEXT NOT NULL DEFAULT 'DRAFT_READY'
-    CHECK (status IN ('DRAFT_READY','PUBLISHED','WITHDRAWN')),
+    CHECK (status IN ('DRAFT_PENDING_PRODUCT_VERIFICATION','DRAFT_READY','PUBLISHED','WITHDRAWN')),
   price_cents BIGINT CHECK (price_cents IS NULL OR price_cents BETWEEN 1 AND 1000000000),
   currency TEXT NOT NULL DEFAULT 'USD' CHECK (currency ~ '^[A-Z]{3}$'),
   published_by TEXT,
