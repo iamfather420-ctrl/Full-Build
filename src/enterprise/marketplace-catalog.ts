@@ -53,7 +53,7 @@ export async function ensureMarketplaceCandidateFromVerifiedJob(input: {
            verification_scope, product_correctness_state, status)
         SELECT ${randomUUID()}::uuid, j.tenant_id, j.id, p.id, p.title, p.description,
                'Purpose-Built Business Software', j.source_sha256,
-               v.evidence_bundle_sha256, v.id, 'INTEGRITY_ONLY', 'UNVERIFIED', 'DRAFT_READY'
+               v.evidence_bundle_sha256, v.id, 'INTEGRITY_ONLY', 'UNVERIFIED', 'DRAFT_PENDING_PRODUCT_VERIFICATION'
           FROM solvex_enterprise.solution_jobs j
           JOIN solvex_enterprise.problem_submissions p
             ON p.tenant_id = j.tenant_id AND p.id = j.problem_id
@@ -125,7 +125,7 @@ export async function setMarketplaceCandidatePrice(input: {
        SET price_cents = ${input.priceCents}, currency = ${currency}, updated_at = NOW()
      WHERE tenant_id = ${input.tenantId}
        AND id = ${input.candidateId}::uuid
-       AND status = 'DRAFT_READY'
+       AND status IN ('DRAFT_PENDING_PRODUCT_VERIFICATION','DRAFT_READY')
     RETURNING id, title, price_cents, currency, product_correctness_state, status
   `);
   if (rows.length !== 1) throw new MarketplaceCatalogConflict("Candidate pricing update was not confirmed for this tenant.");
