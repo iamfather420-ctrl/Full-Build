@@ -61,7 +61,7 @@ jobs:
             -H 'Origin: https://uarefake.com' -H 'Accept: application/json')"
           echo "Catalog GET HTTP status: $status"
           test "$status" = "200"
-          tr -d '\r' < catalog-headers.txt | grep -Eiq '^access-control-allow-origin: \*
+          tr -d '\r' < catalog-headers.txt | grep -Fiq 'access-control-allow-origin: *'
           node - <<'NODE'
           const fs = require("node:fs");
           const catalog = JSON.parse(fs.readFileSync("marketplace-catalog.json", "utf8"));
@@ -84,8 +84,7 @@ jobs:
           console.log(JSON.stringify({
             state: catalog.state,
             publishedProductCount: catalog.products.length,
-            executionAuthorized: catalog.execution_authorized,
-            proofBoundProducts: catalog.products.length
+            executionAuthorized: catalog.execution_authorized
           }, null, 2));
           NODE
       - name: Verify browser preflight for the .com origin
@@ -100,147 +99,13 @@ jobs:
             -H 'Access-Control-Request-Headers: accept')"
           echo "Catalog preflight HTTP status: $status"
           test "$status" = "204"
-          tr -d '\r' < preflight-headers.txt | grep -Eiq '^access-control-allow-origin: \*
-          tr -d '\r' < preflight-headers.txt | grep -Eiq '^access-control-allow-methods:.*GET.*OPTIONS'
+          tr -d '\r' < preflight-headers.txt | grep -Fiq 'access-control-allow-origin: *'
+          tr -d '\r' < preflight-headers.txt | grep -Fiq 'access-control-allow-methods: GET, OPTIONS'
       - name: Verify .com static site is live
+        shell: bash
         run: |
           set -euo pipefail
           status="$(curl -fsSL --max-time 20 -o /dev/null -w '%{http_code}' https://uarefake.com/)"
-          echo "uarefake.com HTTP status: $status"
-          test "$status" = "200"
-      - name: Preserve live catalog response
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shared-marketplace-catalog-live-check
-          path: |
-            marketplace-catalog.json
-            catalog-headers.txt
-            preflight-headers.txt
-          if-no-files-found: ignore
-          retention-days: 14
-
-          node - <<'NODE'
-          const fs = require("node:fs");
-          const catalog = JSON.parse(fs.readFileSync("marketplace-catalog.json", "utf8"));
-          if (catalog.state !== "AUTHORITATIVE_PUBLISHED_CATALOG" ||
-              !Array.isArray(catalog.products) ||
-              catalog.execution_authorized !== false) {
-            console.error(JSON.stringify(catalog, null, 2));
-            process.exit(1);
-          }
-          for (const product of catalog.products) {
-            if (product.approvedForCommercialRelease !== true ||
-                !/^[a-f0-9]{64}$/.test(product.artifactSha256 || "") ||
-                !/^[a-f0-9]{64}$/.test(product.evidenceBundleSha256 || "") ||
-                !Number.isInteger(product.priceCents) || product.priceCents <= 0) {
-              console.error("Public catalog contained a record outside the approved proof contract.");
-              console.error(JSON.stringify(product, null, 2));
-              process.exit(1);
-            }
-          }
-          console.log(JSON.stringify({
-            state: catalog.state,
-            publishedProductCount: catalog.products.length,
-            executionAuthorized: catalog.execution_authorized,
-            proofBoundProducts: catalog.products.length
-          }, null, 2));
-          NODE
-      - name: Verify browser preflight for the .com origin
-        shell: bash
-        run: |
-          set -euo pipefail
-          base="https://solvex-kinetic-120-clone.onrender.com"
-          status="$(curl -sS --max-time 20 -X OPTIONS -D preflight-headers.txt -o /dev/null -w '%{http_code}' \
-            "$base/api/enterprise/marketplace/catalog" \
-            -H 'Origin: https://uarefake.com' \
-            -H 'Access-Control-Request-Method: GET' \
-            -H 'Access-Control-Request-Headers: accept')"
-          echo "Catalog preflight HTTP status: $status"
-          test "$status" = "204"
-          grep -Eiq '^access-control-allow-origin: \\*\\r?$' preflight-headers.txt
-          grep -Eiq '^access-control-allow-methods:.*GET.*OPTIONS' preflight-headers.txt
-      - name: Verify .com static site is live
-        run: |
-          set -euo pipefail
-          status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://uarefake.com/)"
-          echo "uarefake.com HTTP status: $status"
-          test "$status" = "200"
-      - name: Preserve live catalog response
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shared-marketplace-catalog-live-check
-          path: |
-            marketplace-catalog.json
-            catalog-headers.txt
-            preflight-headers.txt
-          if-no-files-found: ignore
-          retention-days: 14
-
-          grep -Eiq '^access-control-allow-methods:.*GET.*OPTIONS' preflight-headers.txt
-      - name: Verify .com static site is live
-        run: |
-          set -euo pipefail
-          status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://uarefake.com/)"
-          echo "uarefake.com HTTP status: $status"
-          test "$status" = "200"
-      - name: Preserve live catalog response
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shared-marketplace-catalog-live-check
-          path: |
-            marketplace-catalog.json
-            catalog-headers.txt
-            preflight-headers.txt
-          if-no-files-found: ignore
-          retention-days: 14
-
-          node - <<'NODE'
-          const fs = require("node:fs");
-          const catalog = JSON.parse(fs.readFileSync("marketplace-catalog.json", "utf8"));
-          if (catalog.state !== "AUTHORITATIVE_PUBLISHED_CATALOG" ||
-              !Array.isArray(catalog.products) ||
-              catalog.execution_authorized !== false) {
-            console.error(JSON.stringify(catalog, null, 2));
-            process.exit(1);
-          }
-          for (const product of catalog.products) {
-            if (product.approvedForCommercialRelease !== true ||
-                !/^[a-f0-9]{64}$/.test(product.artifactSha256 || "") ||
-                !/^[a-f0-9]{64}$/.test(product.evidenceBundleSha256 || "") ||
-                !Number.isInteger(product.priceCents) || product.priceCents <= 0) {
-              console.error("Public catalog contained a record outside the approved proof contract.");
-              console.error(JSON.stringify(product, null, 2));
-              process.exit(1);
-            }
-          }
-          console.log(JSON.stringify({
-            state: catalog.state,
-            publishedProductCount: catalog.products.length,
-            executionAuthorized: catalog.execution_authorized,
-            proofBoundProducts: catalog.products.length
-          }, null, 2));
-          NODE
-      - name: Verify browser preflight for the .com origin
-        shell: bash
-        run: |
-          set -euo pipefail
-          base="https://solvex-kinetic-120-clone.onrender.com"
-          status="$(curl -sS --max-time 20 -X OPTIONS -D preflight-headers.txt -o /dev/null -w '%{http_code}' \
-            "$base/api/enterprise/marketplace/catalog" \
-            -H 'Origin: https://uarefake.com' \
-            -H 'Access-Control-Request-Method: GET' \
-            -H 'Access-Control-Request-Headers: accept')"
-          echo "Catalog preflight HTTP status: $status"
-          test "$status" = "204"
-          grep -Eiq '^access-control-allow-origin: \\*\\r?$' preflight-headers.txt
-          grep -Eiq '^access-control-allow-methods:.*GET.*OPTIONS' preflight-headers.txt
-      - name: Verify .com static site is live
-        run: |
-          set -euo pipefail
-          status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://uarefake.com/)"
           echo "uarefake.com HTTP status: $status"
           test "$status" = "200"
       - name: Preserve live catalog response
