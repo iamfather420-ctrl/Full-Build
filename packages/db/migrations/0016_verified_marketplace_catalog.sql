@@ -82,10 +82,17 @@ BEGIN
     );
   END LOOP;
 
-  REVOKE ALL ON solvex_enterprise.marketplace_listing_candidates
-    FROM PUBLIC, solvex_enterprise_worker, solvex_enterprise_verifier;
-  REVOKE ALL ON solvex_enterprise.marketplace_listing_approvals
-    FROM PUBLIC, solvex_enterprise_worker, solvex_enterprise_verifier;
+  REVOKE ALL ON solvex_enterprise.marketplace_listing_candidates FROM PUBLIC;
+  REVOKE ALL ON solvex_enterprise.marketplace_listing_approvals FROM PUBLIC;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_worker') THEN
+    REVOKE ALL ON solvex_enterprise.marketplace_listing_candidates FROM solvex_enterprise_worker;
+    REVOKE ALL ON solvex_enterprise.marketplace_listing_approvals FROM solvex_enterprise_worker;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_verifier') THEN
+    REVOKE ALL ON solvex_enterprise.marketplace_listing_candidates FROM solvex_enterprise_verifier;
+    REVOKE ALL ON solvex_enterprise.marketplace_listing_approvals FROM solvex_enterprise_verifier;
+  END IF;
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_runtime') THEN
     GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_runtime;
