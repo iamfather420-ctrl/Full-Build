@@ -331,7 +331,7 @@ jobs:
             process.stdout.write(x.grantToken);
           ')"
           echo "::add-mask::$GRANT_TOKEN"
-          session_code="$(node -e 'process.stdout.write(JSON.stringify({grantToken:process.env.GRANT_TOKEN}))' | \
+          session_code="$(printf '{"grantToken":"%s"}' "$GRANT_TOKEN" | \
             curl -sS --max-time 60 -o guest-test-session.json -w '%{http_code}' \
               -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/sessions" \
               -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" \
