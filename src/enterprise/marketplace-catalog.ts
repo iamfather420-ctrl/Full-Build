@@ -124,37 +124,11 @@ export async function approveMarketplaceCandidatePublication(input: {
   const role = input.reviewerRole.toUpperCase();
   if (!["OWNER", "ADMIN"].includes(role)) throw new MarketplaceCatalogConflict("OWNER or ADMIN publication approval is required.");
   const sql = await runtimeDatabase();
-  const reviewId = randomUUID();
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`
-    WITH eligible AS MATERIALIZED (
-      SELECT c.id, c.tenant_id
-        FROM solvex_enterprise.marketplace_listing_candidates c
-       WHERE c.tenant_id = ${input.tenantId}
-         AND c.id = ${input.candidateId}::uuid
-         AND c.status = 'DRAFT_READY'
-         AND c.product_correctness_state = 'VERIFIED'
-         AND c.price_cents IS NOT NULL
-         AND c.price_cents > 0
-       FOR UPDATE
-    ),
-    approval AS (
-      INSERT INTO solvex_enterprise.marketplace_listing_approvals
-        (id, tenant_id, candidate_id, reviewed_by, reviewer_role, decision, notes)
-      SELECT ${reviewId}::uuid, eligible.tenant_id, eligible.id,
-             ${input.reviewerId}, ${role}, 'APPROVE_PUBLICATION', ${input.notes}
-        FROM eligible
-      RETURNING id, tenant_id, candidate_id, reviewed_by, reviewer_role, created_at
-    ),
-    published AS (
-      UPDATE solvex_enterprise.marketplace_listing_candidates c
-         SET status = 'PUBLISHED', published_by = ${input.reviewerId},
-             published_at = NOW(), updated_at = NOW()
-        FROM approval
-       WHERE c.tenant_id = approval.tenant_id AND c.id = approval.candidate_id
-      RETURNING c.id, c.title, c.status, c.price_cents, c.currency, c.published_at
+    SELECT * FROM solvex_enterprise.approve_marketplace_listing(
+      ${input.tenantId}, ${input.candidateId}::uuid,
+      ${input.reviewerId}, ${role}, ${input.notes}
     )
-    SELECT published.*, approval.id AS approval_id
-      FROM published JOIN approval ON approval.candidate_id = published.id
   `);
   if (rows.length !== 1) {
     throw new MarketplaceCatalogConflict("Publication remains blocked until a separately verified product-correctness attestation and a server-set price exist.");
