@@ -1,6 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { withTenantContext } from "./tenant-context.js";
 
+export function marketplacePublicationBlockers(candidate: {
+  status: string;
+  productCorrectnessState: string;
+  priceCents: number | null;
+}): string[] {
+  const blockers: string[] = [];
+  if (candidate.status !== "DRAFT_READY") blockers.push("CANDIDATE_NOT_DRAFT_READY");
+  if (candidate.productCorrectnessState !== "VERIFIED") blockers.push("PRODUCT_CORRECTNESS_VERIFICATION_REQUIRED");
+  if (!Number.isSafeInteger(candidate.priceCents) || (candidate.priceCents ?? 0) <= 0) {
+    blockers.push("APPROVED_PRICE_REQUIRED");
+  }
+  return blockers;
+}
+
 export class MarketplaceCatalogUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "MarketplaceCatalogUnavailable"; }
 }
