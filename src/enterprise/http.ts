@@ -1142,6 +1142,8 @@ enterpriseRouter.get("/marketplace/catalog", async (_req, res) => {
         description: String(product.description),
         priceCents: Number(product.price_cents),
         currency: String(product.currency),
+        artifactSha256: String(product.artifact_sha256),
+        evidenceBundleSha256: String(product.evidence_bundle_sha256),
         availability: "available",
         approvedForCommercialRelease: true,
         purpose: "Purpose-built software generated from a tenant-submitted problem.",
