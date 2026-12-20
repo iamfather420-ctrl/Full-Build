@@ -91,9 +91,9 @@ BEGIN
     GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_runtime;
     GRANT SELECT, INSERT ON solvex_enterprise.marketplace_listing_candidates
       TO solvex_enterprise_runtime;
-    GRANT UPDATE (price_cents, currency, status, published_by, published_at, updated_at)
+    GRANT UPDATE (price_cents, currency, updated_at)
       ON solvex_enterprise.marketplace_listing_candidates TO solvex_enterprise_runtime;
-    GRANT SELECT, INSERT ON solvex_enterprise.marketplace_listing_approvals
+    GRANT SELECT ON solvex_enterprise.marketplace_listing_approvals
       TO solvex_enterprise_runtime;
   END IF;
 END $$;
@@ -136,4 +136,74 @@ $$;
 ALTER FUNCTION solvex_enterprise.read_published_marketplace_catalog() OWNER TO neondb_owner;
 REVOKE ALL ON FUNCTION solvex_enterprise.read_published_marketplace_catalog() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION solvex_enterprise.read_published_marketplace_catalog()
+  TO solvex_enterprise_runtime;
+
+-- Publication state is changed only through this database function. The API
+-- supplies reviewer identity/role only after resolving the verified OIDC session.
+CREATE OR REPLACE FUNCTION solvex_enterprise.approve_marketplace_listing(
+  p_tenant_id TEXT,
+  p_candidate_id UUID,
+  p_reviewer_id TEXT,
+  p_reviewer_role TEXT,
+  p_notes TEXT
+) RETURNS TABLE (
+  id UUID,
+  title TEXT,
+  status TEXT,
+  price_cents BIGINT,
+  currency TEXT,
+  published_at TIMESTAMPTZ,
+  approval_id UUID
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, solvex_enterprise
+AS $$
+DECLARE
+  v_candidate_id UUID;
+  v_approval_id UUID;
+BEGIN
+  IF p_tenant_id IS NULL OR p_tenant_id = ''
+     OR p_reviewer_id IS NULL OR char_length(p_reviewer_id) NOT BETWEEN 1 AND 160
+     OR upper(coalesce(p_reviewer_role,'')) NOT IN ('OWNER','ADMIN')
+     OR p_notes IS NULL OR char_length(p_notes) > 2000 THEN
+    RAISE EXCEPTION 'INVALID_PUBLICATION_APPROVAL';
+  END IF;
+
+  SELECT c.id INTO v_candidate_id
+    FROM solvex_enterprise.marketplace_listing_candidates c
+   WHERE c.tenant_id = p_tenant_id
+     AND c.id = p_candidate_id
+     AND c.status = 'DRAFT_READY'
+     AND c.product_correctness_state = 'VERIFIED'
+     AND c.price_cents IS NOT NULL
+     AND c.price_cents > 0
+   FOR UPDATE;
+
+  IF v_candidate_id IS NULL THEN
+    RAISE EXCEPTION 'PUBLICATION_BLOCKED_PRODUCT_VERIFICATION_OR_PRICE_REQUIRED';
+  END IF;
+
+  INSERT INTO solvex_enterprise.marketplace_listing_approvals
+    (id, tenant_id, candidate_id, reviewed_by, reviewer_role, decision, notes)
+  VALUES
+    (gen_random_uuid(), p_tenant_id, v_candidate_id, p_reviewer_id,
+     upper(p_reviewer_role), 'APPROVE_PUBLICATION', p_notes)
+  RETURNING id INTO v_approval_id;
+
+  RETURN QUERY
+    UPDATE solvex_enterprise.marketplace_listing_candidates c
+       SET status = 'PUBLISHED', published_by = p_reviewer_id,
+           published_at = NOW(), updated_at = NOW()
+     WHERE c.tenant_id = p_tenant_id AND c.id = v_candidate_id
+    RETURNING c.id, c.title, c.status, c.price_cents, c.currency,
+              c.published_at, v_approval_id;
+END;
+$$;
+
+ALTER FUNCTION solvex_enterprise.approve_marketplace_listing(TEXT, UUID, TEXT, TEXT, TEXT)
+  OWNER TO neondb_owner;
+REVOKE ALL ON FUNCTION solvex_enterprise.approve_marketplace_listing(TEXT, UUID, TEXT, TEXT, TEXT)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION solvex_enterprise.approve_marketplace_listing(TEXT, UUID, TEXT, TEXT, TEXT)
   TO solvex_enterprise_runtime;
