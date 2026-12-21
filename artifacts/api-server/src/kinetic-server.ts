@@ -9,6 +9,7 @@ import kineticRouter from "./routes/kinetic_native";
 import guestPreviewRouter from "./routes/guest-preview";
 import publicInquiriesRouter from "./routes/public-inquiries";
 import adminInquiriesRouter from "./routes/admin-inquiries";
+import daisyVercelProxyRouter from "../../../src/api/DaisyVercelProxyRouter.js";
 import { initializeWorkerPool } from "./lib/workers";
 
 export const shouldRunB2bBootExecution = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true" && env.SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED === "true";
@@ -72,6 +73,9 @@ app.use("/api", (req, res, next) => {
   Promise.resolve(authMiddleware(req, res, next)).catch(next);
 });
 app.use("/api", authRouter);
+// Daisy AI is exposed only behind the same verified OIDC tenant middleware.
+// AI_OFF clients never call this route; the production SOLVEX pipeline does not depend on it.
+app.use("/api/daisy", daisyVercelProxyRouter);
 app.use("/api/admin", adminInquiriesRouter);
 app.use("/api/enterprise", enterpriseRouter);
 
