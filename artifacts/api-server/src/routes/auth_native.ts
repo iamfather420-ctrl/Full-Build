@@ -48,6 +48,36 @@ router.get("/auth/tenant-session", (req: Request, res: Response) => {
   res.json({ user: req.user, tenant: req.tenantClaims, signed_token: req.tenantToken });
 });
 
+/**
+ * Public OIDC metadata for first-party native/workspace clients.
+ * This intentionally exposes only authorization parameters that are public
+ * in an OAuth authorization request; no client secret, token, or tenant data
+ * is returned. Mobile clients still exchange the authorization code here,
+ * where the API validates PKCE, state, nonce, issuer, and active membership.
+ */
+router.get("/mobile-auth/config", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  try {
+    const config = await getOidcConfig();
+    const authorizationEndpoint = config.serverMetadata().authorization_endpoint;
+    const resource = process.env.OIDC_RESOURCE_URL?.trim() ?? "";
+    if (!authorizationEndpoint || !resource) {
+      res.status(503).json({ state: "MOBILE_OIDC_CONFIG_UNAVAILABLE" });
+      return;
+    }
+    res.status(200).json({
+      issuer: ISSUER_URL,
+      client_id: OIDC_CLIENT_ID,
+      authorization_endpoint: authorizationEndpoint,
+      resource,
+      scope: "openid email profile offline_access",
+    });
+  } catch {
+    res.status(503).json({ state: "MOBILE_OIDC_CONFIG_UNAVAILABLE" });
+  }
+});
+
 router.get("/login", async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   try {
