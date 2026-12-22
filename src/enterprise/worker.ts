@@ -302,6 +302,7 @@ function readIntakeAttachments(value: unknown): {
   manifest: Array<{ id: string; file_name: string; content_type: string; size_bytes: number; sha256: string; integrity: "VERIFIED" }>;
   extractedText: string;
 } {
+  if (value === undefined || value === null) value = [];
   if (!Array.isArray(value) || value.length > 3) {
     throw new EnterpriseSolutionJobUnavailable("Tenant-bound intake attachment manifest is invalid.");
   }
