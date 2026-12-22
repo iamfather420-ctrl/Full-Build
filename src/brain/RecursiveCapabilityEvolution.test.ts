@@ -29,7 +29,7 @@ function historicalRecord(overrides: Partial<HistoricalProblemRecord> = {}): His
       executedParadoxCount: 2,
       executedNodeIds: ["DN-20", "DN-24"],
     },
-    evidenceRefs: ["problem-digest:" + hash("problem"), "solution-digest:" + hash("solution")],
+    evidenceRefs: ["problem-digest:" + hash("problem"), "solution-digest:" + hash("solution"), "customer-name=not-to-be-shared"],
     ...overrides,
   };
 }
@@ -106,7 +106,7 @@ test("integration refuses changed or incomplete gate results and missing authori
   assert.throws(() => integrateSharedEngineCapability(eligible, {
     authorized: true, actorId: "", authorizationRef: "approval-1", approvedAt: new Date().toISOString(),
   }, store), /authorization is invalid/);
-  const stale = { ...eligible, assessment: { ...passingAssessment, securityReview: "FAIL" as const } };
+  const stale = { ...eligible, assessment: { ...passingAssessment, tenantIsolationReview: "FAIL" as const } };
   assert.throws(() => integrateSharedEngineCapability(stale, {
     authorized: true, actorId: "engine-owner", authorizationRef: "approval-1", approvedAt: new Date().toISOString(),
   }, store), /gates no longer pass/);
