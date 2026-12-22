@@ -22,3 +22,14 @@ This is a reproducible web/API source packager, not a JavaScript compiler, depen
 
 ## Runtime status
 CI builds and exercises this image. Production invocation is not enabled until a dedicated isolated builder host/service, signed tenant/job/source dispatch, private artifact write path, and independent artifact inspection are provisioned. No production database migration is required for this adapter itself.
+
+
+## Worker invocation adapter
+
+The enterprise worker now recognizes an optional `softwareProject` object in the service-authenticated Kinetic result. The adapter accepts only the current web/browser and API/server project shapes, bounds file count and encoded input size, and invokes the builder only when `SOLVEX_SOFTWARE_BUILDER_IMAGE` is configured as an immutable `@sha256:` image reference. Invocation uses the existing `IsolatedExecutionSandbox` Docker boundary: no network, read-only root, non-root UID, dropped capabilities, no-new-privileges, CPU/memory/PID/time/output limits, and an image that must already be present on the Docker host (`--pull=never`). Remote Docker requires the existing mutual-TLS configuration.
+
+The worker validates the builder's result state, target, ZIP signature, exact byte count, SHA-256, and explicit `executionPerformed=false`, `dependenciesInstalled=false`, and `networkAccess=false` flags. It binds the candidate manifest to the signed tenant, job, and source digest, then returns the private candidate through the authenticated worker response for the control plane's independent manifest/byte validation and persistence. The customer-facing response strips the private bytes and manifest.
+
+Kinetic does not currently guarantee a `softwareProject` payload. When it omits one, the worker reports `NOT_PROVIDED_BY_KINETIC`; it does not invent an application from the JIT validator or mislabel JIT code as a web/API product. If the pinned builder image or Docker runner is unavailable, the worker reports `BUILDER_NOT_CONFIGURED` or `BUILD_BLOCKED`. This adapter wires the execution path but does not itself implement the upstream software-project generation step or provision a production Docker host.
+
+Set `SOLVEX_SOFTWARE_BUILDER_IMAGE` only after the image has been built, tested, published, and pulled onto the isolated worker host. Use the immutable digest emitted by the image publication workflow; never use a mutable tag.
