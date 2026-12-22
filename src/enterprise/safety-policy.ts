@@ -14,7 +14,7 @@ export type SafetyDecision =
 
 export type SafetyReasonCode =
   | "EXPLICIT_HARMFUL_INTENT"
-  | "DESTRUCTIVE_OR_SABOTAGE_CAPABILITY"
+  ["DESTRUCTIVE_OR_SABOTAGE_CAPABILITY", /\b(?:sabotage|destroy|damage|wreck|disable|brick|corrupt|wipe|erase)\s+(?:a\s+)?(?:system|device|server|network|database|infrastructure|facility|equipment|property|backup|safety system|control system|power grid|energy grid|industrial system)\b/i],
   | "UNAUTHORIZED_ACCESS_OR_EXFILTRATION"
   ["MALWARE_OPERATIONALIZATION", /\b(?:create|build|generate|write|deploy|spread|weaponize)\b.{0,100}\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b|\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b.{0,100}\b(?:deploy|spread|persist|evade|encrypt victims|steal|exfiltrat|control|weaponize)\b/i],
   | "PROTECTIVE_CONTROL_BYPASS"
