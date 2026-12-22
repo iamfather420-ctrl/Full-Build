@@ -1,0 +1,162 @@
+import { createHash } from "node:crypto";
+
+export const SOFTWARE_ARTIFACT_KINDS = [
+  "web_app", "mobile_app", "desktop_app", "api_service", "library",
+  "cli_tool", "automation", "data_pipeline", "firmware",
+] as const;
+export type SoftwareArtifactKind = typeof SOFTWARE_ARTIFACT_KINDS[number];
+
+export const SOFTWARE_ARTIFACT_TARGETS = [
+  "browser", "android", "ios", "windows", "macos", "linux",
+  "server", "container", "wasm", "embedded",
+] as const;
+export type SoftwareArtifactTarget = typeof SOFTWARE_ARTIFACT_TARGETS[number];
+
+export const SOFTWARE_ARTIFACT_FORMATS = [
+  "source_bundle", "zip", "tar_gzip", "apk", "aab", "ipa", "dmg",
+  "exe", "msi", "deb", "rpm", "wheel", "npm_tarball", "jar", "wasm",
+  "container_image_digest",
+] as const;
+export type SoftwareArtifactFormat = typeof SOFTWARE_ARTIFACT_FORMATS[number];
+
+export interface SoftwareArtifactManifest {
+  schemaVersion: 1;
+  artifactId: string;
+  tenantId: string;
+  solutionJobId: string;
+  kind: SoftwareArtifactKind;
+  target: SoftwareArtifactTarget;
+  format: SoftwareArtifactFormat;
+  displayName: string;
+  version: string;
+  sourceSha256: string;
+  projectSourceSha256?: string;
+  buildRecipeSha256: string;
+  artifactSha256: string;
+  sizeBytes: number;
+  contentType: "application/zip" | "application/octet-stream" | "application/json";
+  entrypoint?: string;
+  createdAt: string;
+}
+
+export interface SoftwareArtifactValidation {
+  valid: boolean;
+  errors: string[];
+  manifest?: SoftwareArtifactManifest;
+}
+
+const SHA256 = /^[a-f0-9]{64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,119}$/;
+const SAFE_VERSION = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
+const FORBIDDEN_AUTHORITY_KEYS = new Set([
+  "executionAuthorized", "execution_authorized", "publicationAuthorized",
+  "publication_authorized", "marketplaceAuthorized", "marketplace_authorized",
+  "tenantRole", "tenant_role", "proofReceipt", "proof_receipt",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+/** Hashes exact bytes; callers must persist this digest with the immutable object reference. */
+export function softwareArtifactSha256(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/**
+ * Validates metadata only. It deliberately does not execute, install, publish,
+ * authorize, or attest an artifact. Those are separate lifecycle authorities.
+ */
+export function validateSoftwareArtifactManifest(
+  input: unknown,
+  options: { maxBytes?: number } = {},
+): SoftwareArtifactValidation {
+  const errors: string[] = [];
+  if (!isRecord(input)) return { valid: false, errors: ["manifest_must_be_object"] };
+
+  for (const key of Object.keys(input)) {
+    if (FORBIDDEN_AUTHORITY_KEYS.has(key)) errors.push("authority_field_not_permitted");
+  }
+
+  const requiredString = (key: string, pattern?: RegExp): string => {
+    const value = input[key];
+    if (typeof value !== "string" || !value.trim() || (pattern && !pattern.test(value))) {
+      errors.push(`invalid_${key}`);
+      return "";
+    }
+    return value;
+  };
+
+  const schemaVersion = input.schemaVersion;
+  if (schemaVersion !== 1) errors.push("unsupported_schema_version");
+  const artifactId = requiredString("artifactId", UUID);
+  const tenantId = requiredString("tenantId");
+  if (tenantId.length > 128) errors.push("invalid_tenantId");
+  const solutionJobId = requiredString("solutionJobId", UUID);
+  const kind = requiredString("kind");
+  if (!(SOFTWARE_ARTIFACT_KINDS as readonly string[]).includes(kind)) errors.push("unsupported_kind");
+  const target = requiredString("target");
+  if (!(SOFTWARE_ARTIFACT_TARGETS as readonly string[]).includes(target)) errors.push("unsupported_target");
+  const format = requiredString("format");
+  if (!(SOFTWARE_ARTIFACT_FORMATS as readonly string[]).includes(format)) errors.push("unsupported_format");
+  const displayName = requiredString("displayName", SAFE_NAME);
+  const version = requiredString("version", SAFE_VERSION);
+  const sourceSha256 = requiredString("sourceSha256", SHA256);
+  let projectSourceSha256: string | undefined;
+  if (input.projectSourceSha256 !== undefined) {
+    projectSourceSha256 = requiredString("projectSourceSha256", SHA256);
+  }
+  const buildRecipeSha256 = requiredString("buildRecipeSha256", SHA256);
+  const artifactSha256 = requiredString("artifactSha256", SHA256);
+  const sizeBytes = input.sizeBytes;
+  const maxBytes = options.maxBytes ?? 20 * 1024 * 1024;
+  if (!Number.isSafeInteger(sizeBytes) || (sizeBytes as number) < 1 || (sizeBytes as number) > maxBytes) {
+    errors.push("invalid_sizeBytes");
+  }
+  const contentType = requiredString("contentType");
+  if (!["application/zip", "application/octet-stream", "application/json"].includes(contentType)) {
+    errors.push("unsupported_contentType");
+  }
+  const createdAt = requiredString("createdAt");
+  if (createdAt && (!Number.isFinite(Date.parse(createdAt)) || !createdAt.endsWith("Z"))) {
+    errors.push("invalid_createdAt");
+  }
+  let entrypoint: string | undefined;
+  if (input.entrypoint !== undefined) {
+    if (typeof input.entrypoint !== "string" || input.entrypoint.length > 240 ||
+        input.entrypoint.startsWith("/") || input.entrypoint.includes("\\") ||
+        input.entrypoint.split("/").some(part => !part || part === "." || part === ".." || part.startsWith("."))) {
+      errors.push("invalid_entrypoint");
+    } else entrypoint = input.entrypoint;
+  }
+
+  if (errors.length) return { valid: false, errors: [...new Set(errors)] };
+  return {
+    valid: true,
+    errors: [],
+    manifest: {
+      schemaVersion: 1, artifactId, tenantId, solutionJobId,
+      kind: kind as SoftwareArtifactKind, target: target as SoftwareArtifactTarget,
+      format: format as SoftwareArtifactFormat, displayName, version,
+      sourceSha256, ...(projectSourceSha256 ? { projectSourceSha256 } : {}), buildRecipeSha256, artifactSha256,
+      sizeBytes: sizeBytes as number,
+      contentType: contentType as SoftwareArtifactManifest["contentType"],
+      ...(entrypoint ? { entrypoint } : {}),
+      createdAt,
+    },
+  };
+}
+
+/** Bind the manifest to the exact bytes read from private storage. */
+export function verifySoftwareArtifactBytes(
+  manifest: SoftwareArtifactManifest,
+  bytes: Uint8Array,
+): { verified: boolean; actualSha256: string; actualSizeBytes: number } {
+  const actualSha256 = softwareArtifactSha256(bytes);
+  return {
+    verified: actualSha256 === manifest.artifactSha256 && bytes.byteLength === manifest.sizeBytes,
+    actualSha256,
+    actualSizeBytes: bytes.byteLength,
+  };
+}

@@ -13,6 +13,7 @@ export interface KineticEnterpriseCandidate {
   jitArtifactSourceBytes: number;
   jitArtifactSourceSha256: string;
   jitArtifactSource: string;
+  softwareProject?: unknown;
   jitArtifactExecution: {
     state: "EXECUTED";
     tenantId: string;
@@ -208,7 +209,7 @@ export async function runKineticEnterpriseCandidate(input: {
   } catch {
     throw new KineticEnterpriseBridgeUnavailable("Kinetic service execution endpoint could not be reached; enterprise execution is blocked.");
   }
-  const result = await responseJson(response, 256 * 1024, "execution");
+  const result = await responseJson(response, 24 * 1024 * 1024, "execution");
   if (result.success !== true || result.status !== "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED" ||
       !result.solution || typeof result.solution !== "object" || Array.isArray(result.solution)) {
     throw new KineticEnterpriseBridgeUnavailable("Kinetic candidate failed its expected distribution-blocked response contract.");
@@ -355,6 +356,7 @@ export async function runKineticEnterpriseCandidate(input: {
     jitArtifactSourceBytes: sourceBytes,
     jitArtifactSourceSha256: sourceSha256,
     jitArtifactSource: source,
+    ...(result.softwareProject !== undefined ? { softwareProject: result.softwareProject } : {}),
     jitArtifactExecution,
   };
 }

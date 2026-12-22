@@ -11,6 +11,10 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
   process.env.SOLVEX_KINETIC_URL = "https://kinetic.example";
   process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = "worker-service-token-at-least-32-bytes";
   const solution = { solutionKind: "B2B_TEST", recommendation: "Test candidate", evidenceStatus: "NOT_VERIFIED" };
+  const softwareProject = {
+    kind: "web_app", target: "browser", displayName: "Test Portal", version: "1.0.0",
+    files: [{ path: "index.html", contentBase64: Buffer.from("<main>test</main>").toString("base64") }],
+  };
   const source = [
     "// SOLVEX just-in-time artifact. Generated for this problem only.",
     "// Deployment and production execution are not authorized.",
@@ -46,6 +50,7 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
           jitArtifactSha256: artifactSha,
         },
         solution,
+        softwareProject,
         paradoxEater: { schema: "SOLVEX_PARADOX_EATER_INTAKE_V1", status: "INGESTED_AND_ROUTED" },
         tetherNetwork: { paradoxesConsidered: 120, paradoxesActivated: 5, canonicalNodeCount: 54, activatedNodeCount: 13, eventLinks: [{ id: "e1" }] },
       }), { status: 200, headers: { "content-type": "application/json" } });
@@ -123,6 +128,7 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
       tenantId: "tenant:verified-business",
     });
     assert.deepEqual(result.solution, solution);
+    assert.deepEqual(result.softwareProject, softwareProject);
     assert.equal(result.solutionSha256, createHash("sha256").update(JSON.stringify(solution)).digest("hex"));
     assert.equal(result.engineStatus, "LOADED");
     assert.equal(result.kineticProblemId, "PRB-0123456789abcdef01234567");
