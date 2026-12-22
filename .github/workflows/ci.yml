@@ -97,7 +97,7 @@ jobs:
           LIMITS=(--init --network=none --ipc=private --cgroupns=private --restart=no --read-only --memory=256m --memory-swap=256m --cpus=1 --pids-limit=32 --ulimit nofile=64:64 --ulimit fsize=20971520:20971520 --ulimit core=0:0 --user=65534:65534 --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m)
           INPUT="$(node -e 'process.stdout.write(JSON.stringify({kind:"api_service",target:"server",files:[{path:"package.json",contentBase64:Buffer.from(JSON.stringify({name:"solvex-api",version:"1.0.0",main:"server.js"})).toString("base64")},{path:"server.js",contentBase64:Buffer.from("export const handler=()=>({statusCode:200})").toString("base64")}] }))')"
           OUTPUT="$(printf '%s' "$INPUT" | docker run --rm -i "${LIMITS[@]}" solvex-software-builder:ci)"
-          node -e 'const v=JSON.parse(process.argv[1]); if(v.state!=="SOFTWARE_ARTIFACT_BUILT" || v.kind!=="api_service" || v.target!=="server" || v.format!=="zip") process.exit(1);'
+          node -e 'const v=JSON.parse(process.argv[1]); if(v.state!=="SOFTWARE_ARTIFACT_BUILT" || v.kind!=="api_service" || v.target!=="server" || v.format!=="zip") process.exit(1);' "$OUTPUT"
       - name: Run captured Kinetic B2B candidate through isolated Stage 6 sandbox
         run: bun run verify:stage6-sandbox
       - name: Stage 14 signer authentication and Ed25519 regression tests
