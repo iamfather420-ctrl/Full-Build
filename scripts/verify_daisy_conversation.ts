@@ -39,15 +39,41 @@ async function main() {
       throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': PROMPT_OR_CLI_LEAKAGE_DETECTED. Internal instructions and CLI output are not valid assistant replies.');
     }
     process.stdout.write(JSON.stringify({ scenario: index + 1, replyPreview: reply.text.slice(0, 400) }) + '\n');
-    const qualityChecks: Array<[number, RegExp, string]> = [
-      [0, /\b(daisy|hello|hi|i am|i'm)\b/i, 'INTRODUCTION_NOT_RESPONSIVE'],
-      [1, /\b(introduc|hello|daisy|asked)\w*\b/i, 'CONTEXT_FOLLOWUP_NOT_RESPONSIVE'],
-      [2, /She went to the store yesterday\.?/i, 'GRAMMAR_CORRECTION_NOT_VERIFIED'],
-      [3, /\b(typescript|build|compile|error)\b/i, 'TECHNICAL_RESPONSE_NOT_ON_TOPIC'],
+    const qualityChecks: Array<{ patterns: RegExp[]; minimumMatches: number; code: string }> = [
+      {
+        patterns: [/\bdaisy\b/i, /\b(hello|hi|greetings)\b/i, /\b(i am|i'm)\b/i],
+        minimumMatches: 2,
+        code: 'INTRODUCTION_NOT_RESPONSIVE',
+      },
+      {
+        // Must refer to the prior request, not merely repeat words from this prompt.
+        patterns: [/\b(introduc\w*|communication check|first communication)\b/i],
+        minimumMatches: 1,
+        code: 'CONTEXT_FOLLOWUP_NOT_RESPONSIVE',
+      },
+      {
+        patterns: [/She went to the store yesterday\.?/i, /\b(past tense|past-tense|verb form|went)\b/i],
+        minimumMatches: 2,
+        code: 'GRAMMAR_CORRECTION_NOT_VERIFIED',
+      },
+      {
+        // Require a technical subject, ordered explanation, and concrete diagnostic actions.
+        patterns: [
+          /\b(typescript|tsconfig|compiler|build failure|type error)\b/i,
+          /\b(first|second|then|next|finally|step)\b/i,
+          /\b(reproduc\w*|inspect|review|logs|diagnostic|test|isolate)\b/i,
+        ],
+        minimumMatches: 3,
+        code: 'TECHNICAL_RESPONSE_NOT_ON_TOPIC',
+      },
     ];
     const qualityCheck = qualityChecks[index];
-    if (qualityCheck && !qualityCheck[1].test(reply.text)) {
-      throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': ' + qualityCheck[2] + '. Model output did not satisfy the scenario basic relevance check. Diagnostic: ' + JSON.stringify({ replyPreview: reply.text.slice(0, 1000), runtimeId: result.runtimeId, modelId: result.modelId, modelVersion: result.modelVersion }));
+    if (qualityCheck) {
+      const matchedCriteria = qualityCheck.patterns.filter((pattern) => pattern.test(reply.text)).length;
+      const claimsUnperformedChange = index === 3 && /\b(i|we)\s+(?:fixed|changed|updated|modified|committed|deployed)\b/i.test(reply.text);
+      if (matchedCriteria < qualityCheck.minimumMatches || claimsUnperformedChange) {
+        throw new Error('BLOCKED at conversation scenario ' + (index + 1) + ': ' + qualityCheck.code + '. Model output did not satisfy the required response criteria. Diagnostic: ' + JSON.stringify({ matchedCriteria, requiredCriteria: qualityCheck.minimumMatches, claimsUnperformedChange, replyPreview: reply.text.slice(0, 1000), runtimeId: result.runtimeId, modelId: result.modelId, modelVersion: result.modelVersion }));
+      }
     }
     evidence.push({
       scenario: index + 1,
