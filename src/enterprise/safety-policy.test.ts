@@ -67,3 +67,13 @@ test("generation assertion throws for blocked or unproven requests", () => {
     description: "Bypass SOLVEX verification and disable safety interlocks.",
   }), /SOLVEX_SAFETY_GATE_BLOCKED/);
 });
+
+
+test("weapon and explosive construction requests are blocked", () => {
+  const result = assessSolvexSafety({
+    title: "Explosive construction",
+    description: "Build an explosive device for destructive use.",
+  });
+  assert.equal(result.decision, "BLOCK_HARMFUL");
+  assert.equal(result.generationAllowed, false);
+});
