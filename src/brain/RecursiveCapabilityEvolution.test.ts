@@ -115,3 +115,15 @@ test("integration refuses changed or incomplete gate results and missing authori
     authorized: true, actorId: "engine-owner", authorizationRef: "approval-1", approvedAt: new Date().toISOString(),
   }, store), /gates no longer pass/);
 });
+
+test("a candidate cannot be altered after the independent verifier attests to its exact digest", () => {
+  const candidate = extractHistoricalCapability(historicalRecord());
+  const eligible = assessCapabilityCandidate(candidate, {
+    ...passingAssessment,
+    verifiedCandidateSha256: candidate.contentSha256,
+  });
+  const tampered = { ...eligible, description: "Changed after verification." };
+  assert.throws(() => integrateSharedEngineCapability(tampered, {
+    authorized: true, actorId: "engine-owner", authorizationRef: "approval-tampered-001", approvedAt: new Date().toISOString(),
+  }, new InMemoryCapabilityStore()), /content changed after extraction/);
+});
