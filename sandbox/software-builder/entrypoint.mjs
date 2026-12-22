@@ -67,10 +67,12 @@ for await (const chunk of process.stdin) {
 }
 let input;
 try { input = JSON.parse(raw); } catch { reject("input is not valid JSON"); process.exit(); }
+const isWeb = input?.kind === "web_app" && input?.target === "browser";
+const isApi = input?.kind === "api_service" && input?.target === "server";
 if (!input || typeof input !== "object" || Array.isArray(input) ||
-    input.kind !== "web_app" || input.target !== "browser" ||
-    !Array.isArray(input.files) || input.files.length < 1 || input.files.length > MAX_FILES) {
-  reject("web_app/browser build requires a bounded files array");
+    (!isWeb && !isApi) || !Array.isArray(input.files) ||
+    input.files.length < 1 || input.files.length > MAX_FILES) {
+  reject("supported builds are web_app/browser or api_service/server with a bounded files array");
   process.exit();
 }
 const seen = new Set();
@@ -94,14 +96,22 @@ for (const item of input.files) {
   if (total > MAX_TOTAL_BYTES) { reject("project source exceeds 16 MiB"); process.exit(); }
   files.push({ path: item.path, bytes });
 }
-if (!seen.has("index.html")) { reject("web application requires index.html"); process.exit(); }
+if (isWeb && !seen.has("index.html")) { reject("web application requires index.html"); process.exit(); }
+if (isApi) {
+  if (!seen.has("package.json")) { reject("API service requires package.json"); process.exit(); }
+  let pkg;
+  try { pkg = JSON.parse(files.find(file => file.path === "package.json").bytes.toString("utf8")); }
+  catch { reject("API package.json is invalid"); process.exit(); }
+  const entry = typeof pkg.main === "string" ? pkg.main : "index.js";
+  if (!safePath(entry) || !seen.has(entry)) { reject("API service main entrypoint must be included as a safe project file"); process.exit(); }
+}
 files.sort((a, b) => a.path.localeCompare(b.path, "en"));
 const artifact = zip(files);
 const recipe = await readFile("/opt/solvex/entrypoint.mjs");
 process.stdout.write(JSON.stringify({
   state: "SOFTWARE_ARTIFACT_BUILT",
-  kind: "web_app",
-  target: "browser",
+  kind: input.kind,
+  target: input.target,
   format: "zip",
   contentType: "application/zip",
   fileCount: files.length,
