@@ -133,6 +133,12 @@ export async function buildSoftwareArtifactCandidate(input: {
       } catch { return { status: "BUILD_BLOCKED", reason: "API_PACKAGE_MANIFEST_INVALID" }; }
     }
   }
+  const projectSourceSha256 = sha256(Buffer.from(JSON.stringify(
+    [...project.files].sort((a, b) => a.path.localeCompare(b.path)).map(file => ({
+      path: file.path,
+      contentBase64: file.contentBase64,
+    })),
+  ), "utf8"));
   const manifest: SoftwareArtifactManifest = {
     schemaVersion: 1,
     artifactId: randomUUID(),
@@ -144,6 +150,7 @@ export async function buildSoftwareArtifactCandidate(input: {
     displayName: project.displayName,
     version: project.version,
     sourceSha256: input.sourceSha256,
+    projectSourceSha256,
     buildRecipeSha256: output.buildRecipeSha256,
     artifactSha256: output.artifactSha256,
     sizeBytes: bytes.length,
