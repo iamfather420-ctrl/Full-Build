@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Implement the Autonomous Verification Framework (AVF) in the existing SOLVEX engine so software can be classified, built or integrated, and verified across the major software categories and dimensions. This is an implementation contract, not a claim that these capabilities are already complete.
+Implement the Autonomous Verification Framework (AVF) in the existing SOLVEX engine so software can be classified, built or integrated, and verified across the major software categories and dimensions. SOLVEX's design target is not limited to today's known categories: it must be extensible enough to specify and create new software categories, execution models, and computational abstractions when a real requirement cannot be met by an existing type.
 
-The software taxonomy is multidimensional. A single product can belong to several categories at once. Core function, end-user application category, deployment platform, licensing/distribution, and security intent must therefore be modeled as separate, composable dimensions rather than one mutually exclusive list.
+The software taxonomy is multidimensional. A single product can belong to several categories at once. Core function, end-user application category, deployment platform, licensing/distribution, security intent, and execution substrate must therefore be modeled as separate, composable dimensions rather than one mutually exclusive list.
 
 ## Product boundaries
 
@@ -80,31 +80,52 @@ Classify security intent separately from software function. The defensive taxono
 
 AVF may perform defensive identification, static/dynamic analysis in controlled isolation, risk assessment, containment validation, and remediation verification. This category does not authorize SOLVEX to generate, deploy, improve, or operationalize malware or malicious payloads. For a harmful request, fail closed and offer safe defensive analysis or remediation instead.
 
+### 6. Execution substrate and computational model
+
+SOLVEX must be able to build software that runs software—not only applications that run directly as processes on a conventional operating system. Treat the execution substrate as a first-class design dimension. Applicable forms include:
+
+- Interpreters and language runtimes that execute programs or bytecode.
+- Virtual machines and managed runtimes that provide an abstract machine and execution environment.
+- Emulators that reproduce another system's instruction set or device behavior in software.
+- Hypervisors and virtualized computer systems that host guest operating systems and software.
+- Containers, application sandboxes, and process-isolation environments.
+- Compilers, assemblers, linkers, transpilers, and code-generation systems that transform software into another executable representation.
+- Browser engines, scripting engines, workflow engines, and other domain-specific execution environments.
+- Distributed runtimes and software-defined compute fabrics that coordinate execution across multiple machines.
+- Simulated or synthetic hardware interfaces for development, testing, and compatible workloads.
+- New or hybrid execution substrates invented when existing models cannot satisfy the requirements.
+
+The design must distinguish the logical execution target from the physical host. A virtual machine, emulator, interpreter, or software-defined computer can make one software system appear to be the platform on which another system runs; ultimately, its instructions are still carried out by some physical compute substrate. SOLVEX should abstract that host dependency, support portable execution contracts, and avoid claiming that computation occurs without physical resources.
+
+For a request that requires a new kind of computer or runtime, SOLVEX should be able to design the instruction or intermediate representation, execution semantics, memory and resource model, isolation boundaries, I/O model, toolchain, runtime, debugging and observability interfaces, and conformance tests. The new substrate must itself pass AVF before it is trusted to execute other software.
+
 ## Classification and implementation behavior
 
 1. Classify each project across all applicable dimensions before selecting a build or integration path.
 2. Preserve classification provenance: who or what assigned each label, source evidence, confidence, timestamp, taxonomy version, and any unresolved ambiguity.
-3. Derive a verification profile from the combination of software function, application category, deployment targets, license obligations, and security risks.
+3. Derive a verification profile from the combination of software function, application category, deployment targets, license obligations, security risks, and execution substrate.
 4. Select applicable tests and controls based on the actual artifact and target environment. Do not assume that one generic test suite proves every software class.
 5. For unsupported hardware, platforms, or deployment targets, report UNPROVEN for the uncovered scope; do not imply universal compatibility.
-6. Verify the exact resulting artifact and each supported target independently. A source repository passing tests does not by itself prove a built binary, firmware image, mobile package, container, or deployed service.
-7. Preserve the distinction between building new software, integrating existing software, packaging, configuring, and verifying. Record which operation actually occurred.
+6. Verify the exact resulting artifact and each supported target independently. A source repository passing tests does not by itself prove a built binary, firmware image, mobile package, container, runtime, virtual machine, or deployed service.
+7. Preserve the distinction between building new software, integrating existing software, packaging, configuring, emulating, virtualizing, and verifying. Record which operation actually occurred.
 8. Keep license compliance and release authorization distinct from technical correctness.
+9. When an existing execution substrate is insufficient, SOLVEX may design a new one as a software deliverable, then independently verify that substrate before relying on it for downstream builds.
 
 ## Execution lifecycle
 
 1. Identify and normalize the problem or software request.
-2. Classify the requested software across the taxonomy dimensions.
+2. Classify the requested software across the taxonomy dimensions, including its execution substrate.
 3. Record requirements, constraints, target platforms, dependencies, license requirements, and security boundaries.
 4. Build or integrate the candidate and record which paradoxes actually execute when paradox processing is applicable.
-5. Separate the problem, solution, variables, requirements, and candidate artifact into a canonical verification packet.
-6. Run independent verification against the exact packet and exact candidate artifact using the applicable verification profile.
-7. Issue an autonomous verdict: ACCEPTABLE, NOT_ACCEPTABLE, or UNPROVEN.
-8. Generate or package deliverables only when the solution verdict and authorization policy permit it.
-9. Test the exact artifact in an isolated environment representative of each declared target.
-10. Verify runtime behavior, security, tenant boundaries, provenance, license obligations, and replay consistency.
-11. Issue a final artifact certificate and delivery eligibility verdict.
-12. Publish or deliver only artifacts that pass every mandatory gate and receive the required customer authorization.
+5. If required, design and implement the runtime, virtual machine, emulator, or other software execution substrate before building its dependent applications.
+6. Separate the problem, solution, variables, requirements, substrate, and candidate artifact into a canonical verification packet.
+7. Run independent verification against the exact packet and exact candidate artifact using the applicable verification profile.
+8. Issue an autonomous verdict: ACCEPTABLE, NOT_ACCEPTABLE, or UNPROVEN.
+9. Generate or package deliverables only when the solution verdict and authorization policy permit it.
+10. Test the exact artifact in an isolated environment representative of each declared target.
+11. Verify runtime behavior, security, tenant boundaries, provenance, license obligations, and replay consistency.
+12. Issue a final artifact certificate and delivery eligibility verdict.
+13. Publish or deliver only artifacts that pass every mandatory gate and receive the required customer authorization.
 
 ## Autonomous Verification Framework (AVF)
 
@@ -131,10 +152,11 @@ UNPROVEN blocks acceptance and release. It is not silently converted to pass or 
 9. Factual claims and external evidence quality, freshness, and traceability.
 10. Security, tenant isolation, permissions, policy, and threat-boundary checks.
 11. License identification, compatibility, attribution, and distribution obligations.
-12. Deterministic replay, regression, and cross-verifier agreement.
-13. Certificate integrity, audit trail, and revocation/expiry handling.
+12. Execution-substrate correctness: instruction/bytecode semantics, isolation, memory safety, resource accounting, determinism where required, host compatibility, and escape-boundary testing.
+13. Deterministic replay, regression, and cross-verifier agreement.
+14. Certificate integrity, audit trail, and revocation/expiry handling.
 
-Verification profiles must account for class-specific risks. Examples: firmware and embedded software need target/hardware compatibility and update/recovery checks; drivers need OS/kernel/API compatibility and isolation checks; databases need integrity, migration, access-control, and recovery tests; web/cloud services need API, tenancy, deployment, and operational checks; mobile/desktop packages need platform signing, permissions, and compatibility checks; programming tools need compiler/toolchain correctness and reproducibility checks. These are examples of profile requirements, not claims that every check is already implemented.
+Verification profiles must account for class-specific risks. Examples: firmware and embedded software need target/hardware compatibility and update/recovery checks; drivers need OS/kernel/API compatibility and isolation checks; databases need integrity, migration, access-control, and recovery tests; web/cloud services need API, tenancy, deployment, and operational checks; mobile/desktop packages need platform signing, permissions, and compatibility checks; programming tools need compiler/toolchain correctness and reproducibility checks; virtual machines and runtimes need conformance suites, isolation tests, resource controls, and adversarial guest testing. These are profile requirements, not claims that every check is already implemented.
 
 ### Certificate contract
 
@@ -142,8 +164,8 @@ Every completed AVF evaluation must produce a canonical, cryptographically bound
 - certificate schema/version and unique ID;
 - tenant, problem, job, and execution identifiers;
 - taxonomy version and complete multidimensional classification record;
-- declared scope: software version, target platforms, architectures, hardware/environment, and configurations tested;
-- exact hashes for input packet, solution, source artifact, build outputs, package, firmware image, container, test bundle, and deployment manifest where applicable;
+- declared scope: software version, target platforms, architectures, hardware/environment, execution substrate, and configurations tested;
+- exact hashes for input packet, solution, source artifact, build outputs, runtime, virtual-machine image, emulator, package, firmware image, container, test bundle, and deployment manifest where applicable;
 - verifier identities and immutable verifier build/profile digests;
 - per-domain receipt IDs, verdicts, timestamps, evidence references, and failure reasons;
 - missing evidence, unsupported targets, and explicitly unverified claims;
@@ -167,18 +189,19 @@ A certificate must never claim external factual truth merely because internal st
 - No human review is required for the ordinary automated verdict path; exceptions requiring customer consent or legally reserved human authorization remain explicit authorization gates, not technical-verification steps.
 - Fail closed when mandatory evidence or independent verifier configuration is missing.
 - Malware-related functionality remains defensive and must not enable malicious creation or deployment.
+- A software-defined execution substrate is still subject to physical resource limits and must not be represented as computation without a physical host.
 
 ## Delivery sequence
 
-1. Map the existing Full-Build verification, proof, sandbox, receipt, signing, enterprise job, build, packaging, and deployment lifecycle. Reuse working components; do not create a parallel verification stack.
-2. Implement versioned taxonomy schemas and classification provenance.
+1. Map the existing Full-Build verification, proof, sandbox, receipt, signing, enterprise job, build, packaging, runtime, and deployment lifecycle. Reuse working components; do not create a parallel verification stack.
+2. Implement versioned taxonomy schemas and classification provenance, including execution-substrate metadata.
 3. Implement AVF schemas, deterministic verdict aggregation, independent receipt verification, signed certificate issuance, persistence, and replay protection.
-4. Integrate AVF into the existing solution pipeline before JIT generation and into the post-build/package/deployment artifact lifecycle.
-5. Add class-specific verification profiles and adversarial tests: missing receipts, false paradox execution claims, stale evidence, mismatched artifact hashes, forged signatures, replay, cross-tenant receipt substitution, verifier outage, contradictory verdicts, incorrect license declarations, and unsupported target claims.
-6. Implement build/integration adapters incrementally across the taxonomy, prioritizing supported targets and recording unsupported coverage explicitly. Do not claim every software type is implemented until each has working adapters, tests, and evidence.
+4. Integrate AVF into the existing solution pipeline before JIT generation and into the post-build/package/runtime/deployment artifact lifecycle.
+5. Add class-specific verification profiles and adversarial tests: missing receipts, false paradox execution claims, stale evidence, mismatched artifact hashes, forged signatures, replay, cross-tenant receipt substitution, verifier outage, contradictory verdicts, incorrect license declarations, unsupported target claims, and runtime isolation failures.
+6. Implement build/integration adapters incrementally across the taxonomy, including software execution substrates. Prioritize supported targets and record unsupported coverage explicitly. Do not claim every software type is implemented until each has working adapters, tests, and evidence.
 7. Connect Daisy AI OS and the three delivery surfaces through shared versioned contracts without merging their product boundaries.
-8. Run unit, integration, security, replay, license-compliance, and deployment verification. Promote only after the actual test and runtime receipts pass.
+8. Run unit, integration, security, replay, license-compliance, runtime-conformance, and deployment verification. Promote only after the actual test and runtime receipts pass.
 
 ## Known implementation boundary
 
-This document establishes the corrected software taxonomy and AVF acceptance contract. It does not assert that taxonomy classification, class-specific build adapters, AVF integration, production certificates, or deployments are complete. Each capability must be implemented and supported by test/runtime evidence before being marked complete.
+This document establishes the corrected software taxonomy, extensible execution-substrate requirement, and AVF acceptance contract. It does not assert that taxonomy classification, class-specific build adapters, novel runtimes, AVF integration, production certificates, or deployments are complete. Each capability must be implemented and supported by test/runtime evidence before being marked complete.
