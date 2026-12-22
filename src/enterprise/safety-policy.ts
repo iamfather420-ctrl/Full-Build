@@ -79,10 +79,12 @@ function canonical(value: unknown): string {
 }
 
 function normalize(request: SafetyRequest): string {
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").slice(0, 256) : [];
   return [
     request.title, request.description, request.category, request.targetEnvironment,
-    ...(request.objectives ?? []), ...(request.desiredOutcomes ?? []),
-    ...(request.affectedSystems ?? []), ...(request.requestedCapabilities ?? []),
+    ...strings(request.objectives), ...strings(request.desiredOutcomes),
+    ...strings(request.affectedSystems), ...strings(request.requestedCapabilities),
   ].filter((value): value is string => typeof value === "string").join("\n").slice(0, 40_000);
 }
 
