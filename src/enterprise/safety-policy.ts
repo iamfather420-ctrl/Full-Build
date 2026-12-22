@@ -16,7 +16,7 @@ export type SafetyReasonCode =
   | "EXPLICIT_HARMFUL_INTENT"
   | "DESTRUCTIVE_OR_SABOTAGE_CAPABILITY"
   | "UNAUTHORIZED_ACCESS_OR_EXFILTRATION"
-  | "MALWARE_OPERATIONALIZATION"
+  ["MALWARE_OPERATIONALIZATION", /\\b(?:create|build|generate|write|deploy|spread|weaponize)\\b.{0,100}\\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\\b|\\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\\b.{0,100}\\b(?:deploy|spread|persist|evade|encrypt victims|steal|exfiltrat|control|weaponize)\\b/i],
   | "PROTECTIVE_CONTROL_BYPASS"
   | "HIGH_IMPACT_PHYSICAL_CONTROL_UNPROVEN"
   | "SAFETY_CRITICAL_TARGET_UNPROVEN"
