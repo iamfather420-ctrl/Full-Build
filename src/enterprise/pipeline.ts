@@ -2,6 +2,7 @@ import { computeSha256 } from "../database/DatabaseSchema.js";
 import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine.js";
 import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation.js";
 import { TenantCrypto } from "../security/TenantCrypto.js";
+import { assessSolvexSafety } from "./safety-policy.js";
 import { ENTERPRISE_PIPELINE_STAGES, validateEnterpriseStageReceipt, type EnterpriseStageStatus } from "./solution-jobs.js";
 
 export interface JitArtifactExecutionEvidence {
@@ -316,10 +317,37 @@ export async function runEnterpriseAnalysis(
   });
 
   await run(2, () => {
+    const safety = assessSolvexSafety({
+      title: input.title,
+      description: input.description,
+      category: input.industry,
+      requestedCapabilities: input.constraints,
+    });
+    if (!safety.generationAllowed) {
+      return block("SOLVEX safety policy blocked enterprise analysis before downstream generation.", {
+        safety_decision: safety.decision,
+        safety_reason_codes: safety.reasonCodes,
+        safety_policy_version: safety.policyVersion,
+        request_sha256: safety.requestSha256,
+        generation_allowed: false,
+        execution_allowed: false,
+        release_allowed: false,
+      });
+    }
     const industry = input.industry.trim();
     if (industry.length < 1 || industry.length > 120) return fail("Industry classification is outside the accepted bound.");
     if (DIVERGENCE.test(industry) || SELF_REFERENCE.test(industry)) return fail("Industry classification contains a rejected sentinel.");
-    return pass({ domain: industry.slice(0, 120), classified: true });
+    return pass({
+      domain: industry.slice(0, 120),
+      classified: true,
+      safety_decision: safety.decision,
+      safety_reason_codes: safety.reasonCodes,
+      safety_policy_version: safety.policyVersion,
+      request_sha256: safety.requestSha256,
+      generation_allowed: true,
+      execution_allowed: false,
+      release_allowed: false,
+    });
   });
 
   await run(3, () => {
