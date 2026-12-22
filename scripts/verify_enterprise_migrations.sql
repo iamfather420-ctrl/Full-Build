@@ -1,5 +1,9 @@
 \set ON_ERROR_STOP on
 
+-- Serialize this shared disposable migration endpoint across independent CI runs.
+-- Session-level lock is automatically released if psql exits on any error.
+SELECT pg_advisory_lock(74102026, 1);
+
 -- These roles are test fixtures only on the disposable migration branch.
 -- They are never created by production migrations.
 DO $$
@@ -457,3 +461,5 @@ WHERE n.nspname = 'solvex_enterprise'
   )
   AND c.relrowsecurity
   AND c.relforcerowsecurity;
+
+SELECT pg_advisory_unlock(74102026, 1);

@@ -2,6 +2,9 @@
 -- Run directly as solvex_ci_isolation on the disposable test branch only.
 -- Uses the test-only HMAC issuer; no production identity or secret is used.
 -- All fixtures are rolled back in one transaction.
+-- Serialize access to the shared disposable tenant-isolation endpoint.
+-- Session-level lock is automatically released if psql exits on any error.
+SELECT pg_advisory_lock(74102026, 2);
 BEGIN;
 DO $proof$
 DECLARE
@@ -168,3 +171,5 @@ SELECT 'SIGNED_TENANT_ISOLATION_PASS' AS result,
            AND c.relrowsecurity AND c.relforcerowsecurity) AS forced_rls_table_count,
        (SELECT count(*) FROM solvex_enterprise.problem_submissions
          WHERE id IN ('00000000-0000-4000-8000-0000000000a1','00000000-0000-4000-8000-0000000000b1')) AS leftover_fixtures;
+
+SELECT pg_advisory_unlock(74102026, 2);

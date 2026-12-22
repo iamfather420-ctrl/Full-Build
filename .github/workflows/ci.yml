@@ -6,10 +6,12 @@ on:
   push:
     branches: [main, fix/46-gate-baseline-lifecycle-sandbox, fix/enterprise-remote-worker-dispatch-20261202, fix/enterprise-worker-db-isolation-20261202]
 
-# This workflow migrates a shared disposable Neon endpoint. Serialize runs per PR/ref
-# so separate commits cannot race the same migration branch.
+# Give every workflow run its own Actions concurrency key. GitHub allows only one
+# pending run per group, so a shared group can silently cancel an older queued run.
+# The shared disposable Neon endpoints are serialized inside their respective SQL
+# sessions with PostgreSQL advisory locks in the two verification scripts below.
 concurrency:
-  group: solvex-neon-enterprise-migrations
+  group: ${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: false
 
 permissions:
