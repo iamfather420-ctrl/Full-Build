@@ -75,7 +75,7 @@ test("builder rejects authority-bearing or malformed project output and digest m
     await assert.rejects(buildSoftwareArtifactCandidate({
       project: { ...project, files: [{ path: "../index.html", contentBase64: "eA==" }] },
       tenantId: "tenant-a", jobId, sourceSha256, runSandbox: async () => { throw new Error("must not invoke sandbox"); },
-    }), /bounded web\/API project contract/);
+    }), /malformed or oversized file/);
   } finally {
     if (old === undefined) delete process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE;
     else process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE = old;
