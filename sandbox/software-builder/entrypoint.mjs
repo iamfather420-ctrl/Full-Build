@@ -53,8 +53,8 @@ function zip(files) {
   ]);
   return Buffer.concat([localBytes, centralBytes, end]);
 }
-function reject(reason) {
-  process.stdout.write(JSON.stringify({ state: "SOFTWARE_BUILD_REJECTED", reason }));
+async function reject(reason) {
+  await new Promise(resolve => process.stdout.write(JSON.stringify({ state: "SOFTWARE_BUILD_REJECTED", reason }), resolve));
   process.exitCode = 2;
 }
 let raw = "";
