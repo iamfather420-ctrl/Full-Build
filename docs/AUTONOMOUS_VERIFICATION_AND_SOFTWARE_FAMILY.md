@@ -112,6 +112,24 @@ SOLVEX must also be able to create software whose primary job is to extend, conn
 
 For each capability, SOLVEX must identify whether it is composing existing components, modifying an existing artifact, producing a new implementation, or creating additional running instances. AVF must verify the resulting system as a whole and the relevant component boundaries independently.
 
+### 8. Hardware-function replacement and software-defined devices
+
+SOLVEX must be able to investigate, design, build, and verify software that reduces or eliminates dependence on specific hardware components or dedicated devices by reproducing their functions through software, provided the required physical capabilities and resources remain available.
+
+This capability includes:
+
+- **Hardware function virtualization:** expose a software-defined device or interface that presents a compatible contract to applications without requiring the original dedicated component.
+- **Peripheral and device emulation:** reproduce documented device behavior, protocols, and interfaces in software for compatible workloads and development environments.
+- **Software-defined hardware functions:** move eligible control, signal-processing, networking, storage, security, and other functions from specialized components into general-purpose or programmable compute.
+- **Hardware consolidation:** combine multiple functions previously performed by separate components into a shared software-controlled platform when performance, isolation, reliability, and safety requirements permit.
+- **Compatibility and legacy enablement:** provide adapters, shims, emulators, or virtual devices that allow supported software to operate on different or newer hardware without the original peripheral.
+- **Resource-aware substitution:** assess whether available CPU, memory, storage, bandwidth, power, latency, and real-time behavior can sustain the software replacement.
+- **New device architectures:** design software-defined device models and the supporting runtimes, interfaces, drivers, and management tools when existing hardware/software boundaries are unnecessarily restrictive.
+
+Every proposed replacement must identify the exact hardware function being replaced, the software interface that will take its place, the physical resources still required, performance and power trade-offs, timing constraints, failure modes, safety implications, and supported workloads. SOLVEX must not claim that software can replace physical sensing, energy conversion, radio transmission, mechanical movement, or other physical effects without an appropriate physical transducer or resource.
+
+AVF must compare the software-defined implementation against explicit functional and performance acceptance criteria, test compatibility with the intended applications and operating environments, assess security and failure behavior, and record any functions or workloads that remain unsupported. Where a hardware component is safety-critical or regulated, applicable certification and authorization remain separate mandatory gates.
+
 ## Classification and implementation behavior
 
 1. Classify each project across all applicable dimensions before selecting a build or integration path.
