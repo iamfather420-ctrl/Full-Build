@@ -13,6 +13,7 @@ import { runSourceBackedParadoxExecutions, type ActivatedParadoxExecutionReceipt
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage } from "../lib/customer-workspace";
+import { buildCandidateSolutionSoftwareProject } from "../lib/solution-project-generator";
 
 const router = Router();
 
@@ -756,6 +757,23 @@ const handleKineticExecution = async (req: Request, res: Response) => {
   }
   const executed = paradoxExecution.status === "PARADOX_EXECUTION_COMPLETE";
   const solution = universalEngine.solution;
+  const stringList = (value: unknown): string[] => Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string").slice(0, 32)
+    : [];
+  const softwareProject = buildCandidateSolutionSoftwareProject({
+    title,
+    description,
+    category,
+    problemId: universalEngine.problemId,
+    jobId: universalEngine.jobId,
+    solution,
+    unknowns: universalEngine.decomposition.unknowns,
+    constraints: stringList(req.body?.constraints),
+    desiredOutcomes: stringList(req.body?.desiredOutcomes),
+    verificationCriteria: stringList(solution.verificationCriteria),
+    risks: stringList(solution.risks),
+  });
+  const internalExecution = req.path === "/kinetic/internal/execute";
   const tetherTraceDigest = createHash("sha256").update(JSON.stringify({
     contract: "SOLVEX_KINETIC_EXECUTION_TETHER_SYNC_V1",
     tenantIdSha256: createHash("sha256").update(universalEngine.tenantId).digest("hex"),
@@ -898,6 +916,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     routingAssessment: heuristic,
     input: problem,
     solution,
+    ...(internalExecution ? { softwareProject } : {}),
     crystalClear: manifest
   });
 };
