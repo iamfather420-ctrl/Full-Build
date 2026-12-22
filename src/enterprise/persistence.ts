@@ -175,7 +175,9 @@ export async function listEnterpriseProblems(
     )
     SELECT p.id, p.title, p.description, p.industry, p.constraints, p.status, p.created_at,
            p.submitted_by::text = ${principal.userId ?? ''} AS customer_trial_available,
-           j.id AS solution_job_id, j.status AS solution_job_status
+           j.id AS solution_job_id, j.status AS solution_job_status,
+           (SELECT count(*)::integer FROM solvex_enterprise.problem_attachments a
+             WHERE a.tenant_id = p.tenant_id AND a.problem_id = p.id) AS attachments_count
       FROM solvex_enterprise.problem_submissions p
       CROSS JOIN tenant_context
       LEFT JOIN solvex_enterprise.solution_jobs j
@@ -195,6 +197,7 @@ export async function listEnterpriseProblems(
     solution_job_id: row.solution_job_id ? String(row.solution_job_id) : null,
     solution_job_status: row.solution_job_status ? String(row.solution_job_status) : null,
     customer_trial_available: row.customer_trial_available === true,
+    attachments_count: Number(row.attachments_count ?? 0),
   }));
 }
 
