@@ -38,6 +38,7 @@ const passingAssessment: CapabilityAssessment = {
   independentVerification: "VERIFIED",
   verifierId: "independent-verifier-01",
   proofSha256: hash("independent proof"),
+  verifiedCandidateSha256: "",
   regression: "PASS",
   securityReview: "PASS",
   tenantIsolationReview: "PASS",
@@ -74,7 +75,7 @@ test("historical candidates cannot promote without independent proof and all gat
 
 test("verified and authorized candidate integrates into the shared-engine registry", () => {
   const candidate = extractHistoricalCapability(historicalRecord());
-  const eligible = assessCapabilityCandidate(candidate, passingAssessment);
+  const eligible = assessCapabilityCandidate(candidate, { ...passingAssessment, verifiedCandidateSha256: candidate.contentSha256 });
   assert.equal(eligible.disposition, "INTEGRATION_ELIGIBLE");
   const store = new InMemoryCapabilityStore();
   const capability = integrateSharedEngineCapability(eligible, {
@@ -104,12 +105,12 @@ test("zero executed paradoxes, customer-specific solutions, and weak evidence re
 
 test("integration refuses changed or incomplete gate results and missing authorization", () => {
   const candidate = extractHistoricalCapability(historicalRecord());
-  const eligible = assessCapabilityCandidate(candidate, passingAssessment);
+  const eligible = assessCapabilityCandidate(candidate, { ...passingAssessment, verifiedCandidateSha256: candidate.contentSha256 });
   const store = new InMemoryCapabilityStore();
   assert.throws(() => integrateSharedEngineCapability(eligible, {
     authorized: true, actorId: "", authorizationRef: "approval-1", approvedAt: new Date().toISOString(),
   }, store), /authorization is invalid/);
-  const stale = { ...eligible, assessment: { ...passingAssessment, tenantIsolationReview: "FAIL" as const } };
+  const stale = { ...eligible, assessment: { ...eligible.assessment!, tenantIsolationReview: "FAIL" as const } };
   assert.throws(() => integrateSharedEngineCapability(stale, {
     authorized: true, actorId: "engine-owner", authorizationRef: "approval-1", approvedAt: new Date().toISOString(),
   }, store), /gates no longer pass/);
