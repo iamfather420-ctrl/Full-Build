@@ -90,7 +90,7 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
     const bytes = Buffer.from(contentBase64, "base64");
     if (!bytes.length || bytes.length > 524_288 || bytes.toString("base64") !== contentBase64) throw new TypeError("Each attachment must be 1 byte to 512 KiB.");
     totalBytes += bytes.length;
-    if (totalBytes > 786_432) throw new TypeError("Combined attachments must not exceed 768 KiB.");
+    if (totalBytes > 614_400) throw new TypeError("Combined attachments must not exceed 600 KiB.");
     let detected: EnterpriseProblemAttachmentInput["contentType"] | null = null;
     if (bytes.subarray(0, 5).toString("ascii") === "%PDF-") detected = "application/pdf";
     else if (bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) detected = "image/png";
@@ -99,7 +99,7 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
       const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       try { JSON.parse(text); detected = "application/json"; } catch { detected = "text/plain"; }
     }
-    if (!detected || (file.contentType !== undefined && file.contentType !== detected)) throw new TypeError("Attachment content does not match an allowed file type.");
+    if (!detected || (typeof file.contentType === "string" && file.contentType.length > 0 && file.contentType !== detected)) throw new TypeError("Attachment content does not match an allowed file type.");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     if (file.sha256 !== undefined && file.sha256 !== sha256) throw new TypeError("Attachment SHA-256 digest mismatch.");
     return { fileName, contentType: detected, contentBase64, sizeBytes: bytes.length, sha256 };
