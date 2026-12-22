@@ -1,8 +1,10 @@
-# SOLVEX Autonomous Verification and Software Family
+# SOLVEX Autonomous Verification and Software Taxonomy
 
 ## Purpose
 
-Implement an autonomous verification layer in the existing SOLVEX engine and complete the software families that depend on it. This is an implementation contract, not a claim that the components are already complete.
+Implement the Autonomous Verification Framework (AVF) in the existing SOLVEX engine so software can be classified, built or integrated, and verified across the major software categories and dimensions. This is an implementation contract, not a claim that these capabilities are already complete.
+
+The software taxonomy is multidimensional. A single product can belong to several categories at once. Core function, end-user application category, deployment platform, licensing/distribution, and security intent must therefore be modeled as separate, composable dimensions rather than one mutually exclusive list.
 
 ## Product boundaries
 
@@ -14,74 +16,143 @@ Implement an autonomous verification layer in the existing SOLVEX engine and com
 - These delivery surfaces reuse shared application modules and contracts; they are not separate engines.
 - Preserve first-class AI_ON and AI_OFF operation. Both modes use the same SOLVEX verification, security, authorization, and evidence requirements.
 
+## Software classification model
+
+Each software project should receive a versioned classification record with independently selected values from each applicable dimension. Categories are not exclusive across dimensions. Preserve unknown or not-applicable values instead of guessing.
+
+### 1. Core function
+
+- System software: operating systems and system resource/platform management.
+- Firmware: low-level software embedded in device memory.
+- Device drivers: interfaces between operating systems and hardware peripherals.
+- Utility software: diagnostics, configuration, optimization, maintenance, backup, and protective utilities.
+- Middleware: integration and communication between applications, services, databases, and operating systems.
+- Application software: end-user programs for personal, educational, or business tasks.
+- Programming software: development, compilation, debugging, testing, and maintenance tools.
+
+### 2. End-user application category
+
+- Productivity and office software.
+- Web browsers.
+- Communication and collaboration software.
+- Multimedia and creative software.
+- Enterprise and business software, including CRM, ERP, HR, accounting, analytics, and business intelligence.
+- Database management systems.
+- Security software.
+- Educational and reference software.
+- Simulation and computer-aided design (CAD) software.
+- Gaming and entertainment software.
+- Artificial intelligence software.
+
+A product may occupy multiple application categories.
+
+### 3. Deployment and platform
+
+- Desktop software.
+- Mobile applications.
+- Web applications.
+- Cloud-delivered software and services, including SaaS, PaaS, and IaaS.
+- Embedded software.
+
+Record the actual target operating systems, architectures, hardware constraints, hosting model, runtime dependencies, and supported versions where relevant. A product may support multiple deployment targets.
+
+### 4. Licensing and distribution
+
+- Proprietary / closed-source.
+- Open-source, with the exact license identifier and version recorded.
+- Freeware.
+- Shareware / trialware.
+- Freemium.
+- Custom / bespoke.
+- Off-the-shelf / packaged.
+- Public domain, with the basis for that status recorded.
+
+Do not infer license rights from price or source-code visibility. Record license compatibility, attribution, redistribution, modification, commercial-use, and copyleft obligations as applicable. Custom/bespoke and off-the-shelf describe delivery/business models and may coexist with a separate legal license classification.
+
+### 5. Security intent and malicious software
+
+Classify security intent separately from software function. The defensive taxonomy must recognize and analyze:
+- Viruses and worms.
+- Ransomware.
+- Trojans.
+- Spyware and adware.
+- Other potentially unwanted or malicious software.
+
+AVF may perform defensive identification, static/dynamic analysis in controlled isolation, risk assessment, containment validation, and remediation verification. This category does not authorize SOLVEX to generate, deploy, improve, or operationalize malware or malicious payloads. For a harmful request, fail closed and offer safe defensive analysis or remediation instead.
+
+## Classification and implementation behavior
+
+1. Classify each project across all applicable dimensions before selecting a build or integration path.
+2. Preserve classification provenance: who or what assigned each label, source evidence, confidence, timestamp, taxonomy version, and any unresolved ambiguity.
+3. Derive a verification profile from the combination of software function, application category, deployment targets, license obligations, and security risks.
+4. Select applicable tests and controls based on the actual artifact and target environment. Do not assume that one generic test suite proves every software class.
+5. For unsupported hardware, platforms, or deployment targets, report UNPROVEN for the uncovered scope; do not imply universal compatibility.
+6. Verify the exact resulting artifact and each supported target independently. A source repository passing tests does not by itself prove a built binary, firmware image, mobile package, container, or deployed service.
+7. Preserve the distinction between building new software, integrating existing software, packaging, configuring, and verifying. Record which operation actually occurred.
+8. Keep license compliance and release authorization distinct from technical correctness.
+
 ## Execution lifecycle
 
-1. Identify and normalize the problem.
-2. Build the paradox architecture and record which paradoxes actually execute.
-3. Develop the candidate solution.
-4. Separate the problem, solution, and variables into a canonical verification packet.
-5. Run independent verification against the exact packet and exact candidate artifact.
-6. Issue an autonomous verdict: ACCEPTABLE, NOT_ACCEPTABLE, or UNPROVEN.
-7. Generate purpose-built JIT software only when the solution verdict and authorization policy permit it.
-8. Test the exact generated artifact in an isolated runtime.
-9. Verify runtime behavior, security, tenant boundaries, provenance, and replay consistency.
-10. Issue a final artifact certificate and delivery eligibility verdict.
-11. Publish only artifacts that pass every mandatory gate and receive the required customer authorization.
+1. Identify and normalize the problem or software request.
+2. Classify the requested software across the taxonomy dimensions.
+3. Record requirements, constraints, target platforms, dependencies, license requirements, and security boundaries.
+4. Build or integrate the candidate and record which paradoxes actually execute when paradox processing is applicable.
+5. Separate the problem, solution, variables, requirements, and candidate artifact into a canonical verification packet.
+6. Run independent verification against the exact packet and exact candidate artifact using the applicable verification profile.
+7. Issue an autonomous verdict: ACCEPTABLE, NOT_ACCEPTABLE, or UNPROVEN.
+8. Generate or package deliverables only when the solution verdict and authorization policy permit it.
+9. Test the exact artifact in an isolated environment representative of each declared target.
+10. Verify runtime behavior, security, tenant boundaries, provenance, license obligations, and replay consistency.
+11. Issue a final artifact certificate and delivery eligibility verdict.
+12. Publish or deliver only artifacts that pass every mandatory gate and receive the required customer authorization.
 
 ## Autonomous Verification Framework (AVF)
 
-AVF is a first-class engine component between solution generation and authorization/JIT generation. It must not treat pipeline completion, a sandbox launch, a matching hash, or an AI-generated explanation as proof of correctness.
+AVF is a first-class engine component between solution generation and authorization/delivery. It must not treat pipeline completion, a sandbox launch, a matching hash, or an AI-generated explanation as proof of correctness.
 
 ### Verdicts
 
-- ACCEPTABLE: every mandatory, applicable verification requirement has a valid, independently checkable passing receipt.
+- ACCEPTABLE: every mandatory, applicable verification requirement has a valid, independently checkable passing receipt for the declared scope.
 - NOT_ACCEPTABLE: at least one mandatory requirement has a reproducible failure or a violated invariant.
 - UNPROVEN: evidence is absent, inconclusive, stale, unverifiable, or the required verifier did not execute.
 
-UNPROVEN blocks acceptance and release. It is not silently converted to pass or treated as a human-review queue.
+UNPROVEN blocks acceptance and release. It is not silently converted to pass or treated as a human-review queue. The certificate must state its tested scope and must not imply coverage of untested platforms or configurations.
 
 ### Verification domains
 
 1. Input provenance and canonicalization.
-2. Paradox catalog selection and actual execution evidence.
-3. Problem/solution/variable consistency and requirement coverage.
-4. Formal logic, invariants, and machine-checkable proof validation.
-5. Exact candidate artifact integrity and reproducible build provenance.
-6. Static analysis, type/semantic checks, and dependency policy.
-7. Isolated functional/runtime tests on the exact candidate bytes.
-8. Factual claims and external evidence quality, freshness, and traceability.
-9. Security, tenant isolation, permissions, policy, and threat-boundary checks.
-10. Deterministic replay, regression, and cross-verifier agreement.
-11. Certificate integrity, audit trail, and revocation/expiry handling.
+2. Software taxonomy classification and classification provenance.
+3. Paradox catalog selection and actual execution evidence, when applicable.
+4. Requirements coverage and problem/solution/variable consistency.
+5. Formal logic, invariants, and machine-checkable proof validation where applicable.
+6. Exact candidate artifact integrity and reproducible build provenance.
+7. Static analysis, type/semantic checks, dependency and supply-chain policy.
+8. Isolated functional/runtime tests on exact candidate bytes and declared target environments.
+9. Factual claims and external evidence quality, freshness, and traceability.
+10. Security, tenant isolation, permissions, policy, and threat-boundary checks.
+11. License identification, compatibility, attribution, and distribution obligations.
+12. Deterministic replay, regression, and cross-verifier agreement.
+13. Certificate integrity, audit trail, and revocation/expiry handling.
+
+Verification profiles must account for class-specific risks. Examples: firmware and embedded software need target/hardware compatibility and update/recovery checks; drivers need OS/kernel/API compatibility and isolation checks; databases need integrity, migration, access-control, and recovery tests; web/cloud services need API, tenancy, deployment, and operational checks; mobile/desktop packages need platform signing, permissions, and compatibility checks; programming tools need compiler/toolchain correctness and reproducibility checks. These are examples of profile requirements, not claims that every check is already implemented.
 
 ### Certificate contract
 
 Every completed AVF evaluation must produce a canonical, cryptographically bound certificate containing:
 - certificate schema/version and unique ID;
 - tenant, problem, job, and execution identifiers;
-- exact hashes for input packet, solution, source artifact, JIT candidate, and test bundle where applicable;
+- taxonomy version and complete multidimensional classification record;
+- declared scope: software version, target platforms, architectures, hardware/environment, and configurations tested;
+- exact hashes for input packet, solution, source artifact, build outputs, package, firmware image, container, test bundle, and deployment manifest where applicable;
 - verifier identities and immutable verifier build/profile digests;
 - per-domain receipt IDs, verdicts, timestamps, evidence references, and failure reasons;
-- missing evidence and explicitly unverified claims;
+- missing evidence, unsupported targets, and explicitly unverified claims;
+- license findings and unresolved obligations;
 - final verdict and policy version;
 - authorization status kept separate from technical acceptability;
 - signature, issuance time, expiry/revocation state, and replay protection.
 
 A certificate must never claim external factual truth merely because internal structure or hashes validate. Hashes establish identity/integrity, not correctness.
-
-## Software families to implement
-
-Implement these as distinct capabilities on the shared SOLVEX foundation, with clear contracts and no duplicated engine:
-
-- Wish Engine: convert a stated desired outcome into explicit constraints, feasibility conditions, dependencies, and testable acceptance criteria.
-- Reality Search: discover and rank relevant evidence, resources, constraints, and candidate paths; preserve source provenance and uncertainty.
-- Reality Simulator: model candidate paths against explicit assumptions and variables; report scenarios and uncertainty, not fabricated certainty.
-- Reality Compiler: translate an accepted, verified plan into executable specifications and purpose-built software artifacts.
-- Possibility Discovery: enumerate and evaluate candidate solution spaces, including trade-offs and constraints, before selecting a path.
-- Soul Ring: preserve the user's declared intent, context, and invariant constraints as a traceable intent contract; do not treat it as authority or permission.
-- Cabal Coffers: implement the named resource/value accounting and allocation capability only against explicit user-defined semantics and auditable inputs; do not infer financial or token behavior from the name.
-- Purpose-built business/JIT software: generated per approved problem, with separate artifact verification, runtime tests, tenant binding, and release authorization.
-- Daisy AI OS: remain a separate product consuming SOLVEX capabilities through stable, authorized interfaces.
 
 ## Required invariants
 
@@ -89,22 +160,25 @@ Implement these as distinct capabilities on the shared SOLVEX foundation, with c
 - Information != Evidence != Proof.
 - Prove Before Power.
 - A catalog entry is not an executed paradox.
-- A passing pipeline is not proof that the resulting solution is acceptable.
+- A passing pipeline is not proof that the resulting software is acceptable.
 - A verifier cannot authorize its own release.
 - No mandatory check may be waived by AI_ON/AI_OFF mode.
+- Classification is not verification; verification is not authorization.
 - No human review is required for the ordinary automated verdict path; exceptions requiring customer consent or legally reserved human authorization remain explicit authorization gates, not technical-verification steps.
 - Fail closed when mandatory evidence or independent verifier configuration is missing.
+- Malware-related functionality remains defensive and must not enable malicious creation or deployment.
 
 ## Delivery sequence
 
-1. Map the existing Full-Build verification, proof, sandbox, receipt, signing, and enterprise job lifecycle. Reuse working components; do not create a parallel verification stack.
-2. Implement AVF schemas, deterministic verdict aggregation, independent receipt verification, signed certificate issuance, persistence, and replay protection.
-3. Integrate AVF into the existing solution pipeline before JIT generation and into the post-generation artifact lifecycle.
-4. Add adversarial tests: missing receipts, false paradox execution claims, stale evidence, mismatched artifact hashes, forged signatures, replay, cross-tenant receipt substitution, verifier outage, and contradictory verdicts.
-5. Implement the software-family contracts and services in dependency order: intent/constraints (Soul Ring + Wish Engine), evidence discovery (Reality Search), possibility enumeration (Possibility Discovery), scenario evaluation (Reality Simulator), verified specification compilation (Reality Compiler), then purpose-built JIT/business software.
-6. Connect Daisy AI OS and the three delivery surfaces through shared versioned contracts without merging their product boundaries.
-7. Run unit, integration, security, replay, and deployment verification. Promote only after the actual test and runtime receipts pass.
+1. Map the existing Full-Build verification, proof, sandbox, receipt, signing, enterprise job, build, packaging, and deployment lifecycle. Reuse working components; do not create a parallel verification stack.
+2. Implement versioned taxonomy schemas and classification provenance.
+3. Implement AVF schemas, deterministic verdict aggregation, independent receipt verification, signed certificate issuance, persistence, and replay protection.
+4. Integrate AVF into the existing solution pipeline before JIT generation and into the post-build/package/deployment artifact lifecycle.
+5. Add class-specific verification profiles and adversarial tests: missing receipts, false paradox execution claims, stale evidence, mismatched artifact hashes, forged signatures, replay, cross-tenant receipt substitution, verifier outage, contradictory verdicts, incorrect license declarations, and unsupported target claims.
+6. Implement build/integration adapters incrementally across the taxonomy, prioritizing supported targets and recording unsupported coverage explicitly. Do not claim every software type is implemented until each has working adapters, tests, and evidence.
+7. Connect Daisy AI OS and the three delivery surfaces through shared versioned contracts without merging their product boundaries.
+8. Run unit, integration, security, replay, license-compliance, and deployment verification. Promote only after the actual test and runtime receipts pass.
 
 ## Known implementation boundary
 
-This document establishes the requested architecture and acceptance contract. It does not assert that the software-family modules, AVF integration, production certificates, or deployments are complete. Each capability must be implemented and supported by test/runtime evidence before being marked complete.
+This document establishes the corrected software taxonomy and AVF acceptance contract. It does not assert that taxonomy classification, class-specific build adapters, AVF integration, production certificates, or deployments are complete. Each capability must be implemented and supported by test/runtime evidence before being marked complete.
