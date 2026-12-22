@@ -210,8 +210,8 @@ export async function probeEnterpriseDatabase(): Promise<{ ready: boolean; reaso
              to_regclass('solvex_enterprise.problem_submissions') AS intake,
              to_regclass('solvex_enterprise.solution_jobs') AS jobs
     `;
-    const row = rows[0] as { ok?: number; intake?: string | null; jobs?: string | null } | undefined;
-    if (Number(row?.ok) === 1 && row?.intake && row?.jobs) return { ready: true, reason: "ready" };
+    const row = rows[0] as { ok?: number; intake?: string | null; jobs?: string | null; attachments?: string | null } | undefined;
+    if (Number(row?.ok) === 1 && row?.intake && row?.jobs && row?.attachments) return { ready: true, reason: "ready" };
     return { ready: false, reason: "schema_missing" };
   } catch {
     return { ready: false, reason: "probe_failed" };
