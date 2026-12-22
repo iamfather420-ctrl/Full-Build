@@ -60,6 +60,16 @@ async function main() {
     status: closure[0].status,
     source_commit_sha: sourceCommitSha
   }));
+  const finalTruthBoundary = sequence.find(g => g.gate_id === 'GATE-14');
+  console.log('[GATE-14-TRUTH-BOUNDARY]', JSON.stringify({
+    status: finalTruthBoundary?.status,
+    pre_production_passed: finalTruthBoundary?.details?.pre_production_passed,
+    pre_production_blockers: finalTruthBoundary?.details?.pre_production_blockers,
+    provider_requirements: finalTruthBoundary?.details?.pre_production_provider_requirements,
+    production_verdict: finalTruthBoundary?.details?.production_verdict,
+    production_blockers: finalTruthBoundary?.details?.production_blockers
+  }));
+
   if (sequence.some(g => g.status !== 'PASSED')) process.exitCode = 1;
 }
 

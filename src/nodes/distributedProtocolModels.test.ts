@@ -31,3 +31,4 @@ test('escrow model enforces a two-of-three signature quorum and rejects replay',
   assert.equal(result.live_funds_moved, false);
   assert.equal(result.contract_deployed, false);
 });
+

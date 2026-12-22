@@ -31,25 +31,60 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
   // before the external Stage 14 provider gate, while full enterprise CI can
   // reach that gate. The status must agree with evidence; neither is proof.
   const dn11 = report.results.find((node) => node.node_id === 'DN-11');
-  const dn11ProviderRequired = dn11?.evidence.external_provider_required === true;
-  assert.equal(dn11?.status, dn11ProviderRequired ? 'PROVIDER_REQUIRED' : 'FAIL_CLOSED');
-  assert.equal(dn11?.evidence.source_bound, true);
-  assert.notEqual(dn11?.evidence.completed_stages, 21);
-  assert.equal(dn11?.evidence.proof_bundle_verified, false);
+  assert.ok(dn11, 'DN-11 must be present in the 54-node report');
+  assert.ok(['FAIL_CLOSED', 'PROVIDER_REQUIRED'].includes(dn11.status),
+    'a source-bound but unverified pipeline must remain blocked or explicitly provider-required');
+  assert.equal(dn11.evidence.source_bound, true,
+    'the fixture contains a source whose hash is bound');
+  const dn11ProviderRequired = dn11.status === 'PROVIDER_REQUIRED';
+  assert.equal(dn11.evidence.external_provider_required, dn11ProviderRequired,
+    'provider-required status must agree with the Stage 14 provider evidence');
+  assert.equal(dn11.claim_scope, dn11ProviderRequired ? 'SANDBOX' : 'LOCAL');
+  assert.equal(dn11.evidence.proof_bundle_verified, false,
+    'a source-bound partial bundle is not a verified proof bundle');
+  assert.notEqual(dn11.evidence.completed_stages, 21);
   if (dn11ProviderRequired) {
-    assert.equal(typeof dn11?.evidence.provider_blocker, 'string');
-    assert.ok(dn11?.evidence.provider_blocker.length > 0);
+    assert.equal(typeof dn11.evidence.provider_blocker, 'string');
+    assert.ok(dn11.evidence.provider_blocker.length > 0);
   }
 
   const dn05 = report.results.find((node) => node.node_id === 'DN-05');
-  const dn05ProviderRequired = dn05?.evidence.external_provider_required === true;
-  assert.equal(dn05?.status, dn05ProviderRequired ? 'PROVIDER_REQUIRED' : 'FAIL_CLOSED');
-  assert.equal(dn05?.evidence.proof_integrity_verified, false);
-  assert.equal(dn05?.evidence.public_audit_token_present, false);
+  assert.ok(dn05, 'DN-05 must be present in the 54-node report');
+  assert.ok(['FAIL_CLOSED', 'PROVIDER_REQUIRED'].includes(dn05.status),
+    'the audit node cannot claim success without a verified source-bound proof');
+  const dn05ProviderRequired = dn05.status === 'PROVIDER_REQUIRED';
+  assert.equal(dn05.evidence.external_provider_required, dn05ProviderRequired);
+  assert.equal(dn05.claim_scope, dn05ProviderRequired ? 'SANDBOX' : 'LOCAL');
+  assert.equal(dn05.evidence.proof_integrity_verified, false);
+  assert.equal(dn05.evidence.public_audit_token_present, false);
 
   const dn29 = report.results.find((node) => node.node_id === 'DN-29');
-  const dn29ProviderRequired = dn29?.evidence.external_provider_required === true;
-  assert.equal(dn29?.status, dn29ProviderRequired ? 'PROVIDER_REQUIRED' : 'FAIL_CLOSED');
+  assert.ok(dn29, 'DN-29 must be present in the 54-node report');
+  assert.ok(['FAIL_CLOSED', 'PROVIDER_REQUIRED'].includes(dn29.status),
+    'the preserved vault cannot claim verification without an intact verified proof bundle');
+  const dn29ProviderRequired = dn29.status === 'PROVIDER_REQUIRED';
+  assert.equal(dn29.evidence.external_provider_required, dn29ProviderRequired);
+  assert.equal(dn29.claim_scope, dn29ProviderRequired ? 'SANDBOX' : 'LOCAL');
+  assert.equal(dn29.evidence.proof_bundle_integrity_verified, false);
+  const dn30 = report.results.find((node) => node.node_id === 'DN-30');
+  assert.equal(dn30?.status, 'PROVIDER_REQUIRED');
+  assert.equal(dn30?.claim_scope, 'SANDBOX');
+  assert.equal(dn30?.evidence.external_provider_required, true);
+  assert.equal(dn30?.evidence.independent_oracle_attestation_verified, false);
+  assert.equal(dn30?.evidence.third_party_evaluator_invoked, false);
+  assert.equal(dn30?.evidence.production_activation_authorized, false);
+
+  const dn45 = report.results.find((node) => node.node_id === 'DN-45');
+  assert.equal(dn45?.status, 'PROVIDER_REQUIRED');
+  assert.equal(dn45?.claim_scope, 'SANDBOX');
+  assert.equal(dn45?.executed, true, 'the contract-admission guard executes');
+  assert.equal(dn45?.evidence.provider_required, true);
+  assert.equal(dn45?.evidence.external_provider_required, true);
+  assert.equal(dn45?.evidence.execution_kind, 'CONTRACT_ADMISSION_GUARD');
+  assert.equal(dn45?.evidence.formal_model_executed, false);
+  assert.equal(dn45?.evidence.canonical_120_mutated, false);
+  assert.equal(dn45?.evidence.production_activation_authorized, false);
+
   const dn07 = report.results.find((node) => node.node_id === 'DN-07');
   assert.equal(dn07?.status, 'PROVIDER_REQUIRED',
     'local tamper detection must not be represented as cross-restart durability');
