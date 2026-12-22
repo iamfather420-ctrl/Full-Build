@@ -40,6 +40,8 @@ const passingAssessment: CapabilityAssessment = {
   proofSha256: hash("independent proof"),
   regression: "PASS",
   securityReview: "PASS",
+  tenantIsolationReview: "PASS",
+  dataMinimizationReview: "PASS",
   compatibilityReview: "PASS",
   licenseReview: "AUTHORIZED",
   conflictReview: "CLEAR",
@@ -53,6 +55,7 @@ test("historical extraction is sanitized and tenant-partitioned", () => {
   assert.notEqual(a.tenantPartition, b.tenantPartition);
   assert.equal(a.disposition, "VERIFICATION_PENDING");
   assert.equal(a.blockers.length, 0);
+  assert.equal(a.evidenceRefs.length, 2);
   assert.equal(JSON.stringify(a).includes("tenant:historical-a"), false);
 });
 
