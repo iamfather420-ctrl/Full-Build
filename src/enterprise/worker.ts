@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-result.js";
+import { persistEnterpriseSoftwareArtifactCandidate } from "./software-artifact-persistence.js";
 import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
@@ -614,7 +616,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     throw new EnterpriseSolutionJobUnavailable("Remote worker could not be reached; execution result is unconfirmed.");
   }
   const raw = await response.text();
-  if (raw.length > 1_048_576) throw new EnterpriseSolutionJobUnavailable("Remote worker response exceeded the allowed size.");
+  if (raw.length > 30 * 1024 * 1024) throw new EnterpriseSolutionJobUnavailable("Remote worker response exceeded the 20 MiB artifact transport limit.");
   let payload: unknown;
   try { payload = JSON.parse(raw); }
   catch { throw new EnterpriseSolutionJobUnavailable("Remote worker returned a non-JSON response."); }
@@ -674,9 +676,29 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         candidateBytes,
         String(result.kinetic_jit_artifact_sha256),
       );
-      const { jit_artifact_source_base64: _privateSource, ...customerSafeResult } = result;
+      const softwareArtifactCandidate = extractSoftwareArtifactWorkerCandidate(result);
+      const softwareArtifact = softwareArtifactCandidate
+        ? await persistEnterpriseSoftwareArtifactCandidate({
+            dispatch: completedDispatch,
+            manifestInput: softwareArtifactCandidate.manifest,
+            bytes: softwareArtifactCandidate.bytes,
+          })
+        : null;
+      const {
+        jit_artifact_source_base64: _privateSource,
+        software_artifact_bytes_base64: _privateSoftwareArtifactBytes,
+        software_artifact_manifest: _privateSoftwareArtifactManifest,
+        ...customerSafeResult
+      } = result;
       return {
         ...customerSafeResult,
+        software_artifact_persisted: softwareArtifact !== null,
+        software_artifact_status: softwareArtifact?.state ?? "NOT_PROVIDED_BY_BUILDER",
+        software_artifact_id: softwareArtifact?.artifactId ?? null,
+        software_artifact_sha256: softwareArtifact?.artifactSha256 ?? null,
+        software_artifact_verified: false,
+        software_artifact_execution_authorized: false,
+        software_artifact_published: false,
         source_artifact_persisted: true,
         source_artifact_status: "PERSISTED",
         source_artifact_sha256: storedArtifact.artifactSha256,
