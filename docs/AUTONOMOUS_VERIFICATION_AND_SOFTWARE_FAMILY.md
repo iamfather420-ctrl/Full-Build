@@ -209,6 +209,7 @@ UNPROVEN blocks acceptance and release. It is not silently converted to pass or 
 12. Execution-substrate correctness: instruction/bytecode semantics, isolation, memory safety, resource accounting, determinism where required, host compatibility, and escape-boundary testing.
 13. Deterministic replay, regression, and cross-verifier agreement.
 14. Certificate integrity, audit trail, and revocation/expiry handling.
+15. Safety policy evaluation, harmful-capability prevention, composed-capability analysis, and safety-receipt integrity.
 
 Verification profiles must account for class-specific risks. Examples: firmware and embedded software need target/hardware compatibility and update/recovery checks; drivers need OS/kernel/API compatibility and isolation checks; databases need integrity, migration, access-control, and recovery tests; web/cloud services need API, tenancy, deployment, and operational checks; mobile/desktop packages need platform signing, permissions, and compatibility checks; programming tools need compiler/toolchain correctness and reproducibility checks; virtual machines and runtimes need conformance suites, isolation tests, resource controls, and adversarial guest testing. These are profile requirements, not claims that every check is already implemented.
 
@@ -243,11 +244,14 @@ A certificate must never claim external factual truth merely because internal st
 - No human review is required for the ordinary automated verdict path; exceptions requiring customer consent or legally reserved human authorization remain explicit authorization gates, not technical-verification steps.
 - Fail closed when mandatory evidence or independent verifier configuration is missing.
 - Malware-related functionality remains defensive and must not enable malicious creation or deployment.
+- The SOLVEX Safety and Capability Integrity Guard is mandatory before paradox execution, generation, composition, replication, guest execution, release, and hardware operations. BLOCK_HARMFUL and UNPROVEN stop the affected downstream path.
+- No component, alternate runtime, integration, sidecar, replica, transformed artifact, AI mode, or customer authorization may bypass or override the safety guard.
 - A software-defined execution substrate is still subject to physical resource limits and must not be represented as computation without a physical host.
 
 ## Delivery sequence
 
 1. Map the existing Full-Build verification, proof, sandbox, receipt, signing, enterprise job, build, packaging, runtime, and deployment lifecycle. Reuse working components; do not create a parallel verification stack.
+2. Implement and integrate the mandatory Safety and Capability Integrity Guard as a control-plane policy boundary before generation and across artifact execution, composition, replication, release, and hardware operations. See [SOLVEX Safety and Capability Integrity Guard](./SOLVEX_SAFETY_AND_CAPABILITY_INTEGRITY_GUARD.md).
 2. Implement versioned taxonomy schemas and classification provenance, including execution-substrate metadata.
 3. Implement AVF schemas, deterministic verdict aggregation, independent receipt verification, signed certificate issuance, persistence, and replay protection.
 4. Integrate AVF into the existing solution pipeline before JIT generation and into the post-build/package/runtime/deployment artifact lifecycle.
