@@ -88,7 +88,11 @@ export async function buildSoftwareArtifactCandidate(input: {
     return { status: "BUILD_BLOCKED", reason: "SIGNED_BUILD_BINDING_INVALID" };
   }
   const image = process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE?.trim() ?? "";
-  if (!/@sha256:[a-f0-9]{64}$/i.test(image)) return { status: "BUILDER_NOT_CONFIGURED" };
+  const dockerHost = process.env.DOCKER_HOST?.trim() ?? "";
+  if (!/@sha256:[a-f0-9]{64}$/i.test(image) || !dockerHost.startsWith("tcp://") ||
+      process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH?.trim()) {
+    return { status: "BUILDER_NOT_CONFIGURED" };
+  }
   const payload = JSON.stringify({ kind: project.kind, target: project.target, files: project.files });
   if (Buffer.byteLength(payload, "utf8") > MAX_INPUT_BYTES) {
     return { status: "BUILD_BLOCKED", reason: "PROJECT_INPUT_EXCEEDS_LIMIT" };
