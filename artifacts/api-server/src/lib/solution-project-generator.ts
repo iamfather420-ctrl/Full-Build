@@ -14,7 +14,7 @@ function cleanList(values: readonly string[]): string[] {
 }
 function safeJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e")
-    .replace(/&/g, "\\u0026").replace(/\\u2028/g, "\\u2028").replace(/\\u2029/g, "\\u2029");
+    .replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 }
 
 export function buildCandidateSolutionSoftwareProject(input: CandidateSolutionProjectInput) {
@@ -22,7 +22,7 @@ export function buildCandidateSolutionSoftwareProject(input: CandidateSolutionPr
     throw new TypeError("Candidate project requires valid problem and job references.");
   }
   const title = clean(input.title, 300) || "SOLVEX Candidate Review";
-  const displayName = title.replace(/[^A-Za-z0-9 ._+-]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 120) || "SOLVEX Candidate Review";
+  const displayName = title.replace(/[^A-Za-z0-9 ._+-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "SOLVEX Candidate Review";
   const spec = {
     title, description: clean(input.description, 12000), category: clean(input.category, 80),
     problemId: input.problemId, jobId: input.jobId, solution: input.solution,
