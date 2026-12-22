@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { IsolatedExecutionSandbox } from "../security/IsolatedExecutionSandbox.js";
-import type { SoftwareArtifactManifest } from "./software-artifact-contract.js";
+import { validateSoftwareArtifactManifest, type SoftwareArtifactManifest } from "./software-artifact-contract.js";
 
 const MAX_FILES = 1000;
 const MAX_FILE_BASE64 = Math.ceil(2 * 1024 * 1024 / 3) * 4;
@@ -151,5 +151,9 @@ export async function buildSoftwareArtifactCandidate(input: {
     entrypoint,
     createdAt: new Date().toISOString(),
   };
-  return { status: "BUILT", manifest, bytes };
+  const manifestCheck = validateSoftwareArtifactManifest(manifest);
+  if (!manifestCheck.valid || !manifestCheck.manifest) {
+    return { status: "BUILD_BLOCKED", reason: "GENERATED_MANIFEST_REJECTED" };
+  }
+  return { status: "BUILT", manifest: manifestCheck.manifest, bytes };
 }
