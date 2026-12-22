@@ -23,9 +23,23 @@ const output = {
   executionPerformed: false, dependenciesInstalled: false, networkAccess: false,
 };
 
-test("builder packages a bounded Kinetic project and binds its manifest to signed job inputs", async () => {
-  const old = process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE;
+function configureRemoteBuilderEnv() {
+  const keys = ["SOLVEX_SOFTWARE_BUILDER_IMAGE", "DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"] as const;
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE = "ghcr.io/example/builder@sha256:" + "c".repeat(64);
+  process.env.DOCKER_HOST = "tcp://docker.example:2376";
+  process.env.DOCKER_TLS_VERIFY = "1";
+  process.env.DOCKER_CERT_PATH = "/tmp/test-docker-certs";
+  return () => {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  };
+}
+
+test("builder packages a bounded Kinetic project and binds its manifest to signed job inputs", async () => {
+  const restore = configureRemoteBuilderEnv();
   try {
     const result = await buildSoftwareArtifactCandidate({
       project, tenantId: "tenant-a", jobId, sourceSha256,
@@ -46,8 +60,7 @@ test("builder packages a bounded Kinetic project and binds its manifest to signe
     assert.equal(result.manifest.artifactSha256, output.artifactSha256);
     assert.deepEqual(result.bytes, zip);
   } finally {
-    if (old === undefined) delete process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE;
-    else process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE = old;
+    restore();
   }
 });
 
