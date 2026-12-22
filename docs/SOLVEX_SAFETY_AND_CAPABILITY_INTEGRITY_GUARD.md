@@ -181,3 +181,31 @@ Marketplace publication, customer download, JIT execution, replication, and hard
 8. Integrate and validate on a feature branch before any production deployment.
 
 The guard is complete only when all generation and execution paths are covered, bypass tests fail safely, safe defensive workflows still work, exact artifact and target evidence is recorded, and the integrated test/runtime receipts pass. A document, classifier, or isolated unit test alone does not establish production protection.
+
+
+
+## Initial implementation status — 2026-12-22
+
+The first executable safety-policy slice is now present on the feature branch:
+
+- \`src/enterprise/safety-policy.ts\`: deterministic request assessment, explicit \`ALLOW_SAFE_SCOPE\`, \`ALLOW_CONSTRAINED_DEFENSIVE\`, \`BLOCK_HARMFUL\`, and \`UNPROVEN\` decisions, request hashing, fail-closed handling for invalid/high-impact requests, and a conservative artifact-primitive check.
+- \`artifacts/api-server/src/lib/universal-solution-engine.ts\`: applies the safety decision before constructing a universal JIT candidate.
+- \`src/enterprise/pipeline.ts\`: makes the enterprise pipeline's Stage 2 a mandatory safety gate before downstream stages.
+- \`artifacts/api-server/src/routes/kinetic_native.ts\`: re-checks the problem and exact artifact source before the Kinetic JIT validation execution route.
+- \`src/enterprise/safety-policy.test.ts\`: covers safe generation, explicit harmful intent, constrained defensive analysis, high-impact physical-control uncertainty, invalid requests, suspicious artifacts, and fail-closed assertions.
+- \`artifacts/api-server/src/lib/universal-solution-engine.test.ts\` and \`src/enterprise/pipeline.test.ts\`: add regressions proving harmful requests stop before JIT generation and downstream enterprise stages.
+- \`package.json\` and \`.github/workflows/ci.yml\`: expose the safety-policy test command and include this feature branch in the CI push filter.
+
+### Not yet implemented or proven
+
+This is an initial enforcement slice, not a complete safety system. In particular:
+
+- The deterministic rules are not a semantic classifier and cannot guarantee detection of every harmful or disguised capability. Independent analysis and adversarial testing are still required.
+- Safety assessments are not yet signed, independently attested, durably persisted, or bound into the enterprise verifier certificate schema.
+- Full capability lineage across merged components, integrations, sidecars, replicas, language/runtime transformations, and dependency graphs is not yet implemented.
+- The guest-preview Node runner and QuickJS guest-preview route do not yet require a persisted safety attestation for each exact artifact.
+- Runtime behavior monitoring, privilege/destination enforcement, revocation, incident response, and artifact quarantine are not yet integrated end-to-end.
+- Hardware/firmware/FPGA programming paths do not yet have an implemented safety gate or target-specific authorization workflow.
+- The tests have been committed, but no CI run or local test execution is claimed by this document.
+
+Until these remaining controls are implemented and verified, the safety guard must not be represented as comprehensive or production-complete. Existing release and production authorization remain separate and blocked where their evidence is absent.
