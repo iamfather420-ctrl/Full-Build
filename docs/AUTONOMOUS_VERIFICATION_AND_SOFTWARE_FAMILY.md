@@ -99,6 +99,19 @@ The design must distinguish the logical execution target from the physical host.
 
 For a request that requires a new kind of computer or runtime, SOLVEX should be able to design the instruction or intermediate representation, execution semantics, memory and resource model, isolation boundaries, I/O model, toolchain, runtime, debugging and observability interfaces, and conformance tests. The new substrate must itself pass AVF before it is trusted to execute other software.
 
+### 7. Software composition, connection, evolution, and replication
+
+SOLVEX must also be able to create software whose primary job is to extend, connect, combine, evolve, or reproduce other software. These are first-class software capabilities and may coexist with any core-function, application, deployment, or licensing category.
+
+- **Sidecar software:** a companion process, service, or module deployed alongside a primary application to provide a supporting capability such as networking, security enforcement, telemetry, caching, proxying, configuration, or protocol handling. Define the sidecar's lifecycle, trust boundary, resource budget, communication contract, and failure behavior separately from the primary application.
+- **Software merging and composition:** tools that combine two or more codebases, packages, applications, services, modules, or workflows into one coordinated product. Preserve component provenance, licenses, interfaces, data ownership, configuration, and version history. Detect conflicts and incompatible assumptions; do not silently overwrite or blend behavior.
+- **Integration, connector, adapter, bridge, and translation software:** software that enables otherwise separate systems to communicate. This includes API connectors, protocol bridges, format converters, event/message adapters, database connectors, identity federation, and semantic/data mapping. Specify both systems' contracts, authentication and authorization boundaries, data transformations, error handling, retries, idempotency, and observability. Treat translation as meaning-preserving only when tests and explicit mapping rules establish that claim.
+- **Evolution and migration software:** software that safely upgrades, refactors, patches, extends, migrates, or adapts an existing program, schema, runtime, or system as requirements and environments change. Maintain versioned change plans, compatibility checks, reversible migrations where feasible, regression tests, provenance, and rollback/recovery paths. Never self-modify or deploy a change outside its authorization policy.
+- **Replication, cloning, and scaling software:** software that creates additional instances, replicas, workers, nodes, or compatible copies when more capacity or availability is needed. Distinguish an identical byte-for-byte copy from a configured instance, a fork, a replica, and a newly generated compatible implementation. Preserve identity boundaries, secrets isolation, tenant separation, licensing terms, data consistency, and capacity limits. Replication must not duplicate entitlements or credentials improperly.
+- **Software factories and meta-software:** tools that generate, configure, test, package, deploy, or operate other software systems. These may themselves be composed of sidecars, connectors, runtimes, and orchestration components.
+
+For each capability, SOLVEX must identify whether it is composing existing components, modifying an existing artifact, producing a new implementation, or creating additional running instances. AVF must verify the resulting system as a whole and the relevant component boundaries independently.
+
 ## Classification and implementation behavior
 
 1. Classify each project across all applicable dimensions before selecting a build or integration path.
