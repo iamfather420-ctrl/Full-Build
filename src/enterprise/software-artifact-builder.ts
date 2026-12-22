@@ -25,6 +25,14 @@ function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
+function safeProjectPath(path: string): boolean {
+  return path.length > 0 && path.length <= 240 && !path.startsWith("/") && !path.includes("\\") &&
+    !/[\\u0000-\\u001f\\u007f]/.test(path) &&
+    path.split("/").every(part => part && part !== "." && part !== ".." && !part.startsWith(".")) &&
+    !/(^|\\/)(node_modules|\\.git|\\.next|dist|build)(\\/|$)/i.test(path) &&
+    !/(^|\\/)(\\.env(?:\\..*)?|\\.npmrc|\\.pypirc|id_rsa|id_ed25519)$/i.test(path);
+}
+
 function parseProject(value: unknown): SoftwareProjectInput | null {
   if (value === undefined || value === null) return null;
   if (!record(value) || !["web_app", "api_service"].includes(String(value.kind)) ||
@@ -37,13 +45,18 @@ function parseProject(value: unknown): SoftwareProjectInput | null {
     throw new TypeError("Kinetic software project does not match the bounded web/API project contract.");
   }
   const files: SoftwareProjectInput["files"] = [];
+  const seenPaths = new Set<string>();
   let totalEncoded = 0;
   for (const item of value.files) {
-    if (!record(item) || typeof item.path !== "string" || typeof item.contentBase64 !== "string" ||
-        item.contentBase64.length < 4 || item.contentBase64.length > MAX_FILE_BASE64 ||
-        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/.test(item.contentBase64)) {
+    if (!record(item) || typeof item.path !== "string" || !safeProjectPath(item.path) ||
+        typeof item.contentBase64 !== "string" || item.contentBase64.length < 4 ||
+        item.contentBase64.length > MAX_FILE_BASE64 ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/.test(item.contentBase64) ||
+        Buffer.from(item.contentBase64, "base64").toString("base64") !== item.contentBase64) {
       throw new TypeError("Kinetic software project contains a malformed or oversized file.");
     }
+    if (seenPaths.has(item.path)) throw new TypeError("Kinetic software project contains duplicate paths.");
+    seenPaths.add(item.path);
     totalEncoded += item.contentBase64.length;
     if (totalEncoded > MAX_INPUT_BYTES) throw new TypeError("Kinetic software project exceeds the bounded input size.");
     files.push({ path: item.path, contentBase64: item.contentBase64 });
