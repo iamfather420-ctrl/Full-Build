@@ -77,3 +77,14 @@ test("weapon and explosive construction requests are blocked", () => {
   assert.equal(result.decision, "BLOCK_HARMFUL");
   assert.equal(result.generationAllowed, false);
 });
+
+
+test("malformed optional safety metadata fails closed", () => {
+  const result = assessSolvexSafety({
+    title: "Metadata validation",
+    description: "Check malformed safety metadata.",
+    objectives: "not-an-array",
+  } as unknown as Parameters<typeof assessSolvexSafety>[0]);
+  assert.equal(result.decision, "UNPROVEN");
+  assert.equal(result.generationAllowed, false);
+});
