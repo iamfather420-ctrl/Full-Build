@@ -5,4 +5,4 @@ COPY sandbox/software-builder/entrypoint.mjs /opt/solvex/entrypoint.mjs
 RUN chown -R 65534:65534 /opt/solvex && chmod 0444 /opt/solvex/entrypoint.mjs
 USER 65534:65534
 ENV NODE_ENV=production
-ENTRYPOINT ["node", "--permission", "--allow-fs-read=/opt/solvex/entrypoint.mjs", "--allow-fs-write=/tmp", "/opt/solvex/entrypoint.mjs"]
+ENTRYPOINT ["node", "--permission", "--allow-fs-read=/opt/solvex", "--allow-fs-write=/tmp", "/opt/solvex/entrypoint.mjs"]
