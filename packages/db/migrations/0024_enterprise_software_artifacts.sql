@@ -33,4 +33,3 @@ CREATE POLICY solution_job_software_artifacts_tenant_isolation
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 REVOKE ALL ON solvex_enterprise.solution_job_software_artifacts FROM PUBLIC;
 GRANT SELECT, INSERT ON solvex_enterprise.solution_job_software_artifacts TO solvex_enterprise_runtime;
-GRANT SELECT, INSERT ON solvex_enterprise.solution_job_software_artifacts TO solvex_enterprise_worker;
