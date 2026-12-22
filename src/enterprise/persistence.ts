@@ -208,7 +208,8 @@ export async function probeEnterpriseDatabase(): Promise<{ ready: boolean; reaso
     const rows = await sql`
       SELECT 1 AS ok,
              to_regclass('solvex_enterprise.problem_submissions') AS intake,
-             to_regclass('solvex_enterprise.solution_jobs') AS jobs
+             to_regclass('solvex_enterprise.solution_jobs') AS jobs,
+             to_regclass('solvex_enterprise.problem_attachments') AS attachments
     `;
     const row = rows[0] as { ok?: number; intake?: string | null; jobs?: string | null; attachments?: string | null } | undefined;
     if (Number(row?.ok) === 1 && row?.intake && row?.jobs && row?.attachments) return { ready: true, reason: "ready" };
