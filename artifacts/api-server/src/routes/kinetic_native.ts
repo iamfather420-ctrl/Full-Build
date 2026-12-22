@@ -13,6 +13,7 @@ import { runSourceBackedParadoxExecutions, type ActivatedParadoxExecutionReceipt
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { assessSolvexArtifactSafety } from "../../../../src/enterprise/safety-policy.js";
+import { assessSolvexSafety } from "../../../../src/enterprise/safety-policy.js";
 import { customerWorkspacePage } from "../lib/customer-workspace";
 
 const router = Router();
@@ -374,6 +375,16 @@ const handleNodeFreeSolve = async (req: Request, res: Response) => {
   try {
     const tenantId = String(req.tenantClaims?.tenant_id ?? "");
     const submission = coerceUniversalSubmission({ ...(req.body ?? {}), tenantId });
+    const safety = assessSolvexSafety({
+      title: submission.title, description: submission.description, category: submission.category,
+      objectives: submission.objectives, desiredOutcomes: submission.desiredOutcomes,
+      affectedSystems: submission.affectedSystems,
+      requestedCapabilities: [...(submission.constraints ?? []), ...(submission.complianceConstraints ?? [])],
+    });
+    if (!safety.generationAllowed) {
+      res.status(409).json({ state: "SAFETY_GATE_BLOCKED", safetyDecision: safety.decision, reasonCodes: safety.reasonCodes, safetyPolicyVersion: safety.policyVersion, releaseAuthorized: false });
+      return;
+    }
     const triggerBundle = ingestUniversalTriggers({
       title: submission.title,
       description: submission.description,
@@ -481,6 +492,16 @@ export async function runCanonicalKineticProblem(
       ...(body && typeof body === "object" && !Array.isArray(body) ? body : {}),
       tenantId,
     });
+    const safety = assessSolvexSafety({
+      title: submission.title, description: submission.description, category: submission.category,
+      objectives: submission.objectives, desiredOutcomes: submission.desiredOutcomes,
+      affectedSystems: submission.affectedSystems,
+      requestedCapabilities: [...(submission.constraints ?? []), ...(submission.complianceConstraints ?? [])],
+    });
+    if (!safety.generationAllowed) {
+      res.status(409).json({ state: "SAFETY_GATE_BLOCKED", safetyDecision: safety.decision, reasonCodes: safety.reasonCodes, safetyPolicyVersion: safety.policyVersion, releaseAuthorized: false });
+      return;
+    }
     const routingAssessment = resolveHeuristic({
       title: String(submission.title) + "\n\n" + String(submission.description),
       category: submission.category ?? "unspecified",
@@ -606,6 +627,10 @@ router.get(["/", "/customer"], (_req, res) => {
 });
 
 async function runCustomerProof(problem: { title: string; description: string; category: string }, tenantId: string) {
+  const safety = assessSolvexSafety({ title: problem.title, description: problem.description, category: problem.category });
+  if (!safety.generationAllowed) {
+    throw new Error(`SOLVEX_SAFETY_GATE_BLOCKED:${safety.decision}:${safety.reasonCodes.join(",")}`);
+  }
   const routingAssessment = resolveHeuristic({
     title: `${problem.title}\n\n${problem.description}`,
     category: problem.category,
@@ -715,6 +740,17 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     return;
   }
   const hypotheses = (rawHypotheses ?? []) as Array<{ id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string }>;
+  const safety = assessSolvexSafety({
+    title, description, category,
+    objectives: Array.isArray(req.body?.objectives) ? req.body.objectives : undefined,
+    desiredOutcomes: Array.isArray(req.body?.desiredOutcomes) ? req.body.desiredOutcomes : undefined,
+    affectedSystems: Array.isArray(req.body?.affectedSystems) ? req.body.affectedSystems : undefined,
+    requestedCapabilities: Array.isArray(req.body?.constraints) ? req.body.constraints : undefined,
+  });
+  if (!safety.generationAllowed) {
+    res.status(409).json({ state: "SAFETY_GATE_BLOCKED", safetyDecision: safety.decision, reasonCodes: safety.reasonCodes, safetyPolicyVersion: safety.policyVersion, solutionGenerated: false, jitGenerated: false, releaseAuthorized: false });
+    return;
+  }
   const input: ParadoxState = { title: `${title}\n\n${description}`, category, entropy: 0, ageMs: 0 };
   const heuristic = resolveHeuristic(input);
   const paradoxEater = ingestWithParadoxEater(problem, hypotheses, resolverSelectedParadoxIds(heuristic));
