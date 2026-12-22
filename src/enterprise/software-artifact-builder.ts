@@ -26,11 +26,11 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function safeProjectPath(path: string): boolean {
+  const parts = path.split("/");
+  const forbidden = new Set(["node_modules", "dist", "build", "id_rsa", "id_ed25519"]);
   return path.length > 0 && path.length <= 240 && !path.startsWith("/") && !path.includes("\\") &&
-    !/[\\u0000-\\u001f\\u007f]/.test(path) &&
-    path.split("/").every(part => part && part !== "." && part !== ".." && !part.startsWith(".")) &&
-    !/(^|\\/)(node_modules|\\.git|\\.next|dist|build)(\\/|$)/i.test(path) &&
-    !/(^|\\/)(\\.env(?:\\..*)?|\\.npmrc|\\.pypirc|id_rsa|id_ed25519)$/i.test(path);
+    !Array.from(path).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) &&
+    parts.every(part => part && part !== "." && part !== ".." && !part.startsWith(".") && !forbidden.has(part.toLowerCase()));
 }
 
 function parseProject(value: unknown): SoftwareProjectInput | null {
