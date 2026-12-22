@@ -44,6 +44,7 @@ fi
 
 # The runtime already serializes system/history/user messages as ChatML. Disable
 # llama-cli auto-conversation wrapping so it does not treat that whole transcript
-# as a new user message. Single-turn also prevents the CLI REPL/help text from
-# contaminating stdout, which is reserved for the generated completion.
-exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --no-conversation --single-turn --no-display-prompt --simple-io
+# as a new user message. Use the pinned llama.cpp revision's documented short
+# alias (-no-cnv) for --no-conversation; keep single-turn non-interactive when a
+# predefined prompt is supplied. stdout is reserved for the generated completion.
+exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" -no-cnv --single-turn --no-display-prompt --simple-io
