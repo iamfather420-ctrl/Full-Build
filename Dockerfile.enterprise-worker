@@ -1,27 +1,28 @@
-# Standalone SOLVEX enterprise worker. Keep Z3 execution on Node.js:
-# z3-solver's Emscripten pthread runtime is not compatible with Bun workers.
+# Run the enterprise worker on Node.js: z3-solver's production WASM backend
+# relies on Node worker_threads. Kinetic remains on its existing Bun runtime.
 FROM node:22-slim
+
+# Bun is used only for the repository's frozen dependency installation.
 COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 
 WORKDIR /app
-ENV NODE_ENV=production
 ENV PORT=10001
 ENV SOLVEX_DEPLOYMENT_PROFILE=enterprise-worker
 
 COPY package.json bun.lock ./
 COPY packages ./packages
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile
+
 COPY src ./src
 COPY services ./services
-COPY scripts/verify_z3_runtime.mjs ./scripts/verify_z3_runtime.mjs
 
-# Do not ship a worker image unless the real Z3 WASM solver runs under Node.
-RUN node scripts/verify_z3_runtime.mjs
+# Exercise the exact Node/tsx runtime used by the service before publishing
+# the image. Stage 11 must obtain a genuine Z3 receipt, never a synthetic pass.
+RUN node --import tsx --test --test-concurrency=1 src/enterprise/pipeline.test.ts services/enterprise-worker.test.ts
 
-# Bundle the existing worker TypeScript entrypoint; keep npm dependencies
-# external so Node loads the production z3-solver package in its native runtime.
-RUN bun build services/enterprise-worker.ts --target=node --packages=external --outfile=dist/enterprise-worker.js
+ENV NODE_ENV=production
 
+# Network policy and resource limits remain deployment-level acceptance gates.
 USER node
 EXPOSE 10001
-CMD ["node", "dist/enterprise-worker.js"]
+CMD ["node", "--import", "tsx", "services/enterprise-worker.ts"]
