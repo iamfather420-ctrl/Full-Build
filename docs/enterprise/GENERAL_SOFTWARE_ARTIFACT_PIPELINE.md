@@ -22,13 +22,19 @@ The manifest validator is metadata validation only. It does not execute customer
 
 The existing private artifact store currently accepts ZIP, JSON, and opaque binary objects up to 20 MiB. This contract does not claim that every enumerated package format has a working compiler, packager, platform signer, or deployment adapter.
 
-## Required next integration stages
+## Integration status
 
-1. Persist the manifest alongside the existing private enterprise artifact record, with forced tenant RLS and immutable digest binding.
-2. Extend the worker's solution result from a JIT-only candidate to a typed artifact candidate while retaining the current JIT adapter for backward compatibility.
-3. Add isolated build adapters by target (web/server first, then Android, desktop, iOS, embedded), each pinned to a reviewed builder image and reproducible build recipe.
-4. Add independent artifact inspection and runtime tests; no customer source executes in the API process.
-5. Connect verified artifact candidates to the separate marketplace draft/approval lifecycle. Publication and execution remain separate authorities.
+- The private metadata schema and tenant-bound persistence function are implemented in this branch; migration 0024 is not applied to production.
+- The authenticated remote-worker result protocol now accepts an optional typed manifest plus exact base64 artifact bytes. The control plane validates the manifest, canonical base64, byte size, and SHA-256, re-verifies the completed signed dispatch, checks the tenant/job/source binding and 21 passed stage receipts, then stores only a private candidate.
+- Legacy JIT-only worker responses remain supported. If no typed artifact is returned, the response explicitly reports `NOT_PROVIDED_BY_BUILDER`; it does not relabel the JIT source as a web/mobile/desktop product.
+- Returned artifact bytes and manifest are stripped from the customer-facing result. The response reports persistence only; verification, execution authority, and publication remain false.
+
+## Remaining implementation stages
+
+1. Add isolated build adapters by target (web/server first, then Android, desktop, iOS, embedded), each pinned to a reviewed builder image and reproducible build recipe. The current worker does not yet produce the optional typed artifact payload.
+2. Add independent artifact inspection and runtime tests; no customer source executes in the API process.
+3. Apply migration 0024 only through the production migration workflow after schema/grant review and verification.
+4. Connect independently verified artifacts to the separate marketplace draft/approval lifecycle. Publication and execution remain separate authorities.
 
 ## Non-claims
 
