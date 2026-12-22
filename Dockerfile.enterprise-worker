@@ -8,6 +8,11 @@ ENV NODE_ENV=production
 ENV PORT=10001
 ENV SOLVEX_DEPLOYMENT_PROFILE=enterprise-worker
 
+# The worker uses the Docker CLI only as a mutual-TLS client to a separately
+# provisioned isolated builder host; no local Docker daemon is started here.
+RUN apt-get update && apt-get install -y --no-install-recommends docker.io ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY package.json bun.lock ./
 COPY packages ./packages
 RUN bun install --frozen-lockfile --production
