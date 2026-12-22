@@ -61,19 +61,19 @@ let raw = "";
 for await (const chunk of process.stdin) {
   raw += chunk.toString("utf8");
   if (Buffer.byteLength(raw, "utf8") > MAX_INPUT_BYTES) {
-    reject("build input exceeds 24 MiB");
-    process.exit();
+    await reject("build input exceeds 24 MiB");
+    process.exit(2);
   }
 }
 let input;
-try { input = JSON.parse(raw); } catch { reject("input is not valid JSON"); process.exit(); }
+try { input = JSON.parse(raw); } catch { await reject("input is not valid JSON"); process.exit(2); }
 const isWeb = input?.kind === "web_app" && input?.target === "browser";
 const isApi = input?.kind === "api_service" && input?.target === "server";
 if (!input || typeof input !== "object" || Array.isArray(input) ||
     (!isWeb && !isApi) || !Array.isArray(input.files) ||
     input.files.length < 1 || input.files.length > MAX_FILES) {
-  reject("supported builds are web_app/browser or api_service/server with a bounded files array");
-  process.exit();
+  await reject("supported builds are web_app/browser or api_service/server with a bounded files array");
+  process.exit(2);
 }
 const seen = new Set();
 const files = [];
@@ -82,28 +82,28 @@ for (const item of input.files) {
   if (!item || typeof item !== "object" || Array.isArray(item) ||
       !safePath(item.path) || typeof item.contentBase64 !== "string" ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(item.contentBase64)) {
-    reject("file entry has an unsafe path or invalid base64 content");
-    process.exit();
+    await reject("file entry has an unsafe path or invalid base64 content");
+    process.exit(2);
   }
-  if (seen.has(item.path)) { reject("duplicate project path"); process.exit(); }
+  if (seen.has(item.path)) { await reject("duplicate project path"); process.exit(2); }
   seen.add(item.path);
   const bytes = Buffer.from(item.contentBase64, "base64");
   if (bytes.toString("base64") !== item.contentBase64 || bytes.length > MAX_FILE_BYTES) {
-    reject("file content is non-canonical or exceeds 2 MiB");
-    process.exit();
+    await reject("file content is non-canonical or exceeds 2 MiB");
+    process.exit(2);
   }
   total += bytes.length;
-  if (total > MAX_TOTAL_BYTES) { reject("project source exceeds 16 MiB"); process.exit(); }
+  if (total > MAX_TOTAL_BYTES) { await reject("project source exceeds 16 MiB"); process.exit(2); }
   files.push({ path: item.path, bytes });
 }
-if (isWeb && !seen.has("index.html")) { reject("web application requires index.html"); process.exit(); }
+if (isWeb && !seen.has("index.html")) { await reject("web application requires index.html"); process.exit(2); }
 if (isApi) {
-  if (!seen.has("package.json")) { reject("API service requires package.json"); process.exit(); }
+  if (!seen.has("package.json")) { await reject("API service requires package.json"); process.exit(2); }
   let pkg;
   try { pkg = JSON.parse(files.find(file => file.path === "package.json").bytes.toString("utf8")); }
-  catch { reject("API package.json is invalid"); process.exit(); }
+  catch { await reject("API package.json is invalid"); process.exit(2); }
   const entry = typeof pkg.main === "string" ? pkg.main : "index.js";
-  if (!safePath(entry) || !seen.has(entry)) { reject("API service main entrypoint must be included as a safe project file"); process.exit(); }
+  if (!safePath(entry) || !seen.has(entry)) { await reject("API service main entrypoint must be included as a safe project file"); process.exit(2); }
 }
 files.sort((a, b) => a.path.localeCompare(b.path, "en"));
 const artifact = zip(files);
