@@ -1,0 +1,92 @@
+name: SOLVEX Isolated Web Software Builder
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile.software-builder"
+      - "sandbox/software-builder/**"
+      - ".github/workflows/software-builder-image.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile.software-builder"
+      - "sandbox/software-builder/**"
+      - ".github/workflows/software-builder-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  attestations: write
+
+concurrency:
+  group: solvex-software-builder-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build immutable-base isolated builder image
+        run: |
+          set -euo pipefail
+          NODE_BASE_IMAGE="node:22.16.0-bookworm-slim@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34"
+          docker build --platform linux/amd64 --build-arg NODE_BASE_IMAGE="$NODE_BASE_IMAGE" -f Dockerfile.software-builder -t solvex-software-builder:ci .
+      - name: Validate positive web artifact package
+        run: |
+          set -euo pipefail
+          LIMITS=(--init --network=none --ipc=private --cgroupns=private --restart=no --read-only --memory=256m --memory-swap=256m --cpus=1 --pids-limit=32 --ulimit nofile=64:64 --ulimit fsize=20971520:20971520 --ulimit core=0:0 --user=65534:65534 --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m)
+          INPUT="$(node -e 'process.stdout.write(JSON.stringify({kind:"web_app",target:"browser",files:[{path:"index.html",contentBase64:Buffer.from("<!doctype html><title>SOLVEX</title>").toString("base64")},{path:"assets/app.js",contentBase64:Buffer.from("export const ready=true").toString("base64")}] }))')"
+          OUTPUT="$(printf '%s' "$INPUT" | docker run --rm -i "${LIMITS[@]}" solvex-software-builder:ci)"
+          node -e 'const v=JSON.parse(process.argv[1]); if(v.state!=="SOFTWARE_ARTIFACT_BUILT" || v.kind!=="web_app" || v.format!=="zip" || v.executionPerformed!==false || v.networkAccess!==false || !/^[a-f0-9]{64}$/.test(v.artifactSha256) || !/^[a-f0-9]{64}$/.test(v.buildRecipeSha256)) process.exit(1); const b=Buffer.from(v.artifactBase64,"base64"); if(b.readUInt32LE(0)!==0x04034b50 || b.length!==v.sizeBytes) process.exit(1);'
+      - name: Verify traversal, hidden-secret, and missing-entrypoint rejection
+        run: |
+          set -euo pipefail
+          LIMITS=(--network=none --read-only --memory=256m --memory-swap=256m --cpus=1 --pids-limit=32 --user=65534:65534 --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m)
+          for ENTRY in '../index.html' '.env' 'node_modules/pkg.js' 'app.js'; do
+            INPUT="$(ENTRY="$ENTRY" node -e 'process.stdout.write(JSON.stringify({kind:"web_app",target:"browser",files:[{path:process.env.ENTRY,contentBase64:Buffer.from("x").toString("base64")}]}))')"
+            set +e
+            OUTPUT="$(printf '%s' "$INPUT" | docker run --rm -i "${LIMITS[@]}" solvex-software-builder:ci)"
+            STATUS=$?
+            set -e
+            test "$STATUS" -eq 2
+            node -e 'if(JSON.parse(process.argv[1]).state!=="SOFTWARE_BUILD_REJECTED") process.exit(1)' "$OUTPUT"
+          done
+      - name: Unit test builder contract
+        run: node --test sandbox/software-builder/entrypoint.test.mjs
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish immutable builder image with SBOM and provenance
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile.software-builder
+          platforms: linux/amd64
+          build-args: |
+            NODE_BASE_IMAGE=node:22.16.0-bookworm-slim@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/solvex-software-builder:sha-${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/solvex-software-builder
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Record immutable builder reference
+        run: |
+          echo "Builder image: ghcr.io/${{ github.repository_owner }}/solvex-software-builder@sha256:${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
