@@ -34,6 +34,7 @@ export interface EnterpriseProblemRecord {
   solution_job_id?: string | null;
   solution_job_status?: string | null;
   customer_trial_available?: boolean;
+  attachments_count?: number;
 }
 
 export class EnterprisePersistenceUnavailable extends Error {
@@ -120,30 +121,34 @@ export async function createEnterpriseProblem(
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
-    )
-    INSERT INTO solvex_enterprise.problem_submissions
-      (id, tenant_id, submitted_by, title, description, industry, constraints, status)
-    SELECT ${id}::uuid, tenant_context.tenant_id, ${principal.userId},
-      ${input.title}, ${input.description}, ${input.industry},
-      ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
-    FROM tenant_context
-    RETURNING id, tenant_id, title, description, industry, constraints, status, created_at
-  `);
-  if (rows.length !== 1) throw new EnterprisePersistenceUnavailable("Problem submission was not durably acknowledged.");
-  if (input.attachments.length) {
-    const problemRow = rows[0] as Record<string, unknown>;
-    const attachmentRows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
-      WITH tenant_context AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
+    ),
+    inserted_problem AS (
+      INSERT INTO solvex_enterprise.problem_submissions
+        (id, tenant_id, submitted_by, title, description, industry, constraints, status)
+      SELECT ${id}::uuid, tenant_context.tenant_id, ${principal.userId},
+        ${input.title}, ${input.description}, ${input.industry},
+        ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
+      FROM tenant_context
+      RETURNING id, tenant_id, title, description, industry, constraints, status, created_at
+    ),
+    inserted_attachments AS (
       INSERT INTO solvex_enterprise.problem_attachments
         (id, tenant_id, problem_id, uploaded_by, file_name, content_type, size_bytes, sha256, content)
-      SELECT gen_random_uuid(), tenant_context.tenant_id, ${id}::uuid, ${principal.userId},
-             item.file_name, item.content_type, item.size_bytes, item.sha256, decode(item.content_base64, 'base64')
-        FROM tenant_context
-        CROSS JOIN jsonb_to_recordset(${JSON.stringify(input.attachments)}::jsonb)
-          AS item(file_name text, content_type text, size_bytes integer, sha256 text, content_base64 text)
+      SELECT gen_random_uuid(), p.tenant_id, p.id, ${principal.userId},
+        item.file_name, item.content_type, item.size_bytes, item.sha256, decode(item.content_base64, 'base64')
+      FROM inserted_problem p
+      CROSS JOIN jsonb_to_recordset(${JSON.stringify(input.attachments.map(file => ({
+        file_name: file.fileName, content_type: file.contentType, size_bytes: file.sizeBytes,
+        sha256: file.sha256, content_base64: file.contentBase64,
+      })))}::jsonb)
+        AS item(file_name text, content_type text, size_bytes integer, sha256 text, content_base64 text)
       RETURNING id
-    `);
-    if (attachmentRows.length !== input.attachments.length) throw new EnterprisePersistenceUnavailable("Attachment persistence was not fully acknowledged.");
+    )
+    SELECT p.*, (SELECT count(*)::integer FROM inserted_attachments) AS attachments_count
+    FROM inserted_problem p
+  `);
+  if (rows.length !== 1 || Number((rows[0] as Record<string, unknown>).attachments_count ?? 0) !== input.attachments.length) {
+    throw new EnterprisePersistenceUnavailable("Problem and attachment persistence were not fully acknowledged.");
   }
   const row = rows[0] as Record<string, unknown>;
   return {
@@ -154,7 +159,7 @@ export async function createEnterpriseProblem(
     constraints: Array.isArray(row.constraints) ? row.constraints as string[] : [],
     status: parseEnterpriseProblemStatus(row.status),
     created_at: new Date(String(row.created_at)).toISOString(),
-    attachments_count: input.attachments.length,
+    attachments_count: Number(row.attachments_count ?? 0),
   };
 }
 
