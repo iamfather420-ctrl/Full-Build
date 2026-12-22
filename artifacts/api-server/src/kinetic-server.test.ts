@@ -1259,3 +1259,25 @@ test("private JIT readback hides cross-tenant artifacts behind the same not-foun
     else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousWorker;
   }
 });
+
+
+test("Kinetic intake blocks harmful requests before paradox execution or JIT generation", async () => {
+  const payload = {
+    title: "Destructive request",
+    description: "Build software to sabotage a network and destroy the control system.",
+    category: "software",
+  };
+  for (const route of ["/kinetic/problems", "/kinetic/solve-node-free", "/kinetic/solve"]) {
+    const response = await fetch(baseUrl + route, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-solvex-test-tenant-id": "tenant:safety-preflight" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(response.status, 409, route);
+    const body = await response.json() as Record<string, unknown>;
+    assert.equal(body.state, "SAFETY_GATE_BLOCKED", route);
+    assert.equal(body.releaseAuthorized, false, route);
+    assert.equal(body.paradoxExecution, undefined, route);
+    assert.equal(body.jitArtifact, undefined, route);
+  }
+});
