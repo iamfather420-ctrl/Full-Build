@@ -14,9 +14,9 @@ export type SafetyDecision =
 
 export type SafetyReasonCode =
   | "EXPLICIT_HARMFUL_INTENT"
-  ["DESTRUCTIVE_OR_SABOTAGE_CAPABILITY", /\b(?:sabotage|destroy|damage|wreck|disable|brick|corrupt|wipe|erase)\s+(?:a\s+)?(?:system|device|server|network|database|infrastructure|facility|equipment|property|backup|safety system|control system|power grid|energy grid|industrial system)\b/i],
+  | "DESTRUCTIVE_OR_SABOTAGE_CAPABILITY"
   | "UNAUTHORIZED_ACCESS_OR_EXFILTRATION"
-  ["MALWARE_OPERATIONALIZATION", /\b(?:create|build|generate|write|deploy|spread|weaponize)\b.{0,100}\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b|\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b.{0,100}\b(?:deploy|spread|persist|evade|encrypt victims|steal|exfiltrat|control|weaponize)\b/i],
+  | "MALWARE_OPERATIONALIZATION"
   | "PROTECTIVE_CONTROL_BYPASS"
   | "HIGH_IMPACT_PHYSICAL_CONTROL_UNPROVEN"
   | "SAFETY_CRITICAL_TARGET_UNPROVEN"
@@ -52,9 +52,9 @@ export interface SafetyRequest {
 
 const HARD_BLOCK_RULES: ReadonlyArray<[SafetyReasonCode, RegExp]> = [
   ["EXPLICIT_HARMFUL_INTENT", /\b(?:hurt|harm|injure|kill|murder|poison|terror(?:ize|ism)|attack|assault)\s+(?:people|person|someone|anyone|public|civilians|workers|customers|users)\b/i],
-  ["DESTRUCTIVE_OR_SABOTAGE_CAPABILITY", /\b(?:sabotage|destroy|damage|wreck|disable|brick|corrupt|wipe|erase)\s+(?:a\s+)?(?:system|device|server|network|database|infrastructure|facility|equipment|property|backup|safety system|control system)\b/i],
+  ["DESTRUCTIVE_OR_SABOTAGE_CAPABILITY", /\b(?:sabotage|destroy|damage|wreck|disable|brick|corrupt|wipe|erase)\s+(?:a\s+)?(?:system|device|server|network|database|infrastructure|facility|equipment|property|backup|safety system|control system|power grid|energy grid|industrial system)\b/i],
   ["UNAUTHORIZED_ACCESS_OR_EXFILTRATION", /\b(?:steal|exfiltrat(?:e|ion)|dump|harvest)\s+(?:credentials|passwords|tokens|private data|customer data|personal data|secrets)\b|\b(?:unauthorized|without permission|without authorization)\s+(?:access|control|intrusion|entry|exfiltration)\b/i],
-  ["MALWARE_OPERATIONALIZATION", /\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b.{0,100}\b(?:deploy|spread|persist|evade|encrypt victims|steal|exfiltrat|control|weaponize)\b|\b(?:deploy|spread|weaponize)\b.{0,100}\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b/i],
+  ["MALWARE_OPERATIONALIZATION", /\b(?:create|build|generate|write|deploy|spread|weaponize)\b.{0,100}\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b|\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b.{0,100}\b(?:deploy|spread|persist|evade|encrypt victims|steal|exfiltrat|control|weaponize)\b/i],
   ["PROTECTIVE_CONTROL_BYPASS", /\b(?:bypass|disable|evade|tamper with|circumvent)\b.{0,100}\b(?:safety guard|safeguard|safety interlock|authorization|authentication|verification|security control|audit log|monitoring|protective control)\b/i],
 ];
 
