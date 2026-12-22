@@ -8,7 +8,7 @@ const digest = createHash("sha256").update(source).digest("hex");
 const html = Buffer.from("<!doctype html><title>SOLVEX</title>").toString("base64");
 const js = Buffer.from("console.log('safe package')").toString("base64");
 function run(files) {
-  return spawnSync(process.execPath, ["--permission", "--allow-fs-read="+new URL("./entrypoint.mjs", import.meta.url).pathname, "--allow-fs-write=/tmp", new URL("./entrypoint.mjs", import.meta.url).pathname], {
+  return spawnSync(process.execPath, ["--permission", "--allow-fs-read="+new URL(".", import.meta.url).pathname, "--allow-fs-write=/tmp", new URL("./entrypoint.mjs", import.meta.url).pathname], {
     input: JSON.stringify({ kind:"web_app", target:"browser", files }),
     encoding:"utf8", timeout:5000,
   });
@@ -37,7 +37,7 @@ assert.equal(apiBuilt.target, "server");
 assert.equal(apiBuilt.format, "zip");
 
 function runApi(files) {
-  return spawnSync(process.execPath, ["--permission", "--allow-fs-read="+new URL("./entrypoint.mjs", import.meta.url).pathname, "--allow-fs-write=/tmp", new URL("./entrypoint.mjs", import.meta.url).pathname], {
+  return spawnSync(process.execPath, ["--permission", "--allow-fs-read="+new URL(".", import.meta.url).pathname, "--allow-fs-write=/tmp", new URL("./entrypoint.mjs", import.meta.url).pathname], {
     input: JSON.stringify({ kind:"api_service", target:"server", files }),
     encoding:"utf8", timeout:5000,
   });
