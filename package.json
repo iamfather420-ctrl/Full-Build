@@ -83,7 +83,8 @@
     "test:guest-preview-routes": "node --import tsx --test --test-concurrency=1 artifacts/api-server/src/routes/guest-preview.test.ts",
     "test:public-inquiries": "node --import tsx --test --test-concurrency=1 artifacts/api-server/src/routes/public-inquiries.test.ts",
     "test:daisy-learning-bubble-capture": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/learning-bubble-capture.test.ts",
-    "test:recursive-capability-evolution": "tsx --test --test-concurrency=1 src/brain/RecursiveCapabilityEvolution.test.ts"
+    "test:recursive-capability-evolution": "tsx --test --test-concurrency=1 src/brain/RecursiveCapabilityEvolution.test.ts",
+    "test:software-artifact-persistence": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
