@@ -25,7 +25,17 @@ SOLVEX must learn from its historical problem/solution records. A reusable capab
 
 ## Historical sweep
 
-The repository currently contains the Learning Bubble capture path, but its configured file store is a local JSON store and the capture path explicitly records candidates as unreviewed/ineligible. This change adds the promotion contract and test coverage; it does not pretend that historical production receipts have been read. The live historical sweep must read the configured persistent source per tenant, evaluate each record, and report candidate IDs and blockers. A capability becomes ACTIVE only after proof and authorization are present.
+A read-only audit of the connected production Neon database found:
+
+- 31 historical problem submissions and 30 solution jobs.
+- 630 persisted stage receipts; 16 jobs are `REVIEW_REQUIRED` and 14 are `BLOCKED`.
+- 15 private solution artifacts and 15 private JIT candidate artifacts.
+- 30 customer decisions recorded as `CUSTOMER_ACCEPTED_FOR_TRIAL`. This authorizes customer trial, not proof of solution correctness.
+- 0 independent verifier receipts, 0 integrity assessments, 0 customer-test receipts, and 0 marketplace candidates.
+
+The stage-14 receipt is explicitly named "First-Party Engine Evidence Receipt Verification (External Claim Truth Unverified)". A passed 21-stage pipeline therefore does not establish an independently verified customer outcome. The private S3 artifacts were visible by metadata and digest, but their contents could not be retrieved through the connected read tools in this audit. No capability is promoted based on titles, stage counts, hashes, or trial authorization alone.
+
+The existing Learning Bubble capture path records unreviewed candidates as ineligible, and its file store is not the live Neon registry. This PR adds the capability extraction/promotion contract and regression tests; it does not claim that the historical production sweep has completed or that the capability registry is already wired into production. The next runtime step is a tenant-scoped artifact reader that loads each exact artifact by tenant, verifies its digest, extracts sanitized reusable capability candidates, and stores the candidates in a durable shared-engine registry.
 
 ## Colossus vibration/noise record
 
