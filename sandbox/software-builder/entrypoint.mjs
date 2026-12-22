@@ -107,7 +107,7 @@ if (isApi) {
 }
 files.sort((a, b) => a.path.localeCompare(b.path, "en"));
 const artifact = zip(files);
-const recipe = await readFile("/opt/solvex/entrypoint.mjs");
+const recipe = await readFile(new URL(import.meta.url));
 process.stdout.write(JSON.stringify({
   state: "SOFTWARE_ARTIFACT_BUILT",
   kind: input.kind,
