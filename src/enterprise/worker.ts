@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-result.js";
 import { persistEnterpriseSoftwareArtifactCandidate } from "./software-artifact-persistence.js";
+import { buildSoftwareArtifactCandidate } from "./software-artifact-builder.js";
 import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
@@ -408,6 +409,12 @@ export async function dispatchEnterpriseSolutionJob(
       job: blockedJob,
     };
   }
+  let softwareBuild = await buildSoftwareArtifactCandidate({
+    project: kinetic.softwareProject,
+    tenantId: dispatch.claims.tenant_id,
+    jobId: dispatch.claims.job_id,
+    sourceSha256: dispatch.claims.source_sha256,
+  }).catch(() => ({ status: "BUILD_BLOCKED" as const, reason: "ISOLATED_BUILDER_INVOCATION_FAILED" }));
   const persistedFirstPartyReceipts: Array<{
     stageNumber: number;
     status: string;
@@ -505,6 +512,12 @@ export async function dispatchEnterpriseSolutionJob(
     jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
     jit_artifact_source_bytes: kinetic.jitArtifactSourceBytes,
     jit_artifact_source_base64: Buffer.from(kinetic.jitArtifactSource, "utf8").toString("base64"),
+    software_artifact_build_status: softwareBuild.status,
+    ...(softwareBuild.status === "BUILD_BLOCKED" ? { software_artifact_build_reason: softwareBuild.reason } : {}),
+    ...(softwareBuild.status === "BUILT" ? {
+      software_artifact_manifest: softwareBuild.manifest,
+      software_artifact_bytes_base64: softwareBuild.bytes.toString("base64"),
+    } : {}),
     kinetic_candidate_attached_to_evidence: true,
     publication_authorized: false,
     marketplace_authorized: false,
