@@ -5,6 +5,7 @@
 set -euo pipefail
 
 MODEL=""
+SYSTEM_PROMPT_FILE=""
 PROMPT=""
 MAX_TOKENS=64
 TEMPERATURE=0
@@ -12,6 +13,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --model) MODEL="${2:-}"; shift 2 ;;
     --prompt) PROMPT="${2:-}"; shift 2 ;;
+    --system-prompt-file) SYSTEM_PROMPT_FILE="${2:-}"; shift 2 ;;
     --max-tokens) MAX_TOKENS="${2:-}"; shift 2 ;;
     --temperature) TEMPERATURE="${2:-}"; shift 2 ;;
     *) echo "BLOCKED: unknown argument: $1" >&2; exit 2 ;;
@@ -20,6 +22,10 @@ done
 
 if [[ -z "$MODEL" || ! -s "$MODEL" ]]; then
   echo "BLOCKED: model file is missing or empty" >&2
+  exit 2
+fi
+if [[ -n "$SYSTEM_PROMPT_FILE" && ! -s "$SYSTEM_PROMPT_FILE" ]]; then
+  echo "BLOCKED: system prompt file is missing or empty" >&2
   exit 2
 fi
 if [[ -z "$PROMPT" ]]; then
@@ -42,9 +48,10 @@ if ! command -v "$LLAMA_CLI" >/dev/null 2>&1 && [[ ! -x "$LLAMA_CLI" ]]; then
   exit 2
 fi
 
-# The runtime already serializes system/history/user messages as ChatML. Disable
-# llama-cli auto-conversation wrapping so it does not treat that whole transcript
-# as a new user message. Use the pinned llama.cpp revision's documented short
-# alias (-no-cnv) for --no-conversation; keep single-turn non-interactive when a
-# predefined prompt is supplied. stdout is reserved for the generated completion.
-exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" -no-cnv --single-turn --no-display-prompt --simple-io
+# Match the invocation that passed the pinned image's four-scenario smoke run.
+# Keep ChatML formatting explicit and preserve the optional system prompt file.
+ARGS=(-m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --no-display-prompt --no-show-timings --simple-io --single-turn --chat-template chatml)
+if [[ -n "$SYSTEM_PROMPT_FILE" ]]; then
+  ARGS+=(--system-prompt-file "$SYSTEM_PROMPT_FILE")
+fi
+exec "$LLAMA_CLI" "${ARGS[@]}"
