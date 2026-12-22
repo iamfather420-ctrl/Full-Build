@@ -5,9 +5,10 @@ import { buildSoftwareArtifactCandidate } from "./software-artifact-builder.js";
 
 const jobId = "123e4567-e89b-42d3-a456-426614174000";
 const sourceSha256 = "a".repeat(64);
-const zip = Buffer.alloc(22);
+const zip = Buffer.alloc(30 + 9 + 46 + 9 + 22);
 zip.writeUInt32LE(0x04034b50, 0);
-zip.writeUInt32LE(0x06054b50, 2);
+zip.writeUInt32LE(0x02014b50, 39);
+zip.writeUInt32LE(0x06054b50, 94);
 const project = {
   kind: "web_app", target: "browser", displayName: "Customer Portal", version: "1.0.0",
   files: [{ path: "index.html", contentBase64: Buffer.from("<main>ok</main>").toString("base64") }],
