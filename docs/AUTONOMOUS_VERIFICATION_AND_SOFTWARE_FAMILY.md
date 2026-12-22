@@ -130,6 +130,29 @@ Every proposed replacement must identify the exact hardware function being repla
 
 AVF must compare the software-defined implementation against explicit functional and performance acceptance criteria, test compatibility with the intended applications and operating environments, assess security and failure behavior, and record any functions or workloads that remain unsupported. Where a hardware component is safety-critical or regulated, applicable certification and authorization remain separate mandatory gates.
 
+### 9. Hardware evolution and co-evolution
+
+SOLVEX must be able to design, generate, analyze, test, maintain, and evolve the software and programmable logic that configure, control, monitor, and extend hardware. It must also evolve software as the underlying hardware changes. Treat hardware and software as a coordinated, versioned system rather than assuming a fixed hardware platform.
+
+This capability spans the full hardware/software lifecycle:
+
+- **Firmware and embedded evolution:** create, update, patch, migrate, and verify firmware, bootloaders, embedded operating components, device controllers, and board-support packages. Preserve device identity, update provenance, compatibility, recovery, and rollback behavior.
+- **Drivers and hardware abstraction:** create and evolve device drivers, hardware abstraction layers, bus/protocol interfaces, compatibility shims, and device discovery/configuration software as hardware revisions and operating environments change.
+- **Programmable hardware:** design, synthesize, configure, verify, and evolve FPGA bitstreams, programmable logic, reconfigurable accelerators, and other hardware whose behavior is defined or changed through authorized configuration artifacts. Treat source descriptions, constraints, toolchain versions, generated bitstreams, target-device compatibility, and programming operations as separate verifiable artifacts.
+- **Hardware description and design tooling:** generate and maintain hardware-description-language artifacts, logic designs, interface definitions, timing/constraint specifications, simulation models, and hardware/software co-design outputs. Verify generated designs against explicit functional, timing, resource, and interface requirements.
+- **Hardware configuration and orchestration:** create software that safely configures, provisions, monitors, calibrates, and coordinates devices and programmable components, with explicit device authorization, state tracking, and recovery plans.
+- **Hardware adaptation:** evolve software when processors, architectures, instruction sets, memory layouts, buses, sensors, accelerators, peripherals, firmware interfaces, or device capabilities change. Detect incompatible assumptions and generate migration or compatibility layers where feasible.
+- **Software-driven hardware optimization:** identify opportunities to redistribute eligible functions between software, firmware, programmable logic, and dedicated components. Compare correctness, latency, throughput, energy, thermal behavior, reliability, maintainability, and total resource requirements before recommending a change.
+- **Hardware/software co-design:** jointly design software and hardware interfaces, execution models, device behavior, and control systems when optimizing either side independently cannot satisfy the requirements.
+- **Lifecycle maintenance:** track hardware revisions, end-of-life components, firmware and driver support, security advisories, calibration requirements, and compatibility matrices; generate tested upgrade and replacement paths.
+- **New hardware-control models:** invent new software-controlled or reconfigurable device architectures and their supporting compilers, runtimes, firmware, interfaces, simulators, and verification methods when existing approaches are insufficient.
+
+For every change, SOLVEX must distinguish among a software-only adaptation, a firmware update, a programmable-logic reconfiguration, a device configuration change, and a physical hardware modification or replacement. It must never represent a simulated, compiled, or staged artifact as physically installed or activated. Programming or modifying a real device requires explicit authorization, a compatible target, a safe operating state, and a recoverable procedure. Safety-critical, medical, automotive, industrial, aviation, energy, and other regulated systems require their applicable independent certification and operational approvals.
+
+AVF must verify the exact source, toolchain, constraints, firmware image, bitstream, driver, configuration, and target hardware revision as applicable. Verification profiles must include hardware-in-the-loop or equivalent target validation when simulation alone cannot establish behavior; timing and resource closure where relevant; power, thermal, and fault behavior; secure boot and update-chain integrity; rollback/recovery; compatibility across declared revisions; and evidence that the authorized device actually accepted and is running the intended artifact. A successful build or simulated run does not prove a physical device was reconfigured successfully.
+
+Hardware evolution must remain bounded by physical reality. Software can control, configure, emulate, or replace eligible functions, but cannot create absent physical sensors, energy, bandwidth, transducers, actuators, materials, or compute capacity. SOLVEX must expose these dependencies and trade-offs rather than hide them.
+
 ## Classification and implementation behavior
 
 1. Classify each project across all applicable dimensions before selecting a build or integration path.
