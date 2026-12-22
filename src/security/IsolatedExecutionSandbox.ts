@@ -30,7 +30,7 @@ export class IsolatedExecutionSandbox {
     const memoryBytes = Math.min(Math.max(limits.memoryBytes ?? 256 * 1024 * 1024, 32 * 1024 * 1024), 2 * 1024 * 1024 * 1024);
     const cpuCount = Math.min(Math.max(limits.cpuCount ?? 1, 0.1), 2);
     const pidsLimit = Math.min(Math.max(Math.floor(limits.pidsLimit ?? 64), 8), 256);
-    const maxOutputBytes = Math.min(Math.max(limits.maxOutputBytes ?? 256 * 1024, 1024), 2 * 1024 * 1024);
+    const maxOutputBytes = Math.min(Math.max(limits.maxOutputBytes ?? 256 * 1024, 1024), 32 * 1024 * 1024);
     const name = 'solvex-sandbox-' + randomUUID();
     const dockerEnv = {
       PATH: process.env.PATH ?? '/usr/bin:/bin',

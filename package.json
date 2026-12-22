@@ -63,14 +63,15 @@
     "test:migration-endpoint-guard": "tsx --test --test-concurrency=1 scripts/verify_enterprise_migrations_endpoint.test.ts",
     "test:enterprise-solution-jobs": "tsx --test --test-concurrency=1 src/enterprise/marketplace-catalog.test.ts src/enterprise/solution-jobs.test.ts src/enterprise/solution-artifact-verification.test.ts src/enterprise/persistence.test.ts src/enterprise/http.test.ts src/enterprise/business-node-mesh.test.ts src/enterprise/worker.test.ts src/enterprise/kinetic-bridge.test.ts src/enterprise/pipeline.test.ts src/enterprise/serverless-boot.test.ts",
     "test:enterprise-worker-service": "tsx --test --test-concurrency=1 services/enterprise-worker.test.ts",
-    "test:enterprise-worker-remote": "tsx --test --test-concurrency=1 src/enterprise/worker-remote.test.ts src/enterprise/worker-http.test.ts",
+    "test:enterprise-worker-remote": "tsx --test --test-concurrency=1 src/enterprise/worker-remote.test.ts src/enterprise/worker-http.test.ts src/enterprise/software-artifact-result.test.ts src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts src/enterprise/software-artifact-builder.test.ts",
     "test:enterprise-worker-boundary": "tsx --test --test-concurrency=1 src/enterprise/worker-boundary.test.ts src/enterprise/worker-dispatch-issuer.test.ts src/enterprise/guest-runner-dispatch.test.ts",
     "test:enterprise-verifier-boundary": "tsx --test --test-concurrency=1 src/enterprise/verifier-boundary.test.ts",
     "test:independent-verifier": "tsx --test --test-concurrency=1 src/enterprise/independent-verifier.test.ts src/enterprise/factual-evidence.test.ts",
     "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts",
+    "test:software-artifact-contract": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-contract.test.ts",
     "start:enterprise": "tsx server-enterprise.ts",
     "start:kinetic": "tsx artifacts/api-server/src/kinetic-server.ts",
-    "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts artifacts/api-server/src/lib/solution-sandbox-verification.test.ts artifacts/api-server/src/routes/public-inquiries.test.ts artifacts/api-server/src/routes/admin-inquiries.test.ts artifacts/api-server/src/routes/guest-preview.test.ts src/security/QuickJsGuestSandbox.test.ts",
+    "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts artifacts/api-server/src/lib/solution-sandbox-verification.test.ts artifacts/api-server/src/routes/public-inquiries.test.ts artifacts/api-server/src/routes/admin-inquiries.test.ts artifacts/api-server/src/routes/guest-preview.test.ts src/security/QuickJsGuestSandbox.test.ts artifacts/api-server/src/lib/solution-project-generator.test.ts",
     "test:universal-system-connector": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-system-connector.test.ts",
     "test:universal-engine": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/lib/universal-solution-engine.test.ts",
     "test:aee": "tsx --test --test-concurrency=1 src/adversarial-evolution/engine.test.ts",
@@ -82,7 +83,9 @@
     "test:guest-preview-routes": "node --import tsx --test --test-concurrency=1 artifacts/api-server/src/routes/guest-preview.test.ts",
     "test:public-inquiries": "node --import tsx --test --test-concurrency=1 artifacts/api-server/src/routes/public-inquiries.test.ts",
     "test:daisy-learning-bubble-capture": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/learning-bubble-capture.test.ts",
-    "test:recursive-capability-evolution": "tsx --test --test-concurrency=1 src/brain/RecursiveCapabilityEvolution.test.ts"
+    "test:recursive-capability-evolution": "tsx --test --test-concurrency=1 src/brain/RecursiveCapabilityEvolution.test.ts",
+    "test:software-artifact-persistence": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts",
+    "test:software-artifact-result": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-result.test.ts src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

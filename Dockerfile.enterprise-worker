@@ -9,6 +9,11 @@ WORKDIR /app
 ENV PORT=10001
 ENV SOLVEX_DEPLOYMENT_PROFILE=enterprise-worker
 
+# Docker CLI is a mutual-TLS client for the separately provisioned isolated builder host.
+# No local Docker daemon is started in this worker container.
+RUN apt-get update && apt-get install -y --no-install-recommends docker.io ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY package.json bun.lock ./
 COPY packages ./packages
 RUN bun install --frozen-lockfile
