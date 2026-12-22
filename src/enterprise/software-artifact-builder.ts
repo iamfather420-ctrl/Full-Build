@@ -51,7 +51,7 @@ function parseProject(value: unknown): SoftwareProjectInput | null {
     if (!record(item) || typeof item.path !== "string" || !safeProjectPath(item.path) ||
         typeof item.contentBase64 !== "string" || item.contentBase64.length < 4 ||
         item.contentBase64.length > MAX_FILE_BASE64 ||
-        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/.test(item.contentBase64) ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(item.contentBase64) ||
         Buffer.from(item.contentBase64, "base64").toString("base64") !== item.contentBase64) {
       throw new TypeError("Kinetic software project contains a malformed or oversized file.");
     }
