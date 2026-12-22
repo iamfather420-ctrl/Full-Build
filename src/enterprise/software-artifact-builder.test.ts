@@ -42,6 +42,7 @@ test("builder packages a bounded Kinetic project and binds its manifest to signe
     assert.equal(result.manifest.tenantId, "tenant-a");
     assert.equal(result.manifest.solutionJobId, jobId);
     assert.equal(result.manifest.sourceSha256, sourceSha256);
+    assert.match(result.manifest.projectSourceSha256 ?? "", /^[a-f0-9]{64}$/);
     assert.equal(result.manifest.artifactSha256, output.artifactSha256);
     assert.deepEqual(result.bytes, zip);
   } finally {
