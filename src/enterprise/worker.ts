@@ -298,7 +298,7 @@ function asConstraints(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function readIntakeAttachments(value: unknown): {
+export function readIntakeAttachments(value: unknown): {
   manifest: Array<{ id: string; file_name: string; content_type: string; size_bytes: number; sha256: string; integrity: "VERIFIED" }>;
   extractedText: string;
 } {
