@@ -41,6 +41,8 @@ export interface CapabilityAssessment {
   proofSha256?: string;
   regression: CapabilityGate;
   securityReview: CapabilityGate;
+  tenantIsolationReview: CapabilityGate;
+  dataMinimizationReview: CapabilityGate;
   compatibilityReview: CapabilityGate;
   licenseReview: "AUTHORIZED" | "UNKNOWN" | "RESTRICTED" | "PROHIBITED";
   conflictReview: "CLEAR" | "CONFLICTED" | "NOT_RUN";
@@ -138,9 +140,10 @@ export function extractHistoricalCapability(record: HistoricalProblemRecord): Ca
   const description = safeText(record.capability.description, 1000);
   if (!name || !description) throw new Error("CAPABILITY_DEFINITION_REQUIRED");
 
+  const safeEvidenceRef = /^(?:[a-f0-9]{64}|(?:problem-digest|solution-digest|execution-evidence):[a-f0-9]{64}|tether-event:[A-Za-z0-9:_-]{1,120})$/i;
   const evidenceRefs = [...new Set(record.evidenceRefs.filter((ref) =>
-    typeof ref === "string" && ref.trim().length > 0 && ref.length <= 240
-  ))].sort();
+    typeof ref === "string" && safeEvidenceRef.test(ref.trim())
+  ).map((ref) => ref.trim()))].sort();
   const normalized = {
     problemId: record.problemId,
     tenantPartition: sha256(record.tenantId),
@@ -185,6 +188,8 @@ export function assessCapabilityCandidate(
   if (!assessment.proofSha256 || !validDigest(assessment.proofSha256)) blockers.push("INDEPENDENT_PROOF_DIGEST_MISSING");
   if (assessment.regression !== "PASS") blockers.push("REGRESSION_NOT_PASSED");
   if (assessment.securityReview !== "PASS") blockers.push("SECURITY_REVIEW_NOT_PASSED");
+  if (assessment.tenantIsolationReview !== "PASS") blockers.push("TENANT_ISOLATION_REVIEW_NOT_PASSED");
+  if (assessment.dataMinimizationReview !== "PASS") blockers.push("DATA_MINIMIZATION_REVIEW_NOT_PASSED");
   if (assessment.compatibilityReview !== "PASS") blockers.push("COMPATIBILITY_REVIEW_NOT_PASSED");
   if (assessment.licenseReview !== "AUTHORIZED") blockers.push("LICENSE_NOT_AUTHORIZED");
   if (assessment.conflictReview !== "CLEAR") blockers.push("CONFLICT_REVIEW_NOT_CLEAR");
@@ -215,6 +220,7 @@ export function integrateSharedEngineCapability(
   const assessment = candidate.assessment;
   if (assessment.independentVerification !== "VERIFIED" || !assessment.verifierId || !assessment.proofSha256
       || assessment.regression !== "PASS" || assessment.securityReview !== "PASS"
+      || assessment.tenantIsolationReview !== "PASS" || assessment.dataMinimizationReview !== "PASS"
       || assessment.compatibilityReview !== "PASS" || assessment.licenseReview !== "AUTHORIZED"
       || assessment.conflictReview !== "CLEAR" || assessment.measuredBenefit !== "DEMONSTRATED") {
     throw new Error("CAPABILITY_INTEGRATION_REFUSED: promotion gates no longer pass");
