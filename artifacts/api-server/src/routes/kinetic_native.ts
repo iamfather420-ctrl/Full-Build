@@ -675,6 +675,16 @@ router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) =>
   try {
     res.status(200).json({ ...(await runCustomerProof({ title, description, category }, tenantId)), tenantId });
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith("SOLVEX_SAFETY_GATE_BLOCKED:")) {
+      res.status(409).json({
+        state: "SAFETY_GATE_BLOCKED",
+        reason: error.message,
+        solutionGenerated: false,
+        jitGenerated: false,
+        releaseAuthorized: false,
+      });
+      return;
+    }
     if (error instanceof ParadoxExecutionRequiredError) {
       res.status(409).json({
         state: "ENGINE_INTEGRITY_FAILURE",
