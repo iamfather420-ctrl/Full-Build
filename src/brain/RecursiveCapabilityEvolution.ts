@@ -39,6 +39,7 @@ export interface CapabilityAssessment {
   independentVerification: "VERIFIED" | "UNVERIFIED" | "REJECTED";
   verifierId?: string;
   proofSha256?: string;
+  verifiedCandidateSha256?: string;
   regression: CapabilityGate;
   securityReview: CapabilityGate;
   tenantIsolationReview: CapabilityGate;
@@ -152,11 +153,14 @@ export function extractHistoricalCapability(record: HistoricalProblemRecord): Ca
     name,
     description,
     evidenceRefs,
+    reusable: record.capability.reusable,
+    customerSpecific: record.capability.customerSpecific,
+    executionStatus: record.paradoxExecution.status,
     executedParadoxCount: record.paradoxExecution.executedParadoxCount,
     executedNodeIds: [...new Set(record.paradoxExecution.executedNodeIds.filter((id) => /^DN-\d{2}$/.test(id)))].sort(),
   };
   const candidateId = sha256(JSON.stringify(normalized));
-  const capabilityId = sha256("SOLVEX_CAPABILITY_V1:" + name.toLowerCase());
+  const capabilityId = sha256("SOLVEX_CAPABILITY_V1:" + name.toLowerCase() + ":" + description.toLowerCase());
   const blockers = blockersFor({ ...record, evidenceRefs });
   const candidate: CapabilityCandidate = {
     schema: "SOLVEX_RECURSIVE_CAPABILITY_CANDIDATE_V1",
@@ -186,6 +190,7 @@ export function assessCapabilityCandidate(
   if (assessment.independentVerification !== "VERIFIED") blockers.push("INDEPENDENT_VERIFICATION_NOT_VERIFIED");
   if (!assessment.verifierId?.trim()) blockers.push("INDEPENDENT_VERIFIER_ID_MISSING");
   if (!assessment.proofSha256 || !validDigest(assessment.proofSha256)) blockers.push("INDEPENDENT_PROOF_DIGEST_MISSING");
+  if (assessment.verifiedCandidateSha256 !== candidate.contentSha256) blockers.push("VERIFIER_DID_NOT_BIND_EXACT_CANDIDATE");
   if (assessment.regression !== "PASS") blockers.push("REGRESSION_NOT_PASSED");
   if (assessment.securityReview !== "PASS") blockers.push("SECURITY_REVIEW_NOT_PASSED");
   if (assessment.tenantIsolationReview !== "PASS") blockers.push("TENANT_ISOLATION_REVIEW_NOT_PASSED");
@@ -216,6 +221,25 @@ export function integrateSharedEngineCapability(
   if (authorization.authorized !== true || !authorization.actorId.trim() || !authorization.authorizationRef.trim()
       || !Number.isFinite(Date.parse(authorization.approvedAt))) {
     throw new Error("CAPABILITY_INTEGRATION_REFUSED: explicit integration authorization is invalid");
+  }
+  const normalizedCandidate = {
+    problemId: candidate.sourceProblemId,
+    tenantPartition: candidate.tenantPartition,
+    problemSha256: candidate.sourceProblemSha256,
+    solutionSha256: candidate.sourceSolutionSha256,
+    name: candidate.name,
+    description: candidate.description,
+    evidenceRefs: candidate.evidenceRefs,
+    reusable: true,
+    customerSpecific: false,
+    executionStatus: "TRACKS_EXECUTED",
+    executedParadoxCount: candidate.executedParadoxCount,
+    executedNodeIds: candidate.executedNodeIds,
+  };
+  if (sha256(JSON.stringify(normalizedCandidate)) !== candidate.contentSha256 ||
+      sha256(JSON.stringify(normalizedCandidate)) !== candidate.candidateId ||
+      candidate.capabilityId !== sha256("SOLVEX_CAPABILITY_V1:" + candidate.name.toLowerCase() + ":" + candidate.description.toLowerCase())) {
+    throw new Error("CAPABILITY_INTEGRATION_REFUSED: candidate content changed after extraction");
   }
   const assessment = candidate.assessment;
   if (assessment.independentVerification !== "VERIFIED" || !assessment.verifierId || !assessment.proofSha256
