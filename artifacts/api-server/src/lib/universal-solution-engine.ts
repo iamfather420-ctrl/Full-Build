@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import vm from "node:vm";
 import { ingestWithParadoxEater, ingestUniversalTriggers, type ParadoxEaterHypothesis } from "./paradox-eater";
+import { assessSolvexSafety } from "../../../../src/enterprise/safety-policy.js";
 
 /**
  * Domain-neutral intake for the Infinite Space Solution Engine.
@@ -514,6 +515,18 @@ export function solveUniversally(
   submission: UniversalProblemSubmission,
   precomputed?: ReturnType<typeof ingestWithParadoxEater> | ReturnType<typeof ingestUniversalTriggers>,
 ): UniversalSolutionReceipt {
+  const safety = assessSolvexSafety({
+    title: submission.title,
+    description: submission.description,
+    category: submission.category,
+    objectives: submission.objectives,
+    desiredOutcomes: submission.desiredOutcomes,
+    affectedSystems: submission.affectedSystems,
+    requestedCapabilities: [...(submission.constraints ?? []), ...(submission.complianceConstraints ?? [])],
+  });
+  if (!safety.generationAllowed) {
+    throw new UniversalSubmissionError("SAFETY_GATE_BLOCKED", `SOLVEX safety policy ${safety.decision}: ${safety.reasonCodes.join(", ")}`);
+  }
   const problemDigest = sha256(canonical(submission));
   const problemId = `PRB-${problemDigest.slice(0, 24)}`;
   const jobId = `JOB-${sha256(`job:${problemDigest}`).slice(0, 24)}`;
