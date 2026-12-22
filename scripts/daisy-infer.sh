@@ -42,4 +42,8 @@ if ! command -v "$LLAMA_CLI" >/dev/null 2>&1 && [[ ! -x "$LLAMA_CLI" ]]; then
   exit 2
 fi
 
-exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --no-display-prompt --simple-io
+# The runtime already serializes system/history/user messages as ChatML. Disable
+# llama-cli auto-conversation wrapping so it does not treat that whole transcript
+# as a new user message. Single-turn also prevents the CLI REPL/help text from
+# contaminating stdout, which is reserved for the generated completion.
+exec "$LLAMA_CLI" -m "$MODEL" -p "$PROMPT" -n "$MAX_TOKENS" --temp "$TEMPERATURE" --no-conversation --single-turn --no-display-prompt --simple-io
