@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main, fix/46-gate-baseline-lifecycle-sandbox, fix/enterprise-remote-worker-dispatch-20261202, fix/enterprise-worker-db-isolation-20261202]
+    branches: [main, fix/46-gate-baseline-lifecycle-sandbox, fix/enterprise-remote-worker-dispatch-20261202, fix/enterprise-worker-db-isolation-20261202, feature/autonomous-verification-framework]
 
 # This workflow migrates a shared disposable Neon endpoint. Serialize runs per PR/ref
 # so separate commits cannot race the same migration branch.
@@ -50,6 +50,8 @@ jobs:
         run: bun run test:kinetic
       - name: Universal problem intake and restricted JIT smoke tests
         run: bun run test:universal-engine
+      - name: SOLVEX safety policy and fail-closed generation tests
+        run: bun run test:safety-policy
       - name: Universal connector schema and mapping preview tests
         run: bun run test:universal-system-connector
       - name: Build and publish digest-pinned Stage 6 sandbox
