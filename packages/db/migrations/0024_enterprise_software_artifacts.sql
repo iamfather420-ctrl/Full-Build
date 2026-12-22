@@ -31,5 +31,16 @@ CREATE POLICY solution_job_software_artifacts_tenant_isolation
   ON solvex_enterprise.solution_job_software_artifacts
   FOR ALL USING (tenant_id = current_setting('app.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
-REVOKE ALL ON solvex_enterprise.solution_job_software_artifacts FROM PUBLIC;
-GRANT SELECT, INSERT ON solvex_enterprise.solution_job_software_artifacts TO solvex_enterprise_runtime;
+
+-- Clear the legacy schema default ACL from this new relation before adding
+-- the narrow runtime grant. REVOKE from PUBLIC alone does not remove grants
+-- inherited from the owner's ALTER DEFAULT PRIVILEGES configuration.
+REVOKE ALL PRIVILEGES ON TABLE solvex_enterprise.solution_job_software_artifacts
+  FROM PUBLIC,
+       solvex_enterprise_runtime,
+       solvex_enterprise_worker,
+       solvex_enterprise_verifier,
+       solvex_enterprise_dispatch_control,
+       solvex_enterprise_verifier_control;
+GRANT SELECT, INSERT ON TABLE solvex_enterprise.solution_job_software_artifacts
+  TO solvex_enterprise_runtime;
