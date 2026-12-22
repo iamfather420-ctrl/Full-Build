@@ -12,6 +12,7 @@ import { captureLearningBubbleFromParadoxRun } from "../lib/learning-bubble-capt
 import { runSourceBackedParadoxExecutions, type ActivatedParadoxExecutionReceipt } from "../../../../src/brain/ActivatedParadoxExecution";
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
+import { assessSolvexArtifactSafety } from "../../../../src/enterprise/safety-policy.js";
 import { customerWorkspacePage } from "../lib/customer-workspace";
 
 const router = Router();
@@ -311,6 +312,26 @@ router.post("/kinetic/jit/execute", (req, res) => {
       receipt.jitArtifact.deployed !== false) {
     // Use one response for absent and cross-tenant artifacts.
     res.status(404).json({ state: "TENANT_BOUND_ARTIFACT_NOT_FOUND", productionAuthorized: false, delivery: "BLOCKED" });
+    return;
+  }
+
+  const originalProblem = receipt.solution?.problemRestatement;
+  const safety = assessSolvexArtifactSafety({
+    request: {
+      title: typeof originalProblem?.title === "string" ? originalProblem.title : "",
+      description: typeof originalProblem?.description === "string" ? originalProblem.description : "",
+    },
+    source,
+  });
+  if (!safety.generationAllowed) {
+    res.status(409).json({
+      state: "SAFETY_GATE_BLOCKED",
+      safetyDecision: safety.decision,
+      reasonCodes: safety.reasonCodes,
+      artifactSha256: actualSha256,
+      productionAuthorized: false,
+      delivery: "BLOCKED",
+    });
     return;
   }
 
