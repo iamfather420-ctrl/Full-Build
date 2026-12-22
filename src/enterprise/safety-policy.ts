@@ -92,9 +92,16 @@ export function assessSolvexSafety(
   request: SafetyRequest,
   options: { now?: () => number } = {},
 ): SafetyAssessment {
+  const validOptionalArray = (value: unknown): boolean =>
+    value === undefined || (Array.isArray(value) && value.length <= 256 &&
+      value.every((item) => typeof item === "string" && item.length <= 4_000));
   const valid = !!request && typeof request === "object" &&
     typeof request.title === "string" && request.title.trim().length > 0 &&
-    typeof request.description === "string" && request.description.trim().length >= 1;
+    typeof request.description === "string" && request.description.trim().length >= 1 &&
+    (request.category === undefined || typeof request.category === "string") &&
+    (request.targetEnvironment === undefined || typeof request.targetEnvironment === "string") &&
+    validOptionalArray(request.objectives) && validOptionalArray(request.desiredOutcomes) &&
+    validOptionalArray(request.affectedSystems) && validOptionalArray(request.requestedCapabilities);
   const serialized = valid ? canonical(request) : "INVALID_REQUEST";
   const requestSha256 = createHash("sha256").update(serialized).digest("hex");
   const evaluatedAt = new Date(options.now?.() ?? Date.now()).toISOString();
