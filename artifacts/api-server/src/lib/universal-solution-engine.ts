@@ -380,6 +380,7 @@ export interface UniversalSolutionReceipt {
   jobId: string;
   tenantId: string;
   fixtureClass: "SYNTHETIC" | "CLIENT_ASSERTED_NOT_VERIFIED" | "UNSPECIFIED";
+  safety: ReturnType<typeof assessSolvexSafety>;
   classification: {
     primaryDomain: DomainId;
     matchedDomains: DomainId[];
@@ -622,6 +623,7 @@ export function solveUniversally(
     : submission.fixtureClass ? "CLIENT_ASSERTED_NOT_VERIFIED" : "UNSPECIFIED";
   const receipt: UniversalSolutionReceipt = {
     contract: UNIVERSAL_ENGINE_CONTRACT,
+    safety,
     problemId,
     jobId,
     tenantId: submission.tenantId ?? "tenant:unspecified",
