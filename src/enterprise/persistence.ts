@@ -1,11 +1,19 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { withTenantContext } from "./tenant-context.js";
 
+export interface EnterpriseProblemAttachmentInput {
+  fileName: string;
+  contentType: "application/pdf" | "image/png" | "image/jpeg" | "text/plain" | "application/json";
+  contentBase64: string;
+  sizeBytes: number;
+  sha256: string;
+}
 export interface EnterpriseProblemInput {
   title: string;
   description: string;
   industry: string;
   constraints: string[];
+  attachments: EnterpriseProblemAttachmentInput[];
 }
 
 export type EnterpriseProblemStatus = "RECEIVED" | "QUEUED" | "IN_REVIEW" | "BLOCKED" | "CLOSED";
@@ -59,6 +67,7 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
   const description = typeof value.description === "string" ? value.description.trim() : "";
   const industry = typeof value.industry === "string" ? value.industry.trim() : "";
   const constraints = value.constraints === undefined ? [] : value.constraints;
+  const rawAttachments = value.attachments === undefined ? [] : value.attachments;
 
   if (title.length < 1 || title.length > 160) throw new TypeError("Title must be 1–160 characters.");
   if (description.length < 20 || description.length > 20_000) throw new TypeError("Description must be 20–20,000 characters.");
@@ -67,7 +76,34 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
       constraints.some(item => typeof item !== "string" || item.trim().length < 1 || item.trim().length > 300)) {
     throw new TypeError("Constraints must be an array of at most 40 strings, each 1–300 characters.");
   }
-  return { title, description, industry, constraints: constraints.map(item => item.trim()) };
+  if (!Array.isArray(rawAttachments) || rawAttachments.length > 3) throw new TypeError("Attach at most 3 files.");
+  let totalBytes = 0;
+  const attachments = rawAttachments.map((item): EnterpriseProblemAttachmentInput => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new TypeError("Attachment metadata is invalid.");
+    const file = item as Record<string, unknown>;
+    const fileName = typeof file.fileName === "string" ? file.fileName.trim().replace(/[\\/\\\\\\u0000-\\u001f]/g, "_").slice(0, 180) : "";
+    const contentBase64 = typeof file.contentBase64 === "string" ? file.contentBase64 : "";
+    if (!fileName || contentBase64.length > 700_000 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) {
+      throw new TypeError("Attachment name or encoded content is invalid.");
+    }
+    const bytes = Buffer.from(contentBase64, "base64");
+    if (!bytes.length || bytes.length > 524_288 || bytes.toString("base64") !== contentBase64) throw new TypeError("Each attachment must be 1 byte to 512 KiB.");
+    totalBytes += bytes.length;
+    if (totalBytes > 786_432) throw new TypeError("Combined attachments must not exceed 768 KiB.");
+    let detected: EnterpriseProblemAttachmentInput["contentType"] | null = null;
+    if (bytes.subarray(0, 5).toString("ascii") === "%PDF-") detected = "application/pdf";
+    else if (bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) detected = "image/png";
+    else if (bytes.subarray(0, 3).equals(Buffer.from([255,216,255]))) detected = "image/jpeg";
+    else if (!bytes.includes(0)) {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      try { JSON.parse(text); detected = "application/json"; } catch { detected = "text/plain"; }
+    }
+    if (!detected || (file.contentType !== undefined && file.contentType !== detected)) throw new TypeError("Attachment content does not match an allowed file type.");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    if (file.sha256 !== undefined && file.sha256 !== sha256) throw new TypeError("Attachment SHA-256 digest mismatch.");
+    return { fileName, contentType: detected, contentBase64, sizeBytes: bytes.length, sha256 };
+  });
+  return { title, description, industry, constraints: constraints.map(item => item.trim()), attachments };
 }
 
 /**
@@ -91,9 +127,24 @@ export async function createEnterpriseProblem(
       ${input.title}, ${input.description}, ${input.industry},
       ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
     FROM tenant_context
-    RETURNING id, title, description, industry, constraints, status, created_at
+    RETURNING id, tenant_id, title, description, industry, constraints, status, created_at
   `);
   if (rows.length !== 1) throw new EnterprisePersistenceUnavailable("Problem submission was not durably acknowledged.");
+  if (input.attachments.length) {
+    const problemRow = rows[0] as Record<string, unknown>;
+    const attachmentRows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+      WITH tenant_context AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
+      INSERT INTO solvex_enterprise.problem_attachments
+        (id, tenant_id, problem_id, uploaded_by, file_name, content_type, size_bytes, sha256, content)
+      SELECT gen_random_uuid(), tenant_context.tenant_id, ${id}::uuid, ${principal.userId},
+             item.file_name, item.content_type, item.size_bytes, item.sha256, decode(item.content_base64, 'base64')
+        FROM tenant_context
+        CROSS JOIN jsonb_to_recordset(${JSON.stringify(input.attachments)}::jsonb)
+          AS item(file_name text, content_type text, size_bytes integer, sha256 text, content_base64 text)
+      RETURNING id
+    `);
+    if (attachmentRows.length !== input.attachments.length) throw new EnterprisePersistenceUnavailable("Attachment persistence was not fully acknowledged.");
+  }
   const row = rows[0] as Record<string, unknown>;
   return {
     id: String(row.id),
@@ -103,6 +154,7 @@ export async function createEnterpriseProblem(
     constraints: Array.isArray(row.constraints) ? row.constraints as string[] : [],
     status: parseEnterpriseProblemStatus(row.status),
     created_at: new Date(String(row.created_at)).toISOString(),
+    attachments_count: input.attachments.length,
   };
 }
 
