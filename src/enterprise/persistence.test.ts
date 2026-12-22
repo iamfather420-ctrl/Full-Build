@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { parseEnterpriseProblemStatus, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence";
 import { withTenantContext } from "./tenant-context";
@@ -14,6 +15,7 @@ test("accepts a bounded business problem submission", () => {
     description: "Our team manually reconciles invoices across three systems.",
     industry: "Professional services",
     constraints: ["Must retain existing accounting system"],
+    attachments: [],
   });
 });
 
@@ -96,4 +98,40 @@ test("fails closed when the tenant transaction does not return both statement re
     ),
     /did not return both statements/,
   );
+});
+
+
+test("validates and digests a private customer text attachment", () => {
+  const bytes = Buffer.from("device diagnostic: screen flickers", "utf8");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const result = validateEnterpriseProblem({
+    title: "Investigate device fault",
+    description: "A customer device intermittently loses its display output.",
+    industry: "Technology",
+    attachments: [{ fileName: "../diagnostic.txt", contentType: "", contentBase64: bytes.toString("base64"), sha256 }],
+  });
+  assert.equal(result.attachments.length, 1);
+  assert.equal(result.attachments[0].fileName, ".._diagnostic.txt");
+  assert.equal(result.attachments[0].contentType, "text/plain");
+  assert.equal(result.attachments[0].sizeBytes, bytes.length);
+  assert.equal(result.attachments[0].sha256, sha256);
+});
+
+test("rejects spoofed attachment types, digest mismatches, and excessive attachments", () => {
+  const bytes = Buffer.from("ordinary text", "utf8");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const base = {
+    title: "Investigate device fault",
+    description: "A customer device intermittently loses its display output.",
+    industry: "Technology",
+  };
+  assert.throws(() => validateEnterpriseProblem({
+    ...base, attachments: [{ fileName: "image.png", contentType: "image/png", contentBase64: bytes.toString("base64"), sha256 }],
+  }), /content does not match/);
+  assert.throws(() => validateEnterpriseProblem({
+    ...base, attachments: [{ fileName: "diagnostic.txt", contentType: "text/plain", contentBase64: bytes.toString("base64"), sha256: "0".repeat(64) }],
+  }), /digest mismatch/);
+  assert.throws(() => validateEnterpriseProblem({
+    ...base, attachments: Array.from({ length: 4 }, () => ({ fileName: "x.txt", contentType: "text/plain", contentBase64: bytes.toString("base64"), sha256 })),
+  }), /at most 3/);
 });
