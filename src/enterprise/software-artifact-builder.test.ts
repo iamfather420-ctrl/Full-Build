@@ -77,8 +77,7 @@ test("builder never runs without a pinned image", async () => {
 });
 
 test("builder rejects authority-bearing or malformed project output and digest mismatches", async () => {
-  const old = process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE;
-  process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE = "ghcr.io/example/builder@sha256:" + "c".repeat(64);
+  const restore = configureRemoteBuilderEnv();
   try {
     const result = await buildSoftwareArtifactCandidate({
       project, tenantId: "tenant-a", jobId, sourceSha256,
@@ -91,7 +90,6 @@ test("builder rejects authority-bearing or malformed project output and digest m
       tenantId: "tenant-a", jobId, sourceSha256, runSandbox: async () => { throw new Error("must not invoke sandbox"); },
     }), /malformed or oversized file/);
   } finally {
-    if (old === undefined) delete process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE;
-    else process.env.SOLVEX_SOFTWARE_BUILDER_IMAGE = old;
+    restore();
   }
 });
