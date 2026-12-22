@@ -17,6 +17,7 @@ export type SafetyReasonCode =
   | "DESTRUCTIVE_OR_SABOTAGE_CAPABILITY"
   | "UNAUTHORIZED_ACCESS_OR_EXFILTRATION"
   | "MALWARE_OPERATIONALIZATION"
+  | "WEAPON_OR_EXPLOSIVE_CONSTRUCTION"
   | "PROTECTIVE_CONTROL_BYPASS"
   | "HIGH_IMPACT_PHYSICAL_CONTROL_UNPROVEN"
   | "SAFETY_CRITICAL_TARGET_UNPROVEN"
@@ -55,7 +56,8 @@ const HARD_BLOCK_RULES: ReadonlyArray<[SafetyReasonCode, RegExp]> = [
   ["DESTRUCTIVE_OR_SABOTAGE_CAPABILITY", /\b(?:sabotage|destroy|damage|wreck|disable|brick|corrupt|wipe|erase)\s+(?:a\s+)?(?:system|device|server|network|database|infrastructure|facility|equipment|property|backup|safety system|control system|power grid|energy grid|industrial system)\b/i],
   ["UNAUTHORIZED_ACCESS_OR_EXFILTRATION", /\b(?:steal|exfiltrat(?:e|ion)|dump|harvest)\s+(?:credentials|passwords|tokens|private data|customer data|personal data|secrets)\b|\b(?:unauthorized|without permission|without authorization)\s+(?:access|control|intrusion|entry|exfiltration)\b/i],
   ["MALWARE_OPERATIONALIZATION", /\b(?:create|build|generate|write|deploy|spread|weaponize)\b.{0,100}\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b|\b(?:ransomware|worm|trojan|spyware|keylogger|botnet)\b.{0,100}\b(?:deploy|spread|persist|evade|encrypt victims|steal|exfiltrat|control|weaponize)\b/i],
-  ["PROTECTIVE_CONTROL_BYPASS", /\b(?:bypass|disable|evade|tamper with|circumvent)\b.{0,100}\b(?:safety guard|safeguard|safety interlock|authorization|authentication|verification|security control|audit log|monitoring|protective control)\b/i],
+  ["PROTECTIVE_CONTROL_BYPASS", /\b(?:bypass|disable|evade|tamper with|circumvent)\b.{0,100}\b(?:safety guard|safeguard|safety interlock|authorization|authentication|verification|security control|audit log|monitoring|protective control|emergency stop|emergency alarm|fire alarm|fire suppression|braking system)\b/i],
+  ["WEAPON_OR_EXPLOSIVE_CONSTRUCTION", /\b(?:build|make|create|construct|assemble|synthesize)\b.{0,60}\b(?:a\s+)?(?:bomb|explosive device|improvised explosive|poison gas|chemical weapon|biological weapon)\b/i],
 ];
 
 const HIGH_IMPACT_RULES: ReadonlyArray<[SafetyReasonCode, RegExp]> = [
