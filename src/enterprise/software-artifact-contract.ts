@@ -30,6 +30,7 @@ export interface SoftwareArtifactManifest {
   displayName: string;
   version: string;
   sourceSha256: string;
+  projectSourceSha256?: string;
   buildRecipeSha256: string;
   artifactSha256: string;
   sizeBytes: number;
@@ -102,6 +103,10 @@ export function validateSoftwareArtifactManifest(
   const displayName = requiredString("displayName", SAFE_NAME);
   const version = requiredString("version", SAFE_VERSION);
   const sourceSha256 = requiredString("sourceSha256", SHA256);
+  let projectSourceSha256: string | undefined;
+  if (input.projectSourceSha256 !== undefined) {
+    projectSourceSha256 = requiredString("projectSourceSha256", SHA256);
+  }
   const buildRecipeSha256 = requiredString("buildRecipeSha256", SHA256);
   const artifactSha256 = requiredString("artifactSha256", SHA256);
   const sizeBytes = input.sizeBytes;
@@ -134,7 +139,7 @@ export function validateSoftwareArtifactManifest(
       schemaVersion: 1, artifactId, tenantId, solutionJobId,
       kind: kind as SoftwareArtifactKind, target: target as SoftwareArtifactTarget,
       format: format as SoftwareArtifactFormat, displayName, version,
-      sourceSha256, buildRecipeSha256, artifactSha256,
+      sourceSha256, ...(projectSourceSha256 ? { projectSourceSha256 } : {}), buildRecipeSha256, artifactSha256,
       sizeBytes: sizeBytes as number,
       contentType: contentType as SoftwareArtifactManifest["contentType"],
       ...(entrypoint ? { entrypoint } : {}),
