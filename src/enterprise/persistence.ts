@@ -1,11 +1,19 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { withTenantContext } from "./tenant-context.js";
 
+export interface EnterpriseProblemAttachmentInput {
+  fileName: string;
+  contentType: "application/pdf" | "image/png" | "image/jpeg" | "text/plain" | "application/json";
+  contentBase64: string;
+  sizeBytes: number;
+  sha256: string;
+}
 export interface EnterpriseProblemInput {
   title: string;
   description: string;
   industry: string;
   constraints: string[];
+  attachments: EnterpriseProblemAttachmentInput[];
 }
 
 export type EnterpriseProblemStatus = "RECEIVED" | "QUEUED" | "IN_REVIEW" | "BLOCKED" | "CLOSED";
@@ -26,6 +34,7 @@ export interface EnterpriseProblemRecord {
   solution_job_id?: string | null;
   solution_job_status?: string | null;
   customer_trial_available?: boolean;
+  attachments_count?: number;
 }
 
 export class EnterprisePersistenceUnavailable extends Error {
@@ -59,6 +68,7 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
   const description = typeof value.description === "string" ? value.description.trim() : "";
   const industry = typeof value.industry === "string" ? value.industry.trim() : "";
   const constraints = value.constraints === undefined ? [] : value.constraints;
+  const rawAttachments = value.attachments === undefined ? [] : value.attachments;
 
   if (title.length < 1 || title.length > 160) throw new TypeError("Title must be 1–160 characters.");
   if (description.length < 20 || description.length > 20_000) throw new TypeError("Description must be 20–20,000 characters.");
@@ -67,7 +77,34 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
       constraints.some(item => typeof item !== "string" || item.trim().length < 1 || item.trim().length > 300)) {
     throw new TypeError("Constraints must be an array of at most 40 strings, each 1–300 characters.");
   }
-  return { title, description, industry, constraints: constraints.map(item => item.trim()) };
+  if (!Array.isArray(rawAttachments) || rawAttachments.length > 3) throw new TypeError("Attach at most 3 files.");
+  let totalBytes = 0;
+  const attachments = rawAttachments.map((item): EnterpriseProblemAttachmentInput => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new TypeError("Attachment metadata is invalid.");
+    const file = item as Record<string, unknown>;
+    const fileName = typeof file.fileName === "string" ? file.fileName.trim().replace(/[\\/\\\\\\u0000-\\u001f]/g, "_").slice(0, 180) : "";
+    const contentBase64 = typeof file.contentBase64 === "string" ? file.contentBase64 : "";
+    if (!fileName || contentBase64.length > 700_000 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) {
+      throw new TypeError("Attachment name or encoded content is invalid.");
+    }
+    const bytes = Buffer.from(contentBase64, "base64");
+    if (!bytes.length || bytes.length > 524_288 || bytes.toString("base64") !== contentBase64) throw new TypeError("Each attachment must be 1 byte to 512 KiB.");
+    totalBytes += bytes.length;
+    if (totalBytes > 614_400) throw new TypeError("Combined attachments must not exceed 600 KiB.");
+    let detected: EnterpriseProblemAttachmentInput["contentType"] | null = null;
+    if (bytes.subarray(0, 5).toString("ascii") === "%PDF-") detected = "application/pdf";
+    else if (bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) detected = "image/png";
+    else if (bytes.subarray(0, 3).equals(Buffer.from([255,216,255]))) detected = "image/jpeg";
+    else if (!bytes.includes(0)) {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      try { JSON.parse(text); detected = "application/json"; } catch { detected = "text/plain"; }
+    }
+    if (!detected || (typeof file.contentType === "string" && file.contentType.length > 0 && file.contentType !== detected)) throw new TypeError("Attachment content does not match an allowed file type.");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    if (file.sha256 !== undefined && file.sha256 !== sha256) throw new TypeError("Attachment SHA-256 digest mismatch.");
+    return { fileName, contentType: detected, contentBase64, sizeBytes: bytes.length, sha256 };
+  });
+  return { title, description, industry, constraints: constraints.map(item => item.trim()), attachments };
 }
 
 /**
@@ -84,16 +121,35 @@ export async function createEnterpriseProblem(
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    ),
+    inserted_problem AS (
+      INSERT INTO solvex_enterprise.problem_submissions
+        (id, tenant_id, submitted_by, title, description, industry, constraints, status)
+      SELECT ${id}::uuid, tenant_context.tenant_id, ${principal.userId},
+        ${input.title}, ${input.description}, ${input.industry},
+        ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
+      FROM tenant_context
+      RETURNING id, tenant_id, title, description, industry, constraints, status, created_at
+    ),
+    inserted_attachments AS (
+      INSERT INTO solvex_enterprise.problem_attachments
+        (id, tenant_id, problem_id, uploaded_by, file_name, content_type, size_bytes, sha256, content)
+      SELECT gen_random_uuid(), p.tenant_id, p.id, ${principal.userId},
+        item.file_name, item.content_type, item.size_bytes, item.sha256, decode(item.content_base64, 'base64')
+      FROM inserted_problem p
+      CROSS JOIN jsonb_to_recordset(${JSON.stringify(input.attachments.map(file => ({
+        file_name: file.fileName, content_type: file.contentType, size_bytes: file.sizeBytes,
+        sha256: file.sha256, content_base64: file.contentBase64,
+      })))}::jsonb)
+        AS item(file_name text, content_type text, size_bytes integer, sha256 text, content_base64 text)
+      RETURNING id
     )
-    INSERT INTO solvex_enterprise.problem_submissions
-      (id, tenant_id, submitted_by, title, description, industry, constraints, status)
-    SELECT ${id}::uuid, tenant_context.tenant_id, ${principal.userId},
-      ${input.title}, ${input.description}, ${input.industry},
-      ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
-    FROM tenant_context
-    RETURNING id, title, description, industry, constraints, status, created_at
+    SELECT p.*, (SELECT count(*)::integer FROM inserted_attachments) AS attachments_count
+    FROM inserted_problem p
   `);
-  if (rows.length !== 1) throw new EnterprisePersistenceUnavailable("Problem submission was not durably acknowledged.");
+  if (rows.length !== 1 || Number((rows[0] as Record<string, unknown>).attachments_count ?? 0) !== input.attachments.length) {
+    throw new EnterprisePersistenceUnavailable("Problem and attachment persistence were not fully acknowledged.");
+  }
   const row = rows[0] as Record<string, unknown>;
   return {
     id: String(row.id),
@@ -103,6 +159,7 @@ export async function createEnterpriseProblem(
     constraints: Array.isArray(row.constraints) ? row.constraints as string[] : [],
     status: parseEnterpriseProblemStatus(row.status),
     created_at: new Date(String(row.created_at)).toISOString(),
+    attachments_count: Number(row.attachments_count ?? 0),
   };
 }
 
@@ -118,7 +175,9 @@ export async function listEnterpriseProblems(
     )
     SELECT p.id, p.title, p.description, p.industry, p.constraints, p.status, p.created_at,
            p.submitted_by::text = ${principal.userId ?? ''} AS customer_trial_available,
-           j.id AS solution_job_id, j.status AS solution_job_status
+           j.id AS solution_job_id, j.status AS solution_job_status,
+           (SELECT count(*)::integer FROM solvex_enterprise.problem_attachments a
+             WHERE a.tenant_id = p.tenant_id AND a.problem_id = p.id) AS attachments_count
       FROM solvex_enterprise.problem_submissions p
       CROSS JOIN tenant_context
       LEFT JOIN solvex_enterprise.solution_jobs j
@@ -138,6 +197,7 @@ export async function listEnterpriseProblems(
     solution_job_id: row.solution_job_id ? String(row.solution_job_id) : null,
     solution_job_status: row.solution_job_status ? String(row.solution_job_status) : null,
     customer_trial_available: row.customer_trial_available === true,
+    attachments_count: Number(row.attachments_count ?? 0),
   }));
 }
 
@@ -148,10 +208,11 @@ export async function probeEnterpriseDatabase(): Promise<{ ready: boolean; reaso
     const rows = await sql`
       SELECT 1 AS ok,
              to_regclass('solvex_enterprise.problem_submissions') AS intake,
-             to_regclass('solvex_enterprise.solution_jobs') AS jobs
+             to_regclass('solvex_enterprise.solution_jobs') AS jobs,
+             to_regclass('solvex_enterprise.problem_attachments') AS attachments
     `;
-    const row = rows[0] as { ok?: number; intake?: string | null; jobs?: string | null } | undefined;
-    if (Number(row?.ok) === 1 && row?.intake && row?.jobs) return { ready: true, reason: "ready" };
+    const row = rows[0] as { ok?: number; intake?: string | null; jobs?: string | null; attachments?: string | null } | undefined;
+    if (Number(row?.ok) === 1 && row?.intake && row?.jobs && row?.attachments) return { ready: true, reason: "ready" };
     return { ready: false, reason: "schema_missing" };
   } catch {
     return { ready: false, reason: "probe_failed" };

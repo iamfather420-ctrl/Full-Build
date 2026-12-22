@@ -594,10 +594,17 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
     )
     SELECT j.id AS job_id, j.status AS job_status, j.worker_id, j.source_sha256,
            p.id AS problem_id, p.title, p.description, p.industry, p.constraints,
-           COALESCE(jsonb_agg(jsonb_build_object(
+           COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
              'stage_number', s.stage_number,
              'status', s.status
-           ) ORDER BY s.stage_number) FILTER (WHERE s.id IS NOT NULL), '[]'::jsonb) AS stages
+           )) FILTER (WHERE s.id IS NOT NULL), '[]'::jsonb) AS stages,
+           COALESCE((SELECT jsonb_agg(jsonb_build_object(
+             'id', a.id, 'file_name', a.file_name, 'content_type', a.content_type,
+             'size_bytes', a.size_bytes, 'sha256', a.sha256,
+             'content_base64', encode(a.content, 'base64')
+           ) ORDER BY a.created_at)
+           FROM solvex_enterprise.problem_attachments a
+           WHERE a.tenant_id = p.tenant_id AND a.problem_id = p.id), '[]'::jsonb) AS attachments
       FROM solvex_enterprise.solution_jobs j
       JOIN solvex_enterprise.problem_submissions p
         ON p.tenant_id = j.tenant_id AND p.id = j.problem_id

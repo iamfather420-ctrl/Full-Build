@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { enterpriseWorkerConfigured, normalizeKineticCategory, probeEnterpriseWorkerDatabases, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
+import { enterpriseWorkerConfigured, normalizeKineticCategory, probeEnterpriseWorkerDatabases, readIntakeAttachments, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
 import type { EnterpriseAnalysisStage } from "./pipeline";
 
 function stage(stageNumber: number, status: EnterpriseAnalysisStage["status"]): EnterpriseAnalysisStage {
@@ -130,4 +131,25 @@ test("enterprise isolation probe refuses to run without the disposable confirmat
   });
   assert.equal(result.status, 2);
   assert.match(result.stderr, /DISPOSABLE_ENTERPRISE_ONLY/);
+});
+
+
+test("worker verifies intake attachment digest and includes bounded text content", () => {
+  const bytes = Buffer.from("device diagnostic: display resets", "utf8");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const result = readIntakeAttachments([{
+    id: "attachment-1",
+    file_name: "diagnostic.txt",
+    content_type: "text/plain",
+    size_bytes: bytes.length,
+    sha256,
+    content_base64: bytes.toString("base64"),
+  }]);
+  assert.equal(result.manifest.length, 1);
+  assert.equal(result.manifest[0].integrity, "VERIFIED");
+  assert.match(result.extractedText, /device diagnostic/);
+  assert.throws(() => readIntakeAttachments([{
+    id: "attachment-1", file_name: "diagnostic.txt", content_type: "text/plain",
+    size_bytes: bytes.length, sha256: "0".repeat(64), content_base64: bytes.toString("base64"),
+  }]), /SHA-256 verification/);
 });
