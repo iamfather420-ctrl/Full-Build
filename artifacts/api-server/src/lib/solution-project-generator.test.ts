@@ -5,7 +5,7 @@ import { buildCandidateSolutionSoftwareProject } from "./solution-project-genera
 
 const input={title:"Invoice reconciliation",description:"Review invoice mismatches.",category:"finance",
  problemId:"PRB-0123456789abcdef01234567",jobId:"JOB-0123456789abcdef01234567",
- solution:{kind:"UNIVERSAL_CANDIDATE"},unknowns:["duplicate source"],constraints:["Do not alter ERP"],
+ solution:{kind:"UNIVERSAL_CANDIDATE",architecture:["Tenant-scoped ledger"],implementationSequence:["Capture baseline","Run reversible pilot"]},unknowns:["duplicate source"],constraints:["Do not alter ERP"],
  desiredOutcomes:["Reduce unresolved mismatches"],verificationCriteria:["Compare invoice totals","Record rollback"],
  risks:["Incorrect classification"]};
 
@@ -15,7 +15,7 @@ test("generates a problem-bound browser review workspace with functional capture
  assert.deepEqual(p.files.map(f=>f.path),["index.html","app.js","README.md"]);
  for(const f of p.files)assert.equal(Buffer.from(f.contentBase64,"base64").toString("base64"),f.contentBase64);
  const app=Buffer.from(p.files[1].contentBase64,"base64").toString("utf8");
- assert.match(app,/Compare invoice totals/);assert.match(app,/SELF_REPORTED_PASS/);assert.match(app,/createObjectURL/);assert.doesNotMatch(app,/fetch\s*\(/);
+ assert.match(app,/Compare invoice totals/);assert.match(app,/Tenant-scoped ledger/);assert.match(app,/Run reversible pilot/);assert.match(app,/SELF_REPORTED_PASS/);assert.match(app,/createObjectURL/);assert.doesNotMatch(app,/fetch\s*\(/);
 });
 test("escapes embedded content and rejects invalid job identifiers",()=>{
  const p=buildCandidateSolutionSoftwareProject({...input,title:"</script><script>alert(1)</script>"});
