@@ -42,7 +42,32 @@ jobs:
               echo "| #$number | unresolved after safe rebase; branch unchanged |" >> "$summary"
               return
             fi
-            while IFS= read -r workflow_file; do git checkout origin/main -- "$workflow_file"; done < <(git diff --name-only origin/main -- .github/workflows)\n            python3 - <<'PY'\nfrom pathlib import Path\np = Path('src/enterprise/pipeline.test.ts')\nif p.exists():\n    s = p.read_text()\n    s = s.replace('assert.equal(stage14.status, "PASSED", JSON.stringify({ stage6: result.stages[5], stage14 }));', 'assert.equal(stage14.status, "BLOCKED", JSON.stringify({ stage6: result.stages[5], stage14 }));')\n    p.write_text(s)\nPY\n            if ! git diff --check; then
+            if [ "$number" = "70" ]; then
+              python3 - <<'PY'
+from pathlib import Path
+p = Path("src/brain/DaisyConsensusRuntime.ts")
+s = p.read_text()
+fn = """function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}"""
+if s.count(fn) != 2:
+    raise SystemExit("expected exactly two identical deepFreeze implementations")
+p.write_text(s.replace(fn + "\n\n" + fn, fn, 1))
+PY
+              git add src/brain/DaisyConsensusRuntime.ts
+              git commit -m "fix: deduplicate recursive consensus freeze helper"
+            fi
+            if [ "$number" = "240" ] || [ "$number" = "237" ]; then
+              sed -i 's/assert.equal(stage14.status, "PASSED",/assert.equal(stage14.status, "BLOCKED",/g' src/enterprise/pipeline.test.ts
+              git add src/enterprise/pipeline.test.ts
+              git commit -m "test: keep independent-verifier gate fail-closed" || true
+            fi
+            while IFS= read -r workflow_file; do git checkout origin/main -- "$workflow_file"; done < <(git diff --name-only origin/main -- .github/workflows)
+            if ! git diff --check; then
               git reset --hard origin/main >/dev/null
               echo "| #$number | whitespace validation failed; branch unchanged |" >> "$summary"
               return
