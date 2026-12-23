@@ -63,6 +63,11 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
           problemId: "PRB-0123456789abcdef01234567",
           jobId: "JOB-0123456789abcdef01234567",
           jitArtifactSha256: artifactSha,
+          enterpriseAssociation: { problemId: enterpriseProblemId, jobId: enterpriseJobId },
+          supportingDocumentReceipt: [{ id: document.id, problemId: document.problemId, filename: document.filename,
+            mimeType: document.mimeType, sizeBytes: document.sizeBytes, sha256: document.sha256,
+            extractedSha256: document.extractedSha256, extractionStatus: "EXTRACTED",
+            includedInSolutionJob: true, independentlyVerified: false, signals: ["FINANCIAL_REFERENCE_PRESENT"] }],
         },
         solution,
         softwareProject,
@@ -141,6 +146,12 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
       description: "Map supplier dependencies.",
       category: "business",
       tenantId: "tenant:verified-business",
+      industry: "software",
+      constraints: ["No production changes"],
+      expected_outcome: "Restore traceability",
+      enterpriseProblemId,
+      enterpriseJobId,
+      documents: [document],
     });
     assert.deepEqual(result.solution, solution);
     assert.deepEqual(result.softwareProject, softwareProject);
