@@ -71,10 +71,10 @@ jobs:
           from pathlib import Path
           p = Path("src/inference/LocalInferenceRuntime.ts")
           s = p.read_text()
-          old = "  return lines\n"
+          old = "  return lines" + chr(10)
           if old not in s:
               raise SystemExit("completion return point was not found")
-          s = s.replace(old, "  const completion = lines\n", 1)
+          s = s.replace(old, "  const completion = lines" + chr(10), 1)
           lines = s.splitlines()
           for index, line in enumerate(lines):
               if "no-display-prompt" in line and "test(completion)" in line:
@@ -82,7 +82,7 @@ jobs:
                   break
           else:
               raise SystemExit("CLI option-list filter was not found")
-          p.write_text("\n".join(lines) + "\n")
+          p.write_text(chr(10).join(lines) + chr(10))
           PY
               git add src/inference/LocalInferenceRuntime.ts
               git commit -m "fix(daisy): reject CLI option listings before returning completions"
