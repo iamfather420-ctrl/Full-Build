@@ -34,10 +34,10 @@ jobs:
           p = Path("src/nodes/DaisySubsystemExecutors.ts")
           s = p.read_text()
           old = """function isExternalProviderUnavailable(reason: string | undefined): boolean {
-            if (!reason) return false;
-            return /independent oracle provider is required|external probes are disabled|"""
+  if (!reason) return false;
+  return /independent oracle provider is required|external probes are disabled|"""
           new = """function isFirstPartyOracleUnavailable(reason: string | undefined): boolean {
-            return typeof reason === 'string' and /FIRST_PARTY_ORACLE_UNAVAILABLE|independent oracle provider is required/i.test(reason);
+            return typeof reason === 'string' && /FIRST_PARTY_ORACLE_UNAVAILABLE|independent oracle provider is required/i.test(reason);
           }
 
           function isExternalProviderUnavailable(reason: string | undefined): boolean {
@@ -52,8 +52,8 @@ jobs:
           s = s.replace(old, new, 1)
           old = "const oracleProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;"
           new = """const firstPartyOracleBlocked = stage14?.status === 'BLOCKED' && isFirstPartyOracleUnavailable(stage14.reason) && sourceBoundOraclePending;
-                  const externalProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;
-                  const oracleProviderBlocked = firstPartyOracleBlocked || externalProviderBlocked;"""
+        const externalProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;
+        const oracleProviderBlocked = firstPartyOracleBlocked || externalProviderBlocked;"""
           if old not in s:
               raise SystemExit("DN-11 provider classification point missing")
           s = s.replace(old, new, 1)
@@ -80,7 +80,7 @@ jobs:
           p.write_text(s)
           PY
           git add src/nodes/DaisySubsystemExecutors.ts src/nodes/all54Execution.test.ts
-          git commit -m "security: preserve first-party oracle requirement after rebase" || true
+          if ! git diff --cached --quiet; then git commit -m "security: preserve first-party oracle requirement after rebase"; fi
       - name: Install and verify
         run: |
           set -euo pipefail
