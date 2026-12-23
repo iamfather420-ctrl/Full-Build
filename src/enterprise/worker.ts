@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { extractEnterpriseProblemDocument } from "./document-extraction.js";
 import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-result.js";
 import { persistEnterpriseSoftwareArtifactCandidate } from "./software-artifact-persistence.js";
 import { buildSoftwareArtifactCandidate } from "./software-artifact-builder.js";
@@ -301,15 +302,15 @@ function asConstraints(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-export function readIntakeAttachments(value: unknown): {
-  manifest: Array<{ id: string; file_name: string; content_type: string; size_bytes: number; sha256: string; integrity: "VERIFIED" }>;
+export async function readIntakeAttachments(value: unknown): Promise<{
+  manifest: Array<{ id: string; file_name: string; content_type: string; size_bytes: number; sha256: string; integrity: "VERIFIED"; extraction: "NATIVE_TEXT" | "NOT_PERFORMED"; extraction_reason?: string }>;
   extractedText: string;
-} {
+}> {
   if (value === undefined || value === null) value = [];
   if (!Array.isArray(value) || value.length > 3) {
     throw new EnterpriseSolutionJobUnavailable("Tenant-bound intake attachment manifest is invalid.");
   }
-  const manifest: Array<{ id: string; file_name: string; content_type: string; size_bytes: number; sha256: string; integrity: "VERIFIED" }> = [];
+  const manifest: Array<{ id: string; file_name: string; content_type: string; size_bytes: number; sha256: string; integrity: "VERIFIED"; extraction: "NATIVE_TEXT" | "NOT_PERFORMED"; extraction_reason?: string }> = [];
   const textParts: string[] = [];
   let textBytes = 0;
   for (const raw of value) {
@@ -331,14 +332,31 @@ export function readIntakeAttachments(value: unknown): {
     if (bytes.length !== size_bytes || digest !== expected) {
       throw new EnterpriseSolutionJobUnavailable("Intake attachment readback failed size or SHA-256 verification.");
     }
-    manifest.push({ id, file_name, content_type, size_bytes, sha256: expected, integrity: "VERIFIED" });
+    let extraction: "NATIVE_TEXT" | "NOT_PERFORMED" = "NOT_PERFORMED";
+    let extraction_reason: string | undefined;
     if (content_type === "text/plain" || content_type === "application/json") {
+      extraction = "NATIVE_TEXT";
       const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       const remaining = Math.max(0, 12_000 - textBytes);
       const excerpt = text.slice(0, remaining);
       textBytes += Buffer.byteLength(excerpt, "utf8");
       if (excerpt) textParts.push("FILE: " + file_name + "\n" + excerpt);
+    } else if (content_type === "application/pdf") {
+      try {
+        const result = await extractEnterpriseProblemDocument({ filename: file_name, mimeType: content_type, bytes });
+        const remaining = Math.max(0, 12_000 - textBytes);
+        const excerpt = result.text.slice(0, remaining);
+        textBytes += Buffer.byteLength(excerpt, "utf8");
+        if (excerpt) textParts.push("FILE: " + file_name + "\n" + excerpt);
+        extraction = "NATIVE_TEXT";
+        if (result.warnings.length) extraction_reason = result.warnings.join("; ").slice(0, 300);
+      } catch (error) {
+        extraction_reason = error instanceof Error ? error.message.slice(0, 300) : "PDF_TEXT_EXTRACTION_FAILED";
+      }
+    } else if (content_type === "image/png" || content_type === "image/jpeg") {
+      extraction_reason = "LOCAL_OCR_ENGINE_REQUIRED";
     }
+    manifest.push({ id, file_name, content_type, size_bytes, sha256: expected, integrity: "VERIFIED", extraction, ...(extraction_reason ? { extraction_reason } : {}) });
   }
   return { manifest, extractedText: textParts.join("\n\n") };
 }
@@ -355,7 +373,7 @@ export async function dispatchEnterpriseSolutionJob(
   if (!work || String(work.job_id) !== dispatch.claims.job_id) {
     throw new EnterpriseSolutionJobConflict("Solution job is not visible for the signed tenant and job.");
   }
-  const attachmentReadback = readIntakeAttachments(work.attachments);
+  const attachmentReadback = await readIntakeAttachments(work.attachments);
   if (options.alreadyStarted) {
     if (work.job_status !== "RUNNING" ||
         work.worker_id !== dispatch.claims.worker_id ||
@@ -442,8 +460,9 @@ export async function dispatchEnterpriseSolutionJob(
         kinetic_execution: "CANDIDATE_ATTACHED",
         intake_attachments: attachmentReadback.manifest,
         intake_attachment_text_included: attachmentReadback.extractedText.length > 0,
-        intake_attachment_binary_processing: attachmentReadback.manifest.some(file => ["application/pdf","image/png","image/jpeg"].includes(file.content_type))
-          ? "BYTES_READ_AND_HASH_VERIFIED_TEXT_EXTRACTION_NOT_PERFORMED" : "NOT_APPLICABLE",
+        intake_attachment_binary_processing: attachmentReadback.manifest
+          .filter(file => ["application/pdf","image/png","image/jpeg"].includes(file.content_type))
+          .map(({ id, content_type, extraction, extraction_reason }) => ({ id, content_type, extraction, ...(extraction_reason ? { extraction_reason } : {}) })),
         kinetic_engine_status: kinetic.engineStatus,
         kinetic_solution_sha256: kinetic.solutionSha256,
         kinetic_solution: kinetic.solution,

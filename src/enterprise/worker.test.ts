@@ -138,10 +138,10 @@ test("enterprise isolation probe refuses to run without the disposable confirmat
 });
 
 
-test("worker verifies intake attachment digest and includes bounded text content", () => {
+test("worker verifies intake attachment digest and includes bounded text content", async () => {
   const bytes = Buffer.from("device diagnostic: display resets", "utf8");
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const result = readIntakeAttachments([{
+  const result = await readIntakeAttachments([{
     id: "attachment-1",
     file_name: "diagnostic.txt",
     content_type: "text/plain",
@@ -152,8 +152,34 @@ test("worker verifies intake attachment digest and includes bounded text content
   assert.equal(result.manifest.length, 1);
   assert.equal(result.manifest[0].integrity, "VERIFIED");
   assert.match(result.extractedText, /device diagnostic/);
-  assert.throws(() => readIntakeAttachments([{
+  await assert.rejects(readIntakeAttachments([{
     id: "attachment-1", file_name: "diagnostic.txt", content_type: "text/plain",
     size_bytes: bytes.length, sha256: "0".repeat(64), content_base64: bytes.toString("base64"),
   }]), /SHA-256 verification/);
+});
+
+
+test("worker extracts PDF native text after verifying attachment size and SHA-256", async () => {
+  const bytes = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Length 44 >>\nstream\nBT (Offline network adapter requirements) Tj ET\nendstream\nendobj\n%%EOF");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const result = await readIntakeAttachments([{
+    id: "attachment-pdf", file_name: "requirements.pdf", content_type: "application/pdf",
+    size_bytes: bytes.length, sha256, content_base64: bytes.toString("base64"),
+  }]);
+  assert.equal(result.manifest[0].integrity, "VERIFIED");
+  assert.equal(result.manifest[0].extraction, "NATIVE_TEXT");
+  assert.match(result.extractedText, /Offline network adapter requirements/);
+});
+
+test("worker records image OCR as not performed without a local OCR engine", async () => {
+  const bytes = Buffer.from([137,80,78,71,13,10,26,10]);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const result = await readIntakeAttachments([{
+    id: "attachment-image", file_name: "diagram.png", content_type: "image/png",
+    size_bytes: bytes.length, sha256, content_base64: bytes.toString("base64"),
+  }]);
+  assert.equal(result.manifest[0].integrity, "VERIFIED");
+  assert.equal(result.manifest[0].extraction, "NOT_PERFORMED");
+  assert.equal(result.manifest[0].extraction_reason, "LOCAL_OCR_ENGINE_REQUIRED");
+  assert.equal(result.extractedText, "");
 });
