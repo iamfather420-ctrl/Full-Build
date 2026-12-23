@@ -1,1 +1,1 @@
-trigger=explicit-bun-parser-test-2026-12-23
+trigger=full-daisy-ecosystem-validation-2026-12-23
