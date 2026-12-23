@@ -88,6 +88,23 @@ test("artifact upload and download are tenant-prefixed and SHA-256 checked", asy
   }), /integrity check failed/);
 });
 
+test("problem-object reads reject cross-tenant, cross-problem, and traversal keys before network access", async () => {
+  configure();
+  let fetchCount = 0;
+  globalThis.fetch = (async () => { fetchCount += 1; return new Response(null, { status: 404 }); }) as typeof fetch;
+  const store = createS3EnterpriseArtifactStore();
+  const tenantId = "tenant-a";
+  const problemId = "123e4567-e89b-42d3-a456-426614174000";
+  const attachmentId = "223e4567-e89b-42d3-a456-426614174000";
+  const tenantPrefix = `tenant-${createHash("sha256").update(tenantId).digest("hex").slice(0, 32)}`;
+  const objectKey = `${tenantPrefix}/problems/${problemId}/supporting-documents/${attachmentId}/original`;
+  const input = { tenantId, problemId, attachmentId, kind: "original" as const, objectKey, expectedSha256: "a".repeat(64) };
+  await assert.rejects(() => store.getProblemObject({ ...input, tenantId: "tenant-b" }), /key or digest is invalid/);
+  await assert.rejects(() => store.getProblemObject({ ...input, problemId: "323e4567-e89b-42d3-a456-426614174000" }), /key or digest is invalid/);
+  await assert.rejects(() => store.getProblemObject({ ...input, objectKey: `${objectKey}/../other` }), /key or digest is invalid/);
+  assert.equal(fetchCount, 0);
+});
+
 
 async function verifiedDispatchForArtifact(source: Buffer) {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
