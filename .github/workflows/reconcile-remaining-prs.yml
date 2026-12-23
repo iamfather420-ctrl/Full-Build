@@ -77,6 +77,12 @@ jobs:
               echo "| #$number | targeted tests failed; branch unchanged |" >> "$summary"
               return
             fi
+            git reset --soft origin/main
+            git checkout origin/main -- .github/workflows
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: reconcile PR #$number onto current main"
+            fi
             if git push --force-with-lease origin "HEAD:refs/heads/$branch"; then
               echo "| #$number | rebased and targeted tests passed; branch updated |" >> "$summary"
             else
