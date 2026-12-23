@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.problem_supporting_documents (
 );
 CREATE INDEX IF NOT EXISTS problem_supporting_documents_problem_idx
   ON solvex_enterprise.problem_supporting_documents (tenant_id, problem_id, created_at);
+REVOKE ALL ON solvex_enterprise.problem_supporting_documents FROM PUBLIC;
 ALTER TABLE solvex_enterprise.problem_supporting_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE solvex_enterprise.problem_supporting_documents FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS problem_supporting_documents_tenant_isolation ON solvex_enterprise.problem_supporting_documents;
@@ -32,7 +33,7 @@ CREATE POLICY problem_supporting_documents_tenant_isolation ON solvex_enterprise
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_runtime') THEN
-    GRANT SELECT, INSERT, UPDATE, DELETE ON solvex_enterprise.problem_supporting_documents TO solvex_enterprise_runtime;
+    GRANT SELECT, INSERT ON solvex_enterprise.problem_supporting_documents TO solvex_enterprise_runtime;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_worker') THEN
     GRANT SELECT ON solvex_enterprise.problem_supporting_documents TO solvex_enterprise_worker;
