@@ -1,1 +1,1 @@
-trigger=post-pr237-integrity-merge-2026-12-23
+trigger=post-pycache-cleanup-2026-12-23
