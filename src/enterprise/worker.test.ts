@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { enterpriseWorkerConfigured, normalizeKineticCategory, probeEnterpriseWorkerDatabases, readIntakeAttachments, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
+import { enterpriseWorkerConfigured, enterpriseWorkerDataReadinessGaps, normalizeKineticCategory, probeEnterpriseWorkerDatabases, readIntakeAttachments, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
 import type { EnterpriseAnalysisStage } from "./pipeline";
 
 function stage(stageNumber: number, status: EnterpriseAnalysisStage["status"]): EnterpriseAnalysisStage {
