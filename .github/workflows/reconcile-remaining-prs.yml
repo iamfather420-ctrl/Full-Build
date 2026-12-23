@@ -71,10 +71,10 @@ jobs:
           from pathlib import Path
           p = Path("src/inference/LocalInferenceRuntime.ts")
           s = p.read_text()
-          old = "  return lines" + chr(10)
-          if old not in s:
-              raise SystemExit("completion return point was not found")
-          s = s.replace(old, "  const completion = lines" + chr(10), 1)
+          if "  return lines" in s:
+              s = s.replace("  return lines", "  const completion = lines", 1)
+          elif "const completion = lines" not in s:
+              raise SystemExit("completion construction point was not found")
           lines = s.splitlines()
           for index, line in enumerate(lines):
               if "no-display-prompt" in line and "test(completion)" in line:
@@ -85,7 +85,7 @@ jobs:
           p.write_text(chr(10).join(lines) + chr(10))
           PY
               git add src/inference/LocalInferenceRuntime.ts
-              git commit -m "fix(daisy): reject CLI option listings before returning completions"
+              git commit -m "fix(daisy): reject CLI option listings before returning completions" || true
             fi
             while IFS= read -r workflow_file; do git checkout origin/main -- "$workflow_file"; done < <(git diff --name-only origin/main -- .github/workflows)
             if ! git diff --check; then
