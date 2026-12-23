@@ -305,7 +305,7 @@ function asConstraints(value: unknown): string[] {
 export async function readIntakeAttachments(value: unknown): Promise<{
   manifest: Array<{ id: string; file_name: string; content_type: string; size_bytes: number; sha256: string; integrity: "VERIFIED"; extraction: "NATIVE_TEXT" | "NOT_PERFORMED"; extraction_reason?: string }>;
   extractedText: string;
-} {
+}> {
   if (value === undefined || value === null) value = [];
   if (!Array.isArray(value) || value.length > 3) {
     throw new EnterpriseSolutionJobUnavailable("Tenant-bound intake attachment manifest is invalid.");
