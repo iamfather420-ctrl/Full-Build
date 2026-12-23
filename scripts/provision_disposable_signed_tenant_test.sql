@@ -71,7 +71,7 @@ REVOKE ALL ON TABLE solvex_private.isolation_test_secrets FROM solvex_ci_isolati
 GRANT EXECUTE ON FUNCTION solvex_private.current_claims() TO solvex_ci_isolation;
 GRANT EXECUTE ON FUNCTION solvex_private.issue_ci_isolation_token(text) TO solvex_ci_isolation;
 GRANT EXECUTE ON FUNCTION solvex_private.current_claims() TO solvex_ci_isolation;
-GRANT SELECT, INSERT ON solvex_enterprise.problem_submissions, solvex_enterprise.problem_reviews, solvex_enterprise.solution_jobs, solvex_enterprise.solution_job_reviews, solvex_enterprise.solution_job_stage_evidence, solvex_enterprise.worker_dispatch_nonces, solvex_enterprise.solution_job_artifacts, solvex_enterprise.solution_job_verifications, solvex_enterprise.verifier_attestation_nonces TO solvex_ci_isolation;
+GRANT SELECT, INSERT ON solvex_enterprise.problem_submissions, solvex_enterprise.problem_reviews, solvex_enterprise.solution_jobs, solvex_enterprise.solution_job_reviews, solvex_enterprise.solution_job_stage_evidence, solvex_enterprise.worker_dispatch_nonces, solvex_enterprise.solution_job_artifacts, solvex_enterprise.solution_job_verifications, solvex_enterprise.verifier_attestation_nonces, solvex_enterprise.solution_job_proposals TO solvex_ci_isolation;
 GRANT UPDATE (tenant_id) ON solvex_enterprise.problem_submissions TO solvex_ci_isolation;
 
 DO $policies$
@@ -80,7 +80,7 @@ BEGIN
   FOREACH table_name IN ARRAY ARRAY[
     'problem_submissions','problem_reviews','solution_jobs','solution_job_reviews',
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
-    'solution_job_verifications','verifier_attestation_nonces'
+    'solution_job_verifications','verifier_attestation_nonces','solution_job_proposals'
   ] LOOP
     EXECUTE format('DROP POLICY IF EXISTS %I ON solvex_enterprise.%I',
       table_name || '_tenant_isolation', table_name);
