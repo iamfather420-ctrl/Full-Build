@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { loadEnterpriseProblemSupportingDocumentsForWorker } from "./problem-document-persistence.js";
 import { extractEnterpriseProblemDocument } from "./document-extraction.js";
 import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-result.js";
 import { persistEnterpriseSoftwareArtifactCandidate } from "./software-artifact-persistence.js";
@@ -403,6 +404,28 @@ export async function dispatchEnterpriseSolutionJob(
   if (!work || String(work.job_id) !== dispatch.claims.job_id) {
     throw new EnterpriseSolutionJobConflict("Solution job is not visible for the signed tenant and job.");
   }
+  const supportingDocuments = work.supporting_documents as Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>;
+  const sourceArtifact = serializeEnterpriseSourceArtifact({
+    title: String(work.title), description: String(work.description), industry: String(work.industry),
+    constraints: asConstraints(work.constraints),
+    expected_outcome: work.expected_outcome == null ? null : String(work.expected_outcome),
+    supporting_documents: supportingDocuments,
+  });
+  const currentSourceSha256 = createHash("sha256").update(sourceArtifact).digest("hex");
+  if (currentSourceSha256 !== dispatch.claims.source_sha256) {
+    throw new EnterpriseSolutionJobConflict("Current problem or supporting-document set differs from the signed worker dispatch.");
+  }
+  let extractedDocumentBytes = 0;
+  for (const document of supportingDocuments) {
+    if (document.extractionStatus === "EXTRACTED") {
+      if (typeof document.extractedText !== "string" || !document.extractedSha256 ||
+          createHash("sha256").update(document.extractedText, "utf8").digest("hex") !== document.extractedSha256) {
+        throw new EnterpriseSolutionJobConflict("Supporting-document extracted-content integrity check failed.");
+      }
+      extractedDocumentBytes += Buffer.byteLength(document.extractedText, "utf8");
+      if (extractedDocumentBytes > 256 * 1024) throw new EnterpriseSolutionJobConflict("Supporting-document aggregate text limit exceeded.");
+    }
+  }
   const attachmentReadback = await readIntakeAttachments(work.attachments);
   if (options.alreadyStarted) {
     if (work.job_status !== "RUNNING" ||
@@ -427,6 +450,16 @@ export async function dispatchEnterpriseSolutionJob(
       description: enrichedDescription,
       category: normalizeKineticCategory(work.industry),
       tenantId: dispatch.claims.tenant_id,
+      enterpriseProblemId: String(work.problem_id),
+      enterpriseJobId: dispatch.claims.job_id,
+      industry: String(work.industry),
+      constraints: asConstraints(work.constraints),
+      expected_outcome: work.expected_outcome == null ? null : String(work.expected_outcome),
+      documents: supportingDocuments.filter(document => document.extractionStatus === "EXTRACTED").map(document => ({
+        id: document.id, problemId: document.problemId, filename: document.filename, mimeType: document.mimeType,
+        sizeBytes: document.sizeBytes, sha256: document.sha256, extractionStatus: document.extractionStatus,
+        extractedSha256: document.extractedSha256, text: document.extractedText!,
+      })),
     });
   } catch (error) {
     const reason = error instanceof KineticEnterpriseBridgeUnavailable
