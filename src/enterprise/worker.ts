@@ -373,7 +373,7 @@ export async function dispatchEnterpriseSolutionJob(
   if (!work || String(work.job_id) !== dispatch.claims.job_id) {
     throw new EnterpriseSolutionJobConflict("Solution job is not visible for the signed tenant and job.");
   }
-  const attachmentReadback = readIntakeAttachments(work.attachments);
+  const attachmentReadback = await readIntakeAttachments(work.attachments);
   if (options.alreadyStarted) {
     if (work.job_status !== "RUNNING" ||
         work.worker_id !== dispatch.claims.worker_id ||
