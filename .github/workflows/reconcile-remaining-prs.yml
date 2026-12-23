@@ -42,26 +42,29 @@ jobs:
               echo "| #$number | unresolved after safe rebase; branch unchanged |" >> "$summary"
               return
             fi
-            if [ "$number" = "70" ]; then
+            if [ "$number" = "237" ]; then
               python3 - <<'PY'
+          import subprocess
           from pathlib import Path
-          p = Path("src/brain/DaisyConsensusRuntime.ts")
-          s = p.read_text()
-          fn = """function deepFreeze<T>(value: T): T {
-            if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-              for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
-              Object.freeze(value);
-            }
-            return value;
-          }"""
-          if s.count(fn) == 2:
-              s = s.replace(fn + "\n\n" + fn, fn, 1)
-          elif s.count(fn) != 1:
-              raise SystemExit("unexpected deepFreeze implementation count")
-          p.write_text(s)
+          branch = "feat/solvex-enterprise-execution-engine-20261202"
+          source = subprocess.check_output(["git", "show", f"origin/{branch}:src/enterprise/independent-verifier.ts"], text=True)
+          start = source.index("const IMAGE_DIGEST")
+          end = source.index("type JsonRecord")
+          block = source[start:end]
+          path = Path("src/enterprise/independent-verifier.ts")
+          current = path.read_text()
+          if "export function verifyEnterpriseEvidenceIntegrity(" not in current:
+              current = current.replace(
+                  'import { createHash } from "node:crypto";\n',
+                  'import { createHash } from "node:crypto";\nimport { validateEnterpriseStageReceipt, type EnterpriseStageReceipt } from "./solution-jobs.js";\n',
+                  1,
+              )
+              position = current.index("function normalize(")
+              current = current[:position] + block + "\n" + current[position:]
+              path.write_text(current)
           PY
-              git add src/brain/DaisyConsensusRuntime.ts
-              git commit -m "fix: deduplicate recursive consensus freeze helper"
+              git add src/enterprise/independent-verifier.ts
+              if ! git diff --cached --quiet; then git commit -m "feat: add independent evidence bundle integrity verifier"; fi
             fi
             while IFS= read -r workflow_file; do git checkout origin/main -- "$workflow_file"; done < <(git diff --name-only origin/main -- .github/workflows)
             if ! git diff --check; then
