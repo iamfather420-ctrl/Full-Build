@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import vm from "node:vm";
 import { ingestWithParadoxEater, ingestUniversalTriggers, type ParadoxEaterHypothesis } from "./paradox-eater";
+import { buildEnvironmentalNoiseSolution } from "./environmental-noise-vibration-solution";
 
 /**
  * Domain-neutral intake for the Infinite Space Solution Engine.
@@ -430,6 +431,7 @@ export interface UniversalSolutionReceipt {
     evidenceReferences: Array<{ label: string; provenance: string; status: "UNVERIFIED_REFERENCE" }>;
     unknowns: string[];
     financialImpact: { stated: string | null; status: "UNVERIFIED_CUSTOMER_STATEMENT" | "NOT_PROVIDED" };
+    domainSpecificDesign: Record<string, unknown> | null;
   };
   jitArtifact: {
     artifactId: string;
@@ -537,7 +539,10 @@ export function solveUniversally(
     throw new Error("UNIVERSAL_ENGINE_BLOCKED: trigger corpus incomplete or requested execution topology invalid");
   }
   const ids = activatedIds(tether);
-  const entities = ["observation", "constraint", "decision", "evidenceReference", "outcomeMeasure"];
+  const noiseSolution = buildEnvironmentalNoiseSolution({ title: submission.title, description: submission.description, category: submission.category ?? "" });
+  const entities = noiseSolution
+    ? ["receptorId", "metric", "observedValue", "unit", "equipmentState", "evidenceClass", "limitStatus"]
+    : ["observation", "constraint", "decision", "evidenceReference", "outcomeMeasure"];
   const sequence = [
     "Restate the submitted problem, constraints, and desired outcomes without treating them as verified facts.",
     "Decompose the problem into observations, constraints, decisions, and missing evidence.",
@@ -557,7 +562,7 @@ export function solveUniversally(
       "Tenant-scoped problem record and evidence references.",
       "Measurement ledger for the verification criteria below.",
       "Change proposal with an explicit rollback.",
-      "No problem-specific adapter is part of this candidate.",
+      noiseSolution ? "Environmental noise and vibration evidence-ledger design; no site measurements or compliance results are asserted." : "No problem-specific adapter is part of this candidate.",
     ],
     resources: ["Accountable owner", "Source evidence the customer can actually produce", "A reversible pilot environment"],
     implementationSequence: sequence,
@@ -582,6 +587,7 @@ export function solveUniversally(
       stated: submission.financialImpact ?? null,
       status: submission.financialImpact ? "UNVERIFIED_CUSTOMER_STATEMENT" as const : "NOT_PROVIDED" as const,
     },
+    domainSpecificDesign: noiseSolution as unknown as Record<string, unknown> | null,
   };
   const jitArtifact = buildJit({
     artifactId: `JIT-${sha256(`jit:${problemDigest}`).slice(0, 24)}`,
@@ -643,7 +649,9 @@ export function solveUniversally(
     novelContradictionDisposition: extracted.length
       ? { count: extracted.length, status: "CANDIDATE_NOT_ADMITTED", registryAdmission: "REFUSED", registryMutation: false, trustedRegistrySize: 120 }
       : { count: 0, status: "NO_NOVEL_CONTRADICTION_FORMALIZED", registryAdmission: "NOT_ATTEMPTED", registryMutation: false, trustedRegistrySize: 120 },
-    domainAdapter: { invoked: false, id: null, solutionKind: null, reason: "UNIVERSAL_PATH_HAS_NO_PROBLEM_SPECIFIC_ADAPTER" },
+    domainAdapter: noiseSolution
+      ? { invoked: true, id: "ENVIRONMENTAL_NOISE_VIBRATION_V1", solutionKind: String(noiseSolution.solutionKind), reason: "Submission matched the noise and vibration operating-design signature. Site telemetry was not supplied." }
+      : { invoked: false, id: null, solutionKind: null, reason: "UNIVERSAL_PATH_HAS_NO_PROBLEM_SPECIFIC_ADAPTER" },
     solution: solutionBody,
     jitArtifact,
     jitArtifactSmokeTest,
