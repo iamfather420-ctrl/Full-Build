@@ -152,7 +152,7 @@ test("worker verifies intake attachment digest and includes bounded text content
   assert.equal(result.manifest.length, 1);
   assert.equal(result.manifest[0].integrity, "VERIFIED");
   assert.match(result.extractedText, /device diagnostic/);
-  assert.throws(() => readIntakeAttachments([{
+  await assert.rejects(readIntakeAttachments([{
     id: "attachment-1", file_name: "diagnostic.txt", content_type: "text/plain",
     size_bytes: bytes.length, sha256: "0".repeat(64), content_base64: bytes.toString("base64"),
   }]), /SHA-256 verification/);
