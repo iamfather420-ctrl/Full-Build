@@ -121,4 +121,4 @@ jobs:
           reconcile 204 fix/enforce-canonical-training-eligibility-20261127 "python3 -m py_compile scripts/daisy_learning_pipeline.py training/daisy-smollm2/train_text.py && python3 training/daisy-smollm2/test_training_gate.py"
           reconcile 70 feat/daisy-consensus-runtime-hardening-20261106 "bun test src/brain/DaisyConsensusRuntime.test.ts src/brain/IndependentUnanimousConsensus.test.ts"
           reconcile 66 feat/mmtai-paradox-blockchain-daisy-chain "bun run scripts/test_mmtai_blockchain_daisy_chain.ts"
-          reconcile 437 daisy-ai-os-runtime-repair-20261216 "cd daisy-ai-os && bun install && bun run test && cd .. && bun test scripts/test_inference_output_parser.ts"
+          reconcile 437 daisy-ai-os-runtime-repair-20261216 "cd daisy-ai-os && bun install && bun run test && cd .. && bun test ./scripts/test_inference_output_parser.ts"
