@@ -351,7 +351,10 @@ export class DaisySubsystemExecutors {
         const integrity = bundle ? ProofEngine.getInstance().verifyBundleIntegrity(bundle) : { verified: false, reasons: ['Pipeline did not persist its source-bound proof bundle.'] };
         const stage14 = res.stage_traces.find(stage => stage.stage === 14);
         const sourceBoundOraclePending = isSourceBoundOraclePending(solution, bundle, integrity.reasons);
-        const oracleProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;
+                const firstPartyOracleBlocked = stage14?.status === 'BLOCKED' && isFirstPartyOracleUnavailable(stage14.reason) && sourceBoundOraclePending;
+        const externalProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;
+        const oracleRequirementPending = firstPartyOracleBlocked || externalProviderBlocked;
+        const oracleProviderBlocked = oracleRequirementPending;
         const passed = res.overall_success && res.completed_stages === 21 &&
           bundle?.verification_status === 'VERIFIED' && integrity.verified;
         if (passed && solution) {
@@ -370,7 +373,8 @@ export class DaisySubsystemExecutors {
           status: passed ? 'SUCCESS' : oracleRequirementPending ? 'PROVIDER_REQUIRED' : 'FAIL_CLOSED',
           duration_ms: performance.now() - start,
           evidence: {
-            external_provider_required: oracleProviderBlocked,
+            first_party_oracle_required: firstPartyOracleBlocked,
+            external_provider_required: externalProviderBlocked,
             source_bound_oracle_candidate_verified: sourceBoundOraclePending,
             provider_blocker: oracleProviderBlocked ? (stage14?.reason ?? 'Independent Stage 14 attestation provider is required.') : null,
             completed_stages: res.completed_stages,
@@ -803,10 +807,11 @@ export class DaisySubsystemExecutors {
           duration_ms: performance.now() - start,
           evidence: {
             independent_oracle_attestation_verified: false,
-            external_provider_required: true,
+            first_party_oracle_required: true,
+            external_provider_required: false,
             verifier_mode: 'FIRST_PARTY_LOCAL_REQUIRED',
             third_party_evaluator_invoked: false,
-            reason: 'The available Stage 14 evaluator uses a third-party OpenAI model and is not approved by the first-party-only policy. A first-party independent verifier and separately governed trust root are required.',
+            reason: 'A first-party independent verifier and separately governed trust root are required. No third-party evaluator is invoked.',
             production_activation_authorized: false
           }
         };
