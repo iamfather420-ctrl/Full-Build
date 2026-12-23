@@ -16,6 +16,7 @@ import { customerWorkspacePage } from "../lib/customer-workspace";
 import { buildCandidateSolutionSoftwareProject } from "../lib/solution-project-generator";
 
 const router = Router();
+const ENTERPRISE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function requireTenantSession(req: Request, res: Response, next: NextFunction): void {
   // KINETIC_TEST_MODE prevents the server from listening; this identity hook
@@ -683,6 +684,42 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     return;
   }
 
+  const expected_outcome = typeof req.body?.expected_outcome === "string" ? req.body.expected_outcome : null;
+  const constraints = Array.isArray(req.body?.constraints) ? req.body.constraints : [];
+  const documents = req.body?.documents === undefined ? [] : req.body.documents;
+  const enterpriseProblemId = typeof req.body?.enterpriseProblemId === "string" ? req.body.enterpriseProblemId : "";
+  const enterpriseJobId = typeof req.body?.enterpriseJobId === "string" ? req.body.enterpriseJobId : "";
+  if (req.body?.expected_outcome !== undefined && req.body.expected_outcome !== null &&
+      (typeof req.body.expected_outcome !== "string" || req.body.expected_outcome.length > 4000)) {
+    res.status(413).json({ error: "expected outcome exceeds supported bounds" }); return;
+  }
+  if (!Array.isArray(constraints) || constraints.length > 16 || constraints.some((x: any) => typeof x !== "string" || x.length > 300)) {
+    res.status(400).json({ error: "constraints must be a bounded string array" }); return;
+  }
+  if (!Array.isArray(documents) || documents.length > 5 ||
+      (documents.length > 0 && (req.path !== "/kinetic/internal/execute" ||
+        req.header("x-solvex-tenant-id") !== req.body?.tenantId ||
+        !ENTERPRISE_UUID.test(enterpriseProblemId) || !ENTERPRISE_UUID.test(enterpriseJobId)))) {
+    res.status(400).json({ error: "supporting documents require an authorized, associated enterprise job" }); return;
+  }
+  const permittedDocumentMimes = new Set(["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/csv", "image/png", "image/jpeg", "image/webp"]);
+  let documentTextBytes = 0;
+  for (const document of documents as Array<Record<string, unknown>>) {
+    const text = document?.text;
+    if (!document || typeof text !== "string" || Buffer.byteLength(text, "utf8") > 256 * 1024 ||
+        document.problemId !== enterpriseProblemId || typeof document.id !== "string" || !ENTERPRISE_UUID.test(document.id) ||
+        typeof document.filename !== "string" || !document.filename || document.filename.length > 180 || /[\\/\u0000-\u001f]/.test(document.filename) ||
+        typeof document.mimeType !== "string" || !permittedDocumentMimes.has(document.mimeType) ||
+        !Number.isInteger(document.sizeBytes) || Number(document.sizeBytes) < 1 || Number(document.sizeBytes) > 5 * 1024 * 1024 ||
+        typeof document.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(document.sha256) ||
+        document.extractionStatus !== "EXTRACTED" || typeof document.extractedSha256 !== "string" ||
+        !/^[a-f0-9]{64}$/.test(document.extractedSha256) ||
+        createHash("sha256").update(text, "utf8").digest("hex") !== document.extractedSha256) {
+      res.status(400).json({ error: "supporting document association, metadata, or extracted-content digest is invalid" }); return;
+    }
+    documentTextBytes += Buffer.byteLength(text, "utf8");
+    if (documentTextBytes > 256 * 1024) { res.status(413).json({ error: "supporting document text exceeds supported bounds" }); return; }
+  }
   const problem = { title, description, category };
   const rawHypotheses = req.body?.hypotheses;
   if (rawHypotheses !== undefined && (!Array.isArray(rawHypotheses) || rawHypotheses.length < 2 || rawHypotheses.length > 8 || rawHypotheses.some((h: any) =>
@@ -736,8 +773,12 @@ const handleKineticExecution = async (req: Request, res: Response) => {
       description,
       category,
       tenantId,
+      enterpriseProblemId: enterpriseProblemId || undefined,
+      enterpriseJobId: enterpriseJobId || undefined,
       objectives: Array.isArray(req.body?.objectives) ? req.body.objectives : undefined,
-      constraints: Array.isArray(req.body?.constraints) ? req.body.constraints : undefined,
+      constraints: constraints.length ? constraints : undefined,
+      expected_outcome,
+      supportingDocuments: documents,
       stakeholders: Array.isArray(req.body?.stakeholders) ? req.body.stakeholders : undefined,
       affectedSystems: Array.isArray(req.body?.affectedSystems) ? req.body.affectedSystems : undefined,
       knownCauses: Array.isArray(req.body?.knownCauses) ? req.body.knownCauses : undefined,
@@ -900,6 +941,8 @@ const handleKineticExecution = async (req: Request, res: Response) => {
       problemId: universalEngine.problemId,
       jobId: universalEngine.jobId,
       tenantId: universalEngine.tenantId,
+      enterpriseAssociation: universalEngine.enterpriseAssociation,
+      supportingDocumentReceipt: universalEngine.supportingDocumentReceipt,
       classification: universalEngine.classification,
       domainAdapter: universalEngine.domainAdapter,
       paradoxesActivated: universalEngine.paradoxEater.activatedParadoxIds,
@@ -925,5 +968,3 @@ router.post(["/kinetic/solve", "/kinetic/execute"], requireTenantSessionForPubli
 router.post("/kinetic/internal/execute", requireExecutionTokenTenant, handleKineticExecution);
 
 export default router;
-
-
