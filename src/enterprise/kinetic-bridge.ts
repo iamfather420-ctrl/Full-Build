@@ -13,6 +13,7 @@ export interface KineticEnterpriseCandidate {
   jitArtifactSourceBytes: number;
   jitArtifactSourceSha256: string;
   jitArtifactSource: string;
+  supportingDocumentsIncluded: Array<{ id: string; problemId: string; filename: string; mimeType: string; sizeBytes: number; sha256: string; extractedSha256: string }>;
   softwareProject?: unknown;
   jitArtifactExecution: {
     state: "EXECUTED";
@@ -388,6 +389,7 @@ export async function runKineticEnterpriseCandidate(input: {
     jitArtifactSourceBytes: sourceBytes,
     jitArtifactSourceSha256: sourceSha256,
     jitArtifactSource: source,
+    supportingDocumentsIncluded,
     ...(result.softwareProject !== undefined ? { softwareProject: result.softwareProject } : {}),
     jitArtifactExecution,
   };
