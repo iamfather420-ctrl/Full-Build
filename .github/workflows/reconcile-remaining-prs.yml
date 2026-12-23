@@ -1,0 +1,67 @@
+name: Reconcile remaining SOLVEX PR branches
+
+on:
+  push:
+    branches:
+      - automation/reconcile-pr241
+
+permissions:
+  contents: write
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install repository dependencies
+        run: bun install --frozen-lockfile
+      - name: Rebase, validate, and update safe PR branches
+        shell: bash
+        run: |
+          set -uo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          summary="$GITHUB_STEP_SUMMARY"
+          printf "| PR | Result |\n|---:|---|\n" >> "$summary"
+          reconcile() {
+            number="$1"
+            branch="$2"
+            command="$3"
+            git fetch origin "$branch" || { echo "| #$number | fetch failed |" >> "$summary"; return; }
+            git checkout -B "$branch" "origin/$branch" >/dev/null 2>&1 || { echo "| #$number | checkout failed |" >> "$summary"; return; }
+            if ! git rebase --strategy-option=ours origin/main; then
+              git rebase --abort >/dev/null 2>&1 || true
+              git reset --hard origin/main >/dev/null
+              echo "| #$number | unresolved after safe rebase; branch unchanged |" >> "$summary"
+              return
+            fi
+            if ! git diff --check; then
+              git reset --hard origin/main >/dev/null
+              echo "| #$number | whitespace validation failed; branch unchanged |" >> "$summary"
+              return
+            fi
+            if ! eval "$command"; then
+              git reset --hard origin/main >/dev/null
+              echo "| #$number | targeted tests failed; branch unchanged |" >> "$summary"
+              return
+            fi
+            if git push --force-with-lease origin "HEAD:refs/heads/$branch"; then
+              echo "| #$number | rebased and targeted tests passed; branch updated |" >> "$summary"
+            else
+              git reset --hard origin/main >/dev/null
+              echo "| #$number | push rejected; branch unchanged |" >> "$summary"
+            fi
+          }
+          reconcile 240 feat/enterprise-tether-bubble-proposal-20261202 "bun test src/enterprise/tether-bubble-proposal.test.ts src/enterprise/pipeline.test.ts"
+          reconcile 237 feat/solvex-enterprise-execution-engine-20261202 "bun test src/enterprise/independent-verifier.test.ts src/enterprise/verifier-execution.test.ts src/enterprise/worker-executor.test.ts src/enterprise/pipeline.test.ts src/nodes/all54Execution.test.ts"
+          reconcile 204 fix/enforce-canonical-training-eligibility-20261127 "python3 -m py_compile scripts/daisy_learning_pipeline.py scripts/prepare_loc_language_model_corpus.mjs training/daisy-smollm2/train_text.py && python3 training/daisy-smollm2/test_training_gate.py"
+          reconcile 70 feat/daisy-consensus-runtime-hardening-20261106 "bun test src/brain/DaisyConsensusRuntime.test.ts src/brain/IndependentUnanimousConsensus.test.ts"
+          reconcile 66 feat/mmtai-paradox-blockchain-daisy-chain "bun run test:mmtai-blockchain"
+          reconcile 437 daisy-ai-os-runtime-repair-20261216 "cd daisy-ai-os && bun install && bun run test"
