@@ -47,7 +47,7 @@ async function main() {
       },
       {
         // Must refer to the prior request, not merely repeat words from this prompt.
-        patterns: [/\b(introduc\w*|communication check|first communication)\b/i],
+        patterns: [/\b(introduc\w*|introduce myself|introduce yourself|communication check|first communication)\b/i],
         minimumMatches: 1,
         code: 'CONTEXT_FOLLOWUP_NOT_RESPONSIVE',
       },
@@ -60,7 +60,7 @@ async function main() {
         // Require a technical subject, ordered explanation, and concrete diagnostic actions.
         patterns: [
           /\b(typescript|tsconfig|compiler|build failure|type error)\b/i,
-          /\b(first|second|then|next|finally|step)\b/i,
+          /\b(first|second|then|next|finally|steps?)\b/i,
           /\b(reproduc\w*|inspect|review|logs|diagnostic|test|isolate)\b/i,
         ],
         minimumMatches: 3,
