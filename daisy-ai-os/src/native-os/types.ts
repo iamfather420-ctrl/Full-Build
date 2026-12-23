@@ -6,6 +6,7 @@
 export type PlatformTarget = 'linux' | 'arm64' | 'windows' | 'macos' | 'android';
 
 export type ClaimScope =
+  | 'BLOCKED'
   | 'MODEL_VERIFIED'
   | 'LOCAL_VERIFIED'
   | 'SANDBOX_VERIFIED'
