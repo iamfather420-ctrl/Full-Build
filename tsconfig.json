@@ -4,11 +4,7 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "isolatedModules": true,
@@ -28,6 +24,8 @@
     "src/App.tsx",
     "src/components/**/*",
     "src/brain/**/*",
-    "src/api/**/*"
+    "src/api/**/*",
+    "src/blockchain/**/*",
+    "scripts/test_mmtai_blockchain_daisy_chain.ts"
   ]
 }
