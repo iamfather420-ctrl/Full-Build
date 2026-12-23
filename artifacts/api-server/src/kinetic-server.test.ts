@@ -312,6 +312,15 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
   const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
   process.env.SOLVEX_EXECUTION_TOKEN = "internal-achilles-test-token";
   const tenantId = "tenant:achilles-followthrough";
+  const enterpriseProblemId = "423e4567-e89b-42d3-a456-426614174000";
+  const enterpriseJobId = "523e4567-e89b-42d3-a456-426614174000";
+  const documentText = "Incident report: 4 units failed by 2026-12-01; supplier mismatch.";
+  const extractedSha256 = createHash("sha256").update(documentText, "utf8").digest("hex");
+  const document = {
+    id: "623e4567-e89b-42d3-a456-426614174000", problemId: enterpriseProblemId,
+    filename: "incident.txt", mimeType: "text/plain", sizeBytes: 64,
+    sha256: "a".repeat(64), extractionStatus: "EXTRACTED", extractedSha256, text: documentText,
+  };
   const headers = {
     "content-type": "application/json",
     authorization: "Bearer internal-achilles-test-token",
@@ -327,6 +336,11 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
         description: "Zeno's Achilles and the Tortoise paradox: Achilles travels faster than the tortoise and must overtake it in finite time despite infinite division of the distance.",
         category: "mathematical analysis",
         tenantId,
+        enterpriseProblemId,
+        enterpriseJobId,
+        expected_outcome: "Document a reproducible, reversible test",
+        constraints: ["Do not change production systems"],
+        documents: [document],
       }),
     });
     const body = await response.json() as Record<string, any>;
@@ -343,6 +357,17 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
     assert.equal(body.crystalClear.distribution.authorized, false);
     assert.equal(body.universalEngine.authorization.distribution, "BLOCKED");
     assert.equal(body.universalEngine.tenantId, tenantId);
+    assert.deepEqual(body.universalEngine.enterpriseAssociation, { problemId: enterpriseProblemId, jobId: enterpriseJobId });
+    assert.equal(body.universalEngine.supportingDocumentReceipt.length, 1);
+    assert.equal(body.universalEngine.supportingDocumentReceipt[0].id, document.id);
+    assert.equal(body.universalEngine.supportingDocumentReceipt[0].problemId, enterpriseProblemId);
+    assert.equal(body.universalEngine.supportingDocumentReceipt[0].extractedSha256, extractedSha256);
+    assert.equal(body.universalEngine.supportingDocumentReceipt[0].includedInSolutionJob, true);
+    assert.equal(body.universalEngine.supportingDocumentReceipt[0].independentlyVerified, false);
+    assert.deepEqual(body.solution.expectedOutcomes, [{ statement: "Document a reproducible, reversible test", status: "PROPOSED_NOT_REALIZED" }]);
+    assert.ok(body.solution.supportingDocumentContext.documents[0].signals.includes("MEASUREMENTS_OR_QUANTITIES_PRESENT"));
+    assert.ok(body.solution.supportingDocumentContext.documents[0].signals.includes("TIME_REFERENCE_PRESENT"));
+    assert.doesNotMatch(JSON.stringify(body.solution), /Incident report: 4 units failed/);
     assert.match(body.universalEngine.jitArtifactSha256, /^[a-f0-9]{64}$/);
 
     const readback = await fetch(`${baseUrl}/kinetic/jit/artifacts/${encodeURIComponent(body.universalEngine.problemId)}`, {
@@ -358,6 +383,46 @@ test("matched Achilles and Tortoise input executes the source-backed paradox pat
     assert.equal(artifact.artifactSha256, body.universalEngine.jitArtifactSha256);
     assert.equal(artifact.delivery, "SANDBOX_REVIEW_ONLY");
     assert.equal(artifact.productionAuthorized, false);
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
+test("internal Kinetic receiver rejects mismatched extracted digests and cross-problem documents", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-document-rejection-test-token";
+  const tenantId = "tenant:document-rejection-test";
+  const problemId = "423e4567-e89b-42d3-a456-426614174000";
+  const jobId = "523e4567-e89b-42d3-a456-426614174000";
+  const text = "Inspection recorded 3 failed units.";
+  const digest = createHash("sha256").update(text, "utf8").digest("hex");
+  const document = {
+    id: "623e4567-e89b-42d3-a456-426614174000", problemId, filename: "inspection.txt",
+    mimeType: "text/plain", sizeBytes: Buffer.byteLength(text), sha256: "a".repeat(64),
+    extractionStatus: "EXTRACTED", extractedSha256: digest, text,
+  };
+  const submit = async (invalidDocument: typeof document) => fetch(`${baseUrl}/kinetic/internal/execute`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer internal-document-rejection-test-token",
+      "x-solvex-tenant-id": tenantId,
+    },
+    body: JSON.stringify({
+      title: "Achilles and the Tortoise",
+      description: "Zeno's Achilles and the Tortoise paradox must be resolved without contacting live systems.",
+      category: "mathematical analysis", tenantId, enterpriseProblemId: problemId, enterpriseJobId: jobId,
+      expected_outcome: "Test reversibly", constraints: [], documents: [invalidDocument],
+    }),
+  });
+  try {
+    const badDigest = await submit({ ...document, extractedSha256: "b".repeat(64) });
+    assert.equal(badDigest.status, 400);
+    assert.match((await badDigest.json() as { error: string }).error, /extracted-content digest/);
+    const wrongProblem = await submit({ ...document, problemId: "723e4567-e89b-42d3-a456-426614174000" });
+    assert.equal(wrongProblem.status, 400);
+    assert.match((await wrongProblem.json() as { error: string }).error, /document association.*invalid/);
   } finally {
     if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
     else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
