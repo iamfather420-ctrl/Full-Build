@@ -1,1 +1,1 @@
-trigger=broad-parser-matcher-2026-12-23
+trigger=explicit-bun-parser-test-2026-12-23
