@@ -90,12 +90,25 @@ test("source artifact serialization is deterministic and binds the exact persist
     description: "Identify critical supplier dependencies and recovery gaps.",
     industry: "technology",
     constraints: ["tenant isolation", "human approval"],
+    expected_outcome: "Restore supplier traceability",
   };
   const first = serializeEnterpriseSourceArtifact(input);
   const second = serializeEnterpriseSourceArtifact(input);
   assert.deepEqual(first, second);
-  assert.equal(first.toString("utf8"), JSON.stringify(input));
-  assert.deepEqual(JSON.parse(first.toString("utf8")), input);
+  assert.equal(first.toString("utf8"), JSON.stringify({ ...input, supporting_documents: [] }));
+  assert.deepEqual(JSON.parse(first.toString("utf8")), { ...input, supporting_documents: [] });
+  const withDocument = serializeEnterpriseSourceArtifact({
+    ...input,
+    supporting_documents: [{
+      id: "223e4567-e89b-42d3-a456-426614174000", problemId: "323e4567-e89b-42d3-a456-426614174000",
+      filename: "runbook.txt", mimeType: "text/plain", sizeBytes: 48,
+      sha256: "a".repeat(64), extractionStatus: "EXTRACTED", extractedSha256: "b".repeat(64),
+    }],
+  }).toString("utf8");
+  assert.match(withDocument, /"problem_id":"323e4567-e89b-42d3-a456-426614174000"/);
+  assert.match(withDocument, /"original_sha256":"a{64}"/);
+  assert.doesNotMatch(withDocument, /extractedText|raw document text/i);
+  assert.notEqual(withDocument, first.toString("utf8"));
 });
 
 
