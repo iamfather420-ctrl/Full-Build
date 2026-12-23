@@ -22,6 +22,20 @@ test("accepts a well-formed multipart problem submission without optional docume
   assert.deepEqual(parsed.files, []);
   assert.doesNotThrow(() => validateProblemDocumentBatch(parsed.files));
 });
+test("streams a real supporting-document part and enforces the field contract", async () => {
+  const boundary = "solvex-file-boundary";
+  const bytes = Buffer.from("Supplier delay report");
+  const prefix = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="title"\r\n\r\nSupplier issue\r\n--${boundary}\r\nContent-Disposition: form-data; name="supporting_documents"; filename="report.txt"\r\nContent-Type: text/plain\r\n\r\n`);
+  const suffix = Buffer.from(`\r\n--${boundary}--\r\n`);
+  const request = Readable.from([Buffer.concat([prefix, bytes, suffix])]) as unknown as Request;
+  Object.assign(request, { headers: { "content-type": `multipart/form-data; boundary=${boundary}` } });
+  const parsed = await parseProblemMultipart(request);
+  assert.equal(parsed.files.length, 1);
+  assert.equal(parsed.files[0].filename, "report.txt");
+  assert.deepEqual(parsed.files[0].bytes, bytes);
+  assert.doesNotThrow(() => validateProblemDocumentBatch(parsed.files));
+});
+
 
 test("extracts and hashes real TXT and CSV fixtures", async () => {
   const text = await prepareProblemDocument({ filename: "sample.txt", declaredMime: "text/plain", bytes: txt });
