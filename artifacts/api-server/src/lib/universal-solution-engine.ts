@@ -39,6 +39,10 @@ export interface UniversalProblemSubmission {
   complianceConstraints?: string[];
   tenantId?: string;
   desiredOutcomes?: string[];
+  expected_outcome?: string | null;
+  enterpriseProblemId?: string;
+  enterpriseJobId?: string;
+  supportingDocuments?: Array<{id:string;problemId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;extractionStatus:string;extractedSha256:string;text:string}>;
   fixtureClass?: string;
   hypotheses?: ParadoxEaterHypothesis[];
 }
@@ -338,6 +342,10 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
     complianceConstraints: asStringList(body.complianceConstraints, "complianceConstraints", 12),
     tenantId,
     desiredOutcomes: asStringList(body.desiredOutcomes, "desiredOutcomes", 12),
+    expected_outcome: body.expected_outcome === undefined || body.expected_outcome === null ? null :
+      typeof body.expected_outcome === "string" && body.expected_outcome.trim().length <= 4000
+        ? redact(body.expected_outcome.trim())
+        : (() => { throw new UniversalSubmissionError("INVALID_FIELD", "expected_outcome must be a string up to 4,000 characters"); })(),
     fixtureClass: typeof body.fixtureClass === "string" ? body.fixtureClass : undefined,
     hypotheses,
   };
@@ -370,7 +378,11 @@ function canonical(submission: UniversalProblemSubmission): string {
     financialImpact: submission.financialImpact ?? "",
     complianceConstraints: submission.complianceConstraints ?? [],
     tenantId: submission.tenantId ?? "tenant:unspecified",
+    enterpriseProblemId: submission.enterpriseProblemId ?? null,
+    enterpriseJobId: submission.enterpriseJobId ?? null,
     desiredOutcomes: submission.desiredOutcomes ?? [],
+    expected_outcome: submission.expected_outcome ?? null,
+    supportingDocuments: (submission.supportingDocuments ?? []).map(({id,problemId,filename,mimeType,sizeBytes,sha256,extractionStatus,extractedSha256})=>({id,problemId,filename,mimeType,sizeBytes,sha256,extractionStatus,extractedSha256})),
   });
 }
 
@@ -379,6 +391,8 @@ export interface UniversalSolutionReceipt {
   problemId: string;
   jobId: string;
   tenantId: string;
+  enterpriseAssociation: { problemId: string | null; jobId: string | null };
+  supportingDocumentReceipt: Array<{ id: string; problemId: string; filename: string; mimeType: string; sizeBytes: number; sha256: string; extractedSha256: string; extractionStatus: "EXTRACTED"; includedInSolutionJob: true; independentlyVerified: false; signals: string[] }>;
   fixtureClass: "SYNTHETIC" | "CLIENT_ASSERTED_NOT_VERIFIED" | "UNSPECIFIED";
   classification: {
     primaryDomain: DomainId;
@@ -426,6 +440,7 @@ export interface UniversalSolutionReceipt {
     resources: string[];
     implementationSequence: string[];
     expectedOutcomes: Array<{ statement: string; status: "PROPOSED_NOT_REALIZED" }>;
+    supportingDocumentContext: { status: "UNTRUSTED_CUSTOMER_INFORMATION_NOT_EVIDENCE_OR_PROOF"; documents: Array<{ id: string; problemId: string; filename: string; mimeType: string; sizeBytes: number; originalSha256: string; extractedSha256: string; signals: string[] }> };
     risks: string[];
     verificationCriteria: string[];
     evidenceReferences: Array<{ label: string; provenance: string; status: "UNVERIFIED_REFERENCE" }>;
@@ -539,6 +554,19 @@ export function solveUniversally(
     throw new Error("UNIVERSAL_ENGINE_BLOCKED: trigger corpus incomplete or requested execution topology invalid");
   }
   const ids = activatedIds(tether);
+  const supportingDocumentReceipt = (submission.supportingDocuments ?? []).map(document => {
+    const content = document.text.toLowerCase();
+    const signals = [
+      /\b\d+(?:\.\d+)?\s?(?:%|kg|g|lb|lbs|ton|tons|units?|hours?|days?|weeks?|months?)\b/.test(content) ? "MEASUREMENTS_OR_QUANTITIES_PRESENT" : "",
+      /\b(?:deadline|due date|timeline|\d{4}-\d{2}-\d{2})\b/.test(content) ? "TIME_REFERENCE_PRESENT" : "",
+      /(?:\$|€|£)\s?\d|\b(?:cost|price|budget|invoice|payment)\b/.test(content) ? "FINANCIAL_REFERENCE_PRESENT" : "",
+      /\b(?:error|defect|incident|failure|mismatch|discrepancy|outage)\b/.test(content) ? "OPERATIONAL_ISSUE_REFERENCE_PRESENT" : "",
+      /\b(?:supplier|vendor|customer|partner|warehouse|system|integration)\b/.test(content) ? "ENTITY_OR_SYSTEM_REFERENCE_PRESENT" : "",
+    ].filter(Boolean);
+    return { id: document.id, problemId: document.problemId, filename: document.filename, mimeType: document.mimeType,
+      sizeBytes: document.sizeBytes, sha256: document.sha256, extractedSha256: document.extractedSha256,
+      extractionStatus: "EXTRACTED" as const, includedInSolutionJob: true as const, independentlyVerified: false as const, signals };
+  });
   const noiseSolution = buildEnvironmentalNoiseSolution({ title: submission.title, description: submission.description, category: submission.category ?? "" });
   const entities = noiseSolution
     ? ["receptorId", "metric", "observedValue", "unit", "equipmentState", "evidenceClass", "limitStatus"]
@@ -566,10 +594,17 @@ export function solveUniversally(
     ],
     resources: ["Accountable owner", "Source evidence the customer can actually produce", "A reversible pilot environment"],
     implementationSequence: sequence,
-    expectedOutcomes: (submission.desiredOutcomes?.length ? submission.desiredOutcomes : ["A testable change with recorded before and after observations"]).map((statement) => ({
+    expectedOutcomes: (submission.desiredOutcomes?.length ? submission.desiredOutcomes :
+      submission.expected_outcome ? [submission.expected_outcome] : ["A testable change with recorded before and after observations"]).map((statement) => ({
       statement,
       status: "PROPOSED_NOT_REALIZED" as const,
     })),
+    supportingDocumentContext: {
+      status: "UNTRUSTED_CUSTOMER_INFORMATION_NOT_EVIDENCE_OR_PROOF" as const,
+      documents: supportingDocumentReceipt.map(({ id, problemId: documentProblemId, filename, mimeType, sizeBytes, sha256: originalSha256, extractedSha256, signals }) => ({
+        id, problemId: documentProblemId, filename, mimeType, sizeBytes, originalSha256, extractedSha256, signals,
+      })),
+    },
     risks: [
       "A generated candidate can be wrong when evidence is missing.",
       "Acting on this receipt outside an authorized change window is not permitted.",
@@ -618,6 +653,8 @@ export function solveUniversally(
     problemId,
     jobId,
     tenantId: submission.tenantId ?? "tenant:unspecified",
+    enterpriseAssociation: { problemId: submission.enterpriseProblemId ?? null, jobId: submission.enterpriseJobId ?? null },
+    supportingDocumentReceipt,
     fixtureClass,
     classification: {
       primaryDomain: classification.primary,
