@@ -2,6 +2,7 @@ import { computeSha256 } from "../database/DatabaseSchema.js";
 import { isAuthenticZ3ExecutionReceipt, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine.js";
 import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation.js";
 import { TenantCrypto } from "../security/TenantCrypto.js";
+import { generateTetherBubbleProposal, type TetherBubbleProposal } from "./tether-bubble-proposal.js";
 import { ENTERPRISE_PIPELINE_STAGES, validateEnterpriseStageReceipt, type EnterpriseStageStatus } from "./solution-jobs.js";
 
 export interface JitArtifactExecutionEvidence {
@@ -47,6 +48,7 @@ export interface EnterpriseAnalysisResult {
   stages: EnterpriseAnalysisStage[];
   publicationAuthorized: false;
   businessClaimProven: false;
+  solutionProposal?: TetherBubbleProposal;
 }
 
 export interface EnterpriseAnalysisCallbacks {
@@ -284,6 +286,7 @@ export async function runEnterpriseAnalysis(
   let theorem: { proved: boolean; solverResult: string; certificateSha256: string } | undefined;
   let haltedAt: number | undefined;
   const stages: EnterpriseAnalysisStage[] = [];
+  let solutionProposal: TetherBubbleProposal | undefined;
 
   const run = async (stageNumber: number, execute: () => Promise<StageOutcome> | StageOutcome) => {
     const started = Date.now();
@@ -325,9 +328,23 @@ export async function runEnterpriseAnalysis(
   await run(3, () => {
     const constraints = input.constraints.map(item => item.trim());
     if (constraints.length > 40) return fail("Constraint count exceeds the intake bound.");
+    solutionProposal = generateTetherBubbleProposal({
+      title: input.title,
+      description,
+      industry: input.industry,
+      constraints,
+    });
     return pass({
       constraint_count: constraints.length,
       constraint_sha256: constraints.map(item => computeSha256(item)),
+      synthesis_engine: solutionProposal.generator_id,
+      synthesis_status: solutionProposal.status,
+      evidence_status: solutionProposal.evidence_status,
+      solution_type: solutionProposal.solution_type,
+      primary_key: solutionProposal.primary_key,
+      secondary_key: solutionProposal.secondary_key,
+      input_sha256: solutionProposal.input_sha256,
+      proposal_sha256: solutionProposal.proposal_sha256,
     });
   });
 
@@ -431,7 +448,7 @@ export async function runEnterpriseAnalysis(
         started,
       ));
     }
-    return { sourceSha256: canonical.sha256, stages, publicationAuthorized: false, businessClaimProven: false };
+    return { sourceSha256: canonical.sha256, stages, publicationAuthorized: false, businessClaimProven: false, solutionProposal };
   }
 
   await run(10, () => input.constraints.length <= 40
@@ -606,5 +623,6 @@ export async function runEnterpriseAnalysis(
     stages,
     publicationAuthorized: false,
     businessClaimProven: false,
+    solutionProposal,
   };
 }
