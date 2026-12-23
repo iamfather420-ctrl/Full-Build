@@ -1,10 +1,18 @@
-import type { KineticProblem } from "./supply-chain-risk-solution";
+/**
+ * Minimal intake contract for this operating-design adapter.
+ * Kept structural so this adapter does not depend on an unrelated solution module.
+ */
+interface EnvironmentalNoiseKineticProblem {
+  title: string;
+  description: string;
+  category: string;
+}
 
 /**
  * Operating design for environmental noise and vibration management.
  * It does not record a measurement, a permit limit, or a compliance result.
  */
-export function buildEnvironmentalNoiseSolution(problem: KineticProblem) {
+export function buildEnvironmentalNoiseSolution(problem: EnvironmentalNoiseKineticProblem) {
   const source = `${problem.title} ${problem.description} ${problem.category}`.toLowerCase();
   const relevant = /\b(noise|acoustic|sound)\b/.test(source)
     && /\bvibration\b/.test(source)
