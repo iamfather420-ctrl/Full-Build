@@ -68,17 +68,19 @@ jobs:
             fi
             if [ "$number" = "437" ]; then
               python3 - <<'PY'
+          import re
           from pathlib import Path
           p = Path("src/inference/LocalInferenceRuntime.ts")
           s = p.read_text()
-          if "  return lines" in s:
-              s = s.replace("  return lines", "  const completion = lines", 1)
-          elif "const completion = lines" not in s:
-              raise SystemExit("completion construction point was not found")
-          old = r"/^(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)\b|-h,\s*--help\b)/im.test(completion)"
-          new = r"/(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)\b|-h,\s*--help\b)/i.test(completion)"
+          if "const completion = lines" not in s:
+              s, count = re.subn(r"^(\\s*)return lines\\s*$", r"\\1const completion = lines", s, count=1, flags=re.M)
+              if count != 1:
+                  raise SystemExit("completion construction point was not found")
+          old = "/^(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)"
+          new = "/(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)"
           if old in s:
               s = s.replace(old, new, 1)
+              s = s.replace(")/im.test(completion)) return '';", ")/i.test(completion)) return '';", 1)
           elif new not in s:
               raise SystemExit("CLI option-list filter was not found")
           p.write_text(s)
