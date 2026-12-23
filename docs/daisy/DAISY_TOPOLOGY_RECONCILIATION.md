@@ -52,6 +52,10 @@ The Daisy AI OS local agent now runs the same Tether router for each accepted pr
 
 The current Daisy AI OS package is a Node/Bun application shell with a browser UI, not a native cross-device operating system. The platform-by-platform evidence inventory is maintained in docs/daisy/DAISY_PLATFORM_SUPPORT.md. PlatformTarget declarations do not prove native support.
 
+## Platform boundary
+
+The current Daisy AI OS package is a Node/Bun application shell with a browser UI, not a native cross-device operating system. The platform-by-platform evidence inventory is maintained in docs/daisy/DAISY_PLATFORM_SUPPORT.md. PlatformTarget declarations do not prove native support.
+
 ## Maintenance rule
 
 When reconciling future Daisy archives, preserve the original source counts and provenance. Do not rename a 59-paradox legacy dataset as the 120-case corpus, do not count 120 paradox cases as 120 nodes, and do not infer tether edges from UI layout or labels.

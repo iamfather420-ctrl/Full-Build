@@ -161,3 +161,9 @@ test('drops the llama-cli custom-system-prompt banner only when other engine chr
     'using custom system prompt',
   );
 });
+
+
+test('rejects command-option listings emitted by a CLI help response', () => {
+  const output = 'Available commands:\n  --model PATH\n  --prompt TEXT\n  --no-display-prompt';
+  assert.equal(extractCompletion(output, 'Explain a noun.'), '');
+});

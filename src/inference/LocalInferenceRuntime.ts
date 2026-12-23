@@ -31,6 +31,12 @@ export function extractCompletion(stdout: string, prompt: string): string {
     .replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')
     .replace(/\u0008/g, '')
     .replace(/\r/g, '');
+
+  // A CLI that prints help/version diagnostics with exit code 0 is not a
+  // language-model completion. Reject the whole response rather than
+  // accidentally presenting setup text or echoed system instructions as Daisy.
+  if (/^\s*(?:usage:\s*(?:llama|gguf)|llama\.cpp\s+version|error:\s*unknown argument)/im.test(normalized)) return '';
+
   const timingAt = normalized.search(/\n?\[ Prompt:/);
   const body = (timingAt >= 0 ? normalized.slice(0, timingAt) : normalized).trim();
   const normalizedPrompt = prompt.trimEnd();
@@ -76,7 +82,7 @@ export function extractCompletion(stdout: string, prompt: string): string {
     || /^exiting\.\.\.$/i.test(line)
     || /[▄▀█]/.test(line)
     || /^\/(?:regen|clear|read|glob|exit|help)\b/i.test(line));
-  return lines
+  const completion = lines
     .filter((line) => line !== '>'
       && !line.startsWith('>')
       && !line.startsWith('[ Prompt:')
@@ -93,6 +99,17 @@ export function extractCompletion(stdout: string, prompt: string): string {
       && !(engineChrome && /^using custom system prompt$/i.test(line)))
     .join('\n')
     .trim();
+
+  // If a partial/wrapped prompt echo survived extraction, fail closed. A
+  // response must not expose Daisy's foundational instruction or user prompt.
+  const flattenedPrompt = prompt.replace(/\s+/g, ' ').trim();
+  const normalizedCompletion = completion.replace(/\s+/g, ' ').trim();
+  const promptFingerprint = flattenedPrompt.slice(0, Math.min(48, flattenedPrompt.length));
+  if (promptFingerprint.length >= 48 &&
+      normalizedCompletion.toLowerCase().includes(promptFingerprint.toLowerCase())) return '';
+  if (/^(?:usage:|available commands|build:|model:|ftype:|modalities:)/i.test(completion) ||
+      /(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)\b|-h,\s*--help\b)/i.test(completion)) return '';
+  return completion;
 }
 
 export function formatMessagesAsChatML(messages: readonly InferenceMessage[]): string {
@@ -188,7 +205,7 @@ function validateRequest(request: InferenceRequest): string | null {
  * Requires:
  * - DAISY_MODEL_PATH: path to model weights (e.g. GGUF)
  * - DAISY_INFERENCE_ENGINE: path to a local CLI engine (e.g. llama-cli) that accepts
- *   --model, --prompt, and prints completion text to stdout
+ *   --model, --prompt, --no-display-prompt, --simple-io, and prints completion text to stdout
  * - optional DAISY_MODEL_ID / DAISY_MODEL_VERSION for evidence labels
  *
  * Without both model and engine present and readable, every generate() call returns
