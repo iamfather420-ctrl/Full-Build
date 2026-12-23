@@ -33,27 +33,13 @@ jobs:
           from pathlib import Path
           p = Path("src/nodes/DaisySubsystemExecutors.ts")
           s = p.read_text()
-          old = """function isExternalProviderUnavailable(reason: string | undefined): boolean {
-  if (!reason) return false;
-  return /independent oracle provider is required|external probes are disabled|"""
-          new = """function isFirstPartyOracleUnavailable(reason: string | undefined): boolean {
-            return typeof reason === 'string' && /FIRST_PARTY_ORACLE_UNAVAILABLE|independent oracle provider is required/i.test(reason);
-          }
-
-          function isExternalProviderUnavailable(reason: string | undefined): boolean {
-            if (!reason || isFirstPartyOracleUnavailable(reason)) return false;
-            return /external probes are disabled|"""
-          if old not in s:
-              old = """function isExternalProviderUnavailable(reason: string | undefined): boolean {
-            if (!reason) return false;
-            return /independent oracle provider is required|external probes are disabled|"""
+          old = "function isExternalProviderUnavailable(reason: string | undefined): boolean {\n  if (!reason) return false;\n  return /independent oracle provider is required|external probes are disabled|"
+          new = "function isFirstPartyOracleUnavailable(reason: string | undefined): boolean {\n  return typeof reason === 'string' && /FIRST_PARTY_ORACLE_UNAVAILABLE|independent oracle provider is required/i.test(reason);\n}\n\nfunction isExternalProviderUnavailable(reason: string | undefined): boolean {\n  if (!reason || isFirstPartyOracleUnavailable(reason)) return false;\n  return /external probes are disabled|"
           if old not in s:
               raise SystemExit("first-party helper insertion point missing")
           s = s.replace(old, new, 1)
           old = "const oracleProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;"
-          new = """const firstPartyOracleBlocked = stage14?.status === 'BLOCKED' && isFirstPartyOracleUnavailable(stage14.reason) && sourceBoundOraclePending;
-        const externalProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;
-        const oracleProviderBlocked = firstPartyOracleBlocked || externalProviderBlocked;"""
+          new = "        const firstPartyOracleBlocked = stage14?.status === 'BLOCKED' && isFirstPartyOracleUnavailable(stage14.reason) && sourceBoundOraclePending;\n        const externalProviderBlocked = stage14?.status === 'BLOCKED' && isExternalProviderUnavailable(stage14.reason) && sourceBoundOraclePending;\n        const oracleProviderBlocked = firstPartyOracleBlocked || externalProviderBlocked;"
           if old not in s:
               raise SystemExit("DN-11 provider classification point missing")
           s = s.replace(old, new, 1)
@@ -69,11 +55,9 @@ jobs:
           p.write_text(s)
           p = Path("src/nodes/all54Execution.test.ts")
           s = p.read_text()
-          s = s.replace("""  assert.equal(dn11.evidence.external_provider_required, dn11ProviderRequired,
-      'provider-required status must agree with the Stage 14 provider evidence');""", """  assert.equal(dn11.evidence.first_party_oracle_required, dn11ProviderRequired,
-      'provider-required status must agree with the missing first-party oracle evidence');
-    assert.equal(dn11.evidence.external_provider_required, false,
-      'the first-party-only policy must not invoke or require a third-party AI provider');""")
+          old = "  assert.equal(dn11.evidence.external_provider_required, dn11ProviderRequired,\n    'provider-required status must agree with the Stage 14 provider evidence');"
+          new = "  assert.equal(dn11.evidence.first_party_oracle_required, dn11ProviderRequired,\n    'provider-required status must agree with the missing first-party oracle evidence');\n  assert.equal(dn11.evidence.external_provider_required, false,\n    'the first-party-only policy must not invoke or require a third-party AI provider');"
+          s = s.replace(old, new, 1)
           s = s.replace("  assert.equal(dn05.evidence.external_provider_required, dn05ProviderRequired);", "  assert.equal(dn05.evidence.first_party_oracle_required, dn05ProviderRequired);\n  assert.equal(dn05.evidence.external_provider_required, false);")
           s = s.replace("  assert.equal(dn29.evidence.external_provider_required, dn29ProviderRequired);", "  assert.equal(dn29.evidence.first_party_oracle_required, dn29ProviderRequired);\n  assert.equal(dn29.evidence.external_provider_required, false);")
           s = s.replace("  assert.equal(dn30?.evidence.external_provider_required, true);", "  assert.equal(dn30?.evidence.first_party_oracle_required, true);\n  assert.equal(dn30?.evidence.external_provider_required, false);")
