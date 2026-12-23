@@ -138,10 +138,10 @@ test("enterprise isolation probe refuses to run without the disposable confirmat
 });
 
 
-test("worker verifies intake attachment digest and includes bounded text content", () => {
+test("worker verifies intake attachment digest and includes bounded text content", async () => {
   const bytes = Buffer.from("device diagnostic: display resets", "utf8");
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const result = readIntakeAttachments([{
+  const result = await readIntakeAttachments([{
     id: "attachment-1",
     file_name: "diagnostic.txt",
     content_type: "text/plain",
