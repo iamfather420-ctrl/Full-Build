@@ -29,6 +29,7 @@ jobs:
           git fetch origin main "$TARGET"
           git checkout -B "$TARGET" "origin/$TARGET"
           git rebase --strategy-option=ours origin/main
+          git checkout origin/main -- .github/workflows/ci.yml
           python3 - <<'PY'
           from pathlib import Path
           p = Path("src/nodes/DaisySubsystemExecutors.ts")
