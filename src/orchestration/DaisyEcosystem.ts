@@ -9,6 +9,7 @@ import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngi
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
 import { LocalInferenceRuntime } from '../inference/LocalInferenceRuntime.ts';
 import { DaisySubsystemExecutors } from '../nodes/DaisySubsystemExecutors.ts';
+import { runTetherNetwork } from '../../artifacts/api-server/src/lib/tether-network.ts';
 import { SwarmForge } from '../swarm/SwarmForge.ts';
 import { applySgd, assembleTensors, evaluate, generateDataset, loadKernel, planBuild, splitParts, validateWeights } from '../../packages/daisy-weight-engine/src/index.ts';
 
@@ -20,6 +21,53 @@ export interface EcosystemStep {
 
 const ARCHITECTURE = { name: 'daisy-seed', family: 'mlp-classifier' as const, inputSize: 2, hiddenSizes: [8], outputSize: 1, seed: 42 };
 
+export function buildTetherInferenceContext(tether: ReturnType<typeof runTetherNetwork>) {
+  return {
+    corpus: tether.corpus,
+    activatedParadoxes: tether.paradox_activations
+      .filter((item) => item.status === 'ACTIVATED')
+      .map((item) => ({ id: item.id, score: item.score, matched_terms: item.matched_terms, activation_basis: item.activation_basis })),
+    activatedNodes: tether.node_activations.map((item) => ({
+      id: item.id, activation_score: item.activation_score, matched_terms: item.matched_terms, fired_by: item.fired_by,
+    })),
+    eventLinks: tether.tether_bubble.events.map((event) => ({
+      event_id: event.event_id, from: event.from, to: event.to, relation: event.relation, matched_terms: event.matched_terms,
+    })),
+    semantics: 'UNVERIFIED_ROUTING_CONTEXT_ONLY; NOT_FACTUAL_EVIDENCE, PROOF, OR NODE_EXECUTION',
+  };
+}
+
+export function hasUsableLocalPlan(
+  generation: { status: string; text?: string },
+  runtimeReady: boolean,
+): boolean {
+  return runtimeReady && generation.status === 'OK' && Boolean(generation.text?.trim());
+}
+
+export function hasUsableInferenceCompletion(result: { status: string; text?: string }): boolean {
+  return result.status === 'OK' && typeof result.text === 'string' && result.text.trim().length > 0;
+}
+
+export async function routeModelCompletionToBrainPlanner(
+  result: { status: string; text?: string },
+  runtimeReady: boolean,
+  executeNode: (nodeId: string, payload?: Record<string, unknown>) => Promise<{ status: string; evidence?: Record<string, unknown> }>,
+): Promise<{ status: 'COMPLETED' | 'BLOCKED'; detail: string }> {
+  if (!runtimeReady || !hasUsableInferenceCompletion(result)) {
+    return { status: 'BLOCKED', detail: 'A ready local runtime and non-empty successful model completion are required before DN-43 planning.' };
+  }
+  let planned: { status: string; evidence?: Record<string, unknown> };
+  try {
+    planned = await executeNode('DN-43', { goal: result.text!.trim() });
+  } catch {
+    return { status: 'BLOCKED', detail: 'DN-43 planner invocation failed closed.' };
+  }
+  if (planned.status !== 'SUCCESS' || planned.evidence?.goal_decomposition_executed !== true) {
+    return { status: 'BLOCKED', detail: 'DN-43 did not produce successful deterministic goal-decomposition evidence.' };
+  }
+  return { status: 'COMPLETED', detail: 'The local model completion reached DN-43 and deterministic goal decomposition completed. This is not execution authorization.' };
+}
+
 export async function runUnifiedScenario(objective: string, discovery?: { baseUrl: string; token: string; body: unknown }): Promise<{
   steps: EcosystemStep[];
   discovery: DiscoveryReview | null;
@@ -28,27 +76,94 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
   artifactSha256: string | null;
 }> {
   const steps: EcosystemStep[] = [];
-  const runtime = new LocalInferenceRuntime();
-  const info = await runtime.probe();
-  const generation = await runtime.generate({ messages: [{ role: 'user', content: objective }] });
-  steps.push({
-    step: 'language-model-plan',
-    status: generation.status === 'COMPLETED' ? 'COMPLETED' : 'BLOCKED',
-    detail: info.ready
-      ? `Model ${info.modelId ?? 'unlabeled'} returned a plan.`
-      : 'GGUF model or inference engine is not configured. No simulated plan was generated.',
-  });
-
-  const manifestPath = process.env.DAISY_TETHER_MANIFEST;
-  if (!manifestPath) {
-    steps.push({ step: 'tether-graph', status: 'BLOCKED', detail: 'No authoritative source-backed tether manifest was configured. No tether count or edge relationships were invented.' });
-  } else {
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as TetherManifest;
-    const graph = DaisyTetherGraph.validate(manifest);
-    steps.push({ step: 'tether-graph', status: graph.valid ? 'COMPLETED' : 'BLOCKED', detail: graph.valid ? `Loaded ${graph.tether_count} source-backed tethers across ${graph.node_count} logical nodes.` : graph.errors.join(' ') });
+  let tetherNetwork: ReturnType<typeof runTetherNetwork> | null = null;
+  let tetherNetworkReady = false;
+  try {
+    tetherNetwork = runTetherNetwork({
+      title: objective.slice(0, 160),
+      description: objective,
+      category: 'GENERAL_PURPOSE',
+    });
+    tetherNetworkReady = tetherNetwork.corpus.considered === 120
+      && tetherNetwork.corpus.composition.dfrl === 88
+      && tetherNetwork.corpus.composition.dh === 32
+      && tetherNetwork.brain.canonical_nodes === 54;
+    steps.push({
+      step: 'tether-event-network',
+      status: tetherNetworkReady ? 'COMPLETED' : 'BLOCKED',
+      detail: `Evaluated ${tetherNetwork.corpus.considered} paradox records (88 DFRL + 32 DH); observed ${tetherNetwork.tether_bubble.event_links} runtime-derived event links across ${tetherNetwork.brain.activated_nodes} activated nodes of 54. Routing/activation only—not semantic proof or execution of every node.`,
+    });
+  } catch {
+    steps.push({
+      step: 'tether-event-network',
+      status: 'BLOCKED',
+      detail: 'The source-backed 120-record corpus or canonical 54-node registry failed runtime validation.',
+    });
   }
 
-  const genesis = await new DaisySubsystemExecutors().executeNode('DN-01');
+  const tetherContext = tetherNetwork ? buildTetherInferenceContext(tetherNetwork) : {
+    status: 'BLOCKED',
+    semantics: 'NO_TETHER_CONTEXT_AVAILABLE; MODEL_OUTPUT_MUST_NOT_BE_USED_FOR_PLANNING',
+  };
+
+  const runtime = new LocalInferenceRuntime();
+  const beforeGeneration = await runtime.probe();
+  const generation = await runtime.generate({
+    messages: [
+      {
+        role: 'system',
+        content: 'You are Daisy. Treat the supplied Tether Bubble data as deterministic routing metadata only, never as factual evidence or proof. Do not claim any node executed unless an execution receipt says so. Produce a bounded candidate plan, separate assumptions and unknowns, and do not authorize external actions.',
+      },
+      {
+        role: 'user',
+        content: JSON.stringify({ objective, tetherContext }),
+      },
+    ],
+  });
+  const generatedPlanReady = hasUsableLocalPlan(generation, runtime.isReady() && tetherNetworkReady);
+  steps.push({
+    step: 'language-model-plan',
+    status: generatedPlanReady ? 'COMPLETED' : 'BLOCKED',
+    detail: generatedPlanReady
+      ? `Model ${runtime.getInfo().modelId ?? 'unlabeled'} returned a non-empty local plan conditioned on the validated Tether routing context.`
+      : !tetherNetworkReady
+        ? 'The Tether event network did not validate; model output is not eligible for brain planning.'
+        : beforeGeneration.ready
+          ? 'The model was loadable but did not return a valid non-empty completion. No simulated plan was generated.'
+          : 'GGUF model or inference engine is not configured. No simulated plan was generated.',
+  });
+  // An optional static manifest is an additional source-backed artifact, not
+  // a prerequisite for the event-derived Tether Bubble architecture.
+  const manifestPath = process.env.DAISY_TETHER_MANIFEST;
+  if (manifestPath) {
+    try {
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as TetherManifest;
+      const graph = DaisyTetherGraph.validate(manifest);
+      steps.push({
+        step: 'canonical-tether-manifest',
+        status: graph.valid ? 'COMPLETED' : 'BLOCKED',
+        detail: graph.valid
+          ? `Loaded ${graph.tether_count} source-backed manifest links across ${graph.node_count} logical nodes.`
+          : graph.errors.join(' '),
+      });
+    } catch {
+      steps.push({
+        step: 'canonical-tether-manifest',
+        status: 'BLOCKED',
+        detail: 'The optional tether manifest could not be read or parsed; the event-derived Tether Bubble remains independently evaluated.',
+      });
+    }
+  }
+
+  const subsystemExecutors = new DaisySubsystemExecutors();
+  const brainPlan = await routeModelCompletionToBrainPlanner(
+    generation,
+    runtime.isReady() && tetherNetworkReady,
+    (nodeId, payload) => subsystemExecutors.executeNode(nodeId, payload),
+  );
+  steps.push({ step: 'model-to-brain-planner', status: brainPlan.status, detail: brainPlan.detail });
+
+  const genesis = await subsystemExecutors.executeNode('DN-01');
   steps.push({
     step: 'node-dn-01',
     status: genesis.status === 'SUCCESS' ? 'COMPLETED' : 'BLOCKED',
@@ -132,5 +247,5 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     detail: 'Production deployment, payment capture, and live Neon migration were not authorized.',
   });
   BuildLedger.close(build.buildId);
-  return { steps, discovery: discoveryReview, languageModelReady: info.ready, parameterCount: plan.totalParameters, artifactSha256 };
+  return { steps, discovery: discoveryReview, languageModelReady: runtime.isReady(), parameterCount: plan.totalParameters, artifactSha256 };
 }
