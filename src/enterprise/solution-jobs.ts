@@ -730,7 +730,7 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
     SELECT j.id AS job_id, j.status AS job_status, j.worker_id, j.source_sha256,
-           p.id AS problem_id, p.title, p.description, p.industry, p.constraints,
+           p.id AS problem_id, p.title, p.description, p.industry, p.constraints, p.expected_outcome,
            COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
              'stage_number', s.stage_number,
              'status', s.status
