@@ -6,6 +6,7 @@ import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from ".
 import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
 import { issueGuestTestGrantToken } from "./guest-test-grants.js";
 import { ensureMarketplaceCandidateFromVerifiedJob } from "./marketplace-catalog.js";
+import { loadEnterpriseProblemSupportingDocumentsForWorker } from "./problem-document-persistence.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -581,9 +582,18 @@ export async function revokeEnterpriseCustomerGuestTestGrant(
   return { grantId: String(rows[0].id), revokedAt: rows[0].revoked_at };
 }
 
-/** Load the tenant-scoped problem bound to a job. Other tenants see no row. */
-export function serializeEnterpriseSourceArtifact(input: { title: string; description: string; industry: string; constraints: string[] }): Buffer {
-  return Buffer.from(JSON.stringify({ title: input.title, description: input.description, industry: input.industry, constraints: input.constraints }), "utf8");
+/** Canonical source binding: document text is never embedded, only safe metadata and content digests. */
+export function serializeEnterpriseSourceArtifact(input: {
+  title: string; description: string; industry: string; constraints: string[]; expected_outcome?: string | null;
+  supporting_documents?: Array<{ id: string; problemId: string; filename: string; mimeType: string; sizeBytes: number; sha256: string; extractionStatus: string; extractedSha256: string | null }>;
+}): Buffer {
+  const supporting_documents = (input.supporting_documents ?? []).map(document => ({
+    id: document.id, problem_id: document.problemId, filename: document.filename, mime_type: document.mimeType,
+    size_bytes: document.sizeBytes, original_sha256: document.sha256, extraction_status: document.extractionStatus,
+    extracted_sha256: document.extractedSha256,
+  }));
+  return Buffer.from(JSON.stringify({ title: input.title, description: input.description, industry: input.industry,
+    constraints: input.constraints, expected_outcome: input.expected_outcome ?? null, supporting_documents }), "utf8");
 }
 
 export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string, scope: "runtime" | "worker" = "worker") {
@@ -593,7 +603,7 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
     SELECT j.id AS job_id, j.status AS job_status, j.worker_id, j.source_sha256,
-           p.id AS problem_id, p.title, p.description, p.industry, p.constraints,
+           p.id AS problem_id, p.title, p.description, p.industry, p.constraints, p.expected_outcome,
            COALESCE(jsonb_agg(jsonb_build_object(
              'stage_number', s.stage_number,
              'status', s.status
@@ -606,9 +616,14 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${jobId}::uuid
-     GROUP BY j.id, p.id
+    GROUP BY j.id, p.id
   `);
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) return null;
+  const supporting_documents = await loadEnterpriseProblemSupportingDocumentsForWorker(
+    { tenantId: principal.tenantId, problemId: String(row.problem_id) }, scope,
+  );
+  return { ...row, supporting_documents };
 }
 
 /** Confirms a completed, tenant-bound worker result before the control plane stores its source bytes. */

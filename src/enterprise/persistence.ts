@@ -6,6 +6,7 @@ export interface EnterpriseProblemInput {
   description: string;
   industry: string;
   constraints: string[];
+  expectedOutcome?: string | null;
 }
 
 export type EnterpriseProblemStatus = "RECEIVED" | "QUEUED" | "IN_REVIEW" | "BLOCKED" | "CLOSED";
@@ -67,7 +68,9 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
       constraints.some(item => typeof item !== "string" || item.trim().length < 1 || item.trim().length > 300)) {
     throw new TypeError("Constraints must be an array of at most 40 strings, each 1–300 characters.");
   }
-  return { title, description, industry, constraints: constraints.map(item => item.trim()) };
+  const expectedOutcome = value.expected_outcome;
+  if (expectedOutcome !== undefined && expectedOutcome !== null && (typeof expectedOutcome !== "string" || expectedOutcome.trim().length > 4_000)) throw new TypeError("Expected outcome must be at most 4,000 characters.");
+  return { title, description, industry, constraints: constraints.map(item => item.trim()), ...(expectedOutcome !== undefined ? { expectedOutcome: typeof expectedOutcome === "string" ? expectedOutcome.trim() : null } : {}) };
 }
 
 /**
@@ -86,10 +89,10 @@ export async function createEnterpriseProblem(
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
     INSERT INTO solvex_enterprise.problem_submissions
-      (id, tenant_id, submitted_by, title, description, industry, constraints, status)
+      (id, tenant_id, submitted_by, title, description, industry, constraints, status, expected_outcome)
     SELECT ${id}::uuid, tenant_context.tenant_id, ${principal.userId},
       ${input.title}, ${input.description}, ${input.industry},
-      ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
+      ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED', ${input.expectedOutcome ?? null}
     FROM tenant_context
     RETURNING id, title, description, industry, constraints, status, created_at
   `);

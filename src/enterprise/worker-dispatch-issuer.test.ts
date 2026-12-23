@@ -35,6 +35,16 @@ test("trusted control plane signs a short-lived dispatch bound to exact tenant, 
         description: "Verify signed dispatch",
         industry: "software",
         constraints: ["no external side effects"],
+        supporting_documents: [{ id: "223e4567-e89b-42d3-a456-426614174000", problemId: "323e4567-e89b-42d3-a456-426614174000", filename: "runbook.txt", mimeType: "text/plain", sizeBytes: 128, sha256: "d".repeat(64), extractionStatus: "EXTRACTED", extractedSha256: "e".repeat(64) }],
+      },
+    });
+    const changedDocument = createEnterpriseWorkerDispatchToken({
+      tenantId: "tenant-test",
+      jobId: JOB,
+      workItem: {
+        job_id: JOB, job_status: "QUEUED", title: "Test problem", description: "Verify signed dispatch",
+        industry: "software", constraints: ["no external side effects"],
+        supporting_documents: [{ id: "223e4567-e89b-42d3-a456-426614174000", problemId: "323e4567-e89b-42d3-a456-426614174000", filename: "runbook.txt", mimeType: "text/plain", sizeBytes: 128, sha256: "f".repeat(64), extractionStatus: "EXTRACTED", extractedSha256: "e".repeat(64) }],
       },
     });
     const verified = await verifyEnterpriseWorkerDispatch(issued.token, {
@@ -50,6 +60,7 @@ test("trusted control plane signs a short-lived dispatch bound to exact tenant, 
     assert.equal(verified.claims.worker_id, "worker-test");
     assert.equal(verified.claims.worker_profile, keys.SOLVEX_ENTERPRISE_WORKER_PROFILE);
     assert.match(verified.claims.source_sha256, /^[a-f0-9]{64}$/);
+    assert.notEqual(issued.claims.source_sha256, changedDocument.claims.source_sha256, "attachment changes must invalidate the signed source binding");
     assert.equal(verified.claims.exp - verified.claims.iat, 120);
   } finally {
     for (const [key, value] of previous) {
