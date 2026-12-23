@@ -61,7 +61,7 @@ jobs:
           }
           reconcile 240 feat/enterprise-tether-bubble-proposal-20261202 "bun test src/enterprise/tether-bubble-proposal.test.ts src/enterprise/pipeline.test.ts"
           reconcile 237 feat/solvex-enterprise-execution-engine-20261202 "bun test src/enterprise/independent-verifier.test.ts src/enterprise/verifier-execution.test.ts src/enterprise/worker-executor.test.ts src/enterprise/pipeline.test.ts src/nodes/all54Execution.test.ts"
-          reconcile 204 fix/enforce-canonical-training-eligibility-20261127 "python3 -m py_compile scripts/daisy_learning_pipeline.py scripts/prepare_loc_language_model_corpus.mjs training/daisy-smollm2/train_text.py && python3 training/daisy-smollm2/test_training_gate.py"
+          reconcile 204 fix/enforce-canonical-training-eligibility-20261127 "python3 -m py_compile scripts/daisy_learning_pipeline.py training/daisy-smollm2/train_text.py && python3 training/daisy-smollm2/test_training_gate.py"
           reconcile 70 feat/daisy-consensus-runtime-hardening-20261106 "bun test src/brain/DaisyConsensusRuntime.test.ts src/brain/IndependentUnanimousConsensus.test.ts"
           reconcile 66 feat/mmtai-paradox-blockchain-daisy-chain "bun run test:mmtai-blockchain"
           reconcile 437 daisy-ai-os-runtime-repair-20261216 "cd daisy-ai-os && bun install && bun run test"
