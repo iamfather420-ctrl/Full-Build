@@ -1,1 +1,1 @@
-trigger=post-squash-validation-2026-12-23-2
+trigger=post-pr237-integrity-merge-2026-12-23
