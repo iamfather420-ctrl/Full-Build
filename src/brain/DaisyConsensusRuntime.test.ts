@@ -22,6 +22,7 @@ import {
 import { SignedDaisyRuntimeConfig } from './DaisyConsensusConfig';
 import { NeonDaisyConsensusStore } from './NeonDaisyConsensusStore';
 import { DaisyBoundedExecutor } from './DaisyBoundedExecutor';
+import { SqliteDaisyNonceStore } from './SqliteDaisyNonceStore';
 
 const evaluatorIds = ['evaluator-a', 'evaluator-b', 'evaluator-c'] as const;
 const keys = evaluatorIds.map((evaluator_id, index) => ({
