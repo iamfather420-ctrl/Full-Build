@@ -12,6 +12,8 @@ export interface EnterpriseWorkerDispatchWorkItem {
   description: string;
   industry: string;
   constraints: unknown;
+  expected_outcome?: string | null;
+  supporting_documents?: Array<{ id: string; problemId: string; filename: string; mimeType: string; sizeBytes: number; sha256: string; extractionStatus: string; extractedSha256: string | null }>;
 }
 
 function required(name: string): string {
@@ -57,6 +59,8 @@ export function createEnterpriseWorkerDispatchToken(input: {
     description: String(input.workItem.description),
     industry: String(input.workItem.industry || "business"),
     constraints,
+    expected_outcome: input.workItem.expected_outcome ?? null,
+    supporting_documents: input.workItem.supporting_documents ?? [],
   });
   const now = Math.floor(Date.now() / 1000);
   const claims: EnterpriseWorkerDispatchClaims = {
