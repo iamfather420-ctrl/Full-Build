@@ -14,6 +14,7 @@ export interface EnterpriseProblemInput {
   industry: string;
   constraints: string[];
   attachments: EnterpriseProblemAttachmentInput[];
+  expectedOutcome?: string | null;
 }
 
 export type EnterpriseProblemStatus = "RECEIVED" | "QUEUED" | "IN_REVIEW" | "BLOCKED" | "CLOSED";
@@ -78,6 +79,8 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
     throw new TypeError("Constraints must be an array of at most 40 strings, each 1–300 characters.");
   }
   if (!Array.isArray(rawAttachments) || rawAttachments.length > 3) throw new TypeError("Attach at most 3 files.");
+  const expectedOutcome = value.expected_outcome;
+  if (expectedOutcome !== undefined && expectedOutcome !== null && (typeof expectedOutcome !== "string" || expectedOutcome.trim().length > 4_000)) throw new TypeError("Expected outcome must be at most 4,000 characters.");
   let totalBytes = 0;
   const attachments = rawAttachments.map((item): EnterpriseProblemAttachmentInput => {
     if (!item || typeof item !== "object" || Array.isArray(item)) throw new TypeError("Attachment metadata is invalid.");
@@ -104,7 +107,7 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
     if (file.sha256 !== undefined && file.sha256 !== sha256) throw new TypeError("Attachment SHA-256 digest mismatch.");
     return { fileName, contentType: detected, contentBase64, sizeBytes: bytes.length, sha256 };
   });
-  return { title, description, industry, constraints: constraints.map(item => item.trim()), attachments };
+  return { title, description, industry, constraints: constraints.map(item => item.trim()), attachments, ...(expectedOutcome !== undefined ? { expectedOutcome: typeof expectedOutcome === "string" ? expectedOutcome.trim() : null } : {}) };
 }
 
 /**
@@ -124,10 +127,10 @@ export async function createEnterpriseProblem(
     ),
     inserted_problem AS (
       INSERT INTO solvex_enterprise.problem_submissions
-        (id, tenant_id, submitted_by, title, description, industry, constraints, status)
+        (id, tenant_id, submitted_by, title, description, industry, constraints, status, expected_outcome)
       SELECT ${id}::uuid, tenant_context.tenant_id, ${principal.userId},
         ${input.title}, ${input.description}, ${input.industry},
-        ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED'
+        ${JSON.stringify(input.constraints)}::jsonb, 'RECEIVED', ${input.expectedOutcome ?? null}
       FROM tenant_context
       RETURNING id, tenant_id, title, description, industry, constraints, status, created_at
     ),
