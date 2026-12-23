@@ -61,12 +61,30 @@ async function main() {
   const inventoryBooks = (inventory.preserved_collections ?? []).flatMap((collection) => collection.sources ?? []);
   const rawManifest = await readFile(manifestPath, "utf8");
   const manifest = JSON.parse(rawManifest);
+  const rawInventory = await readFile(inventoryPath, "utf8");
+  const inventory = JSON.parse(rawInventory);
+  const rawLearningGate = await readFile(learningGatePath, "utf8");
+  const learningGate = JSON.parse(rawLearningGate);
+  const gateStatus = learningGate.status ?? {};
+  if (inventory.policy?.no_automatic_training !== true) fail("Canonical source inventory is missing its no-automatic-training policy.");
+  if (gateStatus.model_training_authorized_by_this_manifest !== true || gateStatus.training_pipeline_enabled !== true) {
+    fail("Canonical learning-engine gate does not authorize model training.");
+  }
+  const collection = (inventory.preserved_collections ?? []).find(item => item.collection_id === "loc-english-grammar-six-books");
+  if (!collection || collection.rights_status !== "APPROVED_FOR_TRAINING" || collection.training_eligible !== true) {
+    fail("LOC grammar collection is not explicitly approved for training in source-inventory.json.");
+  }
+  const sourceApprovals = new Map((collection.sources ?? []).map(item => [String(item.item_id), item]));
   if (!Array.isArray(manifest.sources) || manifest.sources.length !== 6) fail("Expected exactly six LOC source records.");
   const records = [];
   const auditSources = [];
   let characters = 0;
 
   for (const source of manifest.sources) {
+    const approval = sourceApprovals.get(String(source.item_id));
+    if (!approval || approval.rights_status !== "APPROVED_FOR_TRAINING" || approval.training_eligible !== true) {
+      fail(`LOC source ${source.item_id} is not explicitly approved for training in the canonical source inventory.`);
+    }
     if (source.status !== "VERIFIED") fail(`LOC source ${source.item_id} is not checksum-verified.`);
     const inventorySource = inventoryBooks.find((item) => String(item.item_id) === String(source.item_id));
     const decision = locBookEligibility({ source, gate, inventorySource });
@@ -131,6 +149,9 @@ async function main() {
   const audit = {
     schema: "daisy-loc-language-model-corpus-audit/v1",
     sourceManifestSha256: sha256(rawManifest),
+    sourceInventorySha256: sha256(rawInventory),
+    learningEngineGateSha256: sha256(rawLearningGate),
+    sourceCommit: actualSourceCommit,
     datasetSha256: sha256(jsonl),
     sourceCount: auditSources.length,
     recordCount: records.length,
