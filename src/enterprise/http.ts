@@ -1,4 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { parseProblemMultipart } from "./problem-document-multipart.js";
+import { validateProblemDocumentBatch, prepareProblemDocument } from "./problem-documents.js";
+import { createEnterpriseProblemWithSupportingDocuments, listEnterpriseProblemSupportingDocumentReceipts } from "./problem-document-persistence.js";
 import { Router, type Request } from "express";
 import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery.js";
 import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase, readNodeInbox } from "./business-node-mesh.js";
@@ -663,6 +666,19 @@ enterpriseRouter.post("/problems", async (req, res) => {
     return;
   }
   try {
+    const multipart = /^multipart\/form-data(?:\s*;|$)/i.test(req.get("content-type") ?? "");
+    if (multipart) {
+      const parsed = await parseProblemMultipart(req);
+      let constraints: unknown;
+      try { constraints = JSON.parse(parsed.fields.constraints ?? "[]"); } catch { throw new TypeError("Constraints must be a JSON array."); }
+      if (!Array.isArray(constraints) || constraints.some(item => typeof item !== "string")) throw new TypeError("Constraints must be a JSON array of strings.");
+      const input = validateEnterpriseProblem({ ...parsed.fields, constraints });
+      validateProblemDocumentBatch(parsed.files);
+      const docs = await Promise.all(parsed.files.map(file => prepareProblemDocument(file)));
+      const saved = await createEnterpriseProblemWithSupportingDocuments({ tenantId: principal.tenantId, userId: principal.userId }, input, docs);
+      res.status(201).json({ state: "PERSISTED_CUSTOMER_TRIAL_AVAILABLE", problem: saved.problem, supporting_documents: saved.receipt, next_step: "CUSTOMER_CONTROLLED_TRIAL", solution_generation: "NOT_STARTED" });
+      return;
+    }
     const input = validateEnterpriseProblem(req.body);
     const problem = await createEnterpriseProblem(
       { tenantId: principal.tenantId, userId: principal.userId },
@@ -685,6 +701,18 @@ enterpriseRouter.post("/problems", async (req, res) => {
     }
     res.status(503).json({ state: "SUBMISSION_NOT_CONFIRMED" });
   }
+});
+
+enterpriseRouter.get("/problems/:problemId/supporting-documents", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  if (!RESOURCE_ID.test(req.params.problemId)) { res.status(404).json({ state: "NOT_FOUND" }); return; }
+  try {
+    const documents = await listEnterpriseProblemSupportingDocumentReceipts({ tenantId: principal.tenantId, problemId: req.params.problemId });
+    if (documents === null) { res.status(404).json({ state: "NOT_FOUND" }); return; }
+    res.status(200).json({ state: "TENANT_SCOPED_SUPPORTING_DOCUMENTS", problem_id: req.params.problemId, supporting_documents: documents });
+  } catch { res.status(503).json({ state: "READ_NOT_CONFIRMED" }); }
 });
 
 enterpriseRouter.get("/problems", async (req, res) => {
