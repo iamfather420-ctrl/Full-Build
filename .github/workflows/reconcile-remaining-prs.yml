@@ -77,6 +77,10 @@ jobs:
               echo "| #$number | targeted tests failed; branch unchanged |" >> "$summary"
               return
             fi
+            if [ "$number" = "204" ]; then
+              find scripts training -type d -name __pycache__ -prune -exec rm -rf {} +
+              git rm -r --cached --ignore-unmatch scripts/__pycache__ training/daisy-smollm2/__pycache__ >/dev/null 2>&1 || true
+            fi
             git reset --soft origin/main
             git checkout origin/main -- .github/workflows
             git add -A
