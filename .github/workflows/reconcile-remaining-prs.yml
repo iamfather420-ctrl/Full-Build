@@ -71,14 +71,21 @@ jobs:
           from pathlib import Path
           p = Path("src/inference/LocalInferenceRuntime.ts")
           s = p.read_text()
-          old = "      /^(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)\\\\b|-h,\\\\s*--help\\\\b)/im.test(completion)) return '';"
-          new = "      /^\\\\s*(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)\\\\b|-h,\\\\s*--help\\\\b)/im.test(completion)) return '';"
+          old = "  return lines\\n"
           if old not in s:
+              raise SystemExit("completion return point was not found")
+          s = s.replace(old, "  const completion = lines\\n", 1)
+          lines = s.splitlines()
+          for index, line in enumerate(lines):
+              if "no-display-prompt" in line and "test(completion)" in line:
+                  lines[index] = r"      /(?:--(?:model|prompt|help|ctx-size|n-predict|temperature|simple-io|no-display-prompt)\\b|-h,\\s*--help\\b)/i.test(completion)) return '';"
+                  break
+          else:
               raise SystemExit("CLI option-list filter was not found")
-          p.write_text(s.replace(old, new, 1))
+          p.write_text("\\n".join(lines) + "\\n")
           PY
               git add src/inference/LocalInferenceRuntime.ts
-              git commit -m "fix(daisy): reject indented CLI help option listings"
+              git commit -m "fix(daisy): reject CLI option listings before returning completions"
             fi
             while IFS= read -r workflow_file; do git checkout origin/main -- "$workflow_file"; done < <(git diff --name-only origin/main -- .github/workflows)
             if ! git diff --check; then
