@@ -15,10 +15,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/checkout@v4
-        with:
-          repository: iamfather420-ctrl/Discover-Engine
-          path: Discover-Engine
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-python@v5
         with:
@@ -121,4 +117,5 @@ jobs:
               echo "| #$number | push rejected; branch unchanged |" >> "$summary"
             fi
           }
-          reconcile 437 daisy-ai-os-runtime-repair-20261216 "cd daisy-ai-os && bun install && bun run test && cd .. && bun test ./scripts/test_inference_output_parser.ts && DISCOVER_ENGINE_DIR=\"$GITHUB_WORKSPACE/Discover-Engine\" bun run test:ecosystem"
+          reconcile 70 feat/daisy-consensus-runtime-hardening-20261106 "bun test src/brain/DaisyConsensusRuntime.test.ts src/brain/IndependentUnanimousConsensus.test.ts"
+          reconcile 66 feat/mmtai-paradox-blockchain-daisy-chain "bun run scripts/test_mmtai_blockchain_daisy_chain.ts"
