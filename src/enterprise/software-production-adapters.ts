@@ -1,0 +1,234 @@
+import { randomUUID, createHash } from "node:crypto";
+import { IsolatedExecutionSandbox } from "../security/IsolatedExecutionSandbox.js";
+import {
+  SOFTWARE_ARTIFACT_FORMATS,
+  SOFTWARE_ARTIFACT_TARGETS,
+  validateSoftwareArtifactManifest,
+  type SoftwareArtifactFormat,
+  type SoftwareArtifactKind,
+  type SoftwareArtifactManifest,
+  type SoftwareArtifactTarget,
+} from "./software-artifact-contract.js";
+
+const MAX_FILES = 1000;
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_SOURCE_BYTES = 16 * 1024 * 1024;
+const MAX_ARTIFACT_BYTES = 20 * 1024 * 1024;
+
+export type SoftwareAdapterFamily =
+  | "android"
+  | "desktop"
+  | "libraries"
+  | "services"
+  | "systems";
+
+export interface SoftwareAdapterDefinition {
+  family: SoftwareAdapterFamily;
+  imageEnv: string;
+  kinds: readonly SoftwareArtifactKind[];
+  targets: readonly SoftwareArtifactTarget[];
+  formats: readonly SoftwareArtifactFormat[];
+  timeoutMs: number;
+  memoryBytes: number;
+  cpuCount: number;
+  pidsLimit: number;
+}
+
+export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] = [
+  {
+    family: "android",
+    imageEnv: "SOLVEX_ANDROID_BUILDER_IMAGE",
+    kinds: ["mobile_app"],
+    targets: ["android"],
+    formats: ["apk", "aab"],
+    timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
+  },
+  {
+    family: "desktop",
+    imageEnv: "SOLVEX_DESKTOP_BUILDER_IMAGE",
+    kinds: ["desktop_app", "cli_tool", "programming_tool"],
+    targets: ["windows", "macos", "linux"],
+    formats: ["exe", "msi", "dmg", "deb", "rpm", "tar_gzip"],
+    timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
+  },
+  {
+    family: "libraries",
+    imageEnv: "SOLVEX_LIBRARY_BUILDER_IMAGE",
+    kinds: ["library", "compiler"],
+    targets: ["windows", "macos", "linux", "wasm"],
+    formats: ["wheel", "npm_tarball", "jar", "wasm", "exe", "deb", "rpm", "tar_gzip"],
+    timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
+  },
+  {
+    family: "services",
+    imageEnv: "SOLVEX_SERVICE_BUILDER_IMAGE",
+    kinds: ["middleware", "cloud_service", "container_image", "automation", "data_pipeline"],
+    targets: ["server", "container"],
+    formats: ["jar", "zip", "tar_gzip", "container_image_digest"],
+    timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
+  },
+  {
+    family: "systems",
+    imageEnv: "SOLVEX_SYSTEMS_BUILDER_IMAGE",
+    kinds: ["firmware", "operating_system", "system_component", "device_driver"],
+    targets: ["embedded", "linux", "windows", "macos"],
+    formats: ["tar_gzip", "iso", "img", "exe", "msi", "deb", "rpm"],
+    timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
+  },
+] as const;
+
+export interface TypedSoftwareBuildRequest {
+  kind: SoftwareArtifactKind;
+  target: SoftwareArtifactTarget;
+  format: SoftwareArtifactFormat;
+  displayName: string;
+  version: string;
+  tenantId: string;
+  jobId: string;
+  sourceSha256: string;
+  files: Array<{ path: string; contentBase64: string }>;
+}
+
+export type TypedSoftwareBuildResult =
+  | { status: "BUILDER_NOT_CONFIGURED"; family: SoftwareAdapterFamily; requiredImageEnv: string }
+  | { status: "BUILD_BLOCKED"; reason: string }
+  | { status: "BUILT"; family: SoftwareAdapterFamily; manifest: SoftwareArtifactManifest; bytes: Buffer };
+
+function sha256(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function validProjectPath(path: string): boolean {
+  return path.length > 0 && path.length <= 240 && !path.startsWith("/") && !path.includes("\\") &&
+    !/[\u0000-\u001f\u007f]/.test(path) &&
+    path.split("/").every(part => part && part !== "." && part !== ".." && !part.startsWith(".")) &&
+    !/(^|\/)(node_modules|\.git|dist|build)(\/|$)/i.test(path);
+}
+
+function findAdapter(request: TypedSoftwareBuildRequest): SoftwareAdapterDefinition | undefined {
+  return SOFTWARE_PRODUCTION_ADAPTERS.find(adapter =>
+    adapter.kinds.includes(request.kind) &&
+    adapter.targets.includes(request.target) &&
+    adapter.formats.includes(request.format),
+  );
+}
+
+function contentTypeFor(format: SoftwareArtifactFormat): SoftwareArtifactManifest["contentType"] {
+  return format === "zip" || format === "npm_tarball" ? "application/zip" : "application/octet-stream";
+}
+
+/**
+ * Runs a family-specific, digest-pinned toolchain image in the shared Docker
+ * sandbox. Toolchain images must be prebuilt: this job has no network, cannot
+ * install dependencies, and cannot execute the resulting customer artifact.
+ *
+ * Worker stdout JSON contract:
+ * SOFTWARE_ARTIFACT_BUILT, exact kind/target/format, contentType,
+ * artifactBase64, artifactSha256, buildRecipeSha256, sizeBytes,
+ * networkAccess:false, dependencyInstallPerformed:false,
+ * customerArtifactExecuted:false, toolchainImageDigest (sha256).
+ */
+export async function buildTypedSoftwareArtifact(input: {
+  request: TypedSoftwareBuildRequest;
+  runSandbox?: typeof IsolatedExecutionSandbox.execute;
+}): Promise<TypedSoftwareBuildResult> {
+  const request = input.request;
+  const adapter = findAdapter(request);
+  if (!adapter) return { status: "BUILD_BLOCKED", reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED" };
+  if (!request.tenantId.trim() || request.tenantId.length > 128 ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.jobId) ||
+      !/^[a-f0-9]{64}$/.test(request.sourceSha256) ||
+      !/^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,119}$/.test(request.displayName) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(request.version) ||
+      !Array.isArray(request.files) || request.files.length < 1 || request.files.length > MAX_FILES) {
+    return { status: "BUILD_BLOCKED", reason: "TYPED_BUILD_REQUEST_INVALID" };
+  }
+  if (!(SOFTWARE_ARTIFACT_TARGETS as readonly string[]).includes(request.target) ||
+      !(SOFTWARE_ARTIFACT_FORMATS as readonly string[]).includes(request.format)) {
+    return { status: "BUILD_BLOCKED", reason: "TYPED_BUILD_TARGET_OR_FORMAT_UNKNOWN" };
+  }
+  const files: TypedSoftwareBuildRequest["files"] = [];
+  const seen = new Set<string>();
+  let total = 0;
+  for (const file of request.files) {
+    if (!file || typeof file.path !== "string" || !validProjectPath(file.path) ||
+        typeof file.contentBase64 !== "string" ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/.test(file.contentBase64)) {
+      return { status: "BUILD_BLOCKED", reason: "TYPED_BUILD_SOURCE_FILE_INVALID" };
+    }
+    const bytes = Buffer.from(file.contentBase64, "base64");
+    if (bytes.toString("base64") !== file.contentBase64 || bytes.length > MAX_FILE_BYTES || seen.has(file.path)) {
+      return { status: "BUILD_BLOCKED", reason: "TYPED_BUILD_SOURCE_FILE_INVALID" };
+    }
+    total += bytes.length;
+    if (total > MAX_SOURCE_BYTES) return { status: "BUILD_BLOCKED", reason: "TYPED_BUILD_SOURCE_EXCEEDS_LIMIT" };
+    seen.add(file.path);
+    files.push({ path: file.path, contentBase64: file.contentBase64 });
+  }
+  const image = process.env[adapter.imageEnv]?.trim() ?? "";
+  if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
+    return { status: "BUILDER_NOT_CONFIGURED", family: adapter.family, requiredImageEnv: adapter.imageEnv };
+  }
+  const payload = JSON.stringify({
+    schemaVersion: 1, family: adapter.family, kind: request.kind, target: request.target,
+    format: request.format, files,
+    policy: {
+      networkAccess: false, dependencyInstallAllowed: false,
+      customerArtifactExecutionAllowed: false, outputMaxBytes: MAX_ARTIFACT_BYTES,
+    },
+  });
+  if (Buffer.byteLength(payload, "utf8") > MAX_SOURCE_BYTES + 1024 * 1024) {
+    return { status: "BUILD_BLOCKED", reason: "TYPED_BUILD_INPUT_EXCEEDS_LIMIT" };
+  }
+  const runSandbox = input.runSandbox ?? IsolatedExecutionSandbox.execute;
+  const result = await runSandbox(image, [], payload, {
+    timeoutMs: adapter.timeoutMs, memoryBytes: adapter.memoryBytes,
+    cpuCount: adapter.cpuCount, pidsLimit: adapter.pidsLimit,
+    maxOutputBytes: 32 * 1024 * 1024,
+  });
+  if (!result.passed) return { status: "BUILD_BLOCKED", reason: result.error ?? "TYPED_BUILDER_FAILED" };
+  let output: unknown;
+  try { output = JSON.parse(result.output); }
+  catch { return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_INVALID_JSON" }; }
+  if (!output || typeof output !== "object" || Array.isArray(output)) {
+    return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_INVALID" };
+  }
+  const value = output as Record<string, unknown>;
+  const encoded = value.artifactBase64;
+  if (value.state !== "SOFTWARE_ARTIFACT_BUILT" || value.kind !== request.kind ||
+      value.target !== request.target || value.format !== request.format ||
+      value.contentType !== contentTypeFor(request.format) ||
+      value.networkAccess !== false || value.dependencyInstallPerformed !== false ||
+      value.customerArtifactExecuted !== false ||
+      typeof value.toolchainImageDigest !== "string" ||
+      !/@sha256:[a-f0-9]{64}$/i.test(value.toolchainImageDigest) ||
+      !/^[a-f0-9]{64}$/.test(String(value.artifactSha256)) ||
+      !/^[a-f0-9]{64}$/.test(String(value.buildRecipeSha256)) ||
+      typeof encoded !== "string" ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/.test(encoded)) {
+    return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_CONTRACT_REJECTED" };
+  }
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.length < 1 || bytes.length > MAX_ARTIFACT_BYTES ||
+      bytes.toString("base64") !== encoded || sha256(bytes) !== value.artifactSha256 ||
+      value.sizeBytes !== bytes.length) {
+    return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_ARTIFACT_INTEGRITY_FAILED" };
+  }
+  const manifest: SoftwareArtifactManifest = {
+    schemaVersion: 1, artifactId: randomUUID(), tenantId: request.tenantId,
+    solutionJobId: request.jobId, kind: request.kind, target: request.target,
+    format: request.format, displayName: request.displayName, version: request.version,
+    sourceSha256: request.sourceSha256,
+    projectSourceSha256: sha256(Buffer.from(JSON.stringify(
+      [...files].sort((a, b) => a.path.localeCompare(b.path)),
+    ), "utf8")),
+    buildRecipeSha256: String(value.buildRecipeSha256),
+    artifactSha256: String(value.artifactSha256), sizeBytes: bytes.length,
+    contentType: contentTypeFor(request.format),
+    ...(typeof value.entrypoint === "string" ? { entrypoint: value.entrypoint } : {}),
+    createdAt: new Date().toISOString(),
+  };
+  const checked = validateSoftwareArtifactManifest(manifest, { maxBytes: MAX_ARTIFACT_BYTES });
+  if (!checked.valid || !checked.manifest) return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_MANIFEST_REJECTED" };
+  return { status: "BUILT", family: adapter.family, manifest: checked.manifest, bytes };
+}
