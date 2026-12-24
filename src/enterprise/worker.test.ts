@@ -198,7 +198,7 @@ test("worker records image OCR as not performed without a local OCR engine", asy
   assert.equal(result.extractedText, "");
 });
 
-test("Kinetic worker routes typed Android projects to the Android adapter using signed dispatch bindings", async () => {
+test("Kinetic worker blocks Android projects until a native APK recipe is verified", async () => {
   const key = "SOLVEX_ANDROID_BUILDER_IMAGE";
   const previous = process.env[key];
   delete process.env[key];
@@ -216,9 +216,37 @@ test("Kinetic worker routes typed Android projects to the Android adapter using 
       jobId: "123e4567-e89b-42d3-a456-426614174000",
       sourceSha256: "a".repeat(64),
     });
+    assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED" });
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+  }
+});
+
+test("Kinetic worker recognizes the tested service source-package recipe using signed dispatch bindings", async () => {
+  const key = "SOLVEX_SERVICE_BUILDER_IMAGE";
+  const previous = process.env[key];
+  delete process.env[key];
+  try {
+    const result = await buildKineticSoftwareProjectCandidate({
+      project: {
+        kind: "cloud_service", target: "server", format: "zip",
+        displayName: "Generated Service", version: "1.0.0",
+        files: [
+          { path: "package.json", contentBase64: Buffer.from(JSON.stringify({ name: "service", version: "1.0.0", main: "server.js" })).toString("base64") },
+          { path: "server.js", contentBase64: Buffer.from("export const handler = () => ({ statusCode: 200 });").toString("base64") },
+        ],
+        tenantId: "attacker-controlled-tenant",
+        jobId: "00000000-0000-4000-8000-000000000000",
+        sourceSha256: "f".repeat(64),
+      },
+      tenantId: "trusted-tenant",
+      jobId: "123e4567-e89b-42d3-a456-426614174000",
+      sourceSha256: "a".repeat(64),
+    });
     assert.equal(result.status, "BUILDER_NOT_CONFIGURED");
     if (result.status === "BUILDER_NOT_CONFIGURED") {
-      assert.equal(result.family, "android");
+      assert.equal(result.family, "services");
       assert.equal(result.requiredImageEnv, key);
     }
   } finally {
