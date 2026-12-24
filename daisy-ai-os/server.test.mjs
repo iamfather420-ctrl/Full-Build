@@ -56,7 +56,7 @@ test('Daisy OS ask binds memory to the server-supplied tenant and rejects missin
     status: async () => snapshot(),
     askForTenant: async (prompt, tenantId) => {
       calls.push({ prompt, tenantId });
-      return { status: 'OK', text: 'Tenant-scoped answer', evidence_label: 'UNVERIFIED', tool_execution: 'NOT_PERFORMED' };
+      return { status: 'OK', text: 'Tenant-scoped answer', evidence_label: 'UNVERIFIED', tool_execution: 'NOT_PERFORMED', memory_recall: { status: 'AVAILABLE', count: 1, memories: [{ content: 'private memory text' }] }, tether_context: { private: true } };
     },
   }, async (base) => {
     const denied = await fetch(base + '/api/daisy-internal/os/ask', {
@@ -73,6 +73,9 @@ test('Daisy OS ask binds memory to the server-supplied tenant and rejects missin
     assert.equal(allowed.status, 200);
     const payload = await allowed.json();
     assert.equal(payload.text, 'Tenant-scoped answer');
+    assert.deepEqual(payload.memory_recall, { status: 'AVAILABLE', count: 1 });
+    assert.equal('tether_context' in payload, false);
+    assert.equal('private memory text'.includes(JSON.stringify(payload)), false);
     assert.deepEqual(calls, [{ prompt: 'Help me use SOLVEX', tenantId: 'tenant-a' }]);
   });
 });
