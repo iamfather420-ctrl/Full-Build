@@ -1,4 +1,4 @@
-name: SOLVEX Guest Runner Image (GHCR)
+name: SOLVEX Guest Runner Image (GHCR, BuildKit provenance)
 
 on:
   pull_request:
@@ -29,8 +29,6 @@ on:
 permissions:
   contents: read
   packages: write
-  id-token: write
-  attestations: write
 
 concurrency:
   group: solvex-guest-runner-image-${{ github.ref }}
@@ -71,7 +69,7 @@ jobs:
           exit 1
 
   publish:
-    name: Publish immutable guest runner image and provenance
+    name: Publish immutable guest runner image with BuildKit provenance
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
@@ -98,11 +96,6 @@ jobs:
             org.opencontainers.image.title=SOLVEX Guest Test Runner
           provenance: mode=max
           sbom: true
-      - uses: actions/attest-build-provenance@v4
-        with:
-          subject-name: ghcr.io/${{ github.repository_owner }}/solvex-guest-test-runner
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
       - name: Record immutable image reference
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/solvex-guest-test-runner
@@ -115,7 +108,9 @@ jobs:
             printf '%s\n' '## SOLVEX Guest Runner image' ''
             printf '%s\n' "- Source commit: \`$SOURCE_SHA\`"
             printf '%s\n' "- Immutable image: \`$IMAGE@$DIGEST\`"
-            printf '%s\n' '- SBOM and provenance: published'
+            printf '%s\n' '- SBOM: BuildKit SBOM attestation generated and published alongside the image'
+            printf '%s\n' '- Provenance: BuildKit max-mode provenance attestation generated and published alongside the image'
+            printf '%s\n' '- GitHub artifact attestation: unavailable for user-owned private repositories; no public visibility change required'
             printf '%s\n' '- Runtime readiness: blocked until remote Docker mTLS, DB, artifact storage, and receipt-signing configuration are installed'
           } >> "$GITHUB_STEP_SUMMARY"
           printf '%s@%s\n' "$IMAGE" "$DIGEST" > guest-runner-image-reference.txt
