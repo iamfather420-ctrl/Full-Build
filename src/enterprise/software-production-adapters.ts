@@ -156,7 +156,7 @@ export async function buildTypedSoftwareArtifact(input: {
   for (const file of request.files) {
     if (!file || typeof file.path !== "string" || !validProjectPath(file.path) ||
         typeof file.contentBase64 !== "string" ||
-        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/.test(file.contentBase64)) {
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.contentBase64)) {
       return { status: "BUILD_BLOCKED", reason: "TYPED_BUILD_SOURCE_FILE_INVALID" };
     }
     const bytes = Buffer.from(file.contentBase64, "base64");
@@ -208,7 +208,7 @@ export async function buildTypedSoftwareArtifact(input: {
       !/^[a-f0-9]{64}$/.test(String(value.artifactSha256)) ||
       !/^[a-f0-9]{64}$/.test(String(value.buildRecipeSha256)) ||
       typeof encoded !== "string" ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/.test(encoded)) {
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
     return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_CONTRACT_REJECTED" };
   }
   const bytes = Buffer.from(encoded, "base64");
