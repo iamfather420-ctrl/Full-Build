@@ -6,7 +6,10 @@ import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from ".
 import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
 import { issueGuestTestGrantToken } from "./guest-test-grants.js";
 import { ensureMarketplaceCandidateFromVerifiedJob } from "./marketplace-catalog.js";
-import { loadEnterpriseProblemSupportingDocumentsForWorker } from "./problem-document-persistence.js";
+import {
+  attachEnterpriseProblemSupportingDocumentsToJob,
+  loadEnterpriseProblemSupportingDocumentsForWorker,
+} from "./problem-document-persistence.js";
 
 export const ENTERPRISE_PIPELINE_STAGES = [
   "Ingestion & Syntax AST Normalization",
@@ -338,7 +341,17 @@ export async function createEnterpriseSolutionJob(
   if (rows.length !== 1) {
     throw new EnterpriseSolutionJobConflict("No accepted problem authorization exists, or a solution job already exists for this problem.");
   }
-  return rows[0];
+  const job = rows[0] as Record<string, unknown>;
+  try {
+    await attachEnterpriseProblemSupportingDocumentsToJob({
+      tenantId: principal.tenantId,
+      problemId,
+      jobId: String(job.id),
+    });
+  } catch {
+    throw new EnterpriseSolutionJobUnavailable("Supporting-document job association could not be confirmed; worker dispatch is blocked.");
+  }
+  return job;
 }
 
 /** Read the existing tenant-scoped job for a problem without creating a duplicate. */
@@ -755,7 +768,7 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
   const row = rows[0];
   if (!row) return null;
   const supporting_documents = await loadEnterpriseProblemSupportingDocumentsForWorker(
-    { tenantId: principal.tenantId, problemId: String(row.problem_id) }, scope,
+    { tenantId: principal.tenantId, problemId: String(row.problem_id), jobId: String(jobId) }, scope,
   );
   return { ...row, supporting_documents };
 }
