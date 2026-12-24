@@ -24,7 +24,7 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
       - name: Test MMTI isolation and admission
-        run: bun test daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator.test.ts daisy-ai-os/src/native-os/UnifiedDaisyAIOS.test.ts
+        run: bun test daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator.test.ts daisy-ai-os/src/native-os/UnifiedDaisyAIOS.test.ts daisy-ai-os/src/brain/DaisyPersistentMemory.test.ts
       - name: Validate Docker Compose configuration
         env:
           DAISY_OS_API_TOKEN: ci-placeholder
