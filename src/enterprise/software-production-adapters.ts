@@ -9,7 +9,7 @@ import {
   type SoftwareArtifactManifest,
   type SoftwareArtifactTarget,
 } from "./software-artifact-contract.js";
-import { getSoftwareProductionType } from "./software-production-registry.js";
+import { SOFTWARE_PRODUCTION_TYPES } from "./software-production-registry.js";
 
 const MAX_FILES = 1000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -107,8 +107,8 @@ function validProjectPath(path: string): boolean {
 }
 
 function findAdapter(request: TypedSoftwareBuildRequest): SoftwareAdapterDefinition | undefined {
-  const type = getSoftwareProductionType(request.kind);
-  if (!type.targets.includes(request.target) || !type.formats.includes(request.format)) return undefined;
+  const type = SOFTWARE_PRODUCTION_TYPES.find(item => item.kind === request.kind);
+  if (!type || !type.targets.includes(request.target) || !type.formats.includes(request.format)) return undefined;
   return SOFTWARE_PRODUCTION_ADAPTERS.find(adapter =>
     adapter.kinds.includes(request.kind) &&
     adapter.targets.includes(request.target) &&
