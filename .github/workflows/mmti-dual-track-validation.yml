@@ -5,6 +5,9 @@ on:
     paths:
       - "services/mmti-customer-dispatch-worker.ts"
       - "services/mmti-customer-dispatch-worker.test.ts"
+      - "services/mmti-quickjs-customer-worker.ts"
+      - "services/mmti-quickjs-customer-worker.test.ts"
+      - "Dockerfile.mmti-quickjs-worker"
       - "artifacts/api-server/src/routes/guest-preview.ts"
       - "src/enterprise/NeonMmtiTrackQueue.ts"
       - "src/enterprise/NeonMmtiTrackQueue.test.ts"
@@ -36,7 +39,7 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Test MMTI isolation, admission, and durable memory worker
         run: bun test daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator.test.ts daisy-ai-os/src/native-os/UnifiedDaisyAIOS.test.ts daisy-ai-os/src/brain/DaisyPersistentMemory.test.ts services/mmti-memory-worker.test.ts services/mmti-customer-dispatch-worker.test.ts src/enterprise/NeonMmtiTrackQueue.test.ts
-      - name: Validate Docker Compose configuration
+      - name: Test internal QuickJS MMTI worker\n        run: bun run test:mmti-quickjs-worker\n      - name: Validate Docker Compose configuration
         env:
           DAISY_OS_API_TOKEN: ci-placeholder
           SOLVEX_ENTERPRISE_DATABASE_URL: postgres://ci:ci@localhost/ci
