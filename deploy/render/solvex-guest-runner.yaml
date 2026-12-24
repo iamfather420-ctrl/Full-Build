@@ -15,7 +15,6 @@ services:
     dockerfilePath: ./Dockerfile.guest-test-runner
     dockerContext: .
     autoDeploy: false
-    healthCheckPath: /livez
     envVars:
       - key: PORT
         value: "10002"
