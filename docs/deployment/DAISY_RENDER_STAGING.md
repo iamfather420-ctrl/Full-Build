@@ -26,13 +26,10 @@ Set these in the Render service's secret/environment settings. Never commit valu
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | Canonical Neon connection string. Use a dedicated non-production branch for staging. |
-| `OIDC_ISSUER_URL` | Exact issuer URL used by the existing Full-Build OIDC integration. |
-| `OIDC_CLIENT_ID` | OIDC client ID registered for this deployment. |
-| `OIDC_RESOURCE_URL` | Protected SolveX API resource identifier required by the login flow. |
-| `DAISY_PROXY_SHARED_SECRET` | Random secret of at least 32 characters, matching Vercel `DAISY_RENDER_PROXY_SECRET`; server-side only. |
+| `DATABASE_URL` | Existing Full-Build Neon auth/database URL; used to verify the signed tenant token and current active tenant membership forwarded by the terminal. |
+| `DAISY_PROXY_SHARED_SECRET` | Random secret of at least 32 characters, matching the terminal service's `DAISY_PROXY_SHARED_SECRET`; server-side only. |
 | `GITHUB_TOKEN` | Fine-grained, read-only token with **Contents: Read** access to `iamfather420-ctrl/Full-Build`; required to read the private model release and its assets. The downloader uses it only against `api.github.com` and never forwards it to the signed asset host. |
-| `NODE_ENV` | Set to `production`. |
+| `NODE_ENV` | Set to `production` if not already injected by the service runtime. |
 | `PORT` | Let Render inject this value. |
 
 The entrypoint also accepts `NEON_DATABASE_URL`, `Database_url`, or `DATABASE_URL_FALLBACK` and maps it to `DATABASE_URL`, but `DATABASE_URL` is preferred.
@@ -80,6 +77,6 @@ Keep the Vercel callback URI registered separately if Vercel remains in use. Do 
 
 ## Current limitation
 
-The Render staging service is live, but its current environment-variable inventory does not yet include `GITHUB_TOKEN`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, or `OIDC_RESOURCE_URL`. The private GitHub release therefore returns HTTP 404 to the unauthenticated model downloader, and Daisy inference remains blocked. Add the read-only token directly in Render's secret settings; do not paste it into chat or commit it to Git. Then redeploy and verify `MODEL_FILE_VERIFIED`, OIDC login/callback, and a real authenticated local-model response before enabling any production routing.
+The Render staging service is live. Its current environment-variable inventory includes the database URL, memory-store configuration, and shared terminal-to-Daisy proxy secret, but it does not include `GITHUB_TOKEN`. The private GitHub release therefore returns HTTP 404 to the unauthenticated model downloader, and Daisy inference remains blocked. The terminal authenticates the user and forwards a signed tenant token; Daisy verifies that token against the configured database and checks the shared proxy secret, so separate OIDC issuer/client variables are not required in this service. Add the read-only token directly in Render's secret settings; do not paste it into chat or commit it to Git. Then redeploy and verify `MODEL_FILE_VERIFIED`, tenant-token verification, and a real authenticated local-model response before enabling any production routing.
 
 The separate `discover-engine` service remains untouched. Do not change DNS, apply production database migrations, enable payments, or switch production traffic as part of this staging fix.
