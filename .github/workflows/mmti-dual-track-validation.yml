@@ -12,7 +12,6 @@ on:
       - "scripts/verify_enterprise_migrations.sql"
       - "services/mmti-memory-worker.ts"
       - "services/mmti-memory-worker.test.ts"
-      - "services/mmti-customer-dispatch-worker.test.ts"
       - "daisy-ai-os/src/brain/DaisyPersistentMemory.ts"
       - "daisy-ai-os/src/brain/DaisyAgent.ts"
       - "daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator*"
