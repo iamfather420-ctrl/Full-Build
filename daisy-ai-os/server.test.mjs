@@ -75,7 +75,7 @@ test('Daisy OS ask binds memory to the server-supplied tenant and rejects missin
     assert.equal(payload.text, 'Tenant-scoped answer');
     assert.deepEqual(payload.memory_recall, { status: 'AVAILABLE', count: 1 });
     assert.equal('tether_context' in payload, false);
-    assert.equal('private memory text'.includes(JSON.stringify(payload)), false);
+    assert.equal(JSON.stringify(payload).includes('private memory text'), false);
     assert.deepEqual(calls, [{ prompt: 'Help me use SOLVEX', tenantId: 'tenant-a' }]);
   });
 });
