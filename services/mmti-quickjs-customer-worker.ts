@@ -85,6 +85,8 @@ export async function processQuickJsCustomerExecutionJob(
 
 async function main() {
   if (!workerId || workerId.length > 160) throw new Error("MMTI_QUICKJS_WORKER_CONFIGURATION_BLOCKED");
+  const probe = await executeQuickJsGuestArtifact("return 40 + 2;", {}, { timeoutMs: 500, memoryBytes: 4 * 1024 * 1024, stackBytes: 32 * 1024 });
+  if (!probe.passed || probe.result !== 42) throw new Error("MMTI_QUICKJS_RUNTIME_SELF_TEST_FAILED");
   const queue = await NeonMmtiTrackQueue.fromEnvironment("worker");
   let stopping = false;
   process.once("SIGTERM", () => { stopping = true; });
