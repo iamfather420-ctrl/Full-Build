@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { imageSize } from "image-size";
-import JSZip from "jszip";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import mammoth from "mammoth";
 import { createWorker } from "tesseract.js";
 import engData from "@tesseract.js-data/eng";
 
@@ -79,24 +77,6 @@ async function extractPdf(bytes: Uint8Array): Promise<string> {
     return parts.join(" ");
   } finally { await doc.destroy(); }
 }
-async function preflightDocx(bytes: Uint8Array): Promise<void> {
-  // Load only the ZIP central directory/metadata. No entry bytes are inflated here.
-  const zip = await JSZip.loadAsync(bytes, { checkCRC32: false, createFolders: false });
-  const entries = Object.values(zip.files);
-  if (!entries.some(entry => entry.name === "[Content_Types].xml") || !entries.some(entry => entry.name === "word/document.xml")) throw new Error("DOCX_INVALID_PACKAGE");
-  if (entries.length > 2_000) throw new Error("DOCX_ENTRY_LIMIT");
-  let uncompressed = 0;
-  for (const entry of entries) {
-    if (entry.name.startsWith("/") || entry.name.split("/").includes("..") || entry.name.includes("\\")) throw new Error("DOCX_PATH_INVALID");
-    if (entry.dir) continue;
-    const data = entry as typeof entry & { _data?: { uncompressedSize?: number; compressedSize?: number } };
-    const size = Number(data._data?.uncompressedSize ?? 0);
-    const compressed = Number(data._data?.compressedSize ?? 0);
-    if (size > 10 * 1024 * 1024 || (size > 1024 * 1024 && size / Math.max(1, compressed) > 100)) throw new Error("DOCX_EXPANSION_LIMIT");
-    uncompressed += size;
-    if (uncompressed > 25 * 1024 * 1024) throw new Error("DOCX_TOTAL_EXPANSION_LIMIT");
-  }
-}
 async function extractImage(bytes: Uint8Array): Promise<string> {
   const { width, height } = imageSize(Buffer.from(bytes));
   if (!Number.isInteger(width) || !Number.isInteger(height) || width! < 1 || height! < 1 || width! * height! > PROBLEM_DOCUMENT_MAX_IMAGE_PIXELS) throw new Error("IMAGE_PIXEL_LIMIT");
@@ -115,11 +95,7 @@ export async function extractProblemDocument(input: { filename: string; mimeType
   try {
     if (input.mimeType === "text/plain" || input.mimeType === "application/json") extractedText = new TextDecoder("utf-8", { fatal: true }).decode(input.bytes);
     else if (input.mimeType === "application/pdf") extractedText = await withTimeout(extractPdf(input.bytes));
-    else if (input.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
-      await preflightDocx(input.bytes);
-      const result = await withTimeout(mammoth.extractRawText({ buffer: Buffer.from(input.bytes) }));
-      extractedText = result.value;
-    } else if (input.mimeType.startsWith("image/")) extractedText = await extractImage(input.bytes);
+else if (input.mimeType.startsWith("image/")) extractedText = await extractImage(input.bytes);
     else return { extractedText: null, extractedSha256: null, extractionStatus: "UNSUPPORTED" };
     extractedText = boundedText(extractedText);
     if (extractedText === null) throw new Error("TEXT_LIMIT");
