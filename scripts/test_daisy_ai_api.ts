@@ -77,7 +77,7 @@ test('Daisy OS status requires a verified tenant and reports only diagnostic mem
   assert.equal('path' in body.data.memory, false);
 });
 
-test('Daisy OS rejects malformed requests before local inference', async () => {
+test('Daisy OS rejects malformed requests before inference and keeps its quota separate from Kinetic submissions', async () => {
   const response = await fetch(`${baseUrl}/api/daisy/os/ask`, {
     method: 'POST',
     headers: { ...authenticated, 'content-type': 'application/json' },
