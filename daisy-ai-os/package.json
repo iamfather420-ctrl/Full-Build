@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "bun server.mjs",
     "start": "bun server.mjs",
-    "verify": "bun scripts/verify-os.ts",
-    "test": "bun scripts/verify-os.ts",
+    "verify": "bun scripts/verify-os.ts && bun test src/native-os/UnifiedDaisyAIOS.test.ts",
+    "test": "bun scripts/verify-os.ts && bun test src/native-os/UnifiedDaisyAIOS.test.ts",
     "verify:model": "bun scripts/verify-os-model.ts"
   }
 }

@@ -45,9 +45,11 @@ The existing Render service daisy-haminja-staging is a separate live service:
 - Its configured environment-variable names include DATABASE_URL and DAISY_PROXY_SHARED_SECRET. DAISY_OS_API_TOKEN and DAISY_LEARNING_BUBBLE_DIR are not configured.
 - No persistent disk is present in the service configuration.
 
-The new Daisy AI OS shell starts through daisy-ai-os/server.mjs and also owns its HTTP listener. It is not currently mounted into the existing root API server. Replacing the Render entrypoint would replace the currently deployed service process, not add a second listener safely.
+The AI-OS package is an interface/application-shell layer, not a second authoritative Daisy brain. Its activation wrapper delegates to src/brain/DaisyActivationGate.ts, and its runtime now obtains the process-wide getLocalInferenceRuntime() instance also used by the SOLVEX Daisy chat API and ecosystem orchestration. Explicit runtime injection remains available for isolated tests only.
 
-The existing service was inspected but not modified or redeployed. A separate deployment or an explicitly designed route integration is required before exposing this shell on Render. A separate web service must explicitly configure DAISY_OS_ALLOW_REMOTE=true, DAISY_OS_API_TOKEN, and a persistent DAISY_LEARNING_BUBBLE_DIR mount; model and engine configuration must remain pinned to the approved local release. File-backed Learning Bubble capture must use an actual persistent mount; an ephemeral container directory must not be represented as durable storage.
+The local development entrypoint daisy-ai-os/server.mjs can still start a standalone shell for development and tests. It is not the production entrypoint and must not be provisioned as a second production Daisy service. The existing Render staging service daisy-haminja-staging continues to run the root server.ts API; its entrypoint must not be replaced to add the shell. Any future production UI exposure should mount the shell's routes/UI into the existing application server and reuse its existing authenticated tenant boundary, rather than creating another listener, API token, model runtime, or independent activation authority.
+
+The existing service was inspected but not modified or redeployed. No second Daisy service should be created. Persistent Learning Bubble storage must use an actual persistent mount; an ephemeral container directory must not be represented as durable storage.
 
 
 ## Archived source audit

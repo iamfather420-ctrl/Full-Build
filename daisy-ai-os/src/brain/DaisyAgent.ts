@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
+import { getLocalInferenceRuntime, LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
 import { runTetherNetwork } from '../../../artifacts/api-server/src/lib/tether-network.ts';
 import { captureLearningBubbleFromParadoxRun } from '../../../src/brain/DaisyLearningBubbleCapture.ts';
 
@@ -77,7 +77,7 @@ function sha256(value: string): string {
  * Learning Bubble candidates; training remains ineligible.
  */
 export class DaisyAgent {
-  constructor(private readonly inference = new LocalInferenceRuntime()) {}
+  constructor(private readonly inference = getLocalInferenceRuntime()) {}
 
   private buildTetherContext(prompt: string) {
     const routed = runTetherNetwork({

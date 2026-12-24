@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { NodeRegistry } from '../../../src/nodes/NodeRegistry.ts';
-import { LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
+import { getLocalInferenceRuntime, LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
 import type { CreativeIntegrityRequest } from '../../../src/creative/CreativeIntegrityProtocol.ts';
 import { DaisyAgent } from '../brain/DaisyAgent.ts';
 import { DaisyActivationGate } from '../brain/DaisyActivationGate.ts';
@@ -32,7 +32,9 @@ export class UnifiedDaisyAIOS {
     this.permissions = new PermissionKernel();
     this.processes = new ProcessLayer();
     this.tools = new SystemTools(this.permissions, this.processes, this.root);
-    this.inference = options.inferenceRuntime ?? new LocalInferenceRuntime();
+    // The AI-OS shell shares the exact first-party runtime instance used by SOLVEX Daisy chat.
+    // Tests may inject an isolated runtime explicitly; production defaults never create a second model runtime.
+    this.inference = options.inferenceRuntime ?? getLocalInferenceRuntime();
     this.agent = new DaisyAgent(this.inference);
     this.refreshActivation();
   }
