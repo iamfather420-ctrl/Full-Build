@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { enterpriseWorkerConfigured, enterpriseWorkerDataReadinessGaps, normalizeKineticCategory, probeEnterpriseWorkerDatabases, readIntakeAttachments, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
+import { enterpriseWorkerConfigured, enterpriseWorkerDataReadinessGaps, normalizeKineticCategory, probeEnterpriseWorkerDatabases, readIntakeAttachments, stagesToPersist, workerAuthorityBodyRejected, buildKineticSoftwareProjectCandidate } from "./worker";
 import type { EnterpriseAnalysisStage } from "./pipeline";
 
 function stage(stageNumber: number, status: EnterpriseAnalysisStage["status"]): EnterpriseAnalysisStage {
@@ -196,4 +196,33 @@ test("worker records image OCR as not performed without a local OCR engine", asy
   assert.equal(result.manifest[0].extraction, "NOT_PERFORMED");
   assert.equal(result.manifest[0].extraction_reason, "LOCAL_OCR_ENGINE_REQUIRED");
   assert.equal(result.extractedText, "");
+});
+
+test("Kinetic worker routes typed Android projects to the Android adapter using signed dispatch bindings", async () => {
+  const key = "SOLVEX_ANDROID_BUILDER_IMAGE";
+  const previous = process.env[key];
+  delete process.env[key];
+  try {
+    const result = await buildKineticSoftwareProjectCandidate({
+      project: {
+        kind: "mobile_app", target: "android", format: "apk",
+        displayName: "Generated Android App", version: "1.0.0",
+        files: [{ path: "app.txt", contentBase64: Buffer.from("source").toString("base64") }],
+        tenantId: "attacker-controlled-tenant",
+        jobId: "00000000-0000-4000-8000-000000000000",
+        sourceSha256: "f".repeat(64),
+      },
+      tenantId: "trusted-tenant",
+      jobId: "123e4567-e89b-42d3-a456-426614174000",
+      sourceSha256: "a".repeat(64),
+    });
+    assert.equal(result.status, "BUILDER_NOT_CONFIGURED");
+    if (result.status === "BUILDER_NOT_CONFIGURED") {
+      assert.equal(result.family, "android");
+      assert.equal(result.requiredImageEnv, key);
+    }
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+  }
 });

@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 export const SOFTWARE_ARTIFACT_KINDS = [
   "web_app", "mobile_app", "desktop_app", "api_service", "library",
   "cli_tool", "automation", "data_pipeline", "firmware",
+  "operating_system", "system_component", "device_driver", "middleware",
+  "compiler", "programming_tool", "cloud_service", "container_image",
 ] as const;
 export type SoftwareArtifactKind = typeof SOFTWARE_ARTIFACT_KINDS[number];
 
@@ -15,7 +17,7 @@ export type SoftwareArtifactTarget = typeof SOFTWARE_ARTIFACT_TARGETS[number];
 export const SOFTWARE_ARTIFACT_FORMATS = [
   "source_bundle", "zip", "tar_gzip", "apk", "aab", "ipa", "dmg",
   "exe", "msi", "deb", "rpm", "wheel", "npm_tarball", "jar", "wasm",
-  "container_image_digest",
+  "container_image_digest", "iso", "img",
 ] as const;
 export type SoftwareArtifactFormat = typeof SOFTWARE_ARTIFACT_FORMATS[number];
 
@@ -32,6 +34,7 @@ export interface SoftwareArtifactManifest {
   sourceSha256: string;
   projectSourceSha256?: string;
   buildRecipeSha256: string;
+  toolchainImageDigest?: string;
   artifactSha256: string;
   sizeBytes: number;
   contentType: "application/zip" | "application/octet-stream" | "application/json";
@@ -108,6 +111,13 @@ export function validateSoftwareArtifactManifest(
     projectSourceSha256 = requiredString("projectSourceSha256", SHA256);
   }
   const buildRecipeSha256 = requiredString("buildRecipeSha256", SHA256);
+  let toolchainImageDigest: string | undefined;
+  if (input.toolchainImageDigest !== undefined) {
+    if (typeof input.toolchainImageDigest !== "string" ||
+        !/^.+@sha256:[a-f0-9]{64}$/i.test(input.toolchainImageDigest)) {
+      errors.push("invalid_toolchainImageDigest");
+    } else toolchainImageDigest = input.toolchainImageDigest;
+  }
   const artifactSha256 = requiredString("artifactSha256", SHA256);
   const sizeBytes = input.sizeBytes;
   const maxBytes = options.maxBytes ?? 20 * 1024 * 1024;
@@ -139,7 +149,7 @@ export function validateSoftwareArtifactManifest(
       schemaVersion: 1, artifactId, tenantId, solutionJobId,
       kind: kind as SoftwareArtifactKind, target: target as SoftwareArtifactTarget,
       format: format as SoftwareArtifactFormat, displayName, version,
-      sourceSha256, ...(projectSourceSha256 ? { projectSourceSha256 } : {}), buildRecipeSha256, artifactSha256,
+      sourceSha256, ...(projectSourceSha256 ? { projectSourceSha256 } : {}), buildRecipeSha256, ...(toolchainImageDigest ? { toolchainImageDigest } : {}), artifactSha256,
       sizeBytes: sizeBytes as number,
       contentType: contentType as SoftwareArtifactManifest["contentType"],
       ...(entrypoint ? { entrypoint } : {}),
