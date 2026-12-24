@@ -3,8 +3,15 @@ name: MMTI dual-track validation
 on:
   pull_request:
     paths:
+      - "services/mmti-customer-dispatch-worker.ts"
+      - "services/mmti-customer-dispatch-worker.test.ts"
+      - "artifacts/api-server/src/routes/guest-preview.ts"
+      - "src/enterprise/NeonMmtiTrackQueue.ts"
+      - "src/enterprise/NeonMmtiTrackQueue.test.ts"
+      - "packages/db/migrations/0026_mmti_durable_track_queue.sql"
+      - "scripts/verify_enterprise_migrations.sql"
       - "services/mmti-memory-worker.ts"
-      - "services/mmti-memory-worker.test.ts"
+      - "services/mmti-memory-worker.test.ts services/mmti-customer-dispatch-worker.test.ts src/enterprise/NeonMmtiTrackQueue.test.ts"
       - "daisy-ai-os/src/brain/DaisyPersistentMemory.ts"
       - "daisy-ai-os/src/brain/DaisyAgent.ts"
       - "daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator*"
@@ -33,6 +40,7 @@ jobs:
         env:
           DAISY_OS_API_TOKEN: ci-placeholder
           SOLVEX_ENTERPRISE_DATABASE_URL: postgres://ci:ci@localhost/ci
+          SOLVEX_ENTERPRISE_WORKER_DATABASE_URL: postgres://ci:ci@localhost/ci
           DOCKER_HOST: tcp://127.0.0.1:2376
           SOLVEX_GUEST_DOCKER_ENGINE_ID: ci-engine-id
           SOLVEX_GUEST_RUNNER_DATABASE_URL: postgres://ci:ci@localhost/ci
