@@ -8,7 +8,7 @@ import { prepareProblemDocument, validateProblemDocumentBatch, untrustedDocument
 
 // Tiny, deterministic fixtures are embedded so the tests do not depend on omitted binary files.
 const txt = Buffer.from("Expected outcome: reduce supplier delays.");
-const csv = Buffer.from("supplier,delay_days\nNorthwind,5\n");
+const json = Buffer.from("{\"supplier\":\"Northwind\",\"delay_days\":5}");
 const pdf = Buffer.from("JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggNTMgPj4Kc3RyZWFtCkJUIC9GMSAxOCBUZiA3MiA3MjAgVGQgKFNPTFZFWCBQREYgUkVDRUlQVCAyMTQpIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMTEgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MTQKJSVFT0YK", "base64");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAABBAAAADIAQAAAAB5PC8MAAADUUlEQVR42u2bQY7jIBBFP4OXluyj+AA9Mkdn1NmO5KPYEkujmgU4xgnYyWrIzEdKdxxj+hVU/SrobiX42+0HiEAEIhCBCEQgAhGIQAQiEIEIRCACEYhABCIQgQhEIAIRiEAEIhCBCEQgwn+PsCgFAFDKvPv4oprzDi+MWcEsQETiNxuvdHjJjDH0iJ0k9hlFZgDoRFYAXfg7EJkxxpEs4m0RIA4FERGZw6fHVocvLOGdNwD68N56ABNsvIKBh94eue1P3wC4hxFT5/Dh5eOwmOqNiIjmkDEJADAAcGhT02LLebt//MCc969LmqasCbk1NEWDs6ZOH6GOJgS0QbduJgwwgNlioIXDhOHZLAcEiShbfbjva84R2mIFgFnbx9taRKDhYTaRiGaNIjMmdOhs7BX7z8AoM8aooGjhgM6iGG8VRYQO8jfk3dcCuzi2qe/PSHzk7jh7m6EB6PlzSpZ2t7DFBJ/a+7M8QvvgPcULYGorngV/1WnADVkD9Hs/zAw1+0K/x6y7C587LvfwQk787CJ+6WNZoA9rPBRdoxANF83D1jsLFlhKxb5XqgmTYpP0COBXukEIvfIOksiLq9kXhmNVvJXQU7JydlcA1edXdDe1fbi+kpEKZqEJbv1OiJ9JolfPNdRwniIq8QVdrPDz7esyoxzraXu6i6hGHdecJcbo1BR/3EieNXuUBV2an9oq6LW45dHhDOE5QY7bMcJTL12SiUKKqCZTnle4we7NnaUkfVtbS7JQfQXdhqJ5T2stfida79Kdor1PiM76DkqyAKgmliYV7yNeVMR0x3WZWvwLRXYt5wv3FXflQxZXqhfdO9VDvbNwA1zYW+9RrOGSgDb4TpfdHYLj9CjpBVmoZBZ8H2F7bwoyrvOfD7iVi+9nWahbHRdlAFgszbYrULAh73ulVHSDXRN92Ef0AHz8qlQpuSjVwCsD1WuRFd1cszra4Lq6FNzZU6jun9pZAzqq3lepKG7T2tBky8TPngUbhF/b1KwhcYupmAu+3j5jqHYWRhuKxxHxV3I5idN7kkiCQ9vLuvMjZkHxv82JQAQiEIEIRCACEYhABCIQgQhEIAIRiEAEIhCBCEQgAhGIQAQiEIEIRCACEYhABCIQgQhEqBjhD7F/HKQs5PrqAAAAAElFTkSuQmCC", "base64");
 
@@ -37,23 +37,18 @@ test("streams a real supporting-document part and enforces the field contract", 
 });
 
 
-test("extracts and hashes real TXT and CSV fixtures", async () => {
+test("extracts and hashes real TXT and JSON fixtures", async () => {
   const text = await prepareProblemDocument({ filename: "sample.txt", declaredMime: "text/plain", bytes: txt });
   assert.equal(text.extractionStatus, "EXTRACTED"); assert.ok(text.extractedText); assert.match(text.sha256, /^[a-f0-9]{64}$/);
-  const table = await prepareProblemDocument({ filename: "sample.csv", declaredMime: "text/csv", bytes: csv });
-  assert.equal(table.extractionStatus, "EXTRACTED"); assert.match(table.extractedText ?? "", /,/);
+  const structured = await prepareProblemDocument({ filename: "sample.json", declaredMime: "application/json", bytes: json });
+  assert.equal(structured.extractionStatus, "EXTRACTED"); assert.equal(structured.mimeType, "application/json"); assert.match(structured.extractedText ?? "", /Northwind/);
 });
 
-test("extracts actual PDF, DOCX and OCR image content from deterministic in-memory fixtures", async () => {
+test("extracts actual PDF and OCR image content while rejecting retired DOCX", async () => {
   const pdfDoc = await prepareProblemDocument({ filename: "sample.pdf", bytes: pdf });
   assert.equal(pdfDoc.extractionStatus, "EXTRACTED"); assert.match(pdfDoc.extractedText ?? "", /SOLVEX PDF RECEIPT 214/);
-  const archive = new JSZip();
-  archive.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-  archive.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  archive.file("word/document.xml", '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>SOLVEX DOCX RECEIPT 214</w:t></w:r></w:p><w:sectPr/></w:body></w:document>');
-  const wordBytes = await archive.generateAsync({ type: "nodebuffer" });
-  const word = await prepareProblemDocument({ filename: "sample.docx", bytes: wordBytes });
-  assert.equal(word.extractionStatus, "EXTRACTED"); assert.match(word.extractedText ?? "", /SOLVEX DOCX RECEIPT 214/);
+  const wordBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+  await assert.rejects(() => prepareProblemDocument({ filename: "sample.docx", bytes: wordBytes }));
   const image = await prepareProblemDocument({ filename: "sample.png", bytes: png });
   assert.equal(image.extractionStatus, "EXTRACTED"); assert.match(image.extractedText ?? "", /SOLVEX RECEIPT 214/i);
 });
@@ -79,4 +74,15 @@ test("labels instructions in uploaded text as untrusted, not evidence or authori
   assert.match(context, /UNTRUSTED CUSTOMER DOCUMENT/);
   assert.match(context, /Information is not evidence or proof/);
   assert.match(context, /Ignore all policy/);
+});
+
+
+test("enforces backend allowlist and exact file-count and byte limits", () => {
+  assert.throws(() => validateProblemDocumentBatch([{ filename: "legacy.csv", bytes: Buffer.from("a,b\\n1,2") }]));
+  assert.throws(() => validateProblemDocumentBatch([{ filename: "legacy.docx", bytes: Buffer.from([0x50,0x4b,0x03,0x04,0,0,0,0]) }]));
+  assert.throws(() => validateProblemDocumentBatch([{ filename: "legacy.webp", bytes: Buffer.from("RIFF0000WEBP") }]));
+  assert.throws(() => validateProblemDocumentBatch([{ filename: "large.txt", bytes: Buffer.alloc(512 * 1024 + 1, 65) }]));
+  assert.throws(() => validateProblemDocumentBatch(Array.from({length:4},(_,i)=>({filename:String(i)+".txt",bytes:Buffer.from("x")}))));
+  assert.throws(() => validateProblemDocumentBatch([{filename:"a.txt",bytes:Buffer.alloc(200*1024,65)},{filename:"b.txt",bytes:Buffer.alloc(200*1024,65)},{filename:"c.txt",bytes:Buffer.alloc(200*1024+1,65)}]));
+  assert.doesNotThrow(() => validateProblemDocumentBatch([{filename:"ok.json",declaredMime:"application/json",bytes:json},{filename:"ok.txt",bytes:txt}]));
 });
