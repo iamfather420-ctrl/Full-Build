@@ -1,110 +1,116 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { NeonMmtiTrackQueue } from "../../../src/enterprise/NeonMmtiTrackQueue.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { FileLearningBubbleStore } from "../../../src/brain/FileLearningBubbleStore.ts";
 import { LearningBubbleRegistry, type LearningBubble } from "../../../src/brain/LearningBubbleRegistry.ts";
+import { captureLearningBubbleFromParadoxRun } from "../../../src/brain/DaisyLearningBubbleCapture.ts";
+import { NeonMmtiTrackQueue } from "../../../src/enterprise/NeonMmtiTrackQueue.ts";
+import { NeonDaisyLearningBubbleStore } from "../../../src/brain/NeonDaisyLearningBubbleStore.ts";
 
 export interface DaisyMemoryRecall {
   status: "AVAILABLE" | "EMPTY" | "NOT_CONFIGURED" | "BLOCKED";
   count: number;
   memories: Array<{
-    bubbleId: string;
-    version: number;
-    content: string;
+    bubbleId: string; version: number; content: string;
     verification: LearningBubble["verification"];
     licenseStatus: LearningBubble["license_status"];
     trainingEligibility: LearningBubble["training_eligibility"];
-    sourceType: string;
-    updatedAt: string;
+    sourceType: string; updatedAt: string;
   }>;
   reason?: string;
 }
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+const hasDatabaseConfig = (env: NodeJS.ProcessEnv) =>
+  Boolean((env.DATABASE_URL || env.NEON_DATABASE_URL) && env.DAISY_MEMORY_EXPECTED_DB_HOST && env.SOLVEX_ENV);
 
-function sha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-type DaisyMemoryIndex = { schema: "DAISY_MEMORY_INDEX_V1"; tenantPartition: string; records: Array<{ bubbleId: string; version: number; contentSha256: string; terms: string[] }> };
-
-function terms(value: string): string[] {
-  return [...new Set(value.toLocaleLowerCase().match(/[a-z0-9]{3,}/g) ?? [])];
-}
-
-/**
- * Reads only Daisy's own tenant-partitioned Learning Bubble directory.
- * Retrieved memories are always passed to inference as untrusted context.
- */
 export class DaisyPersistentMemory {
   constructor(
     private readonly root = process.env.DAISY_LEARNING_BUBBLE_DIR ?? "",
     private readonly tenantId = process.env.DAISY_TENANT_ID ?? "local-daisy-os",
   ) {}
 
+  private async openStore() {
+    return NeonDaisyLearningBubbleStore.fromEnvironment(this.tenantId);
+  }
+
+  async recall(query: string, limit = 5): Promise<DaisyMemoryRecall> {
+    if (!this.tenantId.trim() || !query.trim()) {
+      return { status: "BLOCKED", count: 0, memories: [], reason: "MEMORY_TENANT_AND_QUERY_REQUIRED" };
+    }
+    if (!hasDatabaseConfig(process.env)) {
+      // File-backed recall is retained only for local development and isolated tests.
+      if (process.env.SOLVEX_ENV === "production" || !this.root.trim() || !path.isAbsolute(this.root)) {
+        return { status: "NOT_CONFIGURED", count: 0, memories: [], reason: "NEON_DAISY_MEMORY_NOT_CONFIGURED" };
+      }
+      try {
+        const registry = new LearningBubbleRegistry(new FileLearningBubbleStore(path.join(this.root, sha256(this.tenantId))));
+        const queryTerms = [...new Set(query.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])];
+        const memories = registry.list().map(b => ({ b, score: queryTerms.filter(t => b.content.toLowerCase().includes(t)).length }))
+          .filter(x => x.score > 0).sort((a,b) => b.score-a.score)
+          .slice(0, Math.max(1,Math.min(10,limit))).map(({b}) => ({
+            bubbleId:b.bubble_id,version:b.version,content:b.content.slice(0,1800),verification:b.verification,
+            licenseStatus:b.license_status,trainingEligibility:b.training_eligibility,
+            sourceType:b.source.source_type,updatedAt:b.updated_at,
+          }));
+        return {status:memories.length?"AVAILABLE":"EMPTY",count:memories.length,memories};
+      } catch {
+        return {status:"BLOCKED",count:0,memories:[],reason:"LOCAL_TEST_MEMORY_READ_FAILED"};
+      }
+    }
+    try {
+      const store = await this.openStore();
+      try {
+        const result = await store.recall(query,limit);
+        return {status:result.status==="BLOCKED"?"BLOCKED":result.status,count:result.count,
+          memories:result.memories.map(m=>({...m,trainingEligibility:"INELIGIBLE" as const,updatedAt:new Date().toISOString()})),
+          ...(result.reason?{reason:result.reason}:{})};
+      } finally { await store.close(); }
+    } catch {
+      return {status:"BLOCKED",count:0,memories:[],reason:"NEON_DAISY_MEMORY_RECALL_BLOCKED"};
+    }
+  }
+
+  async capture(input: Parameters<typeof captureLearningBubbleFromParadoxRun>[0]) {
+    if (input.tenantId !== this.tenantId || !hasDatabaseConfig(process.env)) {
+      return {status:"BLOCKED" as const,action:"BLOCKED" as const,version:null,persisted:false,bubbleId:null,
+        trainingEligibility:"INELIGIBLE" as const,paradoxCount:0,nodeCount:0,tetherEventCount:0,
+        reason:"NEON_DAISY_MEMORY_NOT_CONFIGURED_OR_TENANT_MISMATCH"};
+    }
+    const stagingRoot = mkdtempSync(path.join(os.tmpdir(),"daisy-neon-capture-"));
+    let store: NeonDaisyLearningBubbleStore | undefined;
+    try {
+      const captured = captureLearningBubbleFromParadoxRun(input,stagingRoot);
+      if (!captured.persisted || !captured.bubbleId) return captured;
+      const bubble = new LearningBubbleRegistry(new FileLearningBubbleStore(path.join(stagingRoot,sha256(this.tenantId)))).get(captured.bubbleId);
+      if (!bubble) throw new Error("DAISY_MEMORY_CAPTURE_STAGING_RECORD_MISSING");
+      store = await this.openStore();
+      await store.save({
+        bubbleId:bubble.bubble_id,tenantId:this.tenantId,sourceId:bubble.source.source_id,sourceType:bubble.source.source_type,
+        version:bubble.version,content:bubble.content,contentSha256:bubble.content_sha256,
+        sourceSha256:bubble.source.source_sha256,capturedContentSha256:bubble.source.captured_content_sha256,
+        evidenceRefs:bubble.evidence_refs,verification:"UNREVIEWED",licenseStatus:"UNKNOWN",
+        paradoxIds:bubble.paradox_ids,nodeIds:bubble.node_ids,tetherIds:bubble.tether_ids,
+        context:bubble.context,history:bubble.history as unknown as Array<Record<string,unknown>>,capturedAt:bubble.source.captured_at,
+      });
+      return captured;
+    } catch (error) {
+      return {status:"BLOCKED" as const,action:"BLOCKED" as const,version:null,persisted:false,bubbleId:null,
+        trainingEligibility:"INELIGIBLE" as const,paradoxCount:0,nodeCount:0,tetherEventCount:0,
+        reason:error instanceof Error?error.message:"NEON_DAISY_MEMORY_CAPTURE_BLOCKED"};
+    } finally {
+      if (store) await store.close().catch(()=>undefined);
+      rmSync(stagingRoot,{recursive:true,force:true});
+    }
+  }
+
   async enqueueIndexRebuild(bubbleId: string, version: number): Promise<"QUEUED" | "BLOCKED"> {
     if (this.tenantId !== "daisy-system" || !/^[0-9a-f-]{36}$/i.test(bubbleId) || !Number.isInteger(version) || version < 1) return "BLOCKED";
     try {
       const queue = await NeonMmtiTrackQueue.fromEnvironment();
-      await queue.enqueue({ tenantId: "daisy-system", track: "RECURSIVE_MEMORY", jobKey: "bubble:" + bubbleId + ":v" + version, payload: { operation: "REBUILD_MEMORY_INDEX", bubbleId, version }, maxAttempts: 8 });
+      await queue.enqueue({tenantId:"daisy-system",track:"RECURSIVE_MEMORY",jobKey:"bubble:"+bubbleId+":v"+version,
+        payload:{operation:"REBUILD_MEMORY_INDEX",bubbleId,version},maxAttempts:8});
       return "QUEUED";
     } catch { return "BLOCKED"; }
-  }
-
-  recall(query: string, limit = 5): DaisyMemoryRecall {
-    if (!this.root.trim() || !path.isAbsolute(this.root)) {
-      return { status: "NOT_CONFIGURED", count: 0, memories: [], reason: "PERSISTENT_MEMORY_PATH_NOT_CONFIGURED" };
-    }
-    if (!this.tenantId.trim() || !query.trim()) {
-      return { status: "BLOCKED", count: 0, memories: [], reason: "MEMORY_TENANT_AND_QUERY_REQUIRED" };
-    }
-    try {
-      const tenantPartition = sha256(this.tenantId);
-      const registry = new LearningBubbleRegistry(new FileLearningBubbleStore(path.join(this.root, tenantPartition)));
-      const queryTerms = terms(query);
-      let indexedIds: Set<string> | null = null;
-      let indexRecords: DaisyMemoryIndex["records"] | null = null;
-      try {
-        const index = JSON.parse(readFileSync(path.join(this.root, ".daisy-system-memory-index.json"), "utf8")) as DaisyMemoryIndex;
-        if (index.schema === "DAISY_MEMORY_INDEX_V1" && index.tenantPartition === tenantPartition && Array.isArray(index.records)) {
-          indexRecords = index.records;
-          indexedIds = new Set(index.records.filter(record => Number.isInteger(record.version) && /^[a-f0-9]{64}$/i.test(record.contentSha256) && Array.isArray(record.terms) && record.terms.some(term => queryTerms.includes(term))).map(record => record.bubbleId));
-        }
-      } catch { /* A missing or invalid index falls back to the persistent bubble store. */ }
-      const allBubbles = registry.list();
-      const indexComplete = Boolean(indexedIds && indexRecords && indexRecords.length === allBubbles.length && allBubbles.every(bubble => {
-        const record = indexRecords!.find(item => item.bubbleId === bubble.bubble_id);
-        return Boolean(record && Array.isArray(record.terms) && record.version === bubble.version && record.contentSha256 === sha256(bubble.content));
-      }));
-      const candidates = indexComplete && indexedIds ? allBubbles.filter(bubble => indexedIds!.has(bubble.bubble_id)) : allBubbles;
-      const ranked = candidates.map((bubble) => {
-        const content = bubble.content.slice(0, 32_000);
-        const searchable = [
-          content,
-          bubble.source.source_type,
-          ...(bubble.paradox_ids ?? []),
-          ...(bubble.node_ids ?? []),
-          ...(bubble.tether_ids ?? []),
-        ].join(" ");
-        const memoryTerms = new Set(terms(searchable));
-        const score = queryTerms.reduce((total, term) => total + (memoryTerms.has(term) ? 1 : 0), 0);
-        return { bubble, content, score };
-      }).filter((item) => item.score > 0)
-        .sort((a, b) => b.score - a.score || b.bubble.updated_at.localeCompare(a.bubble.updated_at))
-        .slice(0, Math.max(1, Math.min(10, limit)));
-
-      const memories = ranked.map(({ bubble, content }) => ({
-        bubbleId: bubble.bubble_id,
-        version: bubble.version,
-        content: content.slice(0, 1800),
-        verification: bubble.verification,
-        licenseStatus: bubble.license_status,
-        trainingEligibility: bubble.training_eligibility,
-        sourceType: bubble.source.source_type,
-        updatedAt: bubble.updated_at,
-      }));
-      return { status: memories.length ? "AVAILABLE" : "EMPTY", count: memories.length, memories };
-    } catch {
-      return { status: "BLOCKED", count: 0, memories: [], reason: "PERSISTENT_MEMORY_READ_FAILED" };
-    }
   }
 }
