@@ -58,14 +58,14 @@ test("rejects empty, forged, mismatched, path traversal, too many and oversized 
   await assert.rejects(() => prepareProblemDocument({ filename: "a.txt", declaredMime: "image/png", bytes: Buffer.from("plain") }));
   await assert.rejects(() => prepareProblemDocument({ filename: "../a.txt", bytes: Buffer.from("plain") }));
   await assert.rejects(() => prepareProblemDocument({ filename: "a.txt", bytes: Buffer.alloc(5 * 1024 * 1024 + 1, 65) }));
-  assert.throws(() => validateProblemDocumentBatch(Array.from({ length: 6 }, (_, i) => ({ filename: `${i}.txt`, bytes: Buffer.from("a") }))));
+  assert.throws(() => validateProblemDocumentBatch(Array.from({ length: 4 }, (_, i) => ({ filename: `${i}.txt`, bytes: Buffer.from("a") }))));
 });
 
-test("marks corrupt PDF and DOCX packages as extraction failures", async () => {
+test("marks corrupt PDF extraction as failed and rejects retired DOCX at intake", async () => {
   const badPdf = await prepareProblemDocument({ filename: "bad.pdf", bytes: Buffer.from("%PDF-1.7 corrupt") });
   assert.equal(badPdf.extractionStatus, "EXTRACTION_FAILED");
-  const badDocx = await prepareProblemDocument({ filename: "bad.docx", bytes: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]) });
-  assert.equal(badDocx.extractionStatus, "EXTRACTION_FAILED");
+  const badDocx = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+  await assert.rejects(() => prepareProblemDocument({ filename: "bad.docx", bytes: badDocx }), /accepted PDF, PNG, JPEG, TXT, or JSON/);
 });
 
 test("labels instructions in uploaded text as untrusted, not evidence or authority", () => {
