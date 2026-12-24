@@ -112,12 +112,11 @@ jobs:
           set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           {
-            echo "## SOLVEX Guest Runner image"
-            echo
-            echo "- Source commit: `$SOURCE_SHA`"
-            echo "- Immutable image: `$IMAGE@$DIGEST`"
-            echo "- SBOM and provenance: published"
-            echo "- Runtime readiness: blocked until remote Docker mTLS, DB, artifact storage, and receipt-signing configuration are installed"
+            printf '%s\n' '## SOLVEX Guest Runner image' ''
+            printf '%s\n' "- Source commit: \`$SOURCE_SHA\`"
+            printf '%s\n' "- Immutable image: \`$IMAGE@$DIGEST\`"
+            printf '%s\n' '- SBOM and provenance: published'
+            printf '%s\n' '- Runtime readiness: blocked until remote Docker mTLS, DB, artifact storage, and receipt-signing configuration are installed'
           } >> "$GITHUB_STEP_SUMMARY"
           printf '%s@%s\n' "$IMAGE" "$DIGEST" > guest-runner-image-reference.txt
       - uses: actions/upload-artifact@v4
