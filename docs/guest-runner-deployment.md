@@ -1,6 +1,6 @@
 # SOLVEX guest runner deployment contract
 
-The guest runner is a private execution service. It is never exposed to browsers. Only the Kinetic control plane may call `POST /execute`, using a signed, one-time Ed25519 dispatch.
+The guest runner is a private execution service. It is never exposed to browsers. Only the Kinetic control plane may call `POST /execute`, using a signed, one-time Ed25519 dispatch. On Render, provision it as a **Private Service** (not a public Web Service); do not attach a public hostname or allow public ingress. Kinetic and the runner must communicate over the workspace's private network.
 
 ## Required infrastructure
 
