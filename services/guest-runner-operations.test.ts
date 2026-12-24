@@ -107,7 +107,7 @@ test("guest runner blueprint is a paid private service and does not claim a free
   assert.match(blueprint, /name:\s*solvex-guest-runner/);
   assert.match(blueprint, /plan:\s*starter/);
   assert.match(blueprint, /autoDeploy:\s*false/);
-  assert.match(blueprint, /healthCheckPath:\s*\/livez/);
+  assert.doesNotMatch(blueprint, /healthCheckPath:/);
   assert.doesNotMatch(blueprint, /plan:\s*free/);
   assert.doesNotMatch(blueprint, /SOLVEX_GUEST_EXECUTION_ENABLED/);
   assert.doesNotMatch(blueprint, /BEGIN PRIVATE KEY/);
