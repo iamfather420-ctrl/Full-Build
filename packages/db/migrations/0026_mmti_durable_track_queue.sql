@@ -34,7 +34,7 @@ CREATE POLICY mmti_track_jobs_tenant_isolation ON solvex_enterprise.mmti_track_j
 -- Dedicated worker role may claim across customer tenants, but can never read or write Daisy's system-memory partition.
 DROP POLICY IF EXISTS mmti_customer_dispatch_worker ON solvex_enterprise.mmti_track_jobs;
 CREATE POLICY mmti_customer_dispatch_worker ON solvex_enterprise.mmti_track_jobs
- FOR ALL TO solvex_enterprise_worker USING (track='CUSTOMER_EXECUTION') WITH CHECK (track='CUSTOMER_EXECUTION');
+ FOR ALL TO PUBLIC USING (current_user='solvex_enterprise_worker' AND track='CUSTOMER_EXECUTION') WITH CHECK (current_user='solvex_enterprise_worker' AND track='CUSTOMER_EXECUTION');
 DO $$ BEGIN
  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='solvex_enterprise_runtime') THEN
   GRANT SELECT,INSERT ON solvex_enterprise.mmti_track_jobs TO solvex_enterprise_runtime;
