@@ -36,7 +36,7 @@ END $$;
 \i packages/db/migrations/0014_guest_runner_least_privilege.sql
 \i packages/db/migrations/0019_anonymous_guest_workspace.sql
 \i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
-\i packages/db/migrations/0024_problem_supporting_documents.sql
+\i packages/db/migrations/0025_problem_supporting_documents.sql
 
 DO $verify$
 BEGIN
