@@ -696,7 +696,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
   if (!Array.isArray(constraints) || constraints.length > 16 || constraints.some((x: any) => typeof x !== "string" || x.length > 300)) {
     res.status(400).json({ error: "constraints must be a bounded string array" }); return;
   }
-  if (!Array.isArray(documents) || documents.length > 5 ||
+  if (!Array.isArray(documents) || documents.length > 3 ||
       (documents.length > 0 && (req.path !== "/kinetic/internal/execute" ||
         req.header("x-solvex-tenant-id") !== req.body?.tenantId ||
         !ENTERPRISE_UUID.test(enterpriseProblemId) || !ENTERPRISE_UUID.test(enterpriseJobId)))) {
