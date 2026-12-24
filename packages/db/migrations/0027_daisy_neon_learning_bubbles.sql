@@ -38,9 +38,10 @@ CREATE POLICY daisy_learning_bubbles_tenant_isolation ON solvex_enterprise.daisy
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='solvex_enterprise_runtime') THEN
-    GRANT SELECT, INSERT, UPDATE ON solvex_enterprise.daisy_learning_bubbles TO solvex_enterprise_runtime;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='solvex_enterprise_worker') THEN
-    GRANT SELECT, UPDATE ON solvex_enterprise.daisy_learning_bubbles TO solvex_enterprise_worker;
+    GRANT SELECT, INSERT ON solvex_enterprise.daisy_learning_bubbles TO solvex_enterprise_runtime;
+    GRANT UPDATE (bubble_id, version, content, content_sha256, source_sha256, captured_content_sha256,
+      evidence_refs, verification, license_status, training_eligibility, paradox_ids, node_ids, tether_ids,
+      context, history, captured_at, updated_at)
+      ON solvex_enterprise.daisy_learning_bubbles TO solvex_enterprise_runtime;
   END IF;
 END $$;
