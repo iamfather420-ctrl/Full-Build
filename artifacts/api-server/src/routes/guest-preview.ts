@@ -1036,7 +1036,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
         tenantId: visitor.tenant_id,
         track: "CUSTOMER_EXECUTION",
         jobKey: runId,
-        payload: { dispatch: dispatch.token, testInput: guestInput, receiptHmacKey },
+        payload: { runtime: "DOCKER", dispatch: dispatch.token, testInput: guestInput, receiptHmacKey },
         maxAttempts: 4,
       });
       const deadline = Date.now() + 50_000;
