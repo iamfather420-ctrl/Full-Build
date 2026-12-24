@@ -17,7 +17,7 @@ export type SoftwareArtifactTarget = typeof SOFTWARE_ARTIFACT_TARGETS[number];
 export const SOFTWARE_ARTIFACT_FORMATS = [
   "source_bundle", "zip", "tar_gzip", "apk", "aab", "ipa", "dmg",
   "exe", "msi", "deb", "rpm", "wheel", "npm_tarball", "jar", "wasm",
-  "container_image_digest",
+  "container_image_digest", "iso", "img",
 ] as const;
 export type SoftwareArtifactFormat = typeof SOFTWARE_ARTIFACT_FORMATS[number];
 
