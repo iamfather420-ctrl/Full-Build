@@ -40,6 +40,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Test bounded multipart supporting-document streaming parser
         run: bunx tsx --test --test-concurrency=1 src/enterprise/problem-document-multipart.test.ts
+      - name: Test supporting-document persistence and worker readback lifecycle
+        run: bunx tsx --test --test-concurrency=1 src/enterprise/problem-document-persistence.test.ts
       - name: Test standalone worker HTTP boundary
         run: bun run test:enterprise-worker-service
       - name: Test authenticated remote dispatch transport
