@@ -1,0 +1,51 @@
+name: MMTI dual-track validation
+
+on:
+  pull_request:
+    paths:
+      - "daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator*"
+      - "daisy-ai-os/src/native-os/UnifiedDaisyAIOS.ts"
+      - "daisy-ai-os/package.json"
+      - "Dockerfile.daisy-ai-os"
+      - "deploy/mmti/**"
+      - "docs/MMTI_SHARED_DOCKER_ARCHITECTURE.md"
+
+permissions:
+  contents: read
+
+jobs:
+  mmti-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Test MMTI isolation and admission
+        run: bun test daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator.test.ts daisy-ai-os/src/native-os/UnifiedDaisyAIOS.test.ts
+      - name: Validate Docker Compose configuration
+        env:
+          DAISY_OS_API_TOKEN: ci-placeholder
+          DOCKER_HOST: tcp://127.0.0.1:2376
+          SOLVEX_GUEST_DOCKER_ENGINE_ID: ci-engine-id
+          SOLVEX_GUEST_RUNNER_DATABASE_URL: postgres://ci:ci@localhost/ci
+          SOLVEX_GUEST_RUNNER_ISSUER: ci-issuer
+          SOLVEX_GUEST_RUNNER_AUDIENCE: ci-audience
+          SOLVEX_GUEST_RUNNER_PUBLIC_KEYS: '{"ci":"placeholder"}'
+          SOLVEX_GUEST_SANDBOX_POLICY_SHA256: 39c3fca73f6d26e8f5200d45dd67dc517dbc264907292df6fc0a753993c40f40
+          SOLVEX_GUEST_SANDBOX_IMAGE: registry.invalid/sandbox@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES: registry.invalid/sandbox@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY: ci-placeholder
+          SOLVEX_GUEST_RUNNER_RECEIPT_KEY_ID: ci-key
+          SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT: https://storage.invalid
+          SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET: ci-bucket
+          SOLVEX_GUEST_RUNNER_ARTIFACT_S3_REGION: us-east-1
+          SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID: ci-placeholder
+          SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY: ci-placeholder
+          SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE: ci-profile
+          DOCKER_CERTS_DIR: /tmp/docker-certs
+        run: |
+          mkdir -p /tmp/docker-certs
+          docker compose -f deploy/mmti/compose.yaml config --quiet
