@@ -138,6 +138,8 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','INSERT')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_owner','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_expires_at','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','result','UPDATE')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','status','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','worker_id','UPDATE')
@@ -173,7 +175,7 @@ BEGIN
          (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
          OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
          OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt','dispatch_nonce_sha256'))
-         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at'))
+         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
        )
   ) THEN
     RAISE EXCEPTION 'Worker role has UPDATE privileges outside the explicit worker column allowlist.';
@@ -521,3 +523,17 @@ BEGIN
   END IF;
 END
 $mmti_grants$;
+
+DO $mmti_customer_worker_policy$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname='solvex_enterprise' AND tablename='mmti_track_jobs'
+       AND policyname='mmti_customer_dispatch_worker'
+       AND qual LIKE '%solvex_enterprise_worker%'
+       AND qual LIKE '%CUSTOMER_EXECUTION%'
+  ) THEN
+    RAISE EXCEPTION 'MMTI customer dispatcher worker must have customer-only cross-tenant RLS policy.';
+  END IF;
+END
+$mmti_customer_worker_policy$;
