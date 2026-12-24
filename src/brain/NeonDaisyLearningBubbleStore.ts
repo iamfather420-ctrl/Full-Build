@@ -35,7 +35,7 @@ export class NeonDaisyLearningBubbleStore {
 
   static async fromEnvironment(tenantId: string, env: NodeJS.ProcessEnv = process.env) {
     if (!/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(tenantId)) throw new Error('DAISY_MEMORY_TENANT_INVALID');
-    const url = env.DATABASE_URL || env.NEON_DATABASE_URL;
+    const url = env.DAISY_MEMORY_DATABASE_URL || env.DATABASE_URL || env.NEON_DATABASE_URL;
     if (!url) throw new Error('DAISY_MEMORY_DATABASE_NOT_CONFIGURED');
     const host = new URL(url).hostname.toLowerCase();
     const expected = env.DAISY_MEMORY_EXPECTED_DB_HOST;
