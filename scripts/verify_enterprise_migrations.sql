@@ -140,6 +140,8 @@ BEGIN
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_expires_at','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','result','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','result','UPDATE')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','status','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','worker_id','UPDATE')
@@ -338,6 +340,8 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','INSERT')
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','status','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','result','UPDATE')
      OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','UPDATE') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
