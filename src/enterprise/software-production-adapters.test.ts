@@ -26,7 +26,7 @@ function setImage(env: string) {
 function workerOutput(req: TypedSoftwareBuildRequest, bytes = Buffer.from("native-artifact")) {
   return {
     state: "SOFTWARE_ARTIFACT_BUILT", kind: req.kind, target: req.target, format: req.format,
-    contentType: req.format === "zip" || req.format === "npm_tarball" ? "application/zip" : "application/octet-stream",
+    contentType: req.format === "zip" ? "application/zip" : "application/octet-stream",
     artifactBase64: bytes.toString("base64"), artifactSha256: digest(bytes),
     buildRecipeSha256: "b".repeat(64), sizeBytes: bytes.length,
     toolchainImageDigest: "ghcr.io/solvex/test-builder@sha256:" + "c".repeat(64),
@@ -128,5 +128,18 @@ test("typed adapters reject output bytes that do not match the worker digest", a
       runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false,
         oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output) }) });
     assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_ARTIFACT_INTEGRITY_FAILED" });
+  } finally { restore(); }
+});
+
+test("typed adapters reject a worker that reports a different pinned toolchain image", async () => {
+  const restore = setImage("SOLVEX_ANDROID_BUILDER_IMAGE");
+  try {
+    const req = request();
+    const output = workerOutput(req) as Record<string, unknown>;
+    output.toolchainImageDigest = "ghcr.io/solvex/other-image@sha256:" + "d".repeat(64);
+    const result = await buildTypedSoftwareArtifact({ request: req,
+      runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false,
+        oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output) }) });
+    assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_CONTRACT_REJECTED" });
   } finally { restore(); }
 });
