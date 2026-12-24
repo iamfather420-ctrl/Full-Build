@@ -13,6 +13,7 @@ services:
       DAISY_OS_ALLOW_REMOTE: "true"
       DAISY_LEARNING_BUBBLE_DIR: /var/lib/daisy-memory/learning-bubbles
       DAISY_TENANT_ID: daisy-system
+      SOLVEX_ENTERPRISE_DATABASE_URL: ${SOLVEX_ENTERPRISE_DATABASE_URL:?set least-privilege MMTI queue database URL}
       DAISY_OS_API_TOKEN: ${DAISY_OS_API_TOKEN:?set Daisy OS API token}
     volumes:
       - daisy-memory-data:/var/lib/daisy-memory
@@ -20,6 +21,7 @@ services:
       - "3000"
     networks:
       - daisy-private
+      - daisy-memory-db-egress
     read_only: true
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
@@ -36,6 +38,32 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  daisy-memory-worker:
+    image: daisy-ai-os:mmti
+    build:
+      context: ../..
+      dockerfile: Dockerfile.daisy-ai-os
+    command: ["bun", "services/mmti-memory-worker.ts"]
+    restart: unless-stopped
+    environment:
+      DAISY_LEARNING_BUBBLE_DIR: /var/lib/daisy-memory/learning-bubbles
+      DAISY_MEMORY_WORKER_ID: daisy-memory-worker-01
+      SOLVEX_ENTERPRISE_DATABASE_URL: ${SOLVEX_ENTERPRISE_DATABASE_URL:?set least-privilege MMTI queue database URL}
+    volumes:
+      - daisy-memory-data:/var/lib/daisy-memory
+    networks:
+      - daisy-memory-db-egress
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 128
 
   solvex-guest-runner:
     build:
@@ -91,3 +119,5 @@ networks:
     internal: true
   guest-runner-egress:
     name: daisy-mmti-guest-runner-egress
+  daisy-memory-db-egress:
+    name: daisy-mmti-memory-db-egress
