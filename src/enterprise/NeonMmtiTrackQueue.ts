@@ -68,7 +68,9 @@ export class NeonMmtiTrackQueue {
   /** Cross-tenant claim is available only to the worker DB role; its RLS policy is restricted to CUSTOMER_EXECUTION rows. */
   async claimNextCustomer(input: { workerId: string; leaseSeconds?: number; runtime?: "DOCKER" | "QUICKJS_WASM" }) {
     if (!input.workerId.trim() || input.workerId.length > 160) throw new TypeError("MMTI worker identity is invalid.");
-    const runtime = input.runtime ?? "DOCKER";\n    if (runtime !== "DOCKER" && runtime !== "QUICKJS_WASM") throw new TypeError("MMTI customer runtime selector is invalid.");\n    return this.claim({ tenantId: "*", track: "CUSTOMER_EXECUTION", workerId: input.workerId, leaseSeconds: input.leaseSeconds, runtime }, true);
+    const runtime = input.runtime ?? "DOCKER";
+    if (runtime !== "DOCKER" && runtime !== "QUICKJS_WASM") throw new TypeError("MMTI customer runtime selector is invalid.");
+    return this.claim({ tenantId: "*", track: "CUSTOMER_EXECUTION", workerId: input.workerId, leaseSeconds: input.leaseSeconds, runtime }, true);
   }
   private async claim(input: { tenantId: string; track: MmtiTrack; workerId: string; leaseSeconds?: number; runtime?: "DOCKER" | "QUICKJS_WASM" }, crossTenant: boolean) {
     if (!input.workerId.trim() || input.workerId.length > 160) throw new TypeError("MMTI worker identity is invalid.");
