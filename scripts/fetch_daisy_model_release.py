@@ -10,6 +10,18 @@ import tempfile
 import urllib.parse
 import urllib.request
 
+
+class _StripAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Never forward GitHub credentials across an HTTP redirect."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            redirected.remove_header("Authorization")
+        return redirected
+
+
+OPENER = urllib.request.build_opener(_StripAuthRedirectHandler())
+
 REPOSITORY = os.environ.get("DAISY_MODEL_RELEASE_REPOSITORY", "iamfather420-ctrl/Full-Build")
 RELEASE_TAG = os.environ.get("DAISY_MODEL_RELEASE_TAG", "daisy-model-45661493760")
 EXPECTED_MANIFEST_SHA256 = os.environ.get(
@@ -28,9 +40,9 @@ DESTINATION = pathlib.Path(os.environ.get("DAISY_MODEL_PATH", "/opt/daisy/model.
 API = f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{urllib.parse.quote(RELEASE_TAG, safe='')}"
 
 
-def request(url: str):
+def request(url: str, accept: str = "application/vnd.github+json"):
     headers = {
-        "Accept": "application/vnd.github+json",
+        "Accept": accept,
         "User-Agent": "Daisy-First-Party-Model-Loader/1",
         "X-GitHub-Api-Version": "2022-11-28",
     }
@@ -40,7 +52,7 @@ def request(url: str):
     if token and urllib.parse.urlparse(url).hostname == "api.github.com":
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
-    return urllib.request.urlopen(req, timeout=60)
+    return OPENER.open(req, timeout=60)
 
 
 def main() -> int:
@@ -62,7 +74,7 @@ def main() -> int:
     manifest_asset = assets["daisy-model-manifest.json"]
     model_asset = assets["daisy-model.gguf"]
 
-    with request(manifest_asset["browser_download_url"]) as response:
+    with request(f"https://api.github.com/repos/{REPOSITORY}/releases/assets/{manifest_asset['id']}", "application/octet-stream") as response:
         manifest_bytes = response.read()
     manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
     if manifest_digest != EXPECTED_MANIFEST_SHA256:
@@ -101,7 +113,7 @@ def main() -> int:
     try:
         digest = hashlib.sha256()
         size = 0
-        with request(model_asset["browser_download_url"]) as response, open(temporary, "wb") as output:
+        with request(f"https://api.github.com/repos/{REPOSITORY}/releases/assets/{model_asset['id']}", "application/octet-stream") as response, open(temporary, "wb") as output:
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
