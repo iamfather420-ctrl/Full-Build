@@ -17,7 +17,6 @@ class _StripAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
         redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
         if redirected is not None:
             redirected.remove_header("Authorization")
-            redirected.remove_unredirected_header("Authorization")
         return redirected
 
 
