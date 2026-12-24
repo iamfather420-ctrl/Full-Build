@@ -7,7 +7,7 @@ import { FileLearningBubbleStore } from '../brain/FileLearningBubbleStore.ts';
 import { LearningBubbleRegistry } from '../brain/LearningBubbleRegistry.ts';
 import { submitAssertion, type DiscoveryReview } from '../discovery/DiscoverEngineClient.ts';
 import { BuildLedger } from '../dipstick/BuildLedger.ts';
-import { LocalInferenceRuntime } from '../inference/LocalInferenceRuntime.ts';
+import { getLocalInferenceRuntime } from '../inference/LocalInferenceRuntime.ts';
 import { DaisySubsystemExecutors } from '../nodes/DaisySubsystemExecutors.ts';
 import { runTetherNetwork } from '../../artifacts/api-server/src/lib/tether-network.ts';
 import { SwarmForge } from '../swarm/SwarmForge.ts';
@@ -106,7 +106,8 @@ export async function runUnifiedScenario(objective: string, discovery?: { baseUr
     semantics: 'NO_TETHER_CONTEXT_AVAILABLE; MODEL_OUTPUT_MUST_NOT_BE_USED_FOR_PLANNING',
   };
 
-  const runtime = new LocalInferenceRuntime();
+  // Reuse the process-wide Daisy inference runtime; do not spawn a parallel model runtime.
+  const runtime = getLocalInferenceRuntime();
   const beforeGeneration = await runtime.probe();
   const generation = await runtime.generate({
     messages: [
