@@ -50,7 +50,7 @@ export class UnifiedDaisyAIOS {
   async status() {
     const record = this.refreshActivation();
     const nodes = NodeRegistry.getInstance().getAllNodes();
-    const databaseConfigured = Boolean((process.env.DATABASE_URL || process.env.NEON_DATABASE_URL) && process.env.DAISY_MEMORY_EXPECTED_DB_HOST && process.env.SOLVEX_ENV);
+    const databaseConfigured = Boolean((process.env.DAISY_MEMORY_DATABASE_URL || process.env.DATABASE_URL || process.env.NEON_DATABASE_URL) && process.env.DAISY_MEMORY_EXPECTED_DB_HOST && process.env.SOLVEX_ENV);
     return {
       os_name: 'Daisy AI OS',
       package_mode: 'APPLICATION_SHELL',
