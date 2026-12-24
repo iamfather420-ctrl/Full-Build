@@ -67,13 +67,21 @@ export class NeonDaisyLearningBubbleStore {
   private async verifySchema() {
     const c = await this.pool.connect();
     try {
-      const result = await c.query(`SELECT c.relrowsecurity, c.relforcerowsecurity, p.qual, p.with_check
+      const result = await c.query(`SELECT c.relrowsecurity, c.relforcerowsecurity, p.qual, p.with_check,
+          r.rolsuper, r.rolbypassrls,
+          has_schema_privilege(current_user,'solvex_enterprise','USAGE') AS schema_usage,
+          has_table_privilege(current_user,'solvex_enterprise.daisy_learning_bubbles','SELECT') AS can_select,
+          has_table_privilege(current_user,'solvex_enterprise.daisy_learning_bubbles','INSERT') AS can_insert,
+          has_column_privilege(current_user,'solvex_enterprise.daisy_learning_bubbles','bubble_id','UPDATE') AS can_update_bubble_id,
+          has_column_privilege(current_user,'solvex_enterprise.daisy_learning_bubbles','updated_at','UPDATE') AS can_update_timestamp
         FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        JOIN pg_roles r ON r.rolname=current_user
         LEFT JOIN pg_policies p ON p.schemaname=n.nspname AND p.tablename=c.relname
         WHERE n.nspname='solvex_enterprise' AND c.relname='daisy_learning_bubbles'
           AND p.policyname='daisy_learning_bubbles_tenant_isolation'`);
       const row = result.rows[0];
-      if (!row?.relrowsecurity || !row?.relforcerowsecurity ||
+      if (!row?.relrowsecurity || !row?.relforcerowsecurity || row.rolsuper || row.rolbypassrls ||
+          !row.schema_usage || !row.can_select || !row.can_insert || !row.can_update_bubble_id || !row.can_update_timestamp ||
           !row.qual?.includes("current_setting('app.tenant_id'") ||
           !row.with_check?.includes("current_setting('app.tenant_id'")) {
         throw new Error('DAISY_MEMORY_FORCED_TENANT_RLS_NOT_READY');
