@@ -29,7 +29,7 @@ function payloadOf(job: MmtiQueueJob): QuickJsJobPayload {
       p.artifactFormat !== "quickjs-function-body-v1" ||
       p.runtimePolicySha256 !== POLICY_SHA256 ||
       !p.testInput || typeof p.testInput !== "object" || Array.isArray(p.testInput) ||
-      Buffer.byteLength(JSON.stringify(p.testInput), "utf8") > 12 * 1024) {
+      Buffer.byteLength(JSON.stringify(p.testInput), "utf8") > 48 * 1024) {
     throw new Error("MMTI_QUICKJS_CUSTOMER_PAYLOAD_INVALID");
   }
   return p as unknown as QuickJsJobPayload;
