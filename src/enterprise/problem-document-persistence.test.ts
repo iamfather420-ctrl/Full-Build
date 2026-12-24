@@ -8,6 +8,7 @@ import { prepareProblemDocument, validateProblemDocumentBatch } from "./problem-
 import { resolveEnterprisePrincipal } from "./http.js";
 import type { EnterpriseArtifactStore } from "./artifact-store.js";
 import {
+  attachEnterpriseProblemSupportingDocumentsToJob,
   createEnterpriseProblemWithSupportingDocuments,
   listEnterpriseProblemSupportingDocumentReceipts,
   loadEnterpriseProblemSupportingDocumentsForWorker,
@@ -37,12 +38,18 @@ function memoryHarness() {
           } else if (query.text.includes("INSERT INTO solvex_enterprise.problem_supporting_documents")) {
             const [id, tenantId, problemId, filename, mimeType, sizeBytes, originalSha, originalKey, extractionStatus, extractedKey, extractedSha] = query.values;
             documents.push({
-              id, tenant_id: tenantId, problem_id: problemId, original_filename: filename,
+              id, tenant_id: tenantId, problem_id: problemId, solution_job_id: null, original_filename: filename,
               detected_mime_type: mimeType, file_size_bytes: sizeBytes, original_sha256: originalSha,
               original_storage_key: originalKey, extraction_status: extractionStatus,
               extracted_storage_key: extractedKey, extracted_sha256: extractedSha,
             });
             results.push([]);
+          } else if (query.text.includes("UPDATE solvex_enterprise.problem_supporting_documents")) {
+            const tenantId = String(query.values[0]), problemId = String(query.values[1]), jobId = String(query.values[2]);
+            const target = documents.filter(row => row.tenant_id === tenantId && row.problem_id === problemId);
+            const updatable = target.filter(row => row.solution_job_id == null || row.solution_job_id === jobId);
+            for (const row of updatable) row.solution_job_id = jobId;
+            results.push([{ total: target.length, associated: updatable.length }]);
           } else if (query.text.includes("FROM solvex_enterprise.problem_supporting_documents")) {
             const tenantId = String(query.values[0]), problemId = String(query.values[1]);
             results.push(documents.filter(row => row.tenant_id === tenantId && row.problem_id === problemId));
@@ -125,11 +132,25 @@ test("supporting-document lifecycle persists private objects and tenant-bound me
   assert.equal(workerReadback[0].extractedText, "supplier mismatch");
   assert.equal(workerReadback[0].sha256, saved.receipt[0].original_sha256);
 
+  const jobId = "423e4567-e89b-42d3-a456-426614174000";
+  assert.deepEqual(await attachEnterpriseProblemSupportingDocumentsToJob({
+    tenantId: principal.tenantId, problemId: saved.problem.id, jobId,
+  }, h.adapters), { total: 1, associated: 1 });
+  assert.equal(h.documents[0].solution_job_id, jobId);
+  const jobBoundReadback = await loadEnterpriseProblemSupportingDocumentsForWorker({
+    tenantId: principal.tenantId, problemId: saved.problem.id, jobId,
+  }, "worker", h.adapters);
+  assert.equal(jobBoundReadback.length, 1);
+  await assert.rejects(loadEnterpriseProblemSupportingDocumentsForWorker({
+    tenantId: principal.tenantId, problemId: saved.problem.id, jobId: "523e4567-e89b-42d3-a456-426614174000",
+  }, "worker", h.adapters), /solution-job association/);
+
   const receipts = await listEnterpriseProblemSupportingDocumentReceipts({
     tenantId: principal.tenantId, problemId: saved.problem.id,
   }, h.adapters);
   assert.equal(receipts?.length, 1);
   assert.equal(receipts?.[0].id, saved.receipt[0].id);
+  assert.equal(receipts?.[0].job_id, jobId);
   assert.equal(await listEnterpriseProblemSupportingDocumentReceipts({
     tenantId: "tenant-b", problemId: saved.problem.id,
   }, h.adapters), null);
