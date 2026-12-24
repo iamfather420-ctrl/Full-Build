@@ -15,7 +15,7 @@ Each recipe fixture must build a minimal real artifact from source in the corres
 - Android: APK/AAB only after a real Gradle Android fixture builds offline with a pinned SDK/platform/build-tools set and signing policy. iOS IPA remains a separate macOS/Xcode lane.
 - Desktop: enable only tested target/format combinations. Linux cross-compilation does not establish native macOS packaging or platform signing.
 - Libraries: enable only individually tested wheel, npm tarball, JAR, or WASM recipes; do not infer support for every format from installed compilers.
-- Services: enable only tested service package formats. OCI image construction requires a separate rootless OCI builder and provenance lane; do not grant a toolchain container a Docker daemon.
+- Services: the first enabled recipe is narrowly limited to dependency-free `cloud_service/server/zip` source packages. It validates `package.json` and the declared entrypoint, produces a deterministic ZIP with hashes, and performs no dependency installation or customer-code execution. This is a source package, not a running service or OCI image. JAR, tar-gzip, container-image and other service combinations remain blocked. OCI construction requires a separate rootless OCI builder and provenance lane; do not grant a toolchain container a Docker daemon.
 - Systems: enable only tested cross-compiled artifacts. Firmware, OS images and drivers remain blocked from flashing, booting or installation until target-specific VM/device or hardware-in-loop validation exists.
 
 ## Lifecycle boundary
