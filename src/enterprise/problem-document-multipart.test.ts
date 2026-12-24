@@ -1,27 +1,35 @@
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { parseProblemMultipart } from "./problem-document-multipart.js";
+import { MULTIPART_REQUEST_MAX_BYTES, parseProblemMultipart } from "./problem-document-multipart.js";
 
 const boundary = "solvex-supporting-documents-test-boundary";
-function request(files: Array<{ name?: string; filename: string; type?: string; body: Buffer }>, fields: Array<[string,string]> = []) {
+function request(files: Array<{ name?: string; filename: string; type?: string; body: Buffer }>, fields: Array<[string, string]> = []) {
   const chunks: Buffer[] = [];
-  for (const [name,value] of fields) chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
-  for (const file of files) chunks.push(Buffer.concat([
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${file.name ?? "supporting_documents"}"; filename="${file.filename}"\r\nContent-Type: ${file.type ?? "text/plain"}\r\n\r\n`),
-    file.body, Buffer.from("\r\n"),
-  ]));
+  for (const [name, value] of fields) {
+    chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
+  }
+  for (const file of files) {
+    chunks.push(Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${file.name ?? "supporting_documents"}"; filename="${file.filename}"\r\nContent-Type: ${file.type ?? "text/plain"}\r\n\r\n`),
+      file.body,
+      Buffer.from("\r\n"),
+    ]));
+  }
   chunks.push(Buffer.from(`--${boundary}--\r\n`));
-  const req = new PassThrough() as PassThrough & { headers: Record<string,string> };
+  const req = new PassThrough() as PassThrough & { headers: Record<string, string> };
   req.headers = { "content-type": `multipart/form-data; boundary=${boundary}` };
-  queueMicrotask(() => { for (const chunk of chunks) req.write(chunk); req.end(); });
+  queueMicrotask(() => {
+    for (const chunk of chunks) req.write(chunk);
+    req.end();
+  });
   return req as never;
 }
 
 test("multipart parser accepts bounded supporting documents and ordinary problem fields", async () => {
   const parsed = await parseProblemMultipart(request(
     [{ filename: "evidence.txt", body: Buffer.from("supplier mismatch") }],
-    [["title","Test problem"],["industry","Operations"],["description","A reproducible test"]],
+    [["title", "Test problem"], ["industry", "Operations"], ["description", "A reproducible test"]],
   ));
   assert.equal(parsed.fields.title, "Test problem");
   assert.equal(parsed.files.length, 1);
@@ -56,6 +64,32 @@ test("multipart parser rejects more than three supporting documents", async () =
 });
 
 test("multipart parser rejects unknown fields and file field names", async () => {
-  await assert.rejects(parseProblemMultipart(request([], [["unexpected","value"]])), /Unexpected or oversized form field/);
-  await assert.rejects(parseProblemMultipart(request([{ name: "other_file", filename: "x.txt", body: Buffer.from("x") }])), /Unexpected file field/);
+  await assert.rejects(parseProblemMultipart(request([], [["unexpected", "value"]])), /Unexpected or oversized form field/);
+  await assert.rejects(
+    parseProblemMultipart(request([{ name: "other_file", filename: "x.txt", body: Buffer.from("x") }])),
+    /Unexpected file field/,
+  );
+});
+
+test("multipart parser rejects wire payloads above the 768 KiB request ceiling", async () => {
+  assert.equal(MULTIPART_REQUEST_MAX_BYTES, 768 * 1024);
+  const req = new PassThrough() as PassThrough & { headers: Record<string, string> };
+  req.headers = { "content-type": `multipart/form-data; boundary=${boundary}` };
+  const pending = parseProblemMultipart(req as never);
+  // Emit more than 768 KiB of raw request bytes without a complete valid body.
+  const chunk = Buffer.alloc(64 * 1024, 0x61);
+  for (let i = 0; i < 13; i++) req.write(chunk);
+  req.end();
+  await assert.rejects(pending, /768 KiB/);
+});
+
+test("multipart parser rejects malformed boundaries", async () => {
+  const req = new PassThrough() as PassThrough & { headers: Record<string, string> };
+  req.headers = { "content-type": `multipart/form-data; boundary=${boundary}` };
+  const pending = parseProblemMultipart(req as never);
+  queueMicrotask(() => {
+    req.write(Buffer.from("not-a-valid-multipart-payload"));
+    req.end();
+  });
+  await assert.rejects(pending, /Malformed multipart|Unexpected|form field/);
 });
