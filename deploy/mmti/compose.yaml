@@ -15,6 +15,7 @@ services:
       DAISY_TENANT_ID: daisy-system
       SOLVEX_ENTERPRISE_DATABASE_URL: ${SOLVEX_ENTERPRISE_DATABASE_URL:?set least-privilege MMTI queue database URL}
       DAISY_OS_API_TOKEN: ${DAISY_OS_API_TOKEN:?set Daisy OS API token}
+      DAISY_PROXY_SHARED_SECRET: ${DAISY_PROXY_SHARED_SECRET:?set terminal-to-Daisy OS proxy secret}
     volumes:
       - daisy-memory-data:/var/lib/daisy-memory
     expose:
