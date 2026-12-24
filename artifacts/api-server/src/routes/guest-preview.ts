@@ -1089,7 +1089,8 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
         track: "CUSTOMER_EXECUTION",
         jobKey: runId,
         payload: {
-          runtime: "QUICKJS_WASM",\n          sessionId, runId, productId: binding.product_id,
+          runtime: "QUICKJS_WASM",
+          sessionId, runId, productId: binding.product_id,
           sourceTenantId: binding.source_tenant_id,
           artifactObjectKey: binding.artifact_object_key,
           artifactSha256: binding.artifact_sha256,
