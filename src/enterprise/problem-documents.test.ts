@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
-import JSZip from "jszip";
 import { test } from "node:test";
 import type { Request } from "express";
 import { parseProblemMultipart } from "./problem-document-multipart.ts";
