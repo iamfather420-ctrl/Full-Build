@@ -214,7 +214,7 @@ export class DaisyAgent {
       };
     }
 
-    const memoryRecall = this.memory.recall(prompt.trim(), 5);
+    const memoryRecall = await this.memory.recall(prompt.trim(), 5);
     const result = await this.inference.generate({
       messages: [
         {
@@ -290,7 +290,7 @@ export class DaisyAgent {
         reason: 'CUSTOMER_MEMORY_PERSISTENCE_NOT_ATTESTED',
       };
     } else try {
-      learningBubbleCapture = captureLearningBubbleFromParadoxRun({
+      learningBubbleCapture = await this.memory.capture({
         tenantId,
         problemId,
         problem: {
