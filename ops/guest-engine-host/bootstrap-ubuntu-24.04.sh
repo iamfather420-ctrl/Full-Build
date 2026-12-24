@@ -13,6 +13,7 @@ need() { command -v "$1" >/dev/null 2>&1 || fail "Required command missing: $1";
 [[ "${EUID}" -eq 0 ]] || fail "Run as root."
 [[ "${SOLVEX_GUEST_ENGINE_DEDICATED:-}" == "YES" ]] || fail "Set SOLVEX_GUEST_ENGINE_DEDICATED=YES only after confirming this host is dedicated to SOLVEX guest execution."
 [[ -r /etc/os-release ]] || fail "Cannot identify host operating system."
+# shellcheck disable=SC1091
 . /etc/os-release
 [[ "${ID:-}" == "ubuntu" && "${VERSION_ID:-}" == "24.04" ]] || fail "This bootstrap supports Ubuntu 24.04 only."
 
@@ -23,6 +24,18 @@ need() { command -v "$1" >/dev/null 2>&1 || fail "Required command missing: $1";
 [[ "${SOLVEX_GUEST_SANDBOX_IMAGE}" =~ @sha256:[a-f0-9]{64}$ ]] || fail "Sandbox image must be immutable and digest-pinned."
 [[ "${SOLVEX_ENGINE_ADVERTISE_HOST}" =~ ^[A-Za-z0-9.-]+$ ]] || fail "Advertised host must be a DNS hostname or IPv4 address."
 [[ "${SOLVEX_ENGINE_ADVERTISE_HOST}" != *..* ]] || fail "Invalid advertised hostname."
+need systemctl
+need openssl
+need python3
+need ufw
+need ss
+need grep
+need sed
+need apt-get
+need install
+need seq
+unset DOCKER_HOST DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+
 python3 - "${SOLVEX_GUEST_RUNNER_CLIENT_CIDR}" <<'PY'
 import ipaddress, sys
 try:
@@ -33,10 +46,6 @@ if network.prefixlen == 0:
     raise SystemExit("A global /0 source range is forbidden")
 PY
 
-need systemctl
-need openssl
-need python3
-need ufw
 ufw status | grep -q '^Status: active$' || fail "UFW must already be active. Configure and verify SSH access before enabling it; this script will not change the host's default firewall policy."
 if ss -ltn | grep -qE '[:.]2376[[:space:]]'; then fail "TCP 2376 is already in use."; fi
 
@@ -124,7 +133,7 @@ systemctl daemon-reload
 systemctl enable --now docker
 systemctl restart docker
 
-for attempt in $(seq 1 30); do
+for ((attempt=1; attempt<=30; attempt++)); do
   if docker info >/dev/null 2>&1; then break; fi
   sleep 2
 done
