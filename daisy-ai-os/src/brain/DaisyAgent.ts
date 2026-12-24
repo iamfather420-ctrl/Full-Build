@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { getLocalInferenceRuntime, LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
 import { runTetherNetwork } from '../../../artifacts/api-server/src/lib/tether-network.ts';
-import { captureLearningBubbleFromParadoxRun } from '../../../src/brain/DaisyLearningBubbleCapture.ts';
 import { DaisyPersistentMemory, type DaisyMemoryRecall } from './DaisyPersistentMemory.ts';
+import type { captureLearningBubbleFromParadoxRun } from '../../../src/brain/DaisyLearningBubbleCapture.ts';
 
 export interface DaisyTetherContext {
   model: string;
@@ -214,7 +214,7 @@ export class DaisyAgent {
       };
     }
 
-    const memoryRecall = this.memory.recall(prompt.trim(), 5);
+    const memoryRecall = await this.memory.recall(prompt.trim(), 5);
     const result = await this.inference.generate({
       messages: [
         {
@@ -276,7 +276,7 @@ export class DaisyAgent {
     const problemId = 'PRB-' + sha256(tenantId + ':' + inputSha256).slice(0, 24);
 
     let learningBubbleCapture: ReturnType<typeof captureLearningBubbleFromParadoxRun> | NotPersistedCapture;
-    if (options.captureMemory === false) {
+    if (options.captureMemory !== true) {
       learningBubbleCapture = {
         status: 'NOT_PERSISTED',
         action: 'NOT_ATTEMPTED',
@@ -290,7 +290,7 @@ export class DaisyAgent {
         reason: 'CUSTOMER_MEMORY_PERSISTENCE_NOT_ATTESTED',
       };
     } else try {
-      learningBubbleCapture = captureLearningBubbleFromParadoxRun({
+      learningBubbleCapture = await this.memory.capture({
         tenantId,
         problemId,
         problem: {
@@ -321,10 +321,8 @@ export class DaisyAgent {
       };
     }
 
-    let memoryQueue: "QUEUED" | "BLOCKED" | "NOT_REQUESTED" = "NOT_REQUESTED";
-    if (tenantId === 'daisy-system' && learningBubbleCapture.persisted && learningBubbleCapture.bubbleId && learningBubbleCapture.version !== null) {
-      memoryQueue = await this.memory.enqueueIndexRebuild(learningBubbleCapture.bubbleId, learningBubbleCapture.version);
-    }
+    // Neon recall uses the tenant-scoped full-text index directly. The legacy
+    // file-backed REBUILD_MEMORY_INDEX worker is intentionally not enqueued.
 
     return {
       status: 'OK',
@@ -334,7 +332,7 @@ export class DaisyAgent {
       tether_context: tetherContext,
       learning_bubble_capture: learningBubbleCapture,
       memory_recall: memoryRecall,
-      memory_queue: memoryQueue,
+      memory_queue: "NOT_REQUESTED",
       model: this.inference.publicStatus(),
     };
   }

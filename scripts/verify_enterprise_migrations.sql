@@ -1,3 +1,4 @@
+-- CI contract: includes additive Daisy Neon Learning Bubble migration 0027 and verifies forced tenant RLS.
 \set ON_ERROR_STOP on
 
 -- Serialize this shared disposable migration endpoint across independent CI runs.
@@ -38,6 +39,7 @@ END $$;
 \i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
 \i packages/db/migrations/0025_problem_supporting_documents.sql
 \i packages/db/migrations/0026_mmti_durable_track_queue.sql
+\i packages/db/migrations/0027_daisy_neon_learning_bubbles.sql
 
 DO $verify$
 BEGIN
@@ -86,7 +88,7 @@ DECLARE
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs',
-    'guest_workspace_sessions','problem_supporting_documents','mmti_track_jobs'
+    'guest_workspace_sessions','problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles'
   ];
   role_name TEXT;
 BEGIN
@@ -299,6 +301,7 @@ BEGIN
           OR (table_name = 'guest_workspace_sessions' AND column_name IN ('submission_count','last_seen_at'))
          OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
           OR (table_name = 'problem_supporting_documents' AND column_name IN ('solution_job_id'))
+         OR (table_name = 'daisy_learning_bubbles' AND column_name IN ('bubble_id','version','content','content_sha256','source_sha256','captured_content_sha256','evidence_refs','verification','license_status','training_eligibility','paradox_ids','node_ids','tether_ids','context','history','captured_at','updated_at'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
@@ -341,7 +344,12 @@ BEGIN
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','status','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','result','UPDATE')
-     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','UPDATE') THEN
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_learning_bubbles','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_learning_bubbles','INSERT')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_learning_bubbles','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_learning_bubbles','content','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_learning_bubbles','updated_at','UPDATE') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
 END $$;
@@ -481,7 +489,7 @@ WHERE n.nspname = 'solvex_enterprise'
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','solution_job_jit_candidates',
     'guest_test_grants','solution_job_customer_test_receipts',
-    'guest_test_sessions','guest_test_runs','mmti_track_jobs'
+    'guest_test_sessions','guest_test_runs','mmti_track_jobs','daisy_learning_bubbles'
   )
   AND c.relrowsecurity
   AND c.relforcerowsecurity;

@@ -50,8 +50,7 @@ export class UnifiedDaisyAIOS {
   async status() {
     const record = this.refreshActivation();
     const nodes = NodeRegistry.getInstance().getAllNodes();
-    const bubbleDirectory = process.env.DAISY_LEARNING_BUBBLE_DIR?.trim() ?? '';
-    const bubbleStoreConfigured = bubbleDirectory.length > 0 && path.isAbsolute(bubbleDirectory);
+    const databaseConfigured = Boolean((process.env.DATABASE_URL || process.env.NEON_DATABASE_URL) && process.env.DAISY_MEMORY_EXPECTED_DB_HOST && process.env.SOLVEX_ENV);
     return {
       os_name: 'Daisy AI OS',
       package_mode: 'APPLICATION_SHELL',
@@ -85,9 +84,9 @@ export class UnifiedDaisyAIOS {
         host_processes_inspected: false,
       },
       learning_bubble_store: {
-        configured: bubbleStoreConfigured,
-        status: bubbleStoreConfigured ? 'CONFIGURED_UNVERIFIED' : 'NOT_CONFIGURED',
-        durability: process.env.DAISY_CUSTOMER_MEMORY_PERSISTENCE_ATTESTED === 'true' ? 'OPERATOR_ATTESTED' : 'NOT_ATTESTED',
+        configured: databaseConfigured,
+        status: databaseConfigured ? 'NEON_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
+        durability: 'DATABASE_SCHEMA_AND_RLS_MUST_BE_VERIFIED',
         path_exposed: false,
       },
       inference: this.inference.publicStatus(),

@@ -32,12 +32,12 @@ function addMemory(root: string, tenantId: string, content: string) {
   });
 }
 
-test("Daisy recalls matching memories from its own persistent tenant partition", () => {
+test("Daisy recalls matching memories from its own persistent tenant partition", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "daisy-persistent-memory-"));
   addMemory(root, "daisy-system", "The recursive memory stores verified source references and experience bubbles.");
   addMemory(root, "customer-tenant", "Customer memory contains a private billing problem.");
   // Recreate the reader to simulate Daisy restarting while the Docker volume survives.
-  const recall = new DaisyPersistentMemory(root, "daisy-system").recall("recursive memory experience bubbles");
+  const recall = await new DaisyPersistentMemory(root, "daisy-system").recall("recursive memory experience bubbles");
   assert.equal(recall.status, "AVAILABLE");
   assert.equal(recall.count, 1);
   assert.match(recall.memories[0].content, /recursive memory/);
@@ -45,8 +45,8 @@ test("Daisy recalls matching memories from its own persistent tenant partition",
   assert.equal(recall.memories[0].trainingEligibility, "INELIGIBLE");
 });
 
-test("Daisy fails closed when persistent memory path is not configured", () => {
-  const recall = new DaisyPersistentMemory("", "daisy-system").recall("remember this");
+test("Daisy fails closed when persistent memory path is not configured", async () => {
+  const recall = await new DaisyPersistentMemory("", "daisy-system").recall("remember this");
   assert.equal(recall.status, "NOT_CONFIGURED");
   assert.equal(recall.count, 0);
 });
