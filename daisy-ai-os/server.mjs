@@ -138,7 +138,23 @@ export function createOsServer(options = {}) {
           return;
         }
         const result = await os.askForTenant(body.prompt, tenantId);
-        sendJson(res, result.status === 'OK' ? 200 : 503, { success: result.status === 'OK', ...result });
+        const recall = result.memory_recall && typeof result.memory_recall === 'object' ? result.memory_recall : {};
+        const capture = result.learning_bubble_capture && typeof result.learning_bubble_capture === 'object' ? result.learning_bubble_capture : {};
+        sendJson(res, result.status === 'OK' ? 200 : 503, {
+          success: result.status === 'OK',
+          status: result.status,
+          ...(typeof result.text === 'string' ? { text: result.text } : {}),
+          evidence_label: 'UNVERIFIED',
+          tool_execution: 'NOT_PERFORMED',
+          memory_recall: {
+            status: typeof recall.status === 'string' ? recall.status : 'UNKNOWN',
+            count: Number.isInteger(recall.count) ? recall.count : 0,
+          },
+          learning_bubble_capture: {
+            status: typeof capture.status === 'string' ? capture.status : 'UNKNOWN',
+            trainingEligibility: 'INELIGIBLE',
+          },
+        });
         return;
       }
 
