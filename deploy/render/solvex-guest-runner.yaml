@@ -1,9 +1,9 @@
 # Dedicated SOLVEX guest runner. This blueprint is intentionally separate from
 # render.yaml so applying the live Kinetic blueprint cannot create this service.
 # Render free web services suspend after inactivity and are not always-on.
-# Render private services are paid, have no public URL, and still cannot run a
-# nested Docker daemon. Leave autoDeploy false until a dedicated remote Docker
-# engine, mTLS material, and receipt-signing key are installed out of band.
+# Render private services are paid, and still cannot run a nested Docker daemon.
+# Leave autoDeploy false until a dedicated remote Docker engine, mTLS material,
+# and receipt-signing key are installed out of band.
 services:
   - type: pserv
     name: solvex-guest-runner
@@ -15,7 +15,6 @@ services:
     dockerfilePath: ./Dockerfile.guest-test-runner
     dockerContext: .
     autoDeploy: false
-    healthCheckPath: /livez
     envVars:
       - key: PORT
         value: "10002"
