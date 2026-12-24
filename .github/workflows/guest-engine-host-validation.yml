@@ -1,0 +1,42 @@
+name: SOLVEX Guest Engine Host Bootstrap Validation
+
+on:
+  pull_request:
+    paths:
+      - "ops/guest-engine-host/**"
+      - ".github/workflows/guest-engine-host-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ops/guest-engine-host/**"
+      - ".github/workflows/guest-engine-host-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate shell syntax
+        run: bash -n ops/guest-engine-host/bootstrap-ubuntu-24.04.sh
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+      - name: Lint host bootstrap
+        run: shellcheck --severity=style ops/guest-engine-host/bootstrap-ubuntu-24.04.sh
+      - name: Assert fail-closed Docker boundary is present
+        run: |
+          set -euo pipefail
+          SCRIPT=ops/guest-engine-host/bootstrap-ubuntu-24.04.sh
+          grep -Fq 'tlsverify' "$SCRIPT"
+          grep -Fq 'tcp://0.0.0.0:2376' "$SCRIPT"
+          grep -Fq 'SOLVEX_GUEST_RUNNER_CLIENT_CIDR' "$SCRIPT"
+          grep -Fq 'docker ps -aq' "$SCRIPT"
+          grep -Fq '@sha256:' "$SCRIPT"
+          grep -Fq 'SOLVEX_GUEST_ENGINE_DEDICATED' "$SCRIPT"
+          ! grep -Eq 'tlsverify[[:space:]]*:[[:space:]]*false' "$SCRIPT"
