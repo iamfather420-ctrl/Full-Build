@@ -8,7 +8,7 @@
     "dev": "bun server.mjs",
     "start": "bun server.mjs",
     "verify": "bun scripts/verify-os.ts && bun test server.test.mjs src/native-os/UnifiedDaisyAIOS.test.ts src/native-os/runtime/MmtiTrackCoordinator.test.ts src/brain/DaisyPersistentMemory.test.ts",
-    "test": "bun scripts/verify-os.ts && bun test src/native-os/UnifiedDaisyAIOS.test.ts src/native-os/runtime/MmtiTrackCoordinator.test.ts src/brain/DaisyPersistentMemory.test.ts",
+    "test": "bun scripts/verify-os.ts && bun test server.test.mjs src/native-os/UnifiedDaisyAIOS.test.ts src/native-os/runtime/MmtiTrackCoordinator.test.ts src/brain/DaisyPersistentMemory.test.ts",
     "verify:model": "bun scripts/verify-os-model.ts"
   }
 }
