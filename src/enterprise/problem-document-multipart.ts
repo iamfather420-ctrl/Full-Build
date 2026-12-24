@@ -14,7 +14,7 @@ export function parseProblemMultipart(req: Request): Promise<ProblemMultipartInp
     const fields: Record<string, string> = Object.create(null);
     const files: ProblemMultipartInput["files"] = [];
     let total = 0, failed = false;
-    const fail = (message: string) => { if (!failed) { failed = true; reject(new TypeError(message)); req.unpipe(parser); parser.destroy(); } };
+    const fail = (message: string, stopParsing = false) => { if (!failed) { failed = true; reject(new TypeError(message)); if (stopParsing) { req.unpipe(parser); req.resume(); } } };
     parser.on("field", (name, value, info) => {
       if (!(name in FIELD_LIMITS) || name in fields || info.valueTruncated || Buffer.byteLength(value) > FIELD_LIMITS[name]) { fail("Unexpected or oversized form field."); return; }
       fields[name] = value;
@@ -30,7 +30,7 @@ export function parseProblemMultipart(req: Request): Promise<ProblemMultipartInp
       stream.on("end", () => { if (!failed) files.push({ filename: info.filename, declaredMime: info.mimeType, bytes: Buffer.concat(chunks, size) }); });
     });
     let wireBytes = 0;
-    req.on("data", chunk => { wireBytes += Buffer.byteLength(chunk); if (wireBytes > MULTIPART_REQUEST_MAX_BYTES) fail("Multipart request exceeds 768 KiB."); });
+    req.on("data", chunk => { wireBytes += Buffer.byteLength(chunk); if (wireBytes > MULTIPART_REQUEST_MAX_BYTES) fail("Multipart request exceeds 768 KiB.", true); });
     parser.on("error", () => fail("Malformed multipart request."));
     parser.on("close", () => { if (!failed) resolve({ fields, files }); });
     req.pipe(parser);
