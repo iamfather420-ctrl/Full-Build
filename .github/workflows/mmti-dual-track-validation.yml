@@ -5,6 +5,9 @@ on:
     paths:
       - "services/mmti-customer-dispatch-worker.ts"
       - "services/mmti-customer-dispatch-worker.test.ts"
+      - "services/mmti-quickjs-customer-worker.ts"
+      - "services/mmti-quickjs-customer-worker.test.ts"
+      - "Dockerfile.mmti-quickjs-worker"
       - "artifacts/api-server/src/routes/guest-preview.ts"
       - "src/enterprise/NeonMmtiTrackQueue.ts"
       - "src/enterprise/NeonMmtiTrackQueue.test.ts"
@@ -36,6 +39,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Test MMTI isolation, admission, and durable memory worker
         run: bun test daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator.test.ts daisy-ai-os/src/native-os/UnifiedDaisyAIOS.test.ts daisy-ai-os/src/brain/DaisyPersistentMemory.test.ts services/mmti-memory-worker.test.ts services/mmti-customer-dispatch-worker.test.ts src/enterprise/NeonMmtiTrackQueue.test.ts
+      - name: Test internal QuickJS MMTI worker
+        run: bun run test:mmti-quickjs-worker
       - name: Validate Docker Compose configuration
         env:
           DAISY_OS_API_TOKEN: ci-placeholder
@@ -58,7 +63,15 @@ jobs:
           SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID: ci-placeholder
           SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY: ci-placeholder
           SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE: ci-profile
+          SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_ENDPOINT: https://storage.invalid
+          SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_BUCKET: ci-bucket
+          SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_REGION: us-east-1
+          SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_ACCESS_KEY_ID: ci-readonly
+          SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_SECRET_ACCESS_KEY: ci-readonly
+          SOLVEX_MMTI_QUICKJS_ARTIFACT_STORAGE_PROFILE: ci-profile
           DOCKER_CERTS_DIR: /tmp/docker-certs
         run: |
           mkdir -p /tmp/docker-certs
           docker compose -f deploy/mmti/compose.yaml config --quiet
+      - name: Build and adversarially test internal QuickJS worker image
+        run: docker build -f Dockerfile.mmti-quickjs-worker -t solvex-mmti-quickjs-worker:ci .

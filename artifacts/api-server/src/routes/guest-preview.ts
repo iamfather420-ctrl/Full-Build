@@ -1037,7 +1037,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
         tenantId: visitor.tenant_id,
         track: "CUSTOMER_EXECUTION",
         jobKey: runId,
-        payload: { dispatch: dispatch.token, testInput: guestInput, receiptHmacKey },
+        payload: { runtime: "DOCKER", dispatch: dispatch.token, testInput: guestInput, receiptHmacKey },
         maxAttempts: 4,
       });
       const deadline = Date.now() + 50_000;
@@ -1077,32 +1077,68 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
           binding.runtime_policy_sha256 !== QUICKJS_POLICY_SHA256) {
         throw new Error("GUEST_ARTIFACT_RUNTIME_POLICY_MISMATCH");
       }
-      const source = new TextDecoder("utf-8", { fatal: true }).decode(artifactBytes);
-      const execution = await executeQuickJsGuestArtifact(source, guestInput, {
-        timeoutMs: 1500,
-        memoryBytes: 32 * 1024 * 1024,
-        stackBytes: 256 * 1024,
-        maxResultBytes: 32 * 1024,
-      });
-      runnerReceipt = {
+      // The queue-backed runtime is opt-in until its worker is deployed and
+      // its read-only artifact credentials are installed in the target environment.
+      if (process.env.SOLVEX_MMTI_QUICKJS_RUNTIME_ENABLED === "true") {
+        if (Buffer.byteLength(JSON.stringify(guestInput), "utf8") > 48 * 1024) {
+        throw new Error("GUEST_TEST_INPUT_EXCEEDS_MMTI_RUNTIME_LIMIT");
+      }
+      const queue = await NeonMmtiTrackQueue.fromEnvironment();
+      await queue.enqueue({
         tenantId: visitor.tenant_id,
-        sessionId,
-        runId,
-        productId: binding.product_id,
-        artifactSha256: binding.artifact_sha256,
-        sandboxPolicySha256: binding.runtime_policy_sha256,
-        runner: execution.runtime,
-        passed: execution.passed,
-        exitCode: execution.passed ? 0 : 1,
-        timedOut: Boolean(execution.error?.includes("deadline") || execution.error?.includes("interrupted")),
-        oomKilled: false,
-        output: execution.passed ? JSON.stringify(execution.result ?? null) : "",
-        error: execution.error ?? null,
-        independentVerification: "NOT_PERFORMED",
-        releaseAuthorized: false,
-        marketplaceAuthorized: false,
-        paymentsEnabled: false,
-      };
+        track: "CUSTOMER_EXECUTION",
+        jobKey: runId,
+        payload: {
+          runtime: "QUICKJS_WASM",
+          sessionId, runId, productId: binding.product_id,
+          sourceTenantId: binding.source_tenant_id,
+          artifactObjectKey: binding.artifact_object_key,
+          artifactSha256: binding.artifact_sha256,
+          artifactFormat: binding.artifact_format,
+          runtimePolicySha256: binding.runtime_policy_sha256,
+          testInput: guestInput,
+        },
+        maxAttempts: 4,
+      });
+      const deadline = Date.now() + 50_000;
+      let received = false;
+      let runtimeHttpStatus = 0;
+      while (Date.now() < deadline) {
+        const queued = await queue.get({ tenantId: visitor.tenant_id, track: "CUSTOMER_EXECUTION", jobKey: runId });
+        if (queued?.status === "SUCCEEDED" && queued.result) {
+          runtimeHttpStatus = Number(queued.result.httpStatus ?? 0);
+          const candidate = queued.result.receipt;
+          if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+            runnerReceipt = candidate as Record<string, unknown>;
+            received = true;
+          }
+          break;
+        }
+        if (queued?.status === "FAILED" || queued?.status === "CANCELLED") {
+          throw new Error("GUEST_MMTI_QUICKJS_" + queued.status);
+        }
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      if (!received || (runtimeHttpStatus !== 200 && runtimeHttpStatus !== 422)) {
+        throw new Error("GUEST_MMTI_QUICKJS_RESULT_NOT_CONFIRMED");
+      }
+      } else {
+        // Preserve the current in-process path until the MMTI worker is explicitly enabled.
+        const source = new TextDecoder("utf-8", { fatal: true }).decode(artifactBytes);
+        const execution = await executeQuickJsGuestArtifact(source, guestInput, {
+          timeoutMs: 1500, memoryBytes: 32 * 1024 * 1024,
+          stackBytes: 256 * 1024, maxResultBytes: 32 * 1024,
+        });
+        runnerReceipt = {
+          tenantId: visitor.tenant_id, sessionId, runId, productId: binding.product_id,
+          artifactSha256: binding.artifact_sha256, sandboxPolicySha256: binding.runtime_policy_sha256,
+          runner: execution.runtime, passed: execution.passed, exitCode: execution.passed ? 0 : 1,
+          timedOut: Boolean(execution.error?.includes("deadline") || execution.error?.includes("interrupted")),
+          oomKilled: false, output: execution.passed ? JSON.stringify(execution.result ?? null) : "",
+          error: execution.error ?? null, independentVerification: "NOT_PERFORMED",
+          releaseAuthorized: false, marketplaceAuthorized: false, paymentsEnabled: false,
+        };
+      }
     }
     if (runnerReceipt.tenantId !== visitor.tenant_id || runnerReceipt.sessionId !== sessionId ||
         runnerReceipt.runId !== runId || runnerReceipt.productId !== binding.product_id ||

@@ -90,6 +90,36 @@ services:
     cpus: 1.0
     pids_limit: 128
 
+  mmti-quickjs-customer-worker:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.mmti-quickjs-worker
+    image: solvex-mmti-quickjs-worker:mmti
+    restart: unless-stopped
+    command: ["node", "--import", "tsx", "services/mmti-quickjs-customer-worker.ts"]
+    environment:
+      SOLVEX_ENTERPRISE_WORKER_DATABASE_URL: ${SOLVEX_ENTERPRISE_WORKER_DATABASE_URL:?set customer-dispatch worker database URL}
+      SOLVEX_MMTI_QUICKJS_WORKER_ID: solvex-mmti-quickjs-01
+      SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_ENDPOINT: ${SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_ENDPOINT:?set read-only QuickJS artifact endpoint}
+      SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_BUCKET: ${SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_BUCKET:?set read-only QuickJS artifact bucket}
+      SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_REGION: ${SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_REGION:?set QuickJS artifact region}
+      SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_ACCESS_KEY_ID: ${SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_ACCESS_KEY_ID:?set read-only QuickJS artifact key}
+      SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_SECRET_ACCESS_KEY: ${SOLVEX_MMTI_QUICKJS_ARTIFACT_S3_SECRET_ACCESS_KEY:?set read-only QuickJS artifact secret}
+      SOLVEX_MMTI_QUICKJS_ARTIFACT_STORAGE_PROFILE: ${SOLVEX_MMTI_QUICKJS_ARTIFACT_STORAGE_PROFILE:?set QuickJS artifact storage profile}
+    networks:
+      - customer-db-egress
+      - customer-artifact-egress
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 64
+
   solvex-guest-runner:
     build:
       context: ../..
@@ -148,3 +178,5 @@ networks:
     name: solvex-mmti-customer-db-egress
   guest-runner-egress:
     name: daisy-mmti-guest-runner-egress
+  customer-artifact-egress:
+    name: solvex-mmti-customer-artifact-egress

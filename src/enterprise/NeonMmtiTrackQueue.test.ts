@@ -14,3 +14,15 @@ it("claims customer jobs across tenant partitions through the worker-only claim 
  assert.ok(calls[1].values.includes(true));
  assert.ok(calls[1].query.includes("SKIP LOCKED"));
 });
+
+it("keeps Docker and internal QuickJS jobs in separate customer claim lanes",async()=>{
+ const calls:any[]=[];
+ const row={id:"00000000-0000-4000-8000-000000000001",tenant_id:"guest:tenant-a",track:"CUSTOMER_EXECUTION",job_key:"run-quickjs",payload:{runtime:"QUICKJS_WASM"},result:null,status:"RUNNING",attempt_count:1,max_attempts:4,lease_owner:"quickjs",lease_expires_at:new Date().toISOString()};
+ const sql:any=(strings:TemplateStringsArray,...values:unknown[])=>{calls.push({query:strings.join("?"),values});return Promise.resolve([]);};
+ sql.transaction=async(queries:PromiseLike<unknown>[])=>{await Promise.all(queries);return [[],[row]];};
+ const queue=new NeonMmtiTrackQueue(sql);
+ const claimed=await queue.claimNextCustomer({workerId:"quickjs",runtime:"QUICKJS_WASM"});
+ assert.equal(claimed?.payload.runtime,"QUICKJS_WASM");
+ assert.ok(calls[1].values.includes("QUICKJS_WASM"));
+ assert.ok(calls[1].query.includes("payload->>'runtime'"));
+});
