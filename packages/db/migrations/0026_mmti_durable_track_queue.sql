@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.mmti_track_jobs (
   (status='RUNNING' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR
   (status<>'RUNNING' AND lease_owner IS NULL AND lease_expires_at IS NULL))
 );
+ALTER TABLE solvex_enterprise.mmti_track_jobs
+ ADD COLUMN IF NOT EXISTS result JSONB CHECK (result IS NULL OR (jsonb_typeof(result)='object' AND octet_length(result::text)<=65536));
 CREATE INDEX IF NOT EXISTS mmti_track_jobs_claim_idx ON solvex_enterprise.mmti_track_jobs
  (tenant_id,track,available_at,created_at) WHERE status='QUEUED';
 CREATE INDEX IF NOT EXISTS mmti_track_jobs_expired_lease_idx ON solvex_enterprise.mmti_track_jobs
