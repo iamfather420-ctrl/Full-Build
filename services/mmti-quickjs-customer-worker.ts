@@ -40,7 +40,7 @@ export async function processQuickJsCustomerExecutionJob(
   job: MmtiQueueJob,
   id = workerId,
   dependencies: Dependencies = {
-    getArtifact: (input) => createS3EnterpriseArtifactStore("SOLVEX_GUEST_RUNNER_ARTIFACT").get(input),
+    getArtifact: (input) => createS3EnterpriseArtifactStore("SOLVEX_MMTI_QUICKJS_ARTIFACT").get(input),
     execute: executeQuickJsGuestArtifact,
   },
 ): Promise<void> {
