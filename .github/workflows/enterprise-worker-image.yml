@@ -71,8 +71,8 @@ jobs:
             echo "- Image: `$IMAGE@$DIGEST`"
             echo "- Immutable worker profile: `$IMAGE@$DIGEST`"
             echo "- Provenance: BuildKit max-mode provenance embedded in the OCI image manifest"
-            echo "- SBOM: BuildKit-generated and attached to the OCI image manifest
-            - GitHub artifact attestation: unavailable for user-owned private repositories; no public visibility change required"
+            echo "- SBOM: BuildKit-generated and attached to the OCI image manifest"
+            echo "- GitHub artifact attestation: unavailable for user-owned private repositories; no public visibility change required"
           } >> "$GITHUB_STEP_SUMMARY"
           printf '%s@%s\n' "$IMAGE" "$DIGEST" > worker-image-reference.txt
 
