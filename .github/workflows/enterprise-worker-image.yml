@@ -1,4 +1,4 @@
-name: Enterprise Worker Image (GHCR)
+name: Enterprise Worker Image (GHCR, BuildKit provenance)
 
 on:
   push:
@@ -16,8 +16,6 @@ on:
 permissions:
   contents: read
   packages: write
-  id-token: write
-  attestations: write
 
 concurrency:
   group: enterprise-worker-image-${{ github.ref }}
@@ -25,7 +23,7 @@ concurrency:
 
 jobs:
   build-publish:
-    name: Build, publish, and attest worker image
+    name: Build and publish worker image with BuildKit provenance
     runs-on: ubuntu-latest
     steps:
       - name: Checkout exact source revision
@@ -57,13 +55,6 @@ jobs:
           provenance: mode=max
           sbom: true
 
-      - name: Attest published image
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-name: ghcr.io/${{ github.repository_owner }}/solvex-enterprise-worker
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-
       - name: Record immutable image reference
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/solvex-enterprise-worker
@@ -79,8 +70,9 @@ jobs:
             echo "- Source commit: `$SOURCE_SHA`"
             echo "- Image: `$IMAGE@$DIGEST`"
             echo "- Immutable worker profile: `$IMAGE@$DIGEST`"
-            echo "- Provenance: GitHub artifact attestation published"
-            echo "- SBOM: BuildKit-generated"
+            echo "- Provenance: BuildKit max-mode provenance embedded in the OCI image manifest"
+            echo "- SBOM: BuildKit-generated and attached to the OCI image manifest
+            - GitHub artifact attestation: unavailable for user-owned private repositories; no public visibility change required"
           } >> "$GITHUB_STEP_SUMMARY"
           printf '%s@%s\n' "$IMAGE" "$DIGEST" > worker-image-reference.txt
 
