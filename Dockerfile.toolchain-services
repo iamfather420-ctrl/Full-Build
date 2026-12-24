@@ -3,6 +3,8 @@ WORKDIR /opt/solvex
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv python3-dev openjdk-17-jdk-headless maven nodejs npm curl jq && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 65532 solvex && useradd --uid 65532 --gid 65532 --create-home --shell /usr/sbin/nologin solvex
+COPY sandbox/toolchain-worker/entrypoint.mjs /opt/solvex/worker.mjs
+RUN chmod 0444 /opt/solvex/worker.mjs
 USER 65532:65532
-ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-CMD ["sh", "-lc", "python3 --version && java -version && node --version && npm --version && sleep infinity"]
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 NODE_ENV=production
+ENTRYPOINT ["node", "--permission", "--allow-fs-read=/opt/solvex", "/opt/solvex/worker.mjs"]
