@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - "Dockerfile.toolchain-*"
+      - "sandbox/toolchain-worker/**"
       - "docs/SOLVEX_TOOLCHAIN_IMAGES.md"
       - ".github/workflows/toolchain-images.yml"
   push:
     branches: [main]
     paths:
       - "Dockerfile.toolchain-*"
+      - "sandbox/toolchain-worker/**"
       - "docs/SOLVEX_TOOLCHAIN_IMAGES.md"
       - ".github/workflows/toolchain-images.yml"
 
