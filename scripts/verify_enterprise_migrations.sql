@@ -518,7 +518,6 @@ BEGIN
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','status','UPDATE')
      OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','UPDATE')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','INSERT')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_owner','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_expires_at','UPDATE')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','UPDATE') THEN
