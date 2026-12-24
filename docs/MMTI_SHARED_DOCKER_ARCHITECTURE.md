@@ -35,7 +35,7 @@ The named volume must be included in scheduled encrypted backups and tested rest
 | Resource budget | 70% CPU / 4 GiB memory ceiling | 25% CPU / 2 GiB memory ceiling |
 | Admission | Existing guest-runner grants and policy | Daisy capture and memory policy |
 
-The coordinator uses round-robin admission and independent concurrency/queue ceilings. A busy customer track cannot consume Daisy's reserved memory capacity, and memory work cannot consume the customer track's reserved capacity. The coordinator is an admission boundary, not an execution authorization: customer dispatch still requires the existing signed grant and receipt contract.
+The coordinator currently provides an in-process admission primitive and status view; it is not yet wired to the guest-runner dispatch queue or a durable memory-work queue. Its queue state resets on Daisy AI OS restart. Round-robin admission and independent concurrency/queue ceilings are tested, but they are not yet production scheduling guarantees. A follow-up integration must connect the customer lane only to the existing signed guest-runner contract and the memory lane only to Daisy's memory worker. The coordinator is not an execution authorization.
 
 ## Deployment
 
@@ -47,17 +47,18 @@ Required operator-provided environment values are intentionally not committed:
 - guest runner's existing least-privilege database URL, dispatch keys, receipt key, immutable sandbox image and policy digest
 - `DAISY_OS_API_TOKEN`
 
-Do not put the guest-runner Docker client certificates in the Daisy AI OS container. Daisy's application shell does not receive Docker daemon authority. The runner is the only workload with the Docker mTLS client certificate.
+Do not put the guest-runner Docker client certificates in the Daisy AI OS container. Daisy's application shell does not receive Docker daemon authority. The runner is the only workload with the Docker mTLS client certificate. **mTLS authenticates the runner but does not constrain Docker API permissions.** Because both tracks share one daemon, production deployment additionally requires a daemon authorization policy/plugin that limits the runner identity to the exact sandbox lifecycle operations and denies access to Daisy containers, the `daisy-mmti-memory-data` volume, unrelated networks, image administration, and host paths. Without that daemon-side authorization boundary, do not place customer execution and Daisy's memory on the same engine.
 
 Before enabling customer execution:
 1. Verify the daemon endpoint is the dedicated engine and its engine ID matches.
 2. Confirm the immutable sandbox image is preloaded and the real sandbox self-test passes.
 3. Verify positive execution, replay rejection, cross-tenant rejection, and signed receipt verification.
-4. Confirm the memory volume survives container replacement and an engine restart.
-5. Create and restore an encrypted backup of the memory volume.
-6. Verify customer workloads cannot read Daisy's volume and Daisy cannot read customer artifacts.
-7. Keep `SOLVEX_GUEST_EXECUTION_ENABLED=false` until the existing production readiness contract is met.
+4. Install and test Docker daemon authorization for the runner certificate identity; prove it cannot inspect or mount Daisy's memory volume or administer Daisy's container.
+5. Confirm the memory volume survives container replacement and an engine restart.
+6. Create and restore an encrypted backup of the memory volume.
+7. Verify customer workloads cannot read Daisy's volume and Daisy cannot read customer artifacts.
+8. Keep `SOLVEX_GUEST_EXECUTION_ENABLED=false` until the existing production readiness contract is met.
 
 ## Current limits
 
-This PR supplies the MMTI admission primitive, deployment composition, and persistent-volume wiring. It does not create a Docker host or attach a new Render resource. Existing Render private services cannot host a nested Docker daemon; deploy this composition only to the already-designated in-infrastructure engine. Until that endpoint and its mTLS identity are actually present, the guest runner remains blocked and memory durability remains configured-but-unattested.
+This PR supplies the MMTI admission primitive, deployment composition, and persistent-volume wiring. It does not yet wire the MMTI coordinator into the two live job queues, provide durable scheduling, implement Docker daemon authorization, create a Docker host, or attach a new Render resource. Existing Render private services cannot host a nested Docker daemon; deploy this composition only to the already-designated in-infrastructure engine. Until the engine endpoint, mTLS identity, daemon authorization policy, network route, and backup/restore are proven, the guest runner remains blocked and memory durability remains configured-but-unattested.
