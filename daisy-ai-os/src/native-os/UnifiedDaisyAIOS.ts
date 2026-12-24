@@ -3,6 +3,7 @@ import { NodeRegistry } from '../../../src/nodes/NodeRegistry.ts';
 import { getLocalInferenceRuntime, LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
 import type { CreativeIntegrityRequest } from '../../../src/creative/CreativeIntegrityProtocol.ts';
 import { DaisyAgent } from '../brain/DaisyAgent.ts';
+import { DaisyPersistentMemory } from '../brain/DaisyPersistentMemory.ts';
 import { DaisyActivationGate } from '../brain/DaisyActivationGate.ts';
 import { DaisyRuntime } from './runtime/DaisyRuntime.ts';
 import { MmtiTrackCoordinator } from './runtime/MmtiTrackCoordinator.ts';
@@ -113,6 +114,14 @@ export class UnifiedDaisyAIOS {
 
   ask(prompt: string) {
     return this.agent.ask(prompt);
+  }
+
+  askForTenant(prompt: string, tenantId: string) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(tenantId)) {
+      throw new Error('DAISY_TENANT_SCOPE_INVALID');
+    }
+    const tenantAgent = new DaisyAgent(this.inference, new DaisyPersistentMemory(undefined, tenantId));
+    return tenantAgent.ask(prompt, { tenantId });
   }
 
   auditTail(limit = 50) {
