@@ -42,7 +42,7 @@ export class NeonDaisyLearningBubbleStore {
     const environment = env.SOLVEX_ENV;
     if (!expected || host !== expected.toLowerCase()) throw new Error('DAISY_MEMORY_DATABASE_HOST_MISMATCH');
     if (environment === 'production' && host !== 'ep-shy-salad-aynlw4d5-pooler.c-5.us-east-2.aws.neon.tech') throw new Error('DAISY_MEMORY_PRODUCTION_DATABASE_NOT_ALLOWLISTED');
-    if (['staging','sandbox','development'].includes(environment ?? '') && host !== 'ep-rough-unit-aysyjj75.c-5.us-east-2.aws.neon.tech') throw new Error('DAISY_MEMORY_NONPRODUCTION_DATABASE_NOT_ALLOWLISTED');
+    if (['staging','sandbox','development'].includes(environment ?? '') && host !== 'ep-jolly-bird-ayih6ao2-pooler.c-5.us-east-2.aws.neon.tech') throw new Error('DAISY_MEMORY_NONPRODUCTION_DATABASE_NOT_ALLOWLISTED');
     if (!['production','staging','sandbox','development'].includes(environment ?? '')) throw new Error('DAISY_MEMORY_ENVIRONMENT_INVALID');
     const pool = new Pool({ connectionString: url, max: 3, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000 });
     const store = new NeonDaisyLearningBubbleStore(pool, tenantId);
