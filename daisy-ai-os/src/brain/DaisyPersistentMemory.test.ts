@@ -36,6 +36,7 @@ test("Daisy recalls matching memories from its own persistent tenant partition",
   const root = mkdtempSync(path.join(tmpdir(), "daisy-persistent-memory-"));
   addMemory(root, "daisy-system", "The recursive memory stores verified source references and experience bubbles.");
   addMemory(root, "customer-tenant", "Customer memory contains a private billing problem.");
+  // Recreate the reader to simulate Daisy restarting while the Docker volume survives.
   const recall = new DaisyPersistentMemory(root, "daisy-system").recall("recursive memory experience bubbles");
   assert.equal(recall.status, "AVAILABLE");
   assert.equal(recall.count, 1);
