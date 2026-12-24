@@ -1,0 +1,178 @@
+name: SOLVEX On-Demand Isolated Execution
+
+on:
+  workflow_dispatch:
+    inputs:
+      services_image_ref:
+        description: "Verified immutable Services toolchain image (ghcr.io/.../solvex-toolchain-services@sha256:...)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+  attestations: read
+  id-token: write
+
+concurrency:
+  group: solvex-on-demand-isolated-execution-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  isolated-fixture:
+    name: Run bounded dependency-free service fixture in isolated container
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate immutable image reference
+        env:
+          IMAGE_REF: ${{ inputs.services_image_ref }}
+        run: |
+          set -euo pipefail
+          owner_lc="${GITHUB_REPOSITORY_OWNER,,}"
+          if [[ ! "$IMAGE_REF" =~ ^ghcr[.]io/${owner_lc}/solvex-toolchain-services@sha256:[a-f0-9]{64}$ ]]; then
+            echo "Expected this repository's immutable Services image digest reference." >&2
+            exit 1
+          fi
+
+      - name: Verify image provenance and pull exact digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_REF: ${{ inputs.services_image_ref }}
+        run: |
+          set -euo pipefail
+          gh attestation verify "oci://$IMAGE_REF" --repo "$GITHUB_REPOSITORY"
+          docker pull "$IMAGE_REF"
+
+      - name: Create fixed, non-customer fixture request
+        env:
+          IMAGE_REF: ${{ inputs.services_image_ref }}
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg digest "$IMAGE_REF" \
+            '{
+              schemaVersion: 1,
+              family: "services",
+              kind: "cloud_service",
+              target: "server",
+              format: "zip",
+              toolchainImageDigest: $digest,
+              policy: {
+                networkAccess: false,
+                dependencyInstallAllowed: false,
+                customerArtifactExecutionAllowed: false,
+                outputMaxBytes: 1048576
+              },
+              files: [
+                {path: "package.json", contentBase64: "eyJtYWluIjoiaW5kZXguanMifQ=="},
+                {path: "index.js", contentBase64: "Y29uc29sZS5sb2coImZpeHR1cmUiKTs="}
+              ]
+            }' > fixture-request.json
+
+      - name: Execute typed builder with no network and restricted container
+        env:
+          IMAGE_REF: ${{ inputs.services_image_ref }}
+        run: |
+          set -euo pipefail
+          docker run --rm -i \
+            --network none \
+            --read-only \
+            --memory 512m \
+            --memory-swap 512m \
+            --cpus 1 \
+            --pids-limit 64 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --user 65532:65532 \
+            "$IMAGE_REF" < fixture-request.json > worker-result.json
+          jq -e '
+            .state == "SOFTWARE_ARTIFACT_BUILT" and
+            .family == "services" and
+            .kind == "cloud_service" and
+            .target == "server" and
+            .format == "zip" and
+            .networkAccess == false and
+            .dependencyInstallPerformed == false and
+            .customerArtifactExecuted == false and
+            .fileCount == 2 and
+            (.artifactSha256 | test("^[a-f0-9]{64}$")) and
+            (.buildRecipeSha256 | test("^[a-f0-9]{64}$"))
+          ' worker-result.json
+          jq -r '.artifactBase64' worker-result.json | base64 --decode > fixture-artifact.zip
+          unzip -t fixture-artifact.zip
+          test "$(sha256sum fixture-artifact.zip | cut -d' ' -f1)" = "$(jq -r '.artifactSha256' worker-result.json)"
+
+      - name: Create execution evidence receipt
+        env:
+          IMAGE_REF: ${{ inputs.services_image_ref }}
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg commit "$GITHUB_SHA" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg image "$IMAGE_REF" \
+            --slurpfile result worker-result.json \
+            '{
+              schemaVersion: 1,
+              receiptType: "SOLVEX_ISOLATED_FIXTURE_EXECUTION",
+              result: "PASS",
+              repository: $repository,
+              sourceCommit: $commit,
+              workflowRunId: $run_id,
+              workflowRunAttempt: $run_attempt,
+              immutableToolchainImage: $image,
+              fixture: "dependency-free cloud_service/server/zip",
+              workerState: $result[0].state,
+              artifactSha256: $result[0].artifactSha256,
+              buildRecipeSha256: $result[0].buildRecipeSha256,
+              controls: {
+                networkDisabled: ($result[0].networkAccess == false),
+                dependencyInstallNotPerformed: ($result[0].dependencyInstallPerformed == false),
+                customerArtifactNotExecuted: ($result[0].customerArtifactExecuted == false),
+                isolatedContainer: true,
+                readOnlyRoot: true,
+                capabilitiesDropped: true,
+                resourceLimitsApplied: true,
+                artifactZipIntegrityVerified: true
+              },
+              authorization: {
+                productionExecution: false,
+                customerGrant: false,
+                publication: false,
+                marketplaceAdmission: false,
+                release: false
+              }
+            }' > solvex-execution-receipt.json
+          sha256sum solvex-execution-receipt.json | tee solvex-execution-receipt.sha256
+
+      - name: Attest execution receipt
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: solvex-execution-receipt.json
+
+      - name: Upload fixture artifact and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-isolated-execution-evidence
+          path: |
+            solvex-execution-receipt.json
+            solvex-execution-receipt.sha256
+            fixture-artifact.zip
+            worker-result.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Summarize evidence boundary
+        run: |
+          {
+            echo "## SOLVEX isolated fixture execution: PASS"
+            echo
+            echo "- A fixed, non-customer service fixture was packaged in a digest-pinned container."
+            echo "- Container had no network, read-only root, dropped capabilities, and bounded resources."
+            echo "- ZIP integrity and SHA-256 were independently checked."
+            echo "- Receipt was attested and uploaded as a workflow artifact."
+            echo "- Production execution, customer grants, marketplace publication, and release remain unauthorized."
+          } >> "$GITHUB_STEP_SUMMARY"
