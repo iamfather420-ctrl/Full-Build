@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           owner_lc="${GITHUB_REPOSITORY_OWNER,,}"
-          if [[ ! "$IMAGE_REF" =~ ^ghcr\\.io/${owner_lc}/solvex-toolchain-services@sha256:[a-f0-9]{64}$ ]]; then
+          if [[ ! "$IMAGE_REF" =~ ^ghcr[.]io/${owner_lc}/solvex-toolchain-services@sha256:[a-f0-9]{64}$ ]]; then
             echo "Expected this repository's immutable Services image digest reference." >&2
             exit 1
           fi
