@@ -2,6 +2,15 @@
 
 This is a separate Full-Build service. It must not replace or modify the existing Discover-Engine service.
 
+## Current Render staging service
+
+- Service: `daisy-haminja-staging`
+- URL: `https://daisy-haminja-staging.onrender.com`
+- Repository/branch: `iamfather420-ctrl/Full-Build` / `main`
+- Plan: Render Free
+- The service is already created and `/healthz` is available. This does not mean model inference or authenticated chat is ready.
+- The current container starts, but the private model-release download is blocked until a read-only GitHub token is configured. The model remains inactive and inference stays fail-closed.
+
 ## Image and health check
 
 - Repository: `iamfather420-ctrl/Full-Build`
@@ -22,6 +31,7 @@ Set these in the Render service's secret/environment settings. Never commit valu
 | `OIDC_CLIENT_ID` | OIDC client ID registered for this deployment. |
 | `OIDC_RESOURCE_URL` | Protected SolveX API resource identifier required by the login flow. |
 | `DAISY_PROXY_SHARED_SECRET` | Random secret of at least 32 characters, matching Vercel `DAISY_RENDER_PROXY_SECRET`; server-side only. |
+| `GITHUB_TOKEN` | Fine-grained, read-only token with **Contents: Read** access to `iamfather420-ctrl/Full-Build`; required to read the private model release and its assets. The downloader uses it only against `api.github.com` and never forwards it to the signed asset host. |
 | `NODE_ENV` | Set to `production`. |
 | `PORT` | Let Render inject this value. |
 
@@ -70,4 +80,6 @@ Keep the Vercel callback URI registered separately if Vercel remains in use. Do 
 
 ## Current limitation
 
-A Render service has not yet been created. The current Render workspace inventory contains the separate Discover-Engine service only. This checklist does not authorize creating a billable service, changing DNS, applying production database migrations, or switching production traffic.
+The Render staging service is live, but its current environment-variable inventory does not yet include `GITHUB_TOKEN`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, or `OIDC_RESOURCE_URL`. The private GitHub release therefore returns HTTP 404 to the unauthenticated model downloader, and Daisy inference remains blocked. Add the read-only token directly in Render's secret settings; do not paste it into chat or commit it to Git. Then redeploy and verify `MODEL_FILE_VERIFIED`, OIDC login/callback, and a real authenticated local-model response before enabling any production routing.
+
+The separate `discover-engine` service remains untouched. Do not change DNS, apply production database migrations, enable payments, or switch production traffic as part of this staging fix.
