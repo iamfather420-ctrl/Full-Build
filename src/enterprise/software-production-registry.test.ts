@@ -19,8 +19,8 @@ test("production registry covers every canonical artifact kind exactly once", ()
 test("only web and API source-packaging builders are marked implemented", () => {
   const implemented = SOFTWARE_PRODUCTION_TYPES.filter(item => item.status === "implemented").map(item => item.kind).sort();
   assert.deepEqual(implemented, ["api_service", "web_app"]);
-  for (const kind of ["mobile_app", "desktop_app", "firmware", "operating_system", "device_driver", "middleware", "compiler", "container_image"] as const) {
-    assert.equal(getSoftwareProductionType(kind).status, "contract_only", kind);
+  for (const kind of ["mobile_app", "desktop_app", "library", "cli_tool", "automation", "data_pipeline", "firmware", "operating_system", "device_driver", "middleware", "compiler", "programming_tool", "cloud_service", "container_image"] as const) {
+    assert.equal(getSoftwareProductionType(kind).status, "adapter_ready", kind);
   }
 });
 
