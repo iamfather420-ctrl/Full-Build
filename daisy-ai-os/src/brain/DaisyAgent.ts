@@ -135,7 +135,7 @@ export class DaisyAgent {
     return { routed, context };
   }
 
-  async ask(prompt: string): Promise<DaisyAgentResponse> {
+  async ask(prompt: string, options: { tenantId?: string } = {}): Promise<DaisyAgentResponse> {
     const model = this.inference.publicStatus();
     if (typeof prompt !== 'string' || !prompt.trim()) {
       return {
@@ -260,7 +260,7 @@ export class DaisyAgent {
       };
     }
 
-    const tenantId = process.env.DAISY_TENANT_ID ?? 'local-daisy-os';
+    const tenantId = options.tenantId ?? process.env.DAISY_TENANT_ID ?? 'local-daisy-os';
     const inputSha256 = sha256(prompt.trim());
     const solution = {
       kind: 'DAISY_LOCAL_INFERENCE_CANDIDATE',
@@ -309,7 +309,7 @@ export class DaisyAgent {
     }
 
     let memoryQueue: "QUEUED" | "BLOCKED" | "NOT_REQUESTED" = "NOT_REQUESTED";
-    if (learningBubbleCapture.persisted && learningBubbleCapture.bubbleId && learningBubbleCapture.version !== null) {
+    if (tenantId === 'daisy-system' && learningBubbleCapture.persisted && learningBubbleCapture.bubbleId && learningBubbleCapture.version !== null) {
       memoryQueue = await this.memory.enqueueIndexRebuild(learningBubbleCapture.bubbleId, learningBubbleCapture.version);
     }
 
