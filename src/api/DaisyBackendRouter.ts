@@ -329,9 +329,9 @@ router.get('/os/status', async (req, res) => {
 router.post('/os/ask', async (req, res) => {
   const tenant = tenantId(req);
   if (!tenant) return blocked(res, 401, 'AUTHENTICATED_TENANT_REQUIRED', 'An authenticated SolveX tenant session is required.');
-  if (!allowRequest(tenant)) return blocked(res, 429, 'TENANT_RATE_LIMITED', 'The Daisy OS request limit has been reached.');
   const parsed = DaisyOsAskSchema.safeParse(req.body);
   if (!parsed.success) return blocked(res, 400, 'INVALID_DAISY_OS_REQUEST', 'The Daisy OS request is invalid or too large.');
+  if (!allowRequest('os:' + tenant)) return blocked(res, 429, 'TENANT_RATE_LIMITED', 'The Daisy OS request limit has been reached.');
   try {
     const result = await daisyOs.askForTenant(parsed.data.prompt, tenant);
     if (result.status !== 'OK' || typeof result.text !== 'string' || !result.text.trim()) {
@@ -348,7 +348,7 @@ router.post('/os/ask', async (req, res) => {
       tool_execution: 'NOT_PERFORMED',
       memory_recall: {
         status: recall?.status ?? 'UNKNOWN',
-        count: Number.isInteger(recall?.count) ? recall.count : 0,
+        count: Number.isInteger(recall?.count) ? recall!.count : 0,
       },
       learning_bubble_capture: {
         status: capture?.status ?? 'UNKNOWN',
