@@ -1,6 +1,7 @@
 name: SOLVEX Toolchain Images (GHCR)
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "Dockerfile.toolchain-*"
