@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.problem_supporting_documents (
   tenant_id TEXT NOT NULL,
   problem_id UUID NOT NULL,
   original_filename TEXT NOT NULL CHECK (char_length(original_filename) BETWEEN 1 AND 180),
-  detected_mime_type TEXT NOT NULL CHECK (detected_mime_type IN ('application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/plain','text/csv','image/png','image/jpeg','image/webp')),
+  detected_mime_type TEXT NOT NULL CHECK (detected_mime_type IN ('application/pdf','application/json','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/plain','text/csv','image/png','image/jpeg','image/webp')),
   file_size_bytes BIGINT NOT NULL CHECK (file_size_bytes BETWEEN 1 AND 5242880),
   original_sha256 TEXT NOT NULL CHECK (original_sha256 ~ '^[a-f0-9]{64}$'),
   original_storage_key TEXT NOT NULL,
