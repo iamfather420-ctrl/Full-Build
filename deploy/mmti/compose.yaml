@@ -1,0 +1,84 @@
+name: daisy-mmti
+
+services:
+  daisy-ai-os:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.daisy-ai-os
+    image: daisy-ai-os:mmti
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      DAISY_OS_HOST: "0.0.0.0"
+      DAISY_LEARNING_BUBBLE_DIR: /var/lib/daisy-memory/learning-bubbles
+      DAISY_TENANT_ID: daisy-system
+      DAISY_OS_API_TOKEN: ${DAISY_OS_API_TOKEN:?set Daisy OS API token}
+    volumes:
+      - daisy-memory-data:/var/lib/daisy-memory
+    expose:
+      - "3000"
+    networks:
+      - daisy-private
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/api/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  solvex-guest-runner:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.guest-test-runner
+    image: solvex-guest-runner:mmti
+    restart: unless-stopped
+    environment:
+      PORT: "10002"
+      DOCKER_HOST: ${DOCKER_HOST:?set dedicated Docker Engine endpoint}
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /run/docker-mtls
+      SOLVEX_GUEST_DOCKER_ENGINE_ID: ${SOLVEX_GUEST_DOCKER_ENGINE_ID:?set pinned engine ID}
+      SOLVEX_GUEST_RUNNER_DATABASE_URL: ${SOLVEX_GUEST_RUNNER_DATABASE_URL:?set least-privilege runner DB URL}
+      SOLVEX_GUEST_RUNNER_ISSUER: ${SOLVEX_GUEST_RUNNER_ISSUER:?set runner issuer}
+      SOLVEX_GUEST_RUNNER_AUDIENCE: ${SOLVEX_GUEST_RUNNER_AUDIENCE:?set runner audience}
+      SOLVEX_GUEST_RUNNER_PUBLIC_KEYS: ${SOLVEX_GUEST_RUNNER_PUBLIC_KEYS:?set dispatch verification keys}
+      SOLVEX_GUEST_SANDBOX_POLICY_SHA256: ${SOLVEX_GUEST_SANDBOX_POLICY_SHA256:?set pinned sandbox policy digest}
+      SOLVEX_GUEST_SANDBOX_IMAGE: ${SOLVEX_GUEST_SANDBOX_IMAGE:?set immutable sandbox image}
+      SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES: ${SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES:?set immutable sandbox image allowlist}
+      SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY: ${SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY:?set runner receipt signing key}
+      SOLVEX_GUEST_RUNNER_RECEIPT_KEY_ID: ${SOLVEX_GUEST_RUNNER_RECEIPT_KEY_ID:?set receipt key ID}
+    volumes:
+      - ${DOCKER_CERTS_DIR:?set read-only Docker mTLS certificate directory}:/run/docker-mtls:ro
+    expose:
+      - "10002"
+    networks:
+      - daisy-private
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+
+volumes:
+  daisy-memory-data:
+    name: daisy-mmti-memory-data
+
+networks:
+  daisy-private:
+    name: daisy-mmti-private
+    internal: true
