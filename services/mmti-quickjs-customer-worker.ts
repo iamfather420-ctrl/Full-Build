@@ -92,7 +92,7 @@ async function main() {
   process.once("SIGTERM", () => { stopping = true; });
   process.once("SIGINT", () => { stopping = true; });
   while (!stopping) {
-    const job = await queue.claimNextCustomer({ workerId, leaseSeconds: 90 });
+    const job = await queue.claimNextCustomer({ workerId, leaseSeconds: 90, runtime: "QUICKJS_WASM" });
     if (job) await processQuickJsCustomerExecutionJob(queue, job, workerId);
     else await new Promise(resolve => setTimeout(resolve, 750));
   }
