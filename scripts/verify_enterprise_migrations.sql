@@ -297,9 +297,8 @@ BEGIN
           OR (table_name = 'guest_test_sessions' AND column_name IN ('status','runs_used','revoked_at'))
           OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt'))
           OR (table_name = 'guest_workspace_sessions' AND column_name IN ('submission_count','last_seen_at'))
-         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at'))
+         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
           OR (table_name = 'problem_supporting_documents' AND column_name IN ('solution_job_id'))
-         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
