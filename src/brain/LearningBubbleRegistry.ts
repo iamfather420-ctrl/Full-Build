@@ -106,6 +106,11 @@ export class LearningBubbleRegistry {
     return revised;
   }
 
+  /** Return one record from this registry's injected store partition. */
+  get(id: string): LearningBubble | undefined {
+    return this.store.get(id);
+  }
+
   /** Return records from this registry's injected store partition. */
   list(): LearningBubble[] {
     return this.store.list();

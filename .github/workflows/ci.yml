@@ -218,6 +218,15 @@ jobs:
           export SOLVEX_COQC_BIN="$RUNNER_TEMP/coqc"
           echo "Smoke-testing the pinned Coq compiler."
           "$RUNNER_TEMP/coqc" --version
+      - name: Free hosted-runner disk space before Isabelle image
+        run: |
+          set -euo pipefail
+          echo "Disk before cleanup:"
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          docker image prune -f
+          echo "Disk after cleanup:"
+          df -h /
       - name: Pull pinned Isabelle/HOL image
         run: |
           set -euo pipefail

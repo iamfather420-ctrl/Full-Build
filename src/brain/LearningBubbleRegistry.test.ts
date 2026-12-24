@@ -77,3 +77,10 @@ test('54-node tether graph accepts variable source-backed relationships without 
   const unknownNode = { ...manifest, tethers: [{ ...manifest.tethers[0], to_node_id: 'DN-99' }] };
   assert.equal(DaisyTetherGraph.validate(unknownNode).valid, false);
 });
+
+test("LearningBubbleRegistry.get returns only the record in its injected store", () => {
+  const registry = new LearningBubbleRegistry(new InMemoryLearningBubbleStore());
+  const created = registry.create(bubbleInput());
+  assert.deepEqual(registry.get(created.bubble_id), created);
+  assert.equal(registry.get("not-a-record"), undefined);
+});
