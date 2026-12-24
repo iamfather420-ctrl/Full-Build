@@ -24,7 +24,7 @@ export interface DaisyNeonMemoryRecord {
 export interface DaisyNeonMemoryRecall {
   status: 'AVAILABLE' | 'EMPTY' | 'BLOCKED' | 'NOT_CONFIGURED';
   count: number;
-  memories: Array<Pick<DaisyNeonMemoryRecord, 'bubbleId' | 'version' | 'content' | 'verification' | 'licenseStatus' | 'sourceType'>> & { updatedAt: string }>;
+  memories: Array<Pick<DaisyNeonMemoryRecord, 'bubbleId' | 'version' | 'content' | 'verification' | 'licenseStatus' | 'sourceType'> & { updatedAt: string }>;
   reason?: string;
 }
 const hash = (v: string) => createHash('sha256').update(v).digest('hex');
