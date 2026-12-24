@@ -21,7 +21,7 @@ services:
       - "3000"
     networks:
       - daisy-private
-      - daisy-memory-db-egress
+      - mmti-db-egress
     read_only: true
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
@@ -53,7 +53,32 @@ services:
     volumes:
       - daisy-memory-data:/var/lib/daisy-memory
     networks:
-      - daisy-memory-db-egress
+      - mmti-db-egress
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 128
+
+  mmti-customer-dispatch-worker:
+    image: daisy-ai-os:mmti
+    build:
+      context: ../..
+      dockerfile: Dockerfile.daisy-ai-os
+    command: ["bun", "services/mmti-customer-dispatch-worker.ts"]
+    restart: unless-stopped
+    environment:
+      SOLVEX_ENTERPRISE_WORKER_DATABASE_URL: ${SOLVEX_ENTERPRISE_WORKER_DATABASE_URL:?set customer-dispatch worker database URL}
+      SOLVEX_MMTI_CUSTOMER_WORKER_ID: solvex-customer-dispatch-01
+      SOLVEX_GUEST_RUNNER_URL: http://solvex-guest-runner:10002
+    networks:
+      - guest-runner-egress
+      - mmti-db-egress
     read_only: true
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
@@ -119,5 +144,5 @@ networks:
     internal: true
   guest-runner-egress:
     name: daisy-mmti-guest-runner-egress
-  daisy-memory-db-egress:
+  mmti-db-egress:
     name: daisy-mmti-memory-db-egress
