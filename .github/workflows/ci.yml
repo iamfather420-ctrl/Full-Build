@@ -44,6 +44,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Refuse enterprise migrations on the public Neon Auth endpoint
         run: bun run test:migration-endpoint-guard
+      - name: MMTI durable queue isolation and bounds
+        run: bunx tsx --test --test-concurrency=1 src/enterprise/NeonMmtiTrackQueue.test.ts
       - name: Factual evidence provenance, publisher independence, and tenant/job/source binding tests
         run: bun run test:independent-verifier
       - name: SOLVEX Adversarial Evolution Engine safety and lifecycle tests
