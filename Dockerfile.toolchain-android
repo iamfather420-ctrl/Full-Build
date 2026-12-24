@@ -4,5 +4,5 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openjdk-17-jdk-headless gradle android-sdk android-sdk-platform-tools android-sdk-build-tools && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 65532 solvex && useradd --uid 65532 --gid 65532 --create-home --shell /usr/sbin/nologin solvex
 USER 65532:65532
-ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ANDROID_HOME=/usr/lib/android-sdk ANDROID_SDK_ROOT=/usr/lib/android-sdk PATH=/usr/lib/android-sdk/platform-tools:/usr/lib/android-sdk/build-tools/debian:$PATH
 CMD ["sh", "-lc", "java -version && gradle --version && adb version && sleep infinity"]
