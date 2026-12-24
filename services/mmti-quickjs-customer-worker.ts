@@ -22,7 +22,7 @@ type Dependencies = {
 function payloadOf(job: MmtiQueueJob): QuickJsJobPayload {
   const p = job.payload;
   const uuid = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
-  if (!uuid(p.sessionId) || !uuid(p.runId) || !uuid(p.productId) ||
+  if (p.runtime !== "QUICKJS_WASM" || !uuid(p.sessionId) || !uuid(p.runId) || !uuid(p.productId) ||
       typeof p.sourceTenantId !== "string" || !/^tenant:[A-Za-z0-9:_-]{1,120}$/.test(p.sourceTenantId) ||
       typeof p.artifactObjectKey !== "string" || p.artifactObjectKey.length > 1024 ||
       typeof p.artifactSha256 !== "string" || !/^[a-f0-9]{64}$/.test(p.artifactSha256) ||
