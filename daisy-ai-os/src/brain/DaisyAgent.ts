@@ -276,7 +276,7 @@ export class DaisyAgent {
     const problemId = 'PRB-' + sha256(tenantId + ':' + inputSha256).slice(0, 24);
 
     let learningBubbleCapture: ReturnType<typeof captureLearningBubbleFromParadoxRun> | NotPersistedCapture;
-    if (options.captureMemory === false) {
+    if (options.captureMemory !== true) {
       learningBubbleCapture = {
         status: 'NOT_PERSISTED',
         action: 'NOT_ATTEMPTED',
