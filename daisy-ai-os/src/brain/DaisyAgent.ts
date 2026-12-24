@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { getLocalInferenceRuntime, LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
 import { runTetherNetwork } from '../../../artifacts/api-server/src/lib/tether-network.ts';
 import { DaisyPersistentMemory, type DaisyMemoryRecall } from './DaisyPersistentMemory.ts';
+import type { captureLearningBubbleFromParadoxRun } from '../../../src/brain/DaisyLearningBubbleCapture.ts';
 
 export interface DaisyTetherContext {
   model: string;
