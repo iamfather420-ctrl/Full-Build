@@ -6,6 +6,14 @@ on:
       - "services/guest-test-runner.ts"
       - "services/guest-runner-receipt.ts"
       - "services/guest-runner-receipt.test.ts"
+      - "services/guest-runner-operations.ts"
+      - "services/guest-runner-operations.test.ts"
+      - "services/guest-runner-docker-config.ts"
+      - "services/guest-runner-docker-config.test.ts"
+      - "src/enterprise/guest-receipt-signature.ts"
+      - "src/enterprise/guest-receipt-signature.test.ts"
+      - "scripts/guest-runner-isolation-acceptance.mjs"
+      - "deploy/render/solvex-guest-runner.yaml"
       - "artifacts/api-server/src/routes/guest-preview.ts"
       - "artifacts/api-server/src/routes/guest-preview.test.ts"
       - "src/enterprise/guest-input-evidence.ts"
@@ -46,7 +54,7 @@ jobs:
           ACTUAL="$(sha256sum docs/guest-test-sandbox-policy.v1.json | awk '{print $1}')"
           test "$ACTUAL" = "$EXPECTED"
       - name: Verify signed dispatch, receipt evidence, and API receipt integration
-        run: bunx tsx --test --test-concurrency=1 src/enterprise/guest-runner-dispatch.test.ts services/guest-runner-receipt.test.ts artifacts/api-server/src/routes/guest-preview.test.ts
+        run: bunx tsx --test --test-concurrency=1 src/enterprise/guest-runner-dispatch.test.ts services/guest-runner-receipt.test.ts services/guest-runner-operations.test.ts src/enterprise/guest-receipt-signature.test.ts artifacts/api-server/src/routes/guest-preview.test.ts
       - name: Verify existing private artifact storage contract
         run: bun run test:enterprise-artifact-store
       - name: TypeScript
@@ -79,3 +87,8 @@ jobs:
             exit 1
           fi
           echo "Filesystem escape was denied."
+      - name: Execute real guest isolation acceptance
+        env:
+          SOLVEX_REQUIRE_GUEST_DOCKER: "1"
+          SOLVEX_GUEST_SANDBOX_IMAGE_TAG: solvex-guest-sandbox:validation
+        run: node scripts/guest-runner-isolation-acceptance.mjs

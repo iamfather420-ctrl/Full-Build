@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
 import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest-runner-dispatch.js";
+import { verifyGuestReceiptSignature } from "../../../../src/enterprise/guest-receipt-signature.js";
 import { buildGuestTestInputEvidence, redactGuestReceiptForStorage } from "../../../../src/enterprise/guest-input-evidence.js";
 import { executeQuickJsGuestArtifact } from "../../../../src/security/QuickJsGuestSandbox.js";
 import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
@@ -115,6 +116,15 @@ export function validateGuestRunnerReceiptEvidence(
   if (receipt.verificationStatus !== "AWAITING_VERIFICATION" || receipt.independentVerification !== "NOT_PERFORMED" ||
       receipt.releaseAuthorized !== false || receipt.marketplaceAuthorized !== false || receipt.paymentsEnabled !== false) {
     throw new Error("GUEST_RUNTIME_VERIFICATION_BOUNDARY_INVALID");
+  }
+  const receiptKeys = process.env.SOLVEX_GUEST_RUNNER_RECEIPT_PUBLIC_KEYS?.trim();
+  if (receiptKeys) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(receiptKeys); } catch { throw new Error("GUEST_RUNTIME_RECEIPT_KEYS_INVALID"); }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+        !verifyGuestReceiptSignature(receipt, parsed as Record<string, string>)) {
+      throw new Error("GUEST_RUNTIME_RECEIPT_SIGNATURE_INVALID");
+    }
   }
   return {
     sourceSha256: expected.artifactSha256,
