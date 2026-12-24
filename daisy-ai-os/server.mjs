@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -68,6 +69,76 @@ export function createOsServer(options = {}) {
         } catch {
           sendJson(res, 503, { ok: false, error: 'UI_ASSET_UNAVAILABLE' });
         }
+        return;
+      }
+
+      if (url.pathname === '/api/daisy-internal/os/status' && method === 'GET') {
+        const expected = options.proxySecret ?? process.env.DAISY_PROXY_SHARED_SECRET ?? '';
+        const supplied = typeof req.headers['x-daisy-proxy-key'] === 'string' ? req.headers['x-daisy-proxy-key'] : '';
+        const expectedBuffer = Buffer.from(expected);
+        const suppliedBuffer = Buffer.from(supplied);
+        if (expectedBuffer.length < 32) {
+          sendJson(res, 503, { ok: false, error: 'DAISY_PROXY_SECRET_NOT_CONFIGURED' });
+          return;
+        }
+        if (expectedBuffer.length !== suppliedBuffer.length || !timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+          sendJson(res, 401, { ok: false, error: 'DAISY_PROXY_AUTHENTICATION_REQUIRED' });
+          return;
+        }
+        const snapshot = await os.status();
+        sendJson(res, 200, { success: true, status: 'OK', data: {
+          osName: snapshot.os_name,
+          packageMode: snapshot.package_mode,
+          activation: snapshot.activation_gate?.status ?? 'UNKNOWN',
+          mmti: {
+            mode: snapshot.mmti?.mode ?? 'UNKNOWN',
+            status: snapshot.mmti?.status ?? 'UNKNOWN',
+            dockerAuthority: snapshot.mmti?.docker_authority ?? 'UNKNOWN',
+            tracks: Array.isArray(snapshot.mmti?.tracks) ? snapshot.mmti.tracks.map((track) => ({
+              track: track.track, queued: track.queued, running: track.running,
+            })) : [],
+          },
+          memory: {
+            configured: snapshot.learning_bubble_store?.configured === true,
+            status: snapshot.learning_bubble_store?.status ?? 'UNKNOWN',
+            durability: snapshot.learning_bubble_store?.durability ?? 'UNKNOWN',
+          },
+          inference: { ready: snapshot.inference?.ready === true },
+        } });
+        return;
+      }
+
+      if (url.pathname === '/api/daisy-internal/os/ask' && method === 'POST') {
+        const expected = options.proxySecret ?? process.env.DAISY_PROXY_SHARED_SECRET ?? '';
+        const supplied = typeof req.headers['x-daisy-proxy-key'] === 'string' ? req.headers['x-daisy-proxy-key'] : '';
+        const expectedBuffer = Buffer.from(expected);
+        const suppliedBuffer = Buffer.from(supplied);
+        if (expectedBuffer.length < 32) {
+          sendJson(res, 503, { ok: false, error: 'DAISY_PROXY_SECRET_NOT_CONFIGURED' });
+          return;
+        }
+        if (expectedBuffer.length !== suppliedBuffer.length || !timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+          sendJson(res, 401, { ok: false, error: 'DAISY_PROXY_AUTHENTICATION_REQUIRED' });
+          return;
+        }
+        const tenantId = typeof req.headers['x-daisy-tenant-id'] === 'string' ? req.headers['x-daisy-tenant-id'] : '';
+        if (!/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(tenantId)) {
+          sendJson(res, 400, { ok: false, error: 'DAISY_TENANT_SCOPE_REQUIRED' });
+          return;
+        }
+        let body;
+        try { body = await readJsonBody(req, 8192); }
+        catch (error) {
+          const code = error instanceof Error ? error.message : 'INVALID_REQUEST';
+          sendJson(res, code === 'BODY_TOO_LARGE' ? 413 : 400, { ok: false, error: code });
+          return;
+        }
+        if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 4000) {
+          sendJson(res, 400, { ok: false, error: 'PROMPT_INVALID' });
+          return;
+        }
+        const result = await os.askForTenant(body.prompt, tenantId);
+        sendJson(res, result.status === 'OK' ? 200 : 503, { success: result.status === 'OK', ...result });
         return;
       }
 
