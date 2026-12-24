@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import express from "express";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { PassThrough } from "node:stream";
 import type { Request } from "express";
 import { parseProblemMultipart } from "./problem-document-multipart.js";
 import { prepareProblemDocument, validateProblemDocumentBatch } from "./problem-documents.js";
-import { resolveEnterprisePrincipal } from "./http.js";
+import { createEnterpriseProblemIntakeHandler, resolveEnterprisePrincipal } from "./http.js";
 import type { EnterpriseArtifactStore } from "./artifact-store.js";
 import {
   attachEnterpriseProblemSupportingDocumentsToJob,
@@ -157,6 +159,76 @@ test("supporting-document lifecycle persists private objects and tenant-bound me
   assert.deepEqual(await loadEnterpriseProblemSupportingDocumentsForWorker({
     tenantId: "tenant-b", problemId: saved.problem.id,
   }, "worker", h.adapters), []);
+});
+
+test("authenticated Express multipart route persists supporting documents and binds their worker receipt to a solution job", async () => {
+  const h = memoryHarness();
+  const app = express();
+  app.use((req, _res, next) => {
+    const verified = req as unknown as {
+      isAuthenticated: () => boolean;
+      user: { id: string };
+      tenantClaims: { user_id: string; tenant_id: string; role: string };
+    };
+    verified.isAuthenticated = () => true;
+    verified.user = { id: "user-route" };
+    verified.tenantClaims = { user_id: "user-route", tenant_id: "tenant-route", role: "OWNER" };
+    next();
+  });
+  app.post("/problems", createEnterpriseProblemIntakeHandler({
+    createWithDocuments: (principal, input, docs) =>
+      createEnterpriseProblemWithSupportingDocuments(principal, input, docs, h.adapters),
+  }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => server.once("listening", resolve));
+  try {
+    const address = server.address() as AddressInfo;
+    const form = new FormData();
+    form.set("title", "HTTP multipart problem");
+    form.set("description", "Authenticated route-to-worker receipt test");
+    form.set("industry", "Operations");
+    form.set("constraints", JSON.stringify(["tenant scoped", "bounded"]));
+    form.append("supporting_documents", new Blob(["route supplied evidence"], { type: "text/plain" }), "route-evidence.txt");
+
+    const response = await fetch(`http://127.0.0.1:${address.port}/problems`, {
+      method: "POST",
+      body: form,
+    });
+    const body = await response.json() as {
+      state: string;
+      problem: { id: string; status: string };
+      supporting_documents: Array<{ id: string; job_id: string | null; inclusion: string; independent_verification: string }>;
+      solution_generation: string;
+    };
+    assert.equal(response.status, 201);
+    assert.equal(body.state, "PERSISTED_CUSTOMER_TRIAL_AVAILABLE");
+    assert.equal(body.problem.status, "RECEIVED");
+    assert.equal(body.solution_generation, "NOT_STARTED");
+    assert.equal(body.supporting_documents.length, 1);
+    assert.equal(body.supporting_documents[0].job_id, null);
+    assert.equal(body.supporting_documents[0].inclusion, "NOT_STARTED");
+    assert.equal(body.supporting_documents[0].independent_verification, "NOT_PERFORMED");
+    assert.equal(h.objects.size, 2, "the original upload and extracted text are privately persisted");
+
+    const jobId = "623e4567-e89b-42d3-a456-426614174000";
+    assert.deepEqual(await attachEnterpriseProblemSupportingDocumentsToJob({
+      tenantId: "tenant-route", problemId: body.problem.id, jobId,
+    }, h.adapters), { total: 1, associated: 1 });
+    const worker = await loadEnterpriseProblemSupportingDocumentsForWorker({
+      tenantId: "tenant-route", problemId: body.problem.id, jobId,
+    }, "worker", h.adapters);
+    assert.equal(worker.length, 1);
+    assert.equal(worker[0].extractedText, "route supplied evidence");
+    const receipts = await listEnterpriseProblemSupportingDocumentReceipts({
+      tenantId: "tenant-route", problemId: body.problem.id,
+    }, h.adapters);
+    assert.equal(receipts?.[0].job_id, jobId);
+    assert.equal(await listEnterpriseProblemSupportingDocumentReceipts({
+      tenantId: "other-tenant", problemId: body.problem.id,
+    }, h.adapters), null);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
 });
 
 test("worker readback rejects tampered stored originals instead of returning them", async () => {
