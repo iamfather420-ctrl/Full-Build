@@ -10,51 +10,67 @@ import {
 
 const jobId = "123e4567-e89b-42d3-a456-426614174000";
 const sourceSha256 = "a".repeat(64);
-const file = { path: "src/main.txt", contentBase64: Buffer.from("source").toString("base64") };
+const image = "ghcr.io/solvex/solvex-toolchain-services@sha256:" + "c".repeat(64);
+const files = [
+  { path: "package.json", contentBase64: Buffer.from(JSON.stringify({ name: "fixture", version: "1.0.0", main: "server.js" })).toString("base64") },
+  { path: "server.js", contentBase64: Buffer.from("export const handler = () => ({ statusCode: 200 });").toString("base64") },
+];
 const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 function request(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftwareBuildRequest {
   return {
-    kind: "mobile_app", target: "android", format: "apk", displayName: "Customer App",
-    version: "1.0.0", tenantId: "tenant-a", jobId, sourceSha256, files: [file], ...overrides,
+    kind: "cloud_service", target: "server", format: "zip", displayName: "Customer Service",
+    version: "1.0.0", tenantId: "tenant-a", jobId, sourceSha256, files, ...overrides,
   };
 }
-function setImage(env: string) {
-  const previous = process.env[env];
-  process.env[env] = "ghcr.io/solvex/test-builder@sha256:" + "c".repeat(64);
-  return () => previous === undefined ? delete process.env[env] : (process.env[env] = previous);
+function setImage() {
+  const previous = process.env.SOLVEX_SERVICE_BUILDER_IMAGE;
+  process.env.SOLVEX_SERVICE_BUILDER_IMAGE = image;
+  return () => previous === undefined ? delete process.env.SOLVEX_SERVICE_BUILDER_IMAGE : (process.env.SOLVEX_SERVICE_BUILDER_IMAGE = previous);
 }
-function workerOutput(req: TypedSoftwareBuildRequest, bytes = Buffer.from("native-artifact")) {
+function workerOutput(req: TypedSoftwareBuildRequest, bytes = Buffer.from("PK\\u0003\\u0004service-package")) {
   return {
-    state: "SOFTWARE_ARTIFACT_BUILT", kind: req.kind, target: req.target, format: req.format,
-    contentType: req.format === "zip" ? "application/zip" : "application/octet-stream",
+    state: "SOFTWARE_ARTIFACT_BUILT", family: "services", kind: req.kind, target: req.target, format: req.format,
+    contentType: "application/zip", entrypoint: "server.js",
     artifactBase64: bytes.toString("base64"), artifactSha256: digest(bytes),
     buildRecipeSha256: "b".repeat(64), sizeBytes: bytes.length,
-    toolchainImageDigest: "ghcr.io/solvex/test-builder@sha256:" + "c".repeat(64),
+    toolchainImageDigest: image,
     networkAccess: false, dependencyInstallPerformed: false, customerArtifactExecuted: false,
   };
 }
 
-test("five adapter families cover the requested software production roadmap", () => {
+test("all five toolchain families are catalogued but only the tested service ZIP recipe is enabled", () => {
   assert.deepEqual(SOFTWARE_PRODUCTION_ADAPTERS.map(adapter => adapter.family),
     ["android", "desktop", "libraries", "services", "systems"]);
-  assert.ok(SOFTWARE_PRODUCTION_ADAPTERS.every(adapter => adapter.timeoutMs <= 120_000));
+  for (const family of ["android", "desktop", "libraries", "systems"]) {
+    const adapter = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === family);
+    assert.ok(adapter);
+    assert.equal(adapter.kinds.length, 0);
+  }
+  const services = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "services");
+  assert.deepEqual(services?.kinds, ["cloud_service"]);
+  assert.deepEqual(services?.targets, ["server"]);
+  assert.deepEqual(services?.formats, ["zip"]);
 });
 
-test("Android APK build dispatches only to the pinned Android image and binds output", async () => {
-  const restore = setImage("SOLVEX_ANDROID_BUILDER_IMAGE");
+test("dependency-free cloud service source package dispatches to pinned services image", async () => {
+  const restore = setImage();
   try {
     const req = request();
-    const bytes = Buffer.from("apk-fixture");
+    const bytes = Buffer.from("PK\\u0003\\u0004service-package");
     const result = await buildTypedSoftwareArtifact({
       request: req,
-      runSandbox: async (image, argv, input, limits) => {
-        assert.match(image, /@sha256:[a-f0-9]{64}$/);
+      runSandbox: async (usedImage, argv, input, limits) => {
+        assert.equal(usedImage, image);
         assert.deepEqual(argv, []);
         const payload = JSON.parse(input);
-        assert.equal(payload.family, "android");
+        assert.equal(payload.schemaVersion, 1);
+        assert.equal(payload.family, "services");
+        assert.equal(payload.kind, "cloud_service");
+        assert.equal(payload.toolchainImageDigest, image);
         assert.equal(payload.policy.networkAccess, false);
         assert.equal(payload.policy.dependencyInstallAllowed, false);
+        assert.equal(payload.policy.customerArtifactExecutionAllowed, false);
         assert.equal(limits?.memoryBytes, 2 * 1024 ** 3);
         return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
           memoryLimitBytes: 1, output: JSON.stringify(workerOutput(req, bytes)) };
@@ -62,91 +78,81 @@ test("Android APK build dispatches only to the pinned Android image and binds ou
     });
     assert.equal(result.status, "BUILT");
     if (result.status === "BUILT") {
-      assert.equal(result.manifest.format, "apk");
+      assert.equal(result.family, "services");
+      assert.equal(result.manifest.format, "zip");
       assert.equal(result.manifest.tenantId, "tenant-a");
+      assert.equal(result.manifest.toolchainImageDigest, image);
       assert.deepEqual(result.bytes, bytes);
     }
   } finally { restore(); }
 });
 
-test("desktop, library, service, and systems requests route to their own toolchain family", async () => {
-  const cases: Array<{ env: string; request: TypedSoftwareBuildRequest; family: string }> = [
-    { env: "SOLVEX_DESKTOP_BUILDER_IMAGE", family: "desktop", request: request({ kind: "desktop_app", target: "linux", format: "deb" }) },
-    { env: "SOLVEX_LIBRARY_BUILDER_IMAGE", family: "libraries", request: request({ kind: "library", target: "wasm", format: "wasm" }) },
-    { env: "SOLVEX_SERVICE_BUILDER_IMAGE", family: "services", request: request({ kind: "container_image", target: "container", format: "container_image_digest" }) },
-    { env: "SOLVEX_SYSTEMS_BUILDER_IMAGE", family: "systems", request: request({ kind: "firmware", target: "embedded", format: "tar_gzip" }) },
-  ];
-  for (const item of cases) {
-    const restore = setImage(item.env);
-    try {
-      const result = await buildTypedSoftwareArtifact({
-        request: item.request,
-        runSandbox: async (_image, _argv, input) => {
-          assert.equal(JSON.parse(input).family, item.family);
-          return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
-            memoryLimitBytes: 1, output: JSON.stringify(workerOutput(item.request)) };
-        },
-      });
-      assert.equal(result.status, "BUILT", item.family);
-      if (result.status === "BUILT") assert.equal(result.family, item.family);
-    } finally { restore(); }
-  }
+test("Android, desktop, library and systems requests stay blocked until their recipes pass", async () => {
+  const restore = setImage();
+  try {
+    const unsupported = [
+      request({ kind: "mobile_app", target: "android", format: "apk" }),
+      request({ kind: "desktop_app", target: "linux", format: "deb" }),
+      request({ kind: "library", target: "wasm", format: "wasm" }),
+      request({ kind: "firmware", target: "embedded", format: "tar_gzip" }),
+      request({ kind: "container_image", target: "container", format: "container_image_digest" }),
+    ];
+    for (const req of unsupported) {
+      const result = await buildTypedSoftwareArtifact({ request: req,
+        runSandbox: async () => { throw new Error("unsupported family must not start a sandbox"); } });
+      assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED" });
+    }
+  } finally { restore(); }
 });
 
-test("typed adapters fail closed when toolchain images are not pinned", async () => {
-  const old = process.env.SOLVEX_ANDROID_BUILDER_IMAGE;
-  delete process.env.SOLVEX_ANDROID_BUILDER_IMAGE;
+test("typed service adapter fails closed when its image is not digest pinned", async () => {
+  const old = process.env.SOLVEX_SERVICE_BUILDER_IMAGE;
+  delete process.env.SOLVEX_SERVICE_BUILDER_IMAGE;
   try {
     const result = await buildTypedSoftwareArtifact({ request: request(),
       runSandbox: async () => { throw new Error("sandbox must not run"); } });
-    assert.deepEqual(result, { status: "BUILDER_NOT_CONFIGURED", family: "android",
-      requiredImageEnv: "SOLVEX_ANDROID_BUILDER_IMAGE" });
-  } finally { if (old !== undefined) process.env.SOLVEX_ANDROID_BUILDER_IMAGE = old; }
+    assert.deepEqual(result, { status: "BUILDER_NOT_CONFIGURED", family: "services",
+      requiredImageEnv: "SOLVEX_SERVICE_BUILDER_IMAGE" });
+  } finally { if (old !== undefined) process.env.SOLVEX_SERVICE_BUILDER_IMAGE = old; }
 });
 
-test("typed adapters reject unsupported combinations and forged worker claims", async () => {
-  const restore = setImage("SOLVEX_ANDROID_BUILDER_IMAGE");
+test("typed adapter rejects forged worker claims", async () => {
+  const restore = setImage();
   try {
-    const unsupported = await buildTypedSoftwareArtifact({ request: request({ target: "ios", format: "ipa" }) });
-    assert.deepEqual(unsupported, { status: "BUILD_BLOCKED", reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED" });
-    const req = request();
-    const forged = workerOutput(req) as Record<string, unknown>;
+    const forged = workerOutput(request());
     forged.customerArtifactExecuted = true;
-    const rejected = await buildTypedSoftwareArtifact({ request: req,
+    const rejected = await buildTypedSoftwareArtifact({ request: request(),
       runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false,
         oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(forged) }) });
     assert.deepEqual(rejected, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_CONTRACT_REJECTED" });
   } finally { restore(); }
 });
 
-test("typed adapters reject output bytes that do not match the worker digest", async () => {
-  const restore = setImage("SOLVEX_ANDROID_BUILDER_IMAGE");
+test("typed adapter rejects output bytes that do not match the worker digest", async () => {
+  const restore = setImage();
   try {
-    const req = request();
-    const output = workerOutput(req);
+    const output = workerOutput(request());
     output.artifactSha256 = "f".repeat(64);
-    const result = await buildTypedSoftwareArtifact({ request: req,
+    const result = await buildTypedSoftwareArtifact({ request: request(),
       runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false,
         oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output) }) });
     assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_ARTIFACT_INTEGRITY_FAILED" });
   } finally { restore(); }
 });
 
-test("typed adapters reject a worker that reports a different pinned toolchain image", async () => {
-  const restore = setImage("SOLVEX_ANDROID_BUILDER_IMAGE");
+test("typed adapter rejects a worker that reports a different pinned image", async () => {
+  const restore = setImage();
   try {
-    const req = request();
-    const output = workerOutput(req) as Record<string, unknown>;
+    const output = workerOutput(request());
     output.toolchainImageDigest = "ghcr.io/solvex/other-image@sha256:" + "d".repeat(64);
-    const result = await buildTypedSoftwareArtifact({ request: req,
+    const result = await buildTypedSoftwareArtifact({ request: request(),
       runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false,
         oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output) }) });
     assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_CONTRACT_REJECTED" });
   } finally { restore(); }
 });
 
-
-test("typed adapter can use the pinned image ENTRYPOINT without an argv override", () => {
+test("sandbox accepts entrypoint-only argv while retaining type and length validation", () => {
   assert.doesNotThrow(() => validateSandboxArgv([]));
   assert.doesNotThrow(() => validateSandboxArgv(["--version"]));
   assert.throws(() => validateSandboxArgv([3 as unknown as string]), /Sandbox argv is invalid/);
