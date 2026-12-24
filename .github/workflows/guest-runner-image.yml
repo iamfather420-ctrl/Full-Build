@@ -108,10 +108,10 @@ jobs:
             printf '%s\n' '## SOLVEX Guest Runner image' ''
             printf '%s\n' "- Source commit: \`$SOURCE_SHA\`"
             printf '%s\n' "- Immutable image: \`$IMAGE@$DIGEST\`"
-            printf '%s\n' '- SBOM: BuildKit-generated and attached to the OCI image manifest'
-            printf '%s\n' '- Provenance: BuildKit max-mode provenance embedded in the OCI image manifest'
+            printf '%s\n' '- SBOM: BuildKit SBOM attestation generated and published alongside the image'
+            printf '%s\n' '- Provenance: BuildKit max-mode provenance attestation generated and published alongside the image'
             printf '%s\n' '- GitHub artifact attestation: unavailable for user-owned private repositories; no public visibility change required'
-            printf '%s\n' '- Provenance: BuildKit max-mode provenance embedded in the OCI image manifest' '- GitHub artifact attestation: unavailable for user-owned private repositories; no public visibility change required''
+            printf '%s\n' '- Provenance: BuildKit max-mode provenance attestation generated and published alongside the image' '- GitHub artifact attestation: unavailable for user-owned private repositories; no public visibility change required''
             printf '%s\n' '- Runtime readiness: blocked until remote Docker mTLS, DB, artifact storage, and receipt-signing configuration are installed'
           } >> "$GITHUB_STEP_SUMMARY"
           printf '%s@%s\n' "$IMAGE" "$DIGEST" > guest-runner-image-reference.txt
