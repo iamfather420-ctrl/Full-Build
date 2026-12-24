@@ -73,3 +73,5 @@ jobs:
         run: |
           mkdir -p /tmp/docker-certs
           docker compose -f deploy/mmti/compose.yaml config --quiet
+      - name: Build and adversarially test internal QuickJS worker image
+        run: docker build -f Dockerfile.mmti-quickjs-worker -t solvex-mmti-quickjs-worker:ci .
