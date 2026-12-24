@@ -135,7 +135,7 @@ export class DaisyAgent {
     return { routed, context };
   }
 
-  async ask(prompt: string, options: { tenantId?: string } = {}): Promise<DaisyAgentResponse> {
+  async ask(prompt: string, options: { tenantId?: string; captureMemory?: boolean } = {}): Promise<DaisyAgentResponse> {
     const model = this.inference.publicStatus();
     if (typeof prompt !== 'string' || !prompt.trim()) {
       return {
@@ -275,8 +275,21 @@ export class DaisyAgent {
     const solutionSha256 = sha256(JSON.stringify(solution));
     const problemId = 'PRB-' + sha256(tenantId + ':' + inputSha256).slice(0, 24);
 
-    let learningBubbleCapture: ReturnType<typeof captureLearningBubbleFromParadoxRun>;
-    try {
+    let learningBubbleCapture: ReturnType<typeof captureLearningBubbleFromParadoxRun> | NotPersistedCapture;
+    if (options.captureMemory === false) {
+      learningBubbleCapture = {
+        status: 'NOT_PERSISTED',
+        action: 'NOT_ATTEMPTED',
+        version: null,
+        persisted: false,
+        bubbleId: null,
+        trainingEligibility: 'INELIGIBLE',
+        paradoxCount: tetherContext.corpus.activated,
+        nodeCount: 0,
+        tetherEventCount: tetherContext.tether_bubble.event_links,
+        reason: 'CUSTOMER_MEMORY_PERSISTENCE_NOT_ATTESTED',
+      };
+    } else try {
       learningBubbleCapture = captureLearningBubbleFromParadoxRun({
         tenantId,
         problemId,
