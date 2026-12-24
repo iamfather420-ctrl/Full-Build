@@ -1,9 +1,9 @@
-import { inflateRawSync, inflateSync } from "node:zlib";
+import { inflateSync } from "node:zlib";
 
 export const ENTERPRISE_PROBLEM_DOCUMENT_MAX_BYTES = 512 * 1024;
 export const ENTERPRISE_PROBLEM_DOCUMENT_MAX_TEXT_CHARS = 12_000;
 
-export type ProblemDocumentKind = "pdf" | "docx" | "txt" | "csv" | "image";
+export type ProblemDocumentKind = "pdf" | "txt" | "json" | "image";
 export interface ExtractedProblemDocument {
   kind: ProblemDocumentKind;
   text: string;
@@ -11,7 +11,7 @@ export interface ExtractedProblemDocument {
   warnings: string[];
 }
 export interface LocalImageOcr {
-  extractText(input: { bytes: Uint8Array; mimeType: "image/png" | "image/jpeg" | "image/webp" }): Promise<string>;
+  extractText(input: { bytes: Uint8Array; mimeType: "image/png" | "image/jpeg" }): Promise<string>;
 }
 
 function fail(message: string): never { throw new TypeError(message); }
@@ -27,65 +27,6 @@ function bounded(text: string): string {
   }
   return normalized;
 }
-function xmlText(xml: string): string {
-  return xml
-    .replace(/<w:tab\b[^>]*\/>/g, "\t")
-    .replace(/<w:br\b[^>]*\/>/g, "\n")
-    .replace(/<\/w:p\s*>/g, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)));
-}
-
-/** Minimal ZIP central-directory reader for DOCX. Rejects encrypted, ZIP64, and unsupported compression entries. */
-function unzipEntry(bytes: Uint8Array, wanted: string): Uint8Array {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let eocd = -1;
-  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65_557); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) return fail("DOCX archive directory is missing or invalid.");
-  const count = view.getUint16(eocd + 10, true);
-  const directorySize = view.getUint32(eocd + 12, true);
-  const directoryOffset = view.getUint32(eocd + 16, true);
-  if (count > 10_000 || directoryOffset + directorySize > bytes.length) return fail("DOCX archive directory exceeds safety limits.");
-  let offset = directoryOffset;
-  for (let i = 0; i < count; i++) {
-    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) return fail("DOCX archive entry is malformed.");
-    const flags = view.getUint16(offset + 8, true);
-    const method = view.getUint16(offset + 10, true);
-    const compressedSize = view.getUint32(offset + 20, true);
-    const uncompressedSize = view.getUint32(offset + 24, true);
-    const nameLength = view.getUint16(offset + 28, true);
-    const extraLength = view.getUint16(offset + 30, true);
-    const commentLength = view.getUint16(offset + 32, true);
-    const localOffset = view.getUint32(offset + 42, true);
-    const name = decodeUtf8(bytes.subarray(offset + 46, offset + 46 + nameLength));
-    if (flags & 1) return fail("Encrypted DOCX archives are not supported.");
-    if (uncompressedSize > ENTERPRISE_PROBLEM_DOCUMENT_MAX_BYTES) return fail("DOCX expanded content exceeds the 512 KiB intake limit.");
-    if (name === wanted) {
-      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) return fail("DOCX local entry is malformed.");
-      const localNameLength = view.getUint16(localOffset + 26, true);
-      const localExtraLength = view.getUint16(localOffset + 28, true);
-      const start = localOffset + 30 + localNameLength + localExtraLength;
-      const end = start + compressedSize;
-      if (end > bytes.length) return fail("DOCX entry data is truncated.");
-      const compressed = bytes.subarray(start, end);
-      let result: Uint8Array;
-      if (method === 0) result = compressed;
-      else if (method === 8) result = inflateRawSync(compressed, { maxOutputLength: ENTERPRISE_PROBLEM_DOCUMENT_MAX_BYTES });
-      else return fail("DOCX uses an unsupported compression method.");
-      if (result.length !== uncompressedSize) return fail("DOCX entry size does not match its archive directory.");
-      return result;
-    }
-    offset += 46 + nameLength + extraLength + commentLength;
-  }
-  return fail("DOCX main document content is missing.");
-}
-
 function pdfLiteral(source: string, start: number): { value: string; end: number } {
   let depth = 1, value = "", i = start + 1;
   while (i < source.length && depth > 0) {
@@ -171,30 +112,31 @@ export async function extractEnterpriseProblemDocument(input: {
   if (!filename || filename.length > 255 || /[\\/\u0000]/.test(filename)) return fail("Document filename is invalid.");
   if (!bytes.length || bytes.length > ENTERPRISE_PROBLEM_DOCUMENT_MAX_BYTES) return fail("Each document must be between 1 byte and 512 KiB.");
   const extension = filename.toLowerCase().split(".").pop();
-  if (extension === "txt" || extension === "csv") {
-    if (mimeType !== "text/plain" && mimeType !== "text/csv" && mimeType !== "application/vnd.ms-excel" && mimeType !== "application/octet-stream") {
-      return fail("Text/CSV extension does not match its declared content type.");
+  if (extension === "txt" || extension === "json") {
+    const expectedMime = extension === "json" ? "application/json" : "text/plain";
+    if (mimeType !== expectedMime && mimeType !== "application/octet-stream") {
+      return fail("Text/JSON extension does not match its declared content type.");
     }
     const text = bounded(decodeUtf8(bytes));
-    return { kind: extension, text, extraction: "NATIVE_TEXT", warnings: [] };
-  }
-  if (extension === "docx") {
-    if (mimeType !== "application/vnd.openxmlformats-officedocument.wordprocessingml.document" && mimeType !== "application/zip" && mimeType !== "application/octet-stream") {
-      return fail("DOCX extension does not match its declared content type.");
+    if (extension === "json") {
+      try { JSON.parse(text); } catch { return fail("JSON document is not valid JSON."); }
+      return { kind: "json", text, extraction: "NATIVE_TEXT", warnings: [] };
     }
-    const xml = decodeUtf8(unzipEntry(bytes, "word/document.xml"));
-    return { kind: "docx", text: bounded(xmlText(xml)), extraction: "NATIVE_TEXT", warnings: [] };
+    return { kind: "txt", text, extraction: "NATIVE_TEXT", warnings: [] };
   }
   if (extension === "pdf") {
     if (mimeType !== "application/pdf" && mimeType !== "application/octet-stream") return fail("PDF extension does not match its declared content type.");
     return { kind: "pdf", text: extractPdfText(bytes), extraction: "NATIVE_TEXT", warnings: ["PDF font encodings and scanned-page OCR are not interpreted by the built-in text extractor."] };
   }
-  if (["png", "jpg", "jpeg", "webp"].includes(extension ?? "")) {
-    const expected = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
+  if (["png", "jpg", "jpeg"].includes(extension ?? "")) {
+    const expected = extension === "png" ? "image/png" : "image/jpeg";
     if (mimeType !== expected) return fail("Image extension does not match its declared content type.");
+    const isPng = bytes.length >= 8 && bytes.subarray(0, 8).every((value, index) => value === [137,80,78,71,13,10,26,10][index]);
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    if ((expected === "image/png" && !isPng) || (expected === "image/jpeg" && !isJpeg)) return fail("Image extension and file signature do not match.");
     if (!input.localImageOcr) return fail("LOCAL_OCR_ENGINE_REQUIRED: image attachments are not accepted until a local OCR engine is configured.");
     const text = bounded(await input.localImageOcr.extractText({ bytes, mimeType: expected }));
     return { kind: "image", text, extraction: "OCR", warnings: [] };
   }
-  return fail("Unsupported document type. Accepted types: PDF, DOCX, TXT, CSV, PNG, JPG, JPEG, WEBP.");
+  return fail("Unsupported document type. Accepted types: PDF, PNG, JPEG, TXT, JSON.");
 }
