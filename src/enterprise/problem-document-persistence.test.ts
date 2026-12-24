@@ -151,7 +151,7 @@ test("worker readback rejects tampered stored originals instead of returning the
 });
 
 
-test("authenticated multipart intake contract carries uploaded bytes through extraction, persistence, and worker readback", async () => {
+test("tenant-authenticated multipart intake pipeline carries uploaded bytes through extraction, persistence, and worker readback", async () => {
   const boundary = "solvex-lifecycle-boundary";
   const fileBytes = Buffer.from("supplier mismatch from multipart", "utf8");
   const chunks = [
