@@ -85,7 +85,7 @@ export class DaisyPersistentMemory {
       const bubble = new LearningBubbleRegistry(new FileLearningBubbleStore(path.join(stagingRoot,sha256(this.tenantId)))).get(captured.bubbleId);
       if (!bubble) throw new Error("DAISY_MEMORY_CAPTURE_STAGING_RECORD_MISSING");
       store = await this.openStore();
-      await store.save({
+      const persistedVersion = await store.save({
         bubbleId:bubble.bubble_id,tenantId:this.tenantId,sourceId:bubble.source.source_id,sourceType:bubble.source.source_type,
         version:bubble.version,content:bubble.content,contentSha256:bubble.content_sha256,
         sourceSha256:bubble.source.source_sha256,capturedContentSha256:bubble.source.captured_content_sha256,
@@ -93,7 +93,7 @@ export class DaisyPersistentMemory {
         paradoxIds:bubble.paradox_ids,nodeIds:bubble.node_ids,tetherIds:bubble.tether_ids,
         context:bubble.context,history:bubble.history as unknown as Array<Record<string,unknown>>,capturedAt:bubble.source.captured_at,
       });
-      return captured;
+      return { ...captured, version: persistedVersion };
     } catch (error) {
       return {status:"BLOCKED" as const,action:"BLOCKED" as const,version:null,persisted:false,bubbleId:null,
         trainingEligibility:"INELIGIBLE" as const,paradoxCount:0,nodeCount:0,tetherEventCount:0,
