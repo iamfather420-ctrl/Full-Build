@@ -94,7 +94,7 @@ export class NeonDaisyLearningBubbleStore {
          evidence_refs,verification,license_status,training_eligibility,paradox_ids,node_ids,tether_ids,context,history,captured_at)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'INELIGIBLE',$13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$18::timestamptz)
         ON CONFLICT (tenant_id,source_id) DO UPDATE SET
-          version=EXCLUDED.version,content=EXCLUDED.content,content_sha256=EXCLUDED.content_sha256,
+          bubble_id=EXCLUDED.bubble_id,version=EXCLUDED.version,content=EXCLUDED.content,content_sha256=EXCLUDED.content_sha256,
           source_sha256=EXCLUDED.source_sha256,captured_content_sha256=EXCLUDED.captured_content_sha256,
           evidence_refs=EXCLUDED.evidence_refs,verification='UNREVIEWED',license_status='UNKNOWN',
           training_eligibility='INELIGIBLE',paradox_ids=EXCLUDED.paradox_ids,node_ids=EXCLUDED.node_ids,
