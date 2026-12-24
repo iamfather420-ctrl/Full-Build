@@ -331,6 +331,7 @@ router.post('/os/ask', async (req, res) => {
   if (!tenant) return blocked(res, 401, 'AUTHENTICATED_TENANT_REQUIRED', 'An authenticated SolveX tenant session is required.');
   const parsed = DaisyOsAskSchema.safeParse(req.body);
   if (!parsed.success) return blocked(res, 400, 'INVALID_DAISY_OS_REQUEST', 'The Daisy OS request is invalid or too large.');
+  // Keep assistant traffic in its own tenant bucket; it must not consume the canonical problem-submission quota.
   if (!allowRequest('os:' + tenant)) return blocked(res, 429, 'TENANT_RATE_LIMITED', 'The Daisy OS request limit has been reached.');
   try {
     const result = await daisyOs.askForTenant(parsed.data.prompt, tenant);
