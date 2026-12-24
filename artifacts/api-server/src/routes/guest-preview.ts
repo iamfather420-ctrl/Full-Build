@@ -1078,6 +1078,9 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       }
       // QuickJS artifacts execute in SOLVEX's own bounded WASM worker, scheduled
       // through the customer MMTI partition. No remote Docker daemon is involved.
+      if (Buffer.byteLength(JSON.stringify(guestInput), "utf8") > 48 * 1024) {
+        throw new Error("GUEST_TEST_INPUT_EXCEEDS_MMTI_RUNTIME_LIMIT");
+      }
       const queue = await NeonMmtiTrackQueue.fromEnvironment();
       await queue.enqueue({
         tenantId: visitor.tenant_id,
