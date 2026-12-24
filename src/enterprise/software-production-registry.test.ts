@@ -24,12 +24,12 @@ test("only web and API source-packaging builders are marked implemented", () => 
   }
 });
 
-test("native package formats are catalogued without claiming a native builder exists", () => {
+test("native package formats are catalogued while the actual toolchain remains unprovisioned", () => {
   const mobile = getSoftwareProductionType("mobile_app");
   assert.ok(mobile.formats.includes("apk"));
   assert.ok(mobile.formats.includes("aab"));
   assert.ok(mobile.formats.includes("ipa"));
-  assert.equal(mobile.status, "contract_only");
+  assert.equal(mobile.status, "adapter_ready");
 });
 
 test("every registry entry declares toolchains, an isolated environment and verification requirements", () => {
