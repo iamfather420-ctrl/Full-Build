@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 export const SOFTWARE_ARTIFACT_KINDS = [
   "web_app", "mobile_app", "desktop_app", "api_service", "library",
   "cli_tool", "automation", "data_pipeline", "firmware",
+  "operating_system", "system_component", "device_driver", "middleware",
+  "compiler", "programming_tool", "cloud_service", "container_image",
 ] as const;
 export type SoftwareArtifactKind = typeof SOFTWARE_ARTIFACT_KINDS[number];
 
