@@ -22,7 +22,7 @@ export interface DaisyMemoryRecall {
 }
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const hasDatabaseConfig = (env: NodeJS.ProcessEnv) =>
-  Boolean((env.DATABASE_URL || env.NEON_DATABASE_URL) && env.DAISY_MEMORY_EXPECTED_DB_HOST && env.SOLVEX_ENV);
+  Boolean((env.DAISY_MEMORY_DATABASE_URL || env.DATABASE_URL || env.NEON_DATABASE_URL) && env.DAISY_MEMORY_EXPECTED_DB_HOST && env.SOLVEX_ENV);
 
 export class DaisyPersistentMemory {
   constructor(

@@ -24,7 +24,7 @@ export interface DaisyNeonMemoryRecord {
 export interface DaisyNeonMemoryRecall {
   status: 'AVAILABLE' | 'EMPTY' | 'BLOCKED' | 'NOT_CONFIGURED';
   count: number;
-  memories: Array<Pick<DaisyNeonMemoryRecord, 'bubbleId' | 'version' | 'content' | 'verification' | 'licenseStatus' | 'sourceType'>> & { updatedAt: string }>;
+  memories: Array<Pick<DaisyNeonMemoryRecord, 'bubbleId' | 'version' | 'content' | 'verification' | 'licenseStatus' | 'sourceType'> & { updatedAt: string }>;
   reason?: string;
 }
 const hash = (v: string) => createHash('sha256').update(v).digest('hex');
@@ -35,7 +35,7 @@ export class NeonDaisyLearningBubbleStore {
 
   static async fromEnvironment(tenantId: string, env: NodeJS.ProcessEnv = process.env) {
     if (!/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(tenantId)) throw new Error('DAISY_MEMORY_TENANT_INVALID');
-    const url = env.DATABASE_URL || env.NEON_DATABASE_URL;
+    const url = env.DAISY_MEMORY_DATABASE_URL || env.DATABASE_URL || env.NEON_DATABASE_URL;
     if (!url) throw new Error('DAISY_MEMORY_DATABASE_NOT_CONFIGURED');
     const host = new URL(url).hostname.toLowerCase();
     const expected = env.DAISY_MEMORY_EXPECTED_DB_HOST;
