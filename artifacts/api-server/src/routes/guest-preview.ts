@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
 import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest-runner-dispatch.js";
+import { NeonMmtiTrackQueue } from "../../../../src/enterprise/NeonMmtiTrackQueue.js";
 import { verifyGuestReceiptSignature } from "../../../../src/enterprise/guest-receipt-signature.js";
 import { buildGuestTestInputEvidence, redactGuestReceiptForStorage } from "../../../../src/enterprise/guest-input-evidence.js";
 import { executeQuickJsGuestArtifact } from "../../../../src/security/QuickJsGuestSandbox.js";
@@ -1029,15 +1030,33 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
         artifactObjectKey: binding.artifact_object_key,
         inputFingerprintKeySha256: sha256(receiptHmacKey),
       });
-      const response = await fetch(new URL("/execute", runnerBase), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ dispatch: dispatch.token, testInput: guestInput, receiptHmacKey }),
-        redirect: "error",
-        signal: AbortSignal.timeout(45_000),
+      // Persist the dispatch request first. A separate always-on MMTI worker
+      // transports it to the isolated guest runner; this API retains all receipt checks.
+      const queue = await NeonMmtiTrackQueue.fromEnvironment();
+      await queue.enqueue({
+        tenantId: visitor.tenant_id,
+        track: "CUSTOMER_EXECUTION",
+        jobKey: runId,
+        payload: { dispatch: dispatch.token, testInput: guestInput, receiptHmacKey },
+        maxAttempts: 4,
       });
-      runnerReceipt = await response.json().catch(() => null) as Record<string, unknown>;
-      if ((response.status !== 200 && response.status !== 422) ||
+      const deadline = Date.now() + 50_000;
+      let runnerHttpStatus = 0;
+      let received = false;
+      while (Date.now() < deadline) {
+        const queued = await queue.get({ tenantId: visitor.tenant_id, track: "CUSTOMER_EXECUTION", jobKey: runId });
+        if (queued?.status === "SUCCEEDED" && queued.result) {
+          runnerHttpStatus = Number(queued.result.httpStatus ?? 0);
+          runnerReceipt = queued.result.receipt as Record<string, unknown>;
+          received = Boolean(runnerReceipt && typeof runnerReceipt === "object" && !Array.isArray(runnerReceipt));
+          break;
+        }
+        if (queued?.status === "FAILED" || queued?.status === "CANCELLED") {
+          throw new Error("GUEST_MMTI_DISPATCH_" + queued.status);
+        }
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      if (!received || (runnerHttpStatus !== 200 && runnerHttpStatus !== 422) ||
           runnerReceipt.tenantId !== visitor.tenant_id || runnerReceipt.sessionId !== sessionId ||
           runnerReceipt.runId !== runId || runnerReceipt.productId !== binding.product_id ||
           runnerReceipt.artifactSha256 !== binding.artifact_sha256 ||
