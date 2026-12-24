@@ -9,5 +9,6 @@ COPY packages ./packages
 RUN bun install --frozen-lockfile
 COPY src ./src
 COPY services ./services
+RUN node --import tsx --test --test-concurrency=1 services/mmti-quickjs-customer-worker.test.ts src/security/QuickJsGuestSandbox.test.ts
 USER node
 CMD ["node", "--import", "tsx", "services/mmti-quickjs-customer-worker.ts"]
