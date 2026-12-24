@@ -100,7 +100,15 @@ jobs:
             (.buildRecipeSha256 | test("^[a-f0-9]{64}$"))
           ' worker-result.json
           jq -r '.artifactBase64' worker-result.json | base64 --decode > fixture-artifact.zip
-          unzip -t fixture-artifact.zip
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("fixture-artifact.zip", "r") as archive:
+              bad = archive.testzip()
+              if bad is not None:
+                  raise RuntimeError(f"ZIP member failed CRC: {bad}")
+              if archive.namelist() != ["index.js", "package.json"]:
+                  raise RuntimeError(f"unexpected ZIP entries: {archive.namelist()}")
+          PY
           test "$(sha256sum fixture-artifact.zip | cut -d' ' -f1)" = "$(jq -r '.artifactSha256' worker-result.json)"
 
       - name: Create execution evidence receipt
