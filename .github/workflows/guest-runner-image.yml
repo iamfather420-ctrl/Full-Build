@@ -1,0 +1,128 @@
+name: SOLVEX Guest Runner Image (GHCR)
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile.guest-test-runner"
+      - "services/guest-test-runner.ts"
+      - "services/guest-runner-*.ts"
+      - "src/enterprise/guest-runner-*.ts"
+      - "src/security/IsolatedExecutionSandbox.ts"
+      - "packages/**"
+      - "src/**"
+      - "services/**"
+      - ".github/workflows/guest-runner-image.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile.guest-test-runner"
+      - "services/guest-test-runner.ts"
+      - "services/guest-runner-*.ts"
+      - "src/enterprise/guest-runner-*.ts"
+      - "src/security/IsolatedExecutionSandbox.ts"
+      - "packages/**"
+      - "src/**"
+      - "services/**"
+      - ".github/workflows/guest-runner-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: solvex-guest-runner-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate guest runner image and contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install exact dependencies
+        run: bun install --frozen-lockfile
+      - name: Verify guest runner contracts
+        run: bunx tsx --test --test-concurrency=1 src/enterprise/guest-runner-dispatch.test.ts services/guest-runner-receipt.test.ts services/guest-runner-operations.test.ts src/enterprise/guest-receipt-signature.test.ts
+      - name: Build the production guest runner image
+        run: docker build --platform linux/amd64 -f Dockerfile.guest-test-runner -t solvex-guest-test-runner:ci .
+      - name: Confirm image has no embedded Docker daemon
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh solvex-guest-test-runner:ci -lc 'command -v docker >/dev/null; ! command -v dockerd >/dev/null'
+      - name: Verify image starts fail-closed without production credentials
+        run: |
+          set -euo pipefail
+          docker run -d --name solvex-guest-runner-contract -p 10002:10002 solvex-guest-test-runner:ci
+          trap 'docker logs solvex-guest-runner-contract || true; docker rm -f solvex-guest-runner-contract >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 20); do
+            if docker exec solvex-guest-runner-contract bun -e 'fetch("http://127.0.0.1:10002/livez").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Guest runner did not expose liveness; readiness must remain blocked without credentials." >&2
+          exit 1
+
+  publish:
+    name: Publish immutable guest runner image and provenance
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish immutable guest runner image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile.guest-test-runner
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/solvex-guest-test-runner:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=SOLVEX Guest Test Runner
+          provenance: mode=max
+          sbom: true
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/solvex-guest-test-runner
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Record immutable image reference
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/solvex-guest-test-runner
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          {
+            echo "## SOLVEX Guest Runner image"
+            echo
+            echo "- Source commit: `$SOURCE_SHA`"
+            echo "- Immutable image: `$IMAGE@$DIGEST`"
+            echo "- SBOM and provenance: published"
+            echo "- Runtime readiness: blocked until remote Docker mTLS, DB, artifact storage, and receipt-signing configuration are installed"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s@%s\n' "$IMAGE" "$DIGEST" > guest-runner-image-reference.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solvex-guest-runner-image-reference
+          path: guest-runner-image-reference.txt
+          if-no-files-found: error
+          retention-days: 90
