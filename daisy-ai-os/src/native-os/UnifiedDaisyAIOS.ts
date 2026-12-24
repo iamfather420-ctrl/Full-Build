@@ -87,7 +87,7 @@ export class UnifiedDaisyAIOS {
       learning_bubble_store: {
         configured: bubbleStoreConfigured,
         status: bubbleStoreConfigured ? 'CONFIGURED_UNVERIFIED' : 'NOT_CONFIGURED',
-        durability: 'NOT_ATTESTED',
+        durability: process.env.DAISY_CUSTOMER_MEMORY_PERSISTENCE_ATTESTED === 'true' ? 'OPERATOR_ATTESTED' : 'NOT_ATTESTED',
         path_exposed: false,
       },
       inference: this.inference.publicStatus(),
@@ -121,7 +121,10 @@ export class UnifiedDaisyAIOS {
       throw new Error('DAISY_TENANT_SCOPE_INVALID');
     }
     const tenantAgent = new DaisyAgent(this.inference, new DaisyPersistentMemory(undefined, tenantId));
-    return tenantAgent.ask(prompt, { tenantId });
+    return tenantAgent.ask(prompt, {
+      tenantId,
+      captureMemory: process.env.DAISY_CUSTOMER_MEMORY_PERSISTENCE_ATTESTED === 'true',
+    });
   }
 
   auditTail(limit = 50) {
