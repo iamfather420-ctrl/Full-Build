@@ -6,7 +6,7 @@ ENV NODE_ENV=production
 ENV SOLVEX_DEPLOYMENT_PROFILE=mmti-quickjs-customer-worker
 COPY package.json bun.lock ./
 COPY packages ./packages
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile
 COPY src ./src
 COPY services ./services
 USER node
