@@ -42,7 +42,7 @@ DO $$ BEGIN
    ON solvex_enterprise.mmti_track_jobs TO solvex_enterprise_runtime;
  END IF;
  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='solvex_enterprise_worker') THEN
-  GRANT SELECT,INSERT ON solvex_enterprise.mmti_track_jobs TO solvex_enterprise_worker;
+  GRANT SELECT ON solvex_enterprise.mmti_track_jobs TO solvex_enterprise_worker;
   GRANT UPDATE (status,attempt_count,available_at,lease_owner,lease_expires_at,last_error_code,updated_at,finished_at,result,payload)
    ON solvex_enterprise.mmti_track_jobs TO solvex_enterprise_worker;
  END IF;

@@ -135,7 +135,7 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','INSERT')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_owner','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_expires_at','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
