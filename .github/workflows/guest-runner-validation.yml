@@ -14,6 +14,7 @@ on:
       - "src/enterprise/guest-receipt-signature.test.ts"
       - "scripts/guest-runner-isolation-acceptance.mjs"
       - "deploy/render/solvex-guest-runner.yaml"
+      - "ops/guest-engine-host/**"
       - "artifacts/api-server/src/routes/guest-preview.ts"
       - "artifacts/api-server/src/routes/guest-preview.test.ts"
       - "src/enterprise/guest-input-evidence.ts"
@@ -59,6 +60,12 @@ jobs:
         run: bun run test:enterprise-artifact-store
       - name: TypeScript
         run: bun run lint
+      - name: Validate dedicated guest Docker Engine host bootstrap
+        run: |
+          bash -n ops/guest-engine-host/bootstrap-ubuntu-24.04.sh
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck --severity=style ops/guest-engine-host/bootstrap-ubuntu-24.04.sh
       - name: Build the dedicated guest runner service image
         run: docker build --platform linux/amd64 -f Dockerfile.guest-test-runner -t solvex-guest-test-runner:validation .
       - name: Build the guest sandbox from a pinned Node base image
