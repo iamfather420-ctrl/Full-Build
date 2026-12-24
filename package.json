@@ -69,6 +69,7 @@
     "test:independent-verifier": "tsx --test --test-concurrency=1 src/enterprise/independent-verifier.test.ts src/enterprise/factual-evidence.test.ts",
     "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts",
     "test:software-artifact-contract": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-contract.test.ts",
+    "test:software-production-registry": "tsx --test --test-concurrency=1 src/enterprise/software-production-registry.test.ts src/enterprise/software-artifact-contract.test.ts",
     "start:enterprise": "tsx server-enterprise.ts",
     "start:kinetic": "tsx artifacts/api-server/src/kinetic-server.ts",
     "test:kinetic": "KINETIC_TEST_MODE=true tsx --test --test-concurrency=1 artifacts/api-server/src/kinetic-server.test.ts artifacts/api-server/src/lib/solution-sandbox-verification.test.ts artifacts/api-server/src/routes/public-inquiries.test.ts artifacts/api-server/src/routes/admin-inquiries.test.ts artifacts/api-server/src/routes/guest-preview.test.ts src/security/QuickJsGuestSandbox.test.ts artifacts/api-server/src/lib/solution-project-generator.test.ts",
