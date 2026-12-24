@@ -108,7 +108,7 @@ export function createEnterpriseProblemIntakeHandler(
       return;
     }
     try {
-      const multipart = /^multipart\\/form-data(?:\\s*;|$)/i.test(req.get("content-type") ?? "");
+      const multipart = /^multipart\/form-data(?:\s*;|$)/i.test(req.get("content-type") ?? "");
       if (multipart) {
         const parsed = await dependencies.parseMultipart(req);
         let constraints: unknown;
