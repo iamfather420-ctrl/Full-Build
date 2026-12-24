@@ -66,6 +66,7 @@ export interface DaisyAgentResponse {
   learning_bubble_capture: ReturnType<typeof captureLearningBubbleFromParadoxRun> | NotPersistedCapture;
   model: ReturnType<LocalInferenceRuntime['publicStatus']>;
   memory_recall?: DaisyMemoryRecall;
+  memory_queue?: "QUEUED" | "BLOCKED" | "NOT_REQUESTED";
 }
 
 function sha256(value: string): string {
@@ -307,6 +308,11 @@ export class DaisyAgent {
       };
     }
 
+    let memoryQueue: "QUEUED" | "BLOCKED" | "NOT_REQUESTED" = "NOT_REQUESTED";
+    if (learningBubbleCapture.persisted && learningBubbleCapture.bubbleId && learningBubbleCapture.version !== null) {
+      memoryQueue = await this.memory.enqueueIndexRebuild(learningBubbleCapture.bubbleId, learningBubbleCapture.version);
+    }
+
     return {
       status: 'OK',
       text: result.text,
@@ -315,6 +321,7 @@ export class DaisyAgent {
       tether_context: tetherContext,
       learning_bubble_capture: learningBubbleCapture,
       memory_recall: memoryRecall,
+      memory_queue: memoryQueue,
       model: this.inference.publicStatus(),
     };
   }
