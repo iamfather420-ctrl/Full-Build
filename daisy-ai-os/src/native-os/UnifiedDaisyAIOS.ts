@@ -5,6 +5,7 @@ import type { CreativeIntegrityRequest } from '../../../src/creative/CreativeInt
 import { DaisyAgent } from '../brain/DaisyAgent.ts';
 import { DaisyActivationGate } from '../brain/DaisyActivationGate.ts';
 import { DaisyRuntime } from './runtime/DaisyRuntime.ts';
+import { MmtiTrackCoordinator } from './runtime/MmtiTrackCoordinator.ts';
 import { PermissionKernel } from './permissions/PermissionKernel.ts';
 import { ProcessLayer } from './process/ProcessLayer.ts';
 import { SystemTools, type ToolId } from './system-tools/SystemTools.ts';
@@ -23,6 +24,7 @@ export class UnifiedDaisyAIOS {
   readonly tools: SystemTools;
   readonly inference: LocalInferenceRuntime;
   readonly agent: DaisyAgent;
+  readonly mmti: MmtiTrackCoordinator;
   private readonly root: string;
 
   constructor(options: DaisyOSOptions = {}) {
@@ -32,10 +34,9 @@ export class UnifiedDaisyAIOS {
     this.permissions = new PermissionKernel();
     this.processes = new ProcessLayer();
     this.tools = new SystemTools(this.permissions, this.processes, this.root);
-    // The AI-OS shell shares the exact first-party runtime instance used by SOLVEX Daisy chat.
-    // Tests may inject an isolated runtime explicitly; production defaults never create a second model runtime.
     this.inference = options.inferenceRuntime ?? getLocalInferenceRuntime();
     this.agent = new DaisyAgent(this.inference);
+    this.mmti = new MmtiTrackCoordinator();
     this.refreshActivation();
   }
 
@@ -58,6 +59,12 @@ export class UnifiedDaisyAIOS {
       activation_gate: {
         status: record?.status ?? 'BLOCKED',
         reason: record?.reason ?? 'No commit-bound, verified activation record is available.',
+      },
+      mmti: {
+        mode: 'DUAL_TRACK_SHARED_ENGINE',
+        docker_authority: 'GUEST_RUNNER_ONLY',
+        tracks: this.mmti.snapshot(),
+        status: 'ADMISSION_COORDINATION_ONLY',
       },
       nodes: {
         registered: nodes.length,
