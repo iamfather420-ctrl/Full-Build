@@ -1,0 +1,127 @@
+name: SOLVEX Toolchain Images (GHCR)
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile.toolchain-*"
+      - "docs/SOLVEX_TOOLCHAIN_IMAGES.md"
+      - ".github/workflows/toolchain-images.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile.toolchain-*"
+      - "docs/SOLVEX_TOOLCHAIN_IMAGES.md"
+      - ".github/workflows/toolchain-images.yml"
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: solvex-toolchain-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Build and inspect all five toolchain images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: android
+            file: Dockerfile.toolchain-android
+            checks: "java -version && gradle --version && adb version"
+          - family: desktop
+            file: Dockerfile.toolchain-desktop
+            checks: "cc --version && cmake --version && x86_64-w64-mingw32-gcc --version"
+          - family: libraries
+            file: Dockerfile.toolchain-libraries
+            checks: "python3 --version && javac -version && cargo --version && wasm-tools --version"
+          - family: services
+            file: Dockerfile.toolchain-services
+            checks: "python3 --version && java -version && node --version && npm --version"
+          - family: systems
+            file: Dockerfile.toolchain-systems
+            checks: "arm-none-eabi-gcc --version && riscv64-unknown-elf-gcc --version && dtc --version"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build family toolchain image
+        run: docker build --pull=false -f ${{ matrix.file }} -t solvex-toolchain-${{ matrix.family }}:ci .
+      - name: Verify required toolchain and non-root identity
+        env:
+          CHECKS: ${{ matrix.checks }}
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh solvex-toolchain-${{ matrix.family }}:ci -lc 'test "$(id -u)" = 65532'
+          docker run --rm --entrypoint sh solvex-toolchain-${{ matrix.family }}:ci -lc "$CHECKS"
+      - name: Confirm no Docker daemon is embedded
+        run: docker run --rm --entrypoint sh solvex-toolchain-${{ matrix.family }}:ci -lc '! command -v dockerd >/dev/null 2>&1'
+
+  publish:
+    name: Publish immutable family image with SBOM and provenance
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: android
+            file: Dockerfile.toolchain-android
+          - family: desktop
+            file: Dockerfile.toolchain-desktop
+          - family: libraries
+            file: Dockerfile.toolchain-libraries
+          - family: services
+            file: Dockerfile.toolchain-services
+          - family: systems
+            file: Dockerfile.toolchain-systems
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish immutable image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./${{ matrix.file }}
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/solvex-toolchain-${{ matrix.family }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=SOLVEX ${{ matrix.family }} toolchain
+          provenance: mode=max
+          sbom: true
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/solvex-toolchain-${{ matrix.family }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Record immutable image reference
+        env:
+          FAMILY: ${{ matrix.family }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          mkdir -p image-references
+          printf 'ghcr.io/%s/solvex-toolchain-%s@%s\\n' "${GITHUB_REPOSITORY_OWNER,,}" "$FAMILY" "$DIGEST" > "image-references/$FAMILY.txt"
+          echo "- $FAMILY: ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/solvex-toolchain-$FAMILY@$DIGEST (source $SOURCE_SHA)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solvex-toolchain-${{ matrix.family }}-image-reference
+          path: image-references/${{ matrix.family }}.txt
+          if-no-files-found: error
+          retention-days: 90
