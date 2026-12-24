@@ -25,7 +25,7 @@ export function problemDocumentDatabaseUrl(scope: "runtime" | "worker" = "worker
 export interface ProblemSupportingDocumentReceipt {
   id: string; problem_id: string; filename: string; mime_type: string; size_bytes: number;
   original_sha256: string; extraction_status: string; extracted_sha256: string | null;
-  inclusion: "NOT_STARTED"; independent_verification: "NOT_PERFORMED"; job_id: null;
+  inclusion: "NOT_STARTED"; independent_verification: "NOT_PERFORMED"; job_id: string | null;
 }
 type ProblemInput = { title: string; description: string; industry: string; constraints: string[]; expectedOutcome?: string | null };
 
@@ -94,6 +94,40 @@ export async function createEnterpriseProblemWithSupportingDocuments(
   }
 }
 
+export async function attachEnterpriseProblemSupportingDocumentsToJob(
+  principal: { tenantId: string; problemId: string; jobId: string },
+  adapters: ProblemDocumentPersistenceAdapters = productionAdapters,
+): Promise<{ total: number; associated: number }> {
+  const sql = await adapters.database("runtime");
+  const rows = await withTenantContext(
+    sql,
+    sql`SELECT set_config('app.tenant_id',${principal.tenantId},true)`,
+    sql`WITH target AS MATERIALIZED (
+      SELECT id FROM solvex_enterprise.problem_supporting_documents
+      WHERE tenant_id=${principal.tenantId} AND problem_id=${principal.problemId}::uuid
+    ),
+    updated AS (
+      UPDATE solvex_enterprise.problem_supporting_documents d
+         SET solution_job_id=${principal.jobId}::uuid
+        FROM target t
+       WHERE d.id=t.id
+         AND d.tenant_id=${principal.tenantId}
+         AND d.problem_id=${principal.problemId}::uuid
+         AND (d.solution_job_id IS NULL OR d.solution_job_id=${principal.jobId}::uuid)
+      RETURNING d.id
+    )
+    SELECT (SELECT count(*) FROM target)::integer AS total,
+           (SELECT count(*) FROM updated)::integer AS associated`,
+  );
+  const row = (rows as Array<Record<string, unknown>>)[0];
+  const total = Number(row?.total);
+  const associated = Number(row?.associated);
+  if (!row || !Number.isSafeInteger(total) || !Number.isSafeInteger(associated) || total !== associated) {
+    throw new Error("Supporting-document job association is incomplete or belongs to another job.");
+  }
+  return { total, associated };
+}
+
 export async function listEnterpriseProblemSupportingDocumentReceipts(
   principal: { tenantId: string; problemId: string },
   adapters: ProblemDocumentPersistenceAdapters = productionAdapters,
@@ -102,7 +136,7 @@ export async function listEnterpriseProblemSupportingDocumentReceipts(
   const rows = await withTenantContext(
     sql, sql`SELECT set_config('app.tenant_id',${principal.tenantId},true)`,
     sql`SELECT p.id AS visible_problem_id,d.id,d.problem_id,d.original_filename,d.detected_mime_type,
-      d.file_size_bytes,d.original_sha256,d.extraction_status,d.extracted_sha256
+      d.file_size_bytes,d.original_sha256,d.extraction_status,d.extracted_sha256,d.solution_job_id
       FROM solvex_enterprise.problem_submissions p
       LEFT JOIN solvex_enterprise.problem_supporting_documents d
       ON d.tenant_id=p.tenant_id AND d.problem_id=p.id
@@ -115,18 +149,19 @@ export async function listEnterpriseProblemSupportingDocumentReceipts(
     mime_type: String(row.detected_mime_type), size_bytes: Number(row.file_size_bytes),
     original_sha256: String(row.original_sha256), extraction_status: String(row.extraction_status),
     extracted_sha256: row.extracted_sha256 ? String(row.extracted_sha256) : null,
-    inclusion: "NOT_STARTED", independent_verification: "NOT_PERFORMED", job_id: null,
+    inclusion: "NOT_STARTED", independent_verification: "NOT_PERFORMED",
+    job_id: row.solution_job_id ? String(row.solution_job_id) : null,
   }));
 }
 
 export async function loadEnterpriseProblemSupportingDocumentsForWorker(
-  principal: { tenantId: string; problemId: string }, scope: "runtime" | "worker" = "worker",
+  principal: { tenantId: string; problemId: string; jobId?: string }, scope: "runtime" | "worker" = "worker",
   adapters: ProblemDocumentPersistenceAdapters = productionAdapters,
 ) {
   const sql = await adapters.database(scope);
   const rows = await withTenantContext(
     sql, sql`SELECT set_config('app.tenant_id',${principal.tenantId},true)`,
-    sql`SELECT id,problem_id,original_filename,detected_mime_type,file_size_bytes,original_sha256,
+    sql`SELECT id,problem_id,solution_job_id,original_filename,detected_mime_type,file_size_bytes,original_sha256,
       original_storage_key,extraction_status,extracted_storage_key,extracted_sha256
       FROM solvex_enterprise.problem_supporting_documents
       WHERE tenant_id=${principal.tenantId} AND problem_id=${principal.problemId}::uuid ORDER BY created_at`,
@@ -135,6 +170,9 @@ export async function loadEnterpriseProblemSupportingDocumentsForWorker(
   for (const raw of rows as Array<Record<string, unknown>>) {
     const id = String(raw.id);
     if (String(raw.problem_id) !== principal.problemId) throw new Error("Supporting-document problem association failed.");
+    if (principal.jobId && String(raw.solution_job_id ?? "") !== principal.jobId) {
+      throw new Error("Supporting-document solution-job association failed.");
+    }
     const common = { tenantId: principal.tenantId, problemId: principal.problemId, attachmentId: id };
     const original = await store.getProblemObject({
       ...common, kind: "original", objectKey: String(raw.original_storage_key),
