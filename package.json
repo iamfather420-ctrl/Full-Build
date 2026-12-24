@@ -78,6 +78,7 @@
     "test:catalog-tracks": "tsx --test --test-concurrency=1 src/brain/ParadoxTrackSession.test.ts",
     "start:guest-test-runner": "bun services/guest-test-runner.ts",
     "test:guest-runner-config": "tsx --test --test-concurrency=1 services/guest-runner-docker-config.test.ts",
+    "test:guest-runner-operations": "tsx --test --test-concurrency=1 services/guest-runner-operations.test.ts services/guest-runner-receipt.test.ts src/enterprise/guest-receipt-signature.test.ts",
     "test:quickjs-guest-sandbox": "node --import tsx --test --test-concurrency=1 src/security/QuickJsGuestSandbox.test.ts",
     "test:quickjs-guest-inline": "node --import tsx --test --test-concurrency=1 src/security/QuickJsGuestInline.test.ts",
     "test:quickjs-guest-dispatch": "node --import tsx --test --test-concurrency=1 src/enterprise/quickjs-guest-dispatch.test.ts",

@@ -1,0 +1,61 @@
+# Dedicated SOLVEX guest runner. This blueprint is intentionally separate from
+# render.yaml so applying the live Kinetic blueprint cannot create this service.
+# Render free web services suspend after inactivity and are not always-on.
+# Render private services are paid, have no public URL, and still cannot run a
+# nested Docker daemon. Leave autoDeploy false until a dedicated remote Docker
+# engine, mTLS material, and receipt-signing key are installed out of band.
+services:
+  - type: pserv
+    name: solvex-guest-runner
+    runtime: docker
+    repo: https://github.com/iamfather420-ctrl/Full-Build
+    branch: main
+    plan: starter
+    region: ohio
+    dockerfilePath: ./Dockerfile.guest-test-runner
+    dockerContext: .
+    autoDeploy: false
+    healthCheckPath: /livez
+    envVars:
+      - key: PORT
+        value: "10002"
+      - key: DOCKER_TLS_VERIFY
+        value: "1"
+      - key: SOLVEX_GUEST_RUNNER_DATABASE_URL
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ISSUER
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_AUDIENCE
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_PUBLIC_KEYS
+        sync: false
+      - key: SOLVEX_GUEST_SANDBOX_POLICY_SHA256
+        sync: false
+      - key: SOLVEX_GUEST_SANDBOX_IMAGE
+        sync: false
+      - key: SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_REGION
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE
+        sync: false
+      - key: DOCKER_HOST
+        sync: false
+      - key: DOCKER_CERT_PATH
+        sync: false
+      - key: SOLVEX_GUEST_DOCKER_ENGINE_ID
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_RECEIPT_KEY_ID
+        sync: false
+      - key: SOLVEX_GUEST_RUNNER_WORKER_ID
+        sync: false

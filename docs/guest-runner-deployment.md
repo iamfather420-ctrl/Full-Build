@@ -118,3 +118,20 @@ The guest-runner now validates the Docker boundary before execution:
 - reports blocked readiness when any of these conditions is not satisfied.
 
 Run `bun run test:guest-runner-config` to exercise the fail-closed configuration contract. This unit test does not establish that a production Docker host exists or prove live mTLS connectivity.
+
+
+## Permanent runner contract — 2026-12-24
+
+The guest runner process is a long-running private service (`services/guest-test-runner.ts`, image `Dockerfile.guest-test-runner`). It is not a GitHub Actions job. Listening is not readiness, and readiness is not continuous availability.
+
+- `GET /livez` returns 200 when the process is up. It never reports `EXECUTION_VERIFIED`.
+- `GET /healthz` and `GET /readyz` stay 503 until remote Docker mTLS, the pinned engine ID, the preloaded sandbox image, a real sandbox self-test, unexpired client certificates, and the receipt-signing key are all present.
+- `GET /ops` reports this process's heartbeat and in-flight count. Forced RLS hides other tenants, so queue depth is reported as `NOT_VISIBLE_UNDER_FORCED_RLS` instead of a fabricated number.
+- Authorized work still arrives only as a signed `POST /execute` dispatch. The runner does not poll the database and execute queued rows on its own. A poller would skip the signed authorization boundary.
+- The atomic queued-to-running claim and one-time nonce are unchanged. A duplicate dispatch does not run twice.
+- Lifecycle states `QUEUED`, `AUTHENTICATING`, `PROVISIONING`, `RUNNING`, `VERIFYING`, `COMPLETED`, `FAILED`, `TIMED_OUT`, and `CANCELLED` are stored in the receipt. The existing status check constraint is preserved: `succeeded`, `failed`, and `blocked`.
+- A completed receipt is Ed25519-signed with `SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY`. That key is not the dispatch signing key and must not be given to Kinetic. Kinetic verifies with `SOLVEX_GUEST_RUNNER_RECEIPT_PUBLIC_KEYS` when that variable is set. Raw sandbox output is not stored; `outputSha256` is.
+- Graceful shutdown marks in-flight work `blocked` with lifecycle `CANCELLED` and does not mark it completed. A hard kill can leave a row `running`. Forced RLS prevents this service from scanning other tenants to reap those rows. Recovery is a new authorized run, not a silent replay.
+- `deploy/render/solvex-guest-runner.yaml` is a separate private-service blueprint (`pserv`, `plan: starter`, `autoDeploy: false`, health check `/livez`). It is not part of the live Kinetic `render.yaml`. Render free web services suspend and cannot host this runner. Render cannot provide the dedicated Docker engine. Do not set `SOLVEX_GUEST_EXECUTION_ENABLED=true` from this blueprint.
+
+No production Render service was created by adding this blueprint. A service that cannot pass `/healthz` is not the production guest runner. CI Docker evidence is not a production receipt.
