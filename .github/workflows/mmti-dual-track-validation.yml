@@ -41,6 +41,7 @@ jobs:
         run: bun test daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator.test.ts daisy-ai-os/src/native-os/UnifiedDaisyAIOS.test.ts daisy-ai-os/src/brain/DaisyPersistentMemory.test.ts services/mmti-memory-worker.test.ts services/mmti-customer-dispatch-worker.test.ts src/enterprise/NeonMmtiTrackQueue.test.ts
       - name: Test internal QuickJS MMTI worker
         run: bun run test:mmti-quickjs-worker
+      - name: Validate Docker Compose configuration
         env:
           DAISY_OS_API_TOKEN: ci-placeholder
           SOLVEX_ENTERPRISE_DATABASE_URL: postgres://ci:ci@localhost/ci
