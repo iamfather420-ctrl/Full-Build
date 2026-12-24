@@ -61,6 +61,33 @@ test('status reports the existing runtime without exposing host paths or claimin
   assert.equal(body.discovery.resultPolicy, 'WITHHELD_ONLY');
 });
 
+
+test('Daisy OS status requires a verified tenant and reports only diagnostic memory metadata', async () => {
+  const denied = await fetch(`${baseUrl}/api/daisy/os/status`);
+  assert.equal(denied.status, 401);
+  const response = await fetch(`${baseUrl}/api/daisy/os/status`, { headers: authenticated });
+  assert.equal(response.status, 200);
+  const body = await response.json() as Record<string, any>;
+  assert.equal(body.success, true);
+  assert.equal(body.status, 'OK');
+  assert.equal(body.data.mmti.status, 'ADMISSION_COORDINATION_ONLY');
+  assert.equal(body.data.mmti.dockerAuthority, 'GUEST_RUNNER_ONLY');
+  assert.equal(typeof body.data.memory.configured, 'boolean');
+  assert.equal(body.data.memory.durability, 'NOT_ATTESTED');
+  assert.equal('path' in body.data.memory, false);
+});
+
+test('Daisy OS rejects malformed requests before local inference', async () => {
+  const response = await fetch(`${baseUrl}/api/daisy/os/ask`, {
+    method: 'POST',
+    headers: { ...authenticated, 'content-type': 'application/json' },
+    body: JSON.stringify({ prompt: '', tenantId: 'attacker-selected-tenant' }),
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json() as { code: string };
+  assert.equal(body.code, 'INVALID_DAISY_OS_REQUEST');
+});
+
 test('chat returns a real blocked state when first-party model assets are unavailable', async () => {
   const response = await fetch(`${baseUrl}/api/daisy/chat`, {
     method: 'POST',
