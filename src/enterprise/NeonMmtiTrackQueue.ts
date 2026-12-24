@@ -77,7 +77,7 @@ export class NeonMmtiTrackQueue {
     const rows = await withTenantContext(this.sql, this.sql`SELECT set_config('app.tenant_id',${input.tenantId},true)`,
       this.sql`WITH exhausted AS (
           UPDATE solvex_enterprise.mmti_track_jobs SET status='FAILED',lease_owner=NULL,lease_expires_at=NULL,
-            finished_at=NOW(),last_error_code='LEASE_EXPIRED_MAX_ATTEMPTS',updated_at=NOW()
+            finished_at=NOW(),last_error_code='LEASE_EXPIRED_MAX_ATTEMPTS',payload='{}'::jsonb,updated_at=NOW()
           WHERE (${crossTenant} OR tenant_id=${input.tenantId}) AND track=${input.track} AND status='RUNNING' AND lease_expires_at<NOW() AND attempt_count>=max_attempts RETURNING id
         ), candidate AS (
           SELECT id FROM solvex_enterprise.mmti_track_jobs WHERE (${crossTenant} OR tenant_id=${input.tenantId}) AND track=${input.track}
