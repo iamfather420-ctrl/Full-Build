@@ -1,0 +1,7 @@
+FROM node:22.16.0-bookworm-slim@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34
+WORKDIR /opt/solvex
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates build-essential cmake ninja-build clang lld gcc-arm-none-eabi binutils-arm-none-eabi gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf device-tree-compiler u-boot-tools cpio xz-utils bison flex libssl-dev bc && rm -rf /var/lib/apt/lists/*
+RUN groupadd --gid 65532 solvex && useradd --uid 65532 --gid 65532 --create-home --shell /usr/sbin/nologin solvex
+USER 65532:65532
+CMD ["sh", "-lc", "arm-none-eabi-gcc --version && riscv64-unknown-elf-gcc --version && dtc --version && sleep infinity"]
