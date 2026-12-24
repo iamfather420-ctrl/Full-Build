@@ -62,7 +62,7 @@ export function captureLearningBubbleFromParadoxRun(input: {
       reason: "DAISY_LEARNING_BUBBLE_DIR must be configured as an absolute persistent-storage path.",
     };
   }
-  if (!/^[A-Za-z0-9:_-]{1,80}$/.test(input.tenantId) ||
+  if (!/^[A-Za-z0-9:_-]{1,128}$/.test(input.tenantId) ||
       !/^PRB-[a-f0-9]{24}$/.test(input.problemId) ||
       !/^[a-f0-9]{64}$/i.test(input.inputSha256) ||
       !/^[a-f0-9]{64}$/i.test(input.solutionSha256)) {
