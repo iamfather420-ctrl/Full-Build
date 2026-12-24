@@ -73,7 +73,7 @@ export class DaisyPersistentMemory {
       const allBubbles = registry.list();
       const indexComplete = Boolean(indexedIds && indexRecords && indexRecords.length === allBubbles.length && allBubbles.every(bubble => {
         const record = indexRecords!.find(item => item.bubbleId === bubble.bubble_id);
-        return Boolean(record && record.version === bubble.version && record.contentSha256 === sha256(bubble.content));
+        return Boolean(record && Array.isArray(record.terms) && record.version === bubble.version && record.contentSha256 === sha256(bubble.content));
       }));
       const candidates = indexComplete && indexedIds ? allBubbles.filter(bubble => indexedIds!.has(bubble.bubble_id)) : allBubbles;
       const ranked = candidates.map((bubble) => {
