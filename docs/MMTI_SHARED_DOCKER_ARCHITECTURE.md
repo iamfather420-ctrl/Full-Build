@@ -35,7 +35,7 @@ The named volume must be included in scheduled encrypted backups and tested rest
 | Resource budget | 70% CPU / 4 GiB memory ceiling | 25% CPU / 2 GiB memory ceiling |
 | Admission | Existing guest-runner grants and policy | Daisy capture and memory policy |
 
-The coordinator still provides an in-process admission primitive and status view. The Neon queue adapter persists work across process restarts and supports atomic lease claims, but wiring the two production consumers remains a separate integration step. Round-robin admission and independent concurrency/queue ceilings remain local admission controls, not distributed scheduling guarantees. A follow-up integration must connect the customer lane only to the existing signed guest-runner contract and the memory lane only to Daisy's memory worker. The coordinator is not an execution authorization.
+The coordinator still provides an in-process admission primitive and status view. Separately, the Neon queue is now wired to two process-level consumers: customer jobs go through the existing signed guest-runner contract, and Daisy-system memory jobs go through the Daisy-only memory index worker. Round-robin admission and independent concurrency/queue ceilings in the coordinator remain local admission controls, not distributed scheduling guarantees. The coordinator and queue are not execution authorization.
 
 ## Deployment
 
