@@ -4,6 +4,7 @@ import { processQuickJsCustomerExecutionJob } from "./mmti-quickjs-customer-work
 import type { MmtiQueueJob, NeonMmtiTrackQueue } from "../src/enterprise/NeonMmtiTrackQueue.js";
 
 const basePayload = {
+  runtime: "QUICKJS_WASM",
   sessionId: "11111111-1111-4111-8111-111111111111",
   runId: "22222222-2222-4222-8222-222222222222",
   productId: "33333333-3333-4333-8333-333333333333",
