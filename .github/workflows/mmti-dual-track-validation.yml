@@ -43,7 +43,7 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
       - name: Test MMTI isolation, admission, and durable memory worker
-        run: bun test daisy-ai-os/server.test.mjs daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator.test.ts daisy-ai-os/src/native-os/UnifiedDaisyAIOS.test.ts daisy-ai-os/src/brain/DaisyPersistentMemory.test.ts services/mmti-memory-worker.test.ts services/mmti-customer-dispatch-worker.test.ts src/enterprise/NeonMmtiTrackQueue.test.ts
+        run: bun test src/brain/NeonDaisyLearningBubbleStore.test.ts daisy-ai-os/server.test.mjs daisy-ai-os/src/native-os/runtime/MmtiTrackCoordinator.test.ts daisy-ai-os/src/native-os/UnifiedDaisyAIOS.test.ts daisy-ai-os/src/brain/DaisyPersistentMemory.test.ts services/mmti-memory-worker.test.ts services/mmti-customer-dispatch-worker.test.ts src/enterprise/NeonMmtiTrackQueue.test.ts
       - name: Test internal QuickJS MMTI worker
         run: bun run test:mmti-quickjs-worker
       - name: Validate Docker Compose configuration
