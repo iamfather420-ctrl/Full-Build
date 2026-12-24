@@ -1,81 +1,93 @@
 # SOLVEX Software Production Type Registry
 
-The canonical registry is implemented in `src/enterprise/software-production-registry.ts`.
-It maps each artifact family to target platforms, intended package formats, builder status,
-toolchain requirements, isolated build/test environment, verification requirements, and
-possible delivery modes.
+The canonical type registry is `src/enterprise/software-production-registry.ts`.
+The typed isolated dispatcher is `src/enterprise/software-production-adapters.ts`.
+Together they map artifact kinds to target platforms, formats, builder family, immutable
+toolchain image configuration, sandbox resource limits, and verification/delivery requirements.
 
 ## Status semantics
 
-- `implemented`: a real builder exists in this repository and is wired to the bounded
-  isolated software-builder path. At this revision this applies only to `web_app` and
-  `api_service`, which produce ZIP source packages.
-- `contract_only`: the artifact family and intended formats are represented in the
-  artifact contract/registry, but a production builder is not integrated. This is not
-  permission to claim the artifact can be built, installed, executed, deployed, or sold.
+- `implemented`: a real builder currently exists and is wired to the bounded isolated
+  software-builder path. At this revision, `web_app` and `api_service` are implemented
+  for ZIP source packaging only.
+- `adapter_ready`: typed request validation, family routing, isolated Docker dispatch,
+  worker-output validation, manifest generation, and integrity binding are implemented.
+  The family-specific immutable toolchain image is not yet provisioned and tested, so
+  production builds are not yet available.
+- `contract_only`: only the artifact vocabulary/contract exists; no family adapter is ready.
 
-The registry's `delivery` field describes the intended delivery mode for that artifact
-family, not a live deployment or publication authorization. Download, installation,
-execution, deployment, and marketplace publication remain separate lifecycle operations
-with their own authorization and proof requirements.
+An adapter-ready status is not a claim that the corresponding native compiler, SDK, signing
+system, or package builder is installed. The adapter returns `BUILDER_NOT_CONFIGURED` until
+its family-specific image variable contains an immutable `@sha256:` digest.
 
-## Current family coverage
+## Five production adapter families
 
-| Family | Target / intended formats | Builder status |
-|---|---|---|
-| Web application | Browser / ZIP, source bundle | Implemented: source packaging only |
-| API service | Server / ZIP, source bundle | Implemented: source packaging only |
-| Mobile application | Android APK/AAB; iOS IPA | Contract only |
-| Desktop application | Windows EXE/MSI; macOS DMG; Linux DEB/RPM | Contract only |
-| Library / SDK | Python wheel, npm tarball, JAR, WASM | Contract only |
-| CLI tool | Native executable and OS packages | Contract only |
-| Automation | ZIP, tar.gz, OCI image | Contract only |
-| Data pipeline | ZIP, tar.gz, OCI image | Contract only |
-| Firmware | Embedded source/image package | Contract only |
-| Operating system | ISO / IMG | Contract only |
-| System component | Native executable / OS package | Contract only |
-| Device driver | OS/embedded driver package | Contract only |
-| Middleware | JAR, ZIP, OCI image | Contract only |
-| Compiler / interpreter | Native executable / WASM | Contract only |
-| Programming tool | Native installer / WASM | Contract only |
-| Cloud service | ZIP, tar.gz, OCI image | Contract only |
-| Container image | OCI digest | Contract only |
+| Priority | Family | Covered kinds | Formats / targets | Image variable | Status |
+|---|---|---|---|---|---|
+| 1 | Android | Mobile application | APK/AAB on Android | `SOLVEX_ANDROID_BUILDER_IMAGE` | Adapter ready; image pending |
+| 2 | Desktop | Desktop app, CLI, programming tool | EXE/MSI, DMG, DEB/RPM, tar.gz on Windows/macOS/Linux | `SOLVEX_DESKTOP_BUILDER_IMAGE` | Adapter ready; image pending |
+| 3 | Libraries | Library/SDK, compiler | wheel, npm tarball, JAR, WASM, native packages | `SOLVEX_LIBRARY_BUILDER_IMAGE` | Adapter ready; image pending |
+| 4 | Services | Middleware, cloud service, container image, automation, data pipeline | JAR, ZIP, tar.gz, OCI digest | `SOLVEX_SERVICE_BUILDER_IMAGE` | Adapter ready; image pending |
+| 5 | Systems | Firmware, OS, system component, device driver | ISO/IMG, native packages, tar.gz | `SOLVEX_SYSTEMS_BUILDER_IMAGE` | Adapter ready; image pending |
+
+iOS IPA is intentionally not routed through the Android worker. It requires a separate macOS
+worker with Xcode, signing identities, and entitlement verification. It remains contract-only
+until that platform-specific path is implemented.
+
+## Worker protocol and sandbox boundary
+
+`buildTypedSoftwareArtifact` accepts a tenant/job/source-bound request and bounded source files.
+It selects exactly one adapter family, validates kind/target/format, and requires that family's
+image variable to be pinned by immutable SHA-256 digest. It then invokes the existing
+`IsolatedExecutionSandbox` with:
+- network disabled, read-only root filesystem, unprivileged UID, dropped capabilities,
+  no-new-privileges, CPU/memory/PID/output/time limits;
+- no dependency installation and no customer artifact execution;
+- prebuilt toolchains only (dependencies must already be present in the reviewed image).
+
+The worker returns one JSON object with `SOFTWARE_ARTIFACT_BUILT`, exact kind/target/format,
+content type, artifact base64 and SHA-256, recipe SHA-256, byte size, immutable toolchain
+image digest, and explicit false values for network access, dependency installation, and
+customer artifact execution. The adapter rejects mismatches and digest/size failures, then
+creates a tenant/job/source-bound manifest. It does not sign, install, execute, deploy, publish,
+or authorize payment.
+
+## Required image implementation work
+
+Each image must be built from reviewed, digest-pinned base images and contain its required
+toolchain before runtime. No build job may download dependencies or run package-manager install
+commands because the sandbox has no network. The five images need:
+1. a reviewed entrypoint implementing the worker JSON protocol;
+2. per-format build commands and allowlisted project recipes;
+3. output signature/structure validation (APK/AAB signing, desktop package checks, library
+   metadata, OCI manifest/digest, firmware/driver/OS image validation);
+4. SBOM and provenance generation, reproducibility checks, and positive/negative fixtures;
+5. VM, emulator, device, or hardware-in-loop validation as applicable.
+
+In particular, iOS IPA needs a distinct macOS/Xcode worker and signing controls. Firmware,
+drivers, and OS images must not be flashed, installed, or booted on production hardware as
+part of the build step; validation uses disposable VM/device test fixtures.
 
 ## Production invariants
 
-1. The registry is descriptive metadata; it does not grant execution authority.
+1. Registry metadata and adapter routing do not grant execution authority.
 2. The existing 21-stage workflow, gates, nodes, verifier boundary, and marketplace admission
    controls remain unchanged.
-3. A candidate manifest is not proof of a successful build. Build receipts must bind source,
-   recipe, output digest, tenant, and solution job.
-4. Build environments must be isolated and least-privileged. Network access and dependency
-   installation are denied by default; any future dependency acquisition must be an explicit,
-   separately verified supply-chain stage.
-5. Native outputs require format-specific validation. Examples: APK/AAB signing and install
-   tests; IPA signing/entitlements; EXE/MSI/DMG/package signing; OCI digest, SBOM and provenance;
-   firmware signing and target/hardware validation; OS image boot and rollback tests.
-6. A successful build is not an authorization to install, execute, deploy, publish, or charge.
-   Each lifecycle transition must be separately authorized and auditable.
-7. Unsupported families must fail closed. Do not silently fall back to ZIP packaging and label
-   the result as an APK, binary, firmware image, or container.
-
-## Remaining implementation work
-
-- Add isolated, digest-pinned toolchain images per family, beginning with Android APK/AAB,
-  then desktop, library/CLI, container/cloud, firmware/driver, and OS image builders.
-- Add per-family build contracts and positive/negative fixtures.
-- Add artifact-specific verifiers, SBOM/provenance attestations, signature policy, and
-  reproducibility checks.
-- Add VM/device/emulator test harnesses where appropriate.
-- Wire registry selection into the Kinetic artifact request path and reject unsupported
-  kind/target/format combinations before dispatch.
-- Persist verified manifests/receipts and expose download only after existing lifecycle
-  authorization. Never grant production execution identity during intake or validation.
+3. A candidate manifest is not proof of a successful build. Receipts must bind source, recipe,
+   output digest, tenant, job, and toolchain image digest.
+4. Unsupported family/target/format combinations fail closed. No ZIP fallback may be
+   mislabeled as an APK, executable, firmware image, OS image, or container.
+5. Build success is not authorization to install, execute, deploy, publish, or charge.
+   Each lifecycle transition remains separately authorized and auditable.
 
 ## Validation
 
-Run the focused tests with:
+Run the focused test suite:
 
 ```sh
-npx tsx --test src/enterprise/software-production-registry.test.ts src/enterprise/software-artifact-contract.test.ts
+npm run test:software-production-adapters
 ```
+
+The tests exercise all five routing families using injected sandbox fixtures, confirm missing
+images fail closed, and reject forged worker claims and artifact digest mismatches. They do not
+prove a real native toolchain image has been built or deployed.
