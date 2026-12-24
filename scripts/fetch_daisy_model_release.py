@@ -9,6 +9,7 @@ import sys
 import tempfile
 import urllib.parse
 import urllib.request
+from urllib.error import HTTPError
 
 REPOSITORY = os.environ.get("DAISY_MODEL_RELEASE_REPOSITORY", "iamfather420-ctrl/Full-Build")
 RELEASE_TAG = os.environ.get("DAISY_MODEL_RELEASE_TAG", "daisy-model-45661493760")
@@ -28,19 +29,76 @@ DESTINATION = pathlib.Path(os.environ.get("DAISY_MODEL_PATH", "/opt/daisy/model.
 API = f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{urllib.parse.quote(RELEASE_TAG, safe='')}"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Keep GitHub credentials off signed release-asset redirect hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _github_token() -> str:
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError(
+            "BLOCKED: GITHUB_TOKEN with Contents: Read access to the private Full-Build release is required"
+        )
+    return token
+
+
 def request(url: str):
+    parsed = urllib.parse.urlparse(url)
     headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "Daisy-First-Party-Model-Loader/1",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    # Use the workflow's short-lived token only for GitHub API requests.
-    # Never forward credentials to release-asset or third-party hosts.
-    token = os.environ.get("GITHUB_TOKEN")
-    if token and urllib.parse.urlparse(url).hostname == "api.github.com":
-        headers["Authorization"] = f"Bearer {token}"
+    if parsed.hostname == "api.github.com":
+        headers["Authorization"] = f"Bearer {_github_token()}"
     req = urllib.request.Request(url, headers=headers)
     return urllib.request.urlopen(req, timeout=60)
+
+
+def request_release_asset(asset: dict):
+    """Download a private release asset through the authenticated API.
+
+    GitHub returns a short-lived signed redirect for the binary. The redirect is
+    followed with a fresh request that deliberately omits Authorization.
+    """
+    asset_url = str(asset.get("url", ""))
+    parsed = urllib.parse.urlparse(asset_url)
+    expected_prefix = f"https://api.github.com/repos/{REPOSITORY}/releases/assets/"
+    if parsed.scheme != "https" or parsed.hostname != "api.github.com" or not asset_url.startswith(expected_prefix):
+        raise RuntimeError("BLOCKED: Daisy release asset API URL is not the expected private-repository endpoint")
+
+    req = urllib.request.Request(
+        asset_url,
+        headers={
+            "Accept": "application/octet-stream",
+            "User-Agent": "Daisy-First-Party-Model-Loader/1",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Authorization": f"Bearer {_github_token()}",
+        },
+    )
+    opener = urllib.request.build_opener(_NoRedirect())
+    try:
+        return opener.open(req, timeout=60)
+    except HTTPError as exc:
+        if exc.code not in (301, 302, 303, 307, 308):
+            raise
+        location = exc.headers.get("Location", "")
+        redirect = urllib.parse.urlparse(location)
+        allowed_hosts = {
+            "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com",
+            "github-cloud.s3.amazonaws.com",
+        }
+        if redirect.scheme != "https" or redirect.hostname not in allowed_hosts:
+            raise RuntimeError("BLOCKED: Daisy release asset redirect is not an approved HTTPS asset host") from exc
+        # Do not forward the GitHub token to the signed asset host.
+        return urllib.request.urlopen(
+            urllib.request.Request(location, headers={"User-Agent": "Daisy-First-Party-Model-Loader/1"}),
+            timeout=60,
+        )
 
 
 def main() -> int:
@@ -62,7 +120,7 @@ def main() -> int:
     manifest_asset = assets["daisy-model-manifest.json"]
     model_asset = assets["daisy-model.gguf"]
 
-    with request(manifest_asset["browser_download_url"]) as response:
+    with request_release_asset(manifest_asset) as response:
         manifest_bytes = response.read()
     manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
     if manifest_digest != EXPECTED_MANIFEST_SHA256:
@@ -101,7 +159,7 @@ def main() -> int:
     try:
         digest = hashlib.sha256()
         size = 0
-        with request(model_asset["browser_download_url"]) as response, open(temporary, "wb") as output:
+        with request_release_asset(model_asset) as response, open(temporary, "wb") as output:
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
