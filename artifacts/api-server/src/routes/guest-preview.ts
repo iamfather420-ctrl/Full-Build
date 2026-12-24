@@ -6,6 +6,7 @@ import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest
 import { NeonMmtiTrackQueue } from "../../../../src/enterprise/NeonMmtiTrackQueue.js";
 import { verifyGuestReceiptSignature } from "../../../../src/enterprise/guest-receipt-signature.js";
 import { buildGuestTestInputEvidence, redactGuestReceiptForStorage } from "../../../../src/enterprise/guest-input-evidence.js";
+import { executeQuickJsGuestArtifact } from "../../../../src/security/QuickJsGuestSandbox.js";
 import { parseGuestTestGrantToken } from "../../../../src/enterprise/guest-test-grants.js";
 import { withTenantContext } from "../../../../src/enterprise/tenant-context.js";
 import {
@@ -1076,9 +1077,10 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
           binding.runtime_policy_sha256 !== QUICKJS_POLICY_SHA256) {
         throw new Error("GUEST_ARTIFACT_RUNTIME_POLICY_MISMATCH");
       }
-      // QuickJS artifacts execute in SOLVEX's own bounded WASM worker, scheduled
-      // through the customer MMTI partition. No remote Docker daemon is involved.
-      if (Buffer.byteLength(JSON.stringify(guestInput), "utf8") > 48 * 1024) {
+      // The queue-backed runtime is opt-in until its worker is deployed and
+      // its read-only artifact credentials are installed in the target environment.
+      if (process.env.SOLVEX_MMTI_QUICKJS_RUNTIME_ENABLED === "true") {
+        if (Buffer.byteLength(JSON.stringify(guestInput), "utf8") > 48 * 1024) {
         throw new Error("GUEST_TEST_INPUT_EXCEEDS_MMTI_RUNTIME_LIMIT");
       }
       const queue = await NeonMmtiTrackQueue.fromEnvironment();
@@ -1118,6 +1120,23 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
       }
       if (!received || (runtimeHttpStatus !== 200 && runtimeHttpStatus !== 422)) {
         throw new Error("GUEST_MMTI_QUICKJS_RESULT_NOT_CONFIRMED");
+      }
+      } else {
+        // Preserve the current in-process path until the MMTI worker is explicitly enabled.
+        const source = new TextDecoder("utf-8", { fatal: true }).decode(artifactBytes);
+        const execution = await executeQuickJsGuestArtifact(source, guestInput, {
+          timeoutMs: 1500, memoryBytes: 32 * 1024 * 1024,
+          stackBytes: 256 * 1024, maxResultBytes: 32 * 1024,
+        });
+        runnerReceipt = {
+          tenantId: visitor.tenant_id, sessionId, runId, productId: binding.product_id,
+          artifactSha256: binding.artifact_sha256, sandboxPolicySha256: binding.runtime_policy_sha256,
+          runner: execution.runtime, passed: execution.passed, exitCode: execution.passed ? 0 : 1,
+          timedOut: Boolean(execution.error?.includes("deadline") || execution.error?.includes("interrupted")),
+          oomKilled: false, output: execution.passed ? JSON.stringify(execution.result ?? null) : "",
+          error: execution.error ?? null, independentVerification: "NOT_PERFORMED",
+          releaseAuthorized: false, marketplaceAuthorized: false, paymentsEnabled: false,
+        };
       }
     }
     if (runnerReceipt.tenantId !== visitor.tenant_id || runnerReceipt.sessionId !== sessionId ||
