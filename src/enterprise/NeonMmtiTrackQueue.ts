@@ -63,14 +63,14 @@ export class NeonMmtiTrackQueue {
   }
   async claimNext(input: { tenantId: string; track: MmtiTrack; workerId: string; leaseSeconds?: number }) {
     scope(input.tenantId, input.track);
-    return this.claim(input, false);
+    return this.claim({ ...input, runtime: "DOCKER" }, false);
   }
   /** Cross-tenant claim is available only to the worker DB role; its RLS policy is restricted to CUSTOMER_EXECUTION rows. */
-  async claimNextCustomer(input: { workerId: string; leaseSeconds?: number }) {
+  async claimNextCustomer(input: { workerId: string; leaseSeconds?: number; runtime?: "DOCKER" | "QUICKJS_WASM" }) {
     if (!input.workerId.trim() || input.workerId.length > 160) throw new TypeError("MMTI worker identity is invalid.");
-    return this.claim({ tenantId: "*", track: "CUSTOMER_EXECUTION", workerId: input.workerId, leaseSeconds: input.leaseSeconds }, true);
+    const runtime = input.runtime ?? "DOCKER";\n    if (runtime !== "DOCKER" && runtime !== "QUICKJS_WASM") throw new TypeError("MMTI customer runtime selector is invalid.");\n    return this.claim({ tenantId: "*", track: "CUSTOMER_EXECUTION", workerId: input.workerId, leaseSeconds: input.leaseSeconds, runtime }, true);
   }
-  private async claim(input: { tenantId: string; track: MmtiTrack; workerId: string; leaseSeconds?: number }, crossTenant: boolean) {
+  private async claim(input: { tenantId: string; track: MmtiTrack; workerId: string; leaseSeconds?: number; runtime?: "DOCKER" | "QUICKJS_WASM" }, crossTenant: boolean) {
     if (!input.workerId.trim() || input.workerId.length > 160) throw new TypeError("MMTI worker identity is invalid.");
     const lease = input.leaseSeconds ?? 60;
     if (!Number.isInteger(lease) || lease < 10 || lease > 900) throw new TypeError("MMTI lease must be 10–900 seconds.");
@@ -78,10 +78,10 @@ export class NeonMmtiTrackQueue {
       this.sql`WITH exhausted AS (
           UPDATE solvex_enterprise.mmti_track_jobs SET status='FAILED',lease_owner=NULL,lease_expires_at=NULL,
             finished_at=NOW(),last_error_code='LEASE_EXPIRED_MAX_ATTEMPTS',payload='{}'::jsonb,updated_at=NOW()
-          WHERE (${crossTenant} OR tenant_id=${input.tenantId}) AND track=${input.track} AND status='RUNNING' AND lease_expires_at<NOW() AND attempt_count>=max_attempts RETURNING id
+          WHERE (${crossTenant} OR tenant_id=${input.tenantId}) AND track=${input.track} AND COALESCE(payload->>'runtime','DOCKER')=${input.runtime ?? 'DOCKER'} AND status='RUNNING' AND lease_expires_at<NOW() AND attempt_count>=max_attempts RETURNING id
         ), candidate AS (
           SELECT id FROM solvex_enterprise.mmti_track_jobs WHERE (${crossTenant} OR tenant_id=${input.tenantId}) AND track=${input.track}
-            AND attempt_count<max_attempts AND ((status='QUEUED' AND available_at<=NOW()) OR (status='RUNNING' AND lease_expires_at<NOW()))
+            AND COALESCE(payload->>'runtime','DOCKER')=${input.runtime ?? 'DOCKER'} AND attempt_count<max_attempts AND ((status='QUEUED' AND available_at<=NOW()) OR (status='RUNNING' AND lease_expires_at<NOW()))
           ORDER BY available_at,created_at FOR UPDATE SKIP LOCKED LIMIT 1
         )
         UPDATE solvex_enterprise.mmti_track_jobs j SET status='RUNNING',lease_owner=${input.workerId},
