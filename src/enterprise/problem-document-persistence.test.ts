@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { PassThrough } from "node:stream";
+import type { Request } from "express";
+import { parseProblemMultipart } from "./problem-document-multipart.js";
+import { prepareProblemDocument, validateProblemDocumentBatch } from "./problem-documents.js";
+import { resolveEnterprisePrincipal } from "./http.js";
 import type { EnterpriseArtifactStore } from "./artifact-store.js";
 import {
   createEnterpriseProblemWithSupportingDocuments,
@@ -143,4 +148,53 @@ test("worker readback rejects tampered stored originals instead of returning the
   await assert.rejects(loadEnterpriseProblemSupportingDocumentsForWorker({
     tenantId: "tenant-a", problemId: saved.problem.id,
   }, "worker", h.adapters), /digest/);
+});
+
+
+test("authenticated multipart intake contract carries uploaded bytes through extraction, persistence, and worker readback", async () => {
+  const boundary = "solvex-lifecycle-boundary";
+  const fileBytes = Buffer.from("supplier mismatch from multipart", "utf8");
+  const chunks = [
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="title"\r\n\r\nMultipart problem\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="description"\r\n\r\nHTTP lifecycle test\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="industry"\r\n\r\nOperations\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="constraints"\r\n\r\n["bounded"]\r\n`),
+    Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="supporting_documents"; filename="multipart.txt"\r\nContent-Type: text/plain\r\n\r\n`),
+      fileBytes, Buffer.from("\r\n"),
+    ]),
+    Buffer.from(`--${boundary}--\r\n`),
+  ];
+  const request = new PassThrough() as PassThrough & { headers: Record<string, string> };
+  request.headers = { "content-type": `multipart/form-data; boundary=${boundary}` };
+  const principal = resolveEnterprisePrincipal({
+    isAuthenticated: () => true,
+    user: { id: "user-http" },
+    tenantClaims: { user_id: "user-http", tenant_id: "tenant-http", role: "OWNER" },
+  } as unknown as Request);
+  assert.deepEqual(principal, { userId: "user-http", tenantId: "tenant-http", role: "OWNER" });
+
+  const pending = parseProblemMultipart(request as never);
+  queueMicrotask(() => { for (const chunk of chunks) request.write(chunk); request.end(); });
+  const parsed = await pending;
+  const constraints = JSON.parse(parsed.fields.constraints ?? "[]");
+  assert.deepEqual(constraints, ["bounded"]);
+  validateProblemDocumentBatch(parsed.files);
+  const prepared = await Promise.all(parsed.files.map(file => prepareProblemDocument(file)));
+  assert.equal(prepared[0].extractedText, "supplier mismatch from multipart");
+
+  const h = memoryHarness();
+  const saved = await createEnterpriseProblemWithSupportingDocuments({
+    tenantId: principal!.tenantId, userId: principal!.userId,
+  }, {
+    title: parsed.fields.title!, description: parsed.fields.description!,
+    industry: parsed.fields.industry!, constraints,
+  }, prepared, h.adapters);
+  const worker = await loadEnterpriseProblemSupportingDocumentsForWorker({
+    tenantId: principal!.tenantId, problemId: saved.problem.id,
+  }, "worker", h.adapters);
+  assert.equal(saved.receipt[0].filename, "multipart.txt");
+  assert.equal(worker[0].extractedText, "supplier mismatch from multipart");
+  assert.equal(saved.receipt[0].independent_verification, "NOT_PERFORMED");
+  assert.equal(saved.receipt[0].job_id, null);
 });
