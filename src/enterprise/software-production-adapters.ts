@@ -114,7 +114,7 @@ function findAdapter(request: TypedSoftwareBuildRequest): SoftwareAdapterDefinit
 }
 
 function contentTypeFor(format: SoftwareArtifactFormat): SoftwareArtifactManifest["contentType"] {
-  return format === "zip" || format === "npm_tarball" ? "application/zip" : "application/octet-stream";
+  return format === "zip" ? "application/zip" : "application/octet-stream";
 }
 
 /**
@@ -201,7 +201,7 @@ export async function buildTypedSoftwareArtifact(input: {
       value.networkAccess !== false || value.dependencyInstallPerformed !== false ||
       value.customerArtifactExecuted !== false ||
       typeof value.toolchainImageDigest !== "string" ||
-      !/@sha256:[a-f0-9]{64}$/i.test(value.toolchainImageDigest) ||
+      !/@sha256:[a-f0-9]{64}$/i.test(value.toolchainImageDigest) || value.toolchainImageDigest !== image ||
       !/^[a-f0-9]{64}$/.test(String(value.artifactSha256)) ||
       !/^[a-f0-9]{64}$/.test(String(value.buildRecipeSha256)) ||
       typeof encoded !== "string" ||
@@ -222,7 +222,7 @@ export async function buildTypedSoftwareArtifact(input: {
     projectSourceSha256: sha256(Buffer.from(JSON.stringify(
       [...files].sort((a, b) => a.path.localeCompare(b.path)),
     ), "utf8")),
-    buildRecipeSha256: String(value.buildRecipeSha256),
+    buildRecipeSha256: String(value.buildRecipeSha256), toolchainImageDigest: image,
     artifactSha256: String(value.artifactSha256), sizeBytes: bytes.length,
     contentType: contentTypeFor(request.format),
     ...(typeof value.entrypoint === "string" ? { entrypoint: value.entrypoint } : {}),
