@@ -1000,7 +1000,7 @@ router.post("/kinetic/guest-preview/sessions/:sessionId/runs", async (req, res) 
     if (artifactBytes.length < 1 || artifactBytes.length > MAX_GUEST_ARTIFACT_BYTES) {
       throw new Error("GUEST_ARTIFACT_SIZE_REJECTED");
     }
-    let runnerReceipt: Record<string, unknown>;
+    let runnerReceipt: Record<string, unknown> = {};
     if (binding.grant_id) {
       // Customer grants currently carry Node ESM artifacts. Keep those on the
       // separately verified container runner; never reinterpret Node code as QuickJS.
