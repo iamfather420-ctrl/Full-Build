@@ -1,0 +1,127 @@
+import { createHash } from 'node:crypto';
+import { Pool } from '@neondatabase/serverless';
+
+export interface DaisyNeonMemoryRecord {
+  bubbleId: string;
+  tenantId: string;
+  sourceId: string;
+  sourceType: string;
+  version: number;
+  content: string;
+  contentSha256: string;
+  sourceSha256: string;
+  capturedContentSha256: string;
+  evidenceRefs: string[];
+  verification: 'UNREVIEWED' | 'PENDING' | 'VERIFIED' | 'REJECTED' | 'CONFLICTED';
+  licenseStatus: 'UNKNOWN' | 'AUTHORIZED' | 'RESTRICTED' | 'PROHIBITED';
+  paradoxIds: string[];
+  nodeIds: string[];
+  tetherIds: string[];
+  context?: Record<string, unknown>;
+  history?: Array<Record<string, unknown>>;
+  capturedAt: string;
+}
+export interface DaisyNeonMemoryRecall {
+  status: 'AVAILABLE' | 'EMPTY' | 'BLOCKED' | 'NOT_CONFIGURED';
+  count: number;
+  memories: Array<Pick<DaisyNeonMemoryRecord, 'bubbleId' | 'version' | 'content' | 'verification' | 'licenseStatus' | 'sourceType'>>;
+  reason?: string;
+}
+const hash = (v: string) => createHash('sha256').update(v).digest('hex');
+const sha = (v: string) => /^[a-f0-9]{64}$/i.test(v);
+
+export class NeonDaisyLearningBubbleStore {
+  private constructor(private readonly pool: Pool, private readonly tenantId: string) {}
+
+  static async fromEnvironment(tenantId: string, env: NodeJS.ProcessEnv = process.env) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(tenantId)) throw new Error('DAISY_MEMORY_TENANT_INVALID');
+    const url = env.DATABASE_URL || env.NEON_DATABASE_URL;
+    if (!url) throw new Error('DAISY_MEMORY_DATABASE_NOT_CONFIGURED');
+    const host = new URL(url).hostname.toLowerCase();
+    const expected = env.DAISY_MEMORY_EXPECTED_DB_HOST;
+    const environment = env.SOLVEX_ENV;
+    if (!expected || host !== expected.toLowerCase()) throw new Error('DAISY_MEMORY_DATABASE_HOST_MISMATCH');
+    if (environment === 'production' && host !== 'ep-shy-salad-aynlw4d5.c-5.us-east-2.aws.neon.tech') throw new Error('DAISY_MEMORY_PRODUCTION_DATABASE_NOT_ALLOWLISTED');
+    if (['staging','sandbox','development'].includes(environment ?? '') && host !== 'ep-rough-unit-aysyjj75.c-5.us-east-2.aws.neon.tech') throw new Error('DAISY_MEMORY_NONPRODUCTION_DATABASE_NOT_ALLOWLISTED');
+    if (!['production','staging','sandbox','development'].includes(environment ?? '')) throw new Error('DAISY_MEMORY_ENVIRONMENT_INVALID');
+    const pool = new Pool({ connectionString: url, max: 3, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000 });
+    const store = new NeonDaisyLearningBubbleStore(pool, tenantId);
+    try { await store.verifySchema(); return store; }
+    catch (error) { await pool.end().catch(() => undefined); throw error; }
+  }
+
+  private async withTenant<T>(fn: (client: any) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [this.tenantId]);
+      const value = await fn(client);
+      await client.query('COMMIT');
+      return value;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  private async verifySchema() {
+    const c = await this.pool.connect();
+    try {
+      const result = await c.query(`SELECT c.relrowsecurity, c.relforcerowsecurity, p.qual, p.with_check
+        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        LEFT JOIN pg_policies p ON p.schemaname=n.nspname AND p.tablename=c.relname
+        WHERE n.nspname='solvex_enterprise' AND c.relname='daisy_learning_bubbles'
+          AND p.policyname='daisy_learning_bubbles_tenant_isolation'`);
+      const row = result.rows[0];
+      if (!row?.relrowsecurity || !row?.relforcerowsecurity ||
+          !row.qual?.includes("current_setting('app.tenant_id'") ||
+          !row.with_check?.includes("current_setting('app.tenant_id'")) {
+        throw new Error('DAISY_MEMORY_FORCED_TENANT_RLS_NOT_READY');
+      }
+    } finally { c.release(); }
+  }
+
+  async save(record: DaisyNeonMemoryRecord): Promise<void> {
+    if (record.tenantId !== this.tenantId || !record.content.trim() || record.content.length > 100000 ||
+        !sha(record.contentSha256) || !sha(record.sourceSha256) || !sha(record.capturedContentSha256) ||
+        hash(record.content) !== record.contentSha256 || record.verification !== 'UNREVIEWED' ||
+        record.licenseStatus !== 'UNKNOWN' || !Array.isArray(record.evidenceRefs)) {
+      throw new Error('DAISY_MEMORY_RECORD_VALIDATION_FAILED');
+    }
+    await this.withTenant(async c => {
+      await c.query(`INSERT INTO solvex_enterprise.daisy_learning_bubbles
+        (bubble_id,tenant_id,source_id,source_type,version,content,content_sha256,source_sha256,captured_content_sha256,
+         evidence_refs,verification,license_status,training_eligibility,paradox_ids,node_ids,tether_ids,context,history,captured_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'INELIGIBLE',$13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$18::timestamptz)
+        ON CONFLICT (tenant_id,source_id) DO UPDATE SET
+          version=EXCLUDED.version,content=EXCLUDED.content,content_sha256=EXCLUDED.content_sha256,
+          source_sha256=EXCLUDED.source_sha256,captured_content_sha256=EXCLUDED.captured_content_sha256,
+          evidence_refs=EXCLUDED.evidence_refs,verification='UNREVIEWED',license_status='UNKNOWN',
+          training_eligibility='INELIGIBLE',paradox_ids=EXCLUDED.paradox_ids,node_ids=EXCLUDED.node_ids,
+          tether_ids=EXCLUDED.tether_ids,context=EXCLUDED.context,history=EXCLUDED.history,
+          captured_at=EXCLUDED.captured_at,updated_at=NOW()`,
+      [record.bubbleId,record.tenantId,record.sourceId,record.sourceType,record.version,record.content,record.contentSha256,
+       record.sourceSha256,record.capturedContentSha256,JSON.stringify(record.evidenceRefs),'UNREVIEWED','UNKNOWN',
+       JSON.stringify(record.paradoxIds),JSON.stringify(record.nodeIds),JSON.stringify(record.tetherIds),
+       JSON.stringify(record.context ?? {}),JSON.stringify(record.history ?? []),record.capturedAt]);
+    });
+  }
+
+  async recall(query: string, limit = 5): Promise<DaisyNeonMemoryRecall> {
+    if (!query.trim()) return { status:'BLOCKED',count:0,memories:[],reason:'MEMORY_QUERY_REQUIRED' };
+    const tokens = [...new Set(query.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])].slice(0,20);
+    if (!tokens.length) return { status:'EMPTY',count:0,memories:[] };
+    return this.withTenant(async c => {
+      const result = await c.query(`SELECT bubble_id,version,content,verification,license_status,source_type
+        FROM solvex_enterprise.daisy_learning_bubbles
+        WHERE tenant_id=current_setting('app.tenant_id',true)
+          AND to_tsvector('simple',content) @@ plainto_tsquery('simple',$1)
+        ORDER BY updated_at DESC LIMIT $2`, [tokens.join(' '),Math.max(1,Math.min(10,limit))]);
+      const memories = result.rows.map((r:any) => ({bubbleId:r.bubble_id,version:r.version,content:r.content,
+        verification:r.verification,licenseStatus:r.license_status,sourceType:r.source_type}));
+      return {status:memories.length?'AVAILABLE':'EMPTY',count:memories.length,memories};
+    });
+  }
+
+  async close() { await this.pool.end(); }
+}
