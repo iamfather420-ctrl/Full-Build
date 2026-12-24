@@ -10,6 +10,7 @@ services:
     environment:
       PORT: "3000"
       DAISY_OS_HOST: "0.0.0.0"
+      DAISY_OS_ALLOW_REMOTE: "true"
       DAISY_LEARNING_BUBBLE_DIR: /var/lib/daisy-memory/learning-bubbles
       DAISY_TENANT_ID: daisy-system
       DAISY_OS_API_TOKEN: ${DAISY_OS_API_TOKEN:?set Daisy OS API token}
