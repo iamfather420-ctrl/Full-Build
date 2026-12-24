@@ -20,7 +20,8 @@
         "./src/*"
       ]
     },
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src/vite-env.d.ts",
