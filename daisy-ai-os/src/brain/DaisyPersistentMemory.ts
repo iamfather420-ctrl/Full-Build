@@ -63,7 +63,7 @@ export class DaisyPersistentMemory {
       try {
         const result = await store.recall(query,limit);
         return {status:result.status==="BLOCKED"?"BLOCKED":result.status,count:result.count,
-          memories:result.memories.map(m=>({...m,trainingEligibility:"INELIGIBLE" as const,updatedAt:new Date().toISOString()})),
+          memories:result.memories.map(m=>({...m,trainingEligibility:"INELIGIBLE" as const,updatedAt:m.updatedAt})),
           ...(result.reason?{reason:result.reason}:{})};
       } finally { await store.close(); }
     } catch {
