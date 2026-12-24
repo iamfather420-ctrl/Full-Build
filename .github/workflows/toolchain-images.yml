@@ -40,7 +40,7 @@ jobs:
             checks: "cc --version && cmake --version && x86_64-w64-mingw32-gcc --version"
           - family: libraries
             file: Dockerfile.toolchain-libraries
-            checks: "python3 --version && javac -version && cargo --version && wasm-tools --version"
+            checks: "python3 --version && javac -version && cargo --version && wasm-ld --version"
           - family: services
             file: Dockerfile.toolchain-services
             checks: "python3 --version && java -version && node --version && npm --version"
