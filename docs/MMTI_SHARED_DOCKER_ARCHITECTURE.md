@@ -18,7 +18,7 @@ Docker containers are replaceable processes. The durable memory is the named vol
 - Learning Bubble path: `/var/lib/daisy-memory/learning-bubbles`
 - Environment: `DAISY_LEARNING_BUBBLE_DIR=/var/lib/daisy-memory/learning-bubbles`
 
-The existing capture implementation already writes versioned, content-hashed Learning Bubbles and refuses to persist when this path is not an absolute configured path. Captures remain `UNREVIEWED`, license status `UNKNOWN`, and training-ineligible until independent review and explicit rights checks. Do not convert captured experience into verified training data automatically.
+The existing capture implementation writes versioned, content-hashed Learning Bubbles and refuses to persist when this path is not an absolute configured path. Daisy's reasoning cycle now retrieves matching prior bubbles from the same hashed Daisy tenant partition and supplies them to the local model as explicitly untrusted context; it does not retrieve customer partitions or elevate memory to proof. Captures remain `UNREVIEWED`, license status `UNKNOWN`, and training-ineligible until independent review and explicit rights checks. Do not convert captured experience into verified training data automatically.
 
 The named volume must be included in scheduled encrypted backups and tested restores. A Docker volume is persistent across ordinary container replacement, but it is not a backup and does not protect against loss of the underlying engine host or its storage.
 
