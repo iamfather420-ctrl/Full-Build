@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { enterpriseWorkerConfigured, normalizeKineticCategory, probeEnterpriseWorkerDatabases, readIntakeAttachments, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
+import { enterpriseWorkerConfigured, enterpriseWorkerDataReadinessGaps, normalizeKineticCategory, probeEnterpriseWorkerDatabases, readIntakeAttachments, stagesToPersist, workerAuthorityBodyRejected } from "./worker";
 import type { EnterpriseAnalysisStage } from "./pipeline";
 
 function stage(stageNumber: number, status: EnterpriseAnalysisStage["status"]): EnterpriseAnalysisStage {
@@ -84,6 +84,20 @@ test("worker database readiness fails closed without both database credentials a
       else process.env[key] = previous[key];
     }
   }
+});
+
+test("worker data readiness requires tenant-isolated supporting-document read access", () => {
+  const complete = {
+    role_name: "solvex_enterprise_worker", jobs_table_exists: true, problems_table_exists: true,
+    stages_table_exists: true, supporting_documents_table_exists: true, data_rls_forced: true,
+    can_read_jobs: true, can_read_problems: true, can_read_stages: true,
+    can_read_supporting_documents: true, can_update_job_state: true, can_update_stage_state: true,
+    is_superuser: false, bypass_rls: false, can_login: true, has_no_inherited_roles: true,
+  };
+  assert.deepEqual(enterpriseWorkerDataReadinessGaps(complete), []);
+  assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, supporting_documents_table_exists: false }).includes("WORKER_DATA_SCHEMA"));
+  assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, data_rls_forced: false }).includes("WORKER_DATA_RLS"));
+  assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, can_read_supporting_documents: false }).includes("WORKER_DATA_SELECT"));
 });
 
 test("worker requests cannot supply tenant, role, image, or source authority", () => {

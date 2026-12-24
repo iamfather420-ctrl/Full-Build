@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
 import { app } from "../kinetic-server";
 import { assessProblemSolution } from "../../../../src/enterprise/independent-verifier";
@@ -40,6 +41,35 @@ test("a customer-provided problem does not invoke a domain-specific adapter", ()
   assert.equal(receipt.domainAdapter.invoked, false);
   assert.equal(receipt.verification.factualVerification, "UNVERIFIED");
   assert.equal(receipt.authorization.releaseStatus, "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED");
+});
+
+test("Kinetic consumes extracted text as untrusted signals and binds its receipt to the same enterprise job", () => {
+  const text = "Supplier invoice mismatch: 4 units; target resolution by 2026-12-01.";
+  const extractedSha256 = createHash("sha256").update(text, "utf8").digest("hex");
+  const enterpriseProblemId = "423e4567-e89b-42d3-a456-426614174000";
+  const enterpriseJobId = "523e4567-e89b-42d3-a456-426614174000";
+  const receipt = solveUniversally({
+    title: "Achilles and the Tortoise",
+    description: "Zeno's Achilles and the Tortoise paradox: Achilles travels faster than the tortoise and must overtake it in finite time despite infinite division of the distance.",
+    category: "mathematical analysis",
+    tenantId: "tenant:document-engine-test",
+    expected_outcome: "Document a reversible test",
+    enterpriseProblemId,
+    enterpriseJobId,
+    supportingDocuments: [{
+      id: "623e4567-e89b-42d3-a456-426614174000", problemId: enterpriseProblemId,
+      filename: "invoice.txt", mimeType: "text/plain", sizeBytes: 68, sha256: "a".repeat(64),
+      extractionStatus: "EXTRACTED", extractedSha256, text,
+    }],
+  });
+  assert.deepEqual(receipt.enterpriseAssociation, { problemId: enterpriseProblemId, jobId: enterpriseJobId });
+  assert.equal(receipt.supportingDocumentReceipt[0].includedInSolutionJob, true);
+  assert.equal(receipt.supportingDocumentReceipt[0].independentlyVerified, false);
+  assert.ok(receipt.solution.supportingDocumentContext.documents[0].signals.includes("FINANCIAL_REFERENCE_PRESENT"));
+  assert.ok(receipt.solution.supportingDocumentContext.documents[0].signals.includes("MEASUREMENTS_OR_QUANTITIES_PRESENT"));
+  assert.ok(receipt.solution.supportingDocumentContext.documents[0].signals.includes("TIME_REFERENCE_PRESENT"));
+  assert.deepEqual(receipt.solution.expectedOutcomes, [{ statement: "Document a reversible test", status: "PROPOSED_NOT_REALIZED" }]);
+  assert.doesNotMatch(JSON.stringify(receipt), /Supplier invoice mismatch: 4 units/);
 });
 
 test("generated universal candidate passes the independent problem-solution traceability contract", () => {

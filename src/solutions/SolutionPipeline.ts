@@ -30,6 +30,11 @@ export interface PipelineExecutionResult {
 
 type StageOutcome = { status: PipelineStageStatus; evidence?: Record<string, unknown>; reason?: string };
 
+export function isIndependentOracleUnavailableReason(reason: string | undefined): boolean {
+  return typeof reason === 'string' &&
+    /FIRST_PARTY_ORACLE_UNAVAILABLE|independent oracle provider is required|external probes are disabled|Pinned external signer identity and Ed25519 public key are required|requires GitHub Actions OIDC permission|timed out|fetch failed|ECONN(?:REFUSED|RESET|TIMEDOUT)|ENOTFOUND|EAI_AGAIN|signer self-test endpoint/i.test(reason);
+}
+
 export class SolutionPipeline {
   private static instance: SolutionPipeline | null = null;
   private readonly STAGES = [
@@ -297,7 +302,7 @@ export class SolutionPipeline {
         } else {
           const oracleStage = traces.find(stage => stage.stage === 14);
           const providerUnavailable = oracleStage?.status === 'BLOCKED' &&
-            /independent oracle provider is required|external probes are disabled|Pinned external signer identity and Ed25519 public key are required|requires GitHub Actions OIDC permission|timed out|fetch failed|ECONN(?:REFUSED|RESET|TIMEDOUT)|ENOTFOUND|EAI_AGAIN|signer self-test endpoint/i.test(oracleStage.reason ?? '');
+            isIndependentOracleUnavailableReason(oracleStage.reason);
           builder.addLimitation(providerUnavailable
             ? 'Independent oracle attestation is unavailable; this bundle is not VERIFIED.'
             : 'Independent oracle attestation did not complete successfully; this bundle remains unverified.');

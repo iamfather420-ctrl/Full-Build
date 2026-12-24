@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { loadEnterpriseProblemSupportingDocumentsForWorker } from "./problem-document-persistence.js";
 import { extractEnterpriseProblemDocument } from "./document-extraction.js";
 import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-result.js";
 import { persistEnterpriseSoftwareArtifactCandidate } from "./software-artifact-persistence.js";
@@ -42,6 +43,33 @@ export function normalizeKineticCategory(value: unknown): string {
   return (boundary > 0 ? bounded.slice(0, boundary) : bounded).trim() || "business";
 }
 
+function safeSupportingFilename(value: string): string {
+  return value.replace(/[\r\n\0]/g, "_")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[REDACTED]")
+    .slice(0, 180);
+}
+
+function supportingDocumentReceipt(documents: Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>, input: {
+  problemId: string; jobId: string; includedIds: ReadonlySet<string>;
+}) {
+  return documents.map(document => ({
+    document_id: document.id,
+    problem_id: input.problemId,
+    job_id: input.jobId,
+    filename: safeSupportingFilename(document.filename),
+    mime_type: document.mimeType,
+    size_bytes: document.sizeBytes,
+    original_sha256: document.sha256,
+    upload_status: "UPLOADED",
+    extraction_status: document.extractionStatus,
+    extracted_sha256: document.extractedSha256,
+    inclusion_status: input.includedIds.has(document.id) ? "INCLUDED_IN_KINETIC_JOB" :
+      document.extractionStatus === "EXTRACTED" ? "NOT_INCLUDED_KINETIC_NOT_CONFIRMED" : "NOT_INCLUDED_EXTRACTION_UNAVAILABLE",
+    included_in_solution_job: input.includedIds.has(document.id),
+    independent_verification: "NOT_PERFORMED",
+  }));
+}
+
 
 function canonicalWorkerEvidence(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalWorkerEvidence);
@@ -66,6 +94,17 @@ export function workerAuthorityBodyRejected(body: unknown): boolean {
   if (body === undefined || body === null) return false;
   if (typeof body !== "object" || Array.isArray(body)) return true;
   return AUTHORITY_FIELDS.some(field => Object.prototype.hasOwnProperty.call(body, field));
+}
+
+export function enterpriseWorkerDataReadinessGaps(worker: Record<string, unknown> | undefined): string[] {
+  const missing: string[] = [];
+  if (worker?.role_name !== "solvex_enterprise_worker") missing.push("WORKER_DATA_ROLE_NAME");
+  if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists || !worker?.supporting_documents_table_exists) missing.push("WORKER_DATA_SCHEMA");
+  if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
+  if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true || worker?.can_read_stages !== true || worker?.can_read_supporting_documents !== true) missing.push("WORKER_DATA_SELECT");
+  if (worker?.can_update_job_state !== true || worker?.can_update_stage_state !== true) missing.push("WORKER_DATA_STATE_UPDATE");
+  if (worker?.is_superuser !== false || worker?.bypass_rls !== false || worker?.can_login !== true || worker?.has_no_inherited_roles !== true) missing.push("WORKER_DATA_ROLE_LEAST_PRIVILEGE");
+  return missing;
 }
 
 function trustConfig(): Omit<EnterpriseWorkerDispatchTrust, "replayStore"> | null {
@@ -185,13 +224,16 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL AS jobs_table_exists,
           to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL AS problems_table_exists,
           to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL AS stages_table_exists,
+          to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL AS supporting_documents_table_exists,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
               AND to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL
               AND to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
+              AND to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL
             THEN (SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid IN (
               to_regclass('solvex_enterprise.solution_jobs'),
               to_regclass('solvex_enterprise.problem_submissions'),
-              to_regclass('solvex_enterprise.solution_job_stage_evidence')
+              to_regclass('solvex_enterprise.solution_job_stage_evidence'),
+              to_regclass('solvex_enterprise.problem_supporting_documents')
             ))
             ELSE false END AS data_rls_forced,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
@@ -203,6 +245,9 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           CASE WHEN to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
             THEN has_table_privilege(current_user, 'solvex_enterprise.solution_job_stage_evidence', 'SELECT')
             ELSE false END AS can_read_stages,
+          CASE WHEN to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.problem_supporting_documents', 'SELECT')
+            ELSE false END AS can_read_supporting_documents,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
             THEN has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'status', 'UPDATE')
               AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'worker_id', 'UPDATE')
@@ -241,21 +286,7 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
         control?.can_login !== true || control?.has_no_inherited_roles !== true) {
       missing.push("WORKER_CONTROL_ROLE_LEAST_PRIVILEGE");
     }
-    if (worker?.role_name !== "solvex_enterprise_worker") missing.push("WORKER_DATA_ROLE_NAME");
-    if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists) {
-      missing.push("WORKER_DATA_SCHEMA");
-    }
-    if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
-    if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true || worker?.can_read_stages !== true) {
-      missing.push("WORKER_DATA_SELECT");
-    }
-    if (worker?.can_update_job_state !== true || worker?.can_update_stage_state !== true) {
-      missing.push("WORKER_DATA_STATE_UPDATE");
-    }
-    if (worker?.is_superuser !== false || worker?.bypass_rls !== false ||
-        worker?.can_login !== true || worker?.has_no_inherited_roles !== true) {
-      missing.push("WORKER_DATA_ROLE_LEAST_PRIVILEGE");
-    }
+    missing.push(...enterpriseWorkerDataReadinessGaps(worker));
     return {
       ready: missing.length === 0,
       reason: missing.length === 0 ? "ready" : "database_schema_or_privileges_missing",
@@ -373,6 +404,28 @@ export async function dispatchEnterpriseSolutionJob(
   if (!work || String(work.job_id) !== dispatch.claims.job_id) {
     throw new EnterpriseSolutionJobConflict("Solution job is not visible for the signed tenant and job.");
   }
+  const supportingDocuments = work.supporting_documents as Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>;
+  const sourceArtifact = serializeEnterpriseSourceArtifact({
+    title: String(work.title), description: String(work.description), industry: String(work.industry),
+    constraints: asConstraints(work.constraints),
+    expected_outcome: work.expected_outcome == null ? null : String(work.expected_outcome),
+    supporting_documents: supportingDocuments,
+  });
+  const currentSourceSha256 = createHash("sha256").update(sourceArtifact).digest("hex");
+  if (currentSourceSha256 !== dispatch.claims.source_sha256) {
+    throw new EnterpriseSolutionJobConflict("Current problem or supporting-document set differs from the signed worker dispatch.");
+  }
+  let extractedDocumentBytes = 0;
+  for (const document of supportingDocuments) {
+    if (document.extractionStatus === "EXTRACTED") {
+      if (typeof document.extractedText !== "string" || !document.extractedSha256 ||
+          createHash("sha256").update(document.extractedText, "utf8").digest("hex") !== document.extractedSha256) {
+        throw new EnterpriseSolutionJobConflict("Supporting-document extracted-content integrity check failed.");
+      }
+      extractedDocumentBytes += Buffer.byteLength(document.extractedText, "utf8");
+      if (extractedDocumentBytes > 256 * 1024) throw new EnterpriseSolutionJobConflict("Supporting-document aggregate text limit exceeded.");
+    }
+  }
   const attachmentReadback = await readIntakeAttachments(work.attachments);
   if (options.alreadyStarted) {
     if (work.job_status !== "RUNNING" ||
@@ -397,6 +450,16 @@ export async function dispatchEnterpriseSolutionJob(
       description: enrichedDescription,
       category: normalizeKineticCategory(work.industry),
       tenantId: dispatch.claims.tenant_id,
+      enterpriseProblemId: String(work.problem_id),
+      enterpriseJobId: dispatch.claims.job_id,
+      industry: String(work.industry),
+      constraints: asConstraints(work.constraints),
+      expected_outcome: work.expected_outcome == null ? null : String(work.expected_outcome),
+      documents: supportingDocuments.filter(document => document.extractionStatus === "EXTRACTED").map(document => ({
+        id: document.id, problemId: document.problemId, filename: document.filename, mimeType: document.mimeType,
+        sizeBytes: document.sizeBytes, sha256: document.sha256, extractionStatus: document.extractionStatus,
+        extractedSha256: document.extractedSha256, text: document.extractedText!,
+      })),
     });
   } catch (error) {
     const reason = error instanceof KineticEnterpriseBridgeUnavailable
@@ -411,6 +474,9 @@ export async function dispatchEnterpriseSolutionJob(
       customerEvidence: {
         kinetic_execution: "BLOCKED",
         candidate_attached: false,
+        supporting_documents: supportingDocumentReceipt(supportingDocuments, {
+          problemId: String(work.problem_id), jobId: dispatch.claims.job_id, includedIds: new Set(),
+        }),
         ...(kineticFailure ? { kinetic_failure_diagnostics: kineticFailure } : {}),
       },
       reason,
@@ -469,6 +535,10 @@ export async function dispatchEnterpriseSolutionJob(
         kinetic_problem_id: kinetic.kineticProblemId,
         kinetic_job_id: kinetic.kineticJobId,
         kinetic_jit_artifact_sha256: kinetic.jitArtifactSha256,
+        supporting_documents: supportingDocumentReceipt(supportingDocuments, {
+          problemId: String(work.problem_id), jobId: dispatch.claims.job_id,
+          includedIds: new Set(kinetic.supportingDocumentsIncluded.map(document => document.id)),
+        }),
         jit_artifact_readback_verified: kinetic.jitArtifactReadbackVerified,
         jit_artifact_source_bytes: kinetic.jitArtifactSourceBytes,
         jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
@@ -687,6 +757,8 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         description: String(source.description),
         industry: String(source.industry),
         constraints: asConstraints(source.constraints),
+        expected_outcome: source.expected_outcome == null ? null : String(source.expected_outcome),
+        supporting_documents: source.supporting_documents as Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>,
       });
       storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
       const candidateBase64 = typeof result.jit_artifact_source_base64 === "string"

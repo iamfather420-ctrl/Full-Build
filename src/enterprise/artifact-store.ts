@@ -18,6 +18,9 @@ export interface EnterpriseArtifactStore {
     contentType: EnterpriseArtifactContentType;
   }): Promise<StoredEnterpriseArtifact>;
   get(input: { tenantId: string; objectKey: string; expectedSha256: string }): Promise<Buffer>;
+  putProblemObject(input: { tenantId: string; problemId: string; attachmentId: string; kind: "original" | "extracted"; content: Uint8Array; contentType: string }): Promise<{ objectKey: string; sha256: string; sizeBytes: number }>;
+  getProblemObject(input: { tenantId: string; problemId: string; attachmentId: string; kind: "original" | "extracted"; objectKey: string; expectedSha256: string }): Promise<Buffer>;
+  deleteProblemObject(input: { tenantId: string; problemId: string; attachmentId: string; kind: "original" | "extracted"; objectKey: string }): Promise<void>;
 }
 
 export class EnterpriseArtifactStoreUnavailable extends Error {
@@ -75,7 +78,7 @@ export function createS3EnterpriseArtifactStore(envPrefix = "SOLVEX_ENTERPRISE_A
   const profile = required(`${envPrefix}_STORAGE_PROFILE`);
   if (!/^[A-Za-z0-9._:-]{1,128}$/.test(profile)) throw new EnterpriseArtifactStoreUnavailable("Artifact storage profile identifier is invalid.");
 
-  async function request(method: "PUT" | "GET", key: string, body?: Buffer, contentType?: string): Promise<Response> {
+  async function request(method: "PUT" | "GET" | "DELETE", key: string, body?: Buffer, contentType?: string): Promise<Response> {
     const now = new Date();
     const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
     const date = amzDate.slice(0, 8);
@@ -162,6 +165,42 @@ export function createS3EnterpriseArtifactStore(envPrefix = "SOLVEX_ENTERPRISE_A
         throw new EnterpriseArtifactStoreUnavailable("Artifact size or SHA-256 integrity check failed.");
       }
       return bytes;
+    },
+    async putProblemObject(input) {
+      const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+      if (!uuid(input.problemId) || !uuid(input.attachmentId) || !["original", "extracted"].includes(input.kind)) throw new TypeError("Problem document identifiers are invalid.");
+      if (!/^(application\/pdf|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|text\/(plain|csv)|image\/(png|jpeg|webp)|application\/octet-stream)$/.test(input.contentType)) throw new TypeError("Problem document content type is not permitted.");
+      const bytes = Buffer.from(input.content);
+      if (!bytes.length || bytes.length > ENTERPRISE_ARTIFACT_MAX_BYTES) throw new TypeError("Problem document object size is invalid.");
+      const objectKey = `${tenantPrefix(input.tenantId)}/problems/${input.problemId.toLowerCase()}/supporting-documents/${input.attachmentId.toLowerCase()}/${input.kind}`;
+      const digest = sha256(bytes);
+      const response = await request("PUT", objectKey, bytes, input.contentType);
+      if (!response.ok) throw new EnterpriseArtifactStoreUnavailable(`Problem document write failed with HTTP ${response.status}.`);
+      return { objectKey, sha256: digest, sizeBytes: bytes.length };
+    },
+    async getProblemObject(input) {
+      const expectedKey = `${tenantPrefix(input.tenantId)}/problems/${input.problemId.toLowerCase()}/supporting-documents/${input.attachmentId.toLowerCase()}/${input.kind}`;
+      if (!/^[a-f0-9]{64}$/.test(input.expectedSha256) || input.objectKey !== expectedKey || input.objectKey.includes("..")) throw new EnterpriseArtifactStoreUnavailable("Problem document key or digest is invalid.");
+      const response = await request("GET", expectedKey);
+      if (!response.ok) throw new EnterpriseArtifactStoreUnavailable(`Problem document read failed with HTTP ${response.status}.`);
+      const declaredLength = Number(response.headers.get("content-length") ?? "0");
+      if (Number.isFinite(declaredLength) && declaredLength > 5 * 1024 * 1024) throw new EnterpriseArtifactStoreUnavailable("Problem document response exceeds the 5 MiB limit.");
+      if (!response.body) throw new EnterpriseArtifactStoreUnavailable("Problem document response body is missing.");
+      const chunks: Buffer[] = []; let total = 0;
+      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+        const part = Buffer.from(chunk); total += part.length;
+        if (total > 5 * 1024 * 1024) throw new EnterpriseArtifactStoreUnavailable("Problem document response exceeds the 5 MiB limit.");
+        chunks.push(part);
+      }
+      const bytes = Buffer.concat(chunks, total);
+      if (!bytes.length || sha256(bytes) !== input.expectedSha256) throw new EnterpriseArtifactStoreUnavailable("Problem document integrity check failed.");
+      return bytes;
+    },
+    async deleteProblemObject(input) {
+      const expectedKey = `${tenantPrefix(input.tenantId)}/problems/${input.problemId.toLowerCase()}/supporting-documents/${input.attachmentId.toLowerCase()}/${input.kind}`;
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.problemId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.attachmentId) || !["original", "extracted"].includes(input.kind) || input.objectKey !== expectedKey) throw new EnterpriseArtifactStoreUnavailable("Problem document key is invalid.");
+      const response = await request("DELETE", expectedKey);
+      if (!response.ok && response.status !== 404) throw new EnterpriseArtifactStoreUnavailable(`Problem document cleanup failed with HTTP ${response.status}.`);
     },
   };
 }

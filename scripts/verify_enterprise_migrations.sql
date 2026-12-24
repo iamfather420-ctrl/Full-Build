@@ -36,6 +36,7 @@ END $$;
 \i packages/db/migrations/0014_guest_runner_least_privilege.sql
 \i packages/db/migrations/0019_anonymous_guest_workspace.sql
 \i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
+\i packages/db/migrations/0025_problem_supporting_documents.sql
 
 DO $verify$
 BEGIN
@@ -84,7 +85,7 @@ DECLARE
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs',
-    'guest_workspace_sessions'
+    'guest_workspace_sessions','problem_supporting_documents'
   ];
   role_name TEXT;
 BEGIN
@@ -258,6 +259,10 @@ BEGIN
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_stage_evidence','solution_job_id','UPDATE')
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','object_key','UPDATE')
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_verifications','verdict','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_supporting_documents','solution_job_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_supporting_documents','tenant_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_supporting_documents','problem_id','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_supporting_documents','original_storage_key','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','submission_count','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','last_seen_at','UPDATE')
      OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','tenant_id','UPDATE')
@@ -281,6 +286,7 @@ BEGIN
           OR (table_name = 'guest_test_sessions' AND column_name IN ('status','runs_used','revoked_at'))
           OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt'))
           OR (table_name = 'guest_workspace_sessions' AND column_name IN ('submission_count','last_seen_at'))
+          OR (table_name = 'problem_supporting_documents' AND column_name IN ('solution_job_id'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
@@ -463,3 +469,26 @@ WHERE n.nspname = 'solvex_enterprise'
   AND c.relforcerowsecurity;
 
 SELECT pg_advisory_unlock(74102026, 1);
+
+DO $supporting_documents$
+BEGIN
+  IF NOT has_column_privilege(
+       'solvex_enterprise_runtime',
+       'solvex_enterprise.problem_supporting_documents',
+       'solution_job_id',
+       'UPDATE'
+     )
+     OR has_table_privilege(
+       'solvex_enterprise_runtime',
+       'solvex_enterprise.problem_supporting_documents',
+       'UPDATE'
+     )
+     OR NOT has_table_privilege(
+       'solvex_enterprise_worker',
+       'solvex_enterprise.problem_supporting_documents',
+       'SELECT'
+     ) THEN
+    RAISE EXCEPTION 'Supporting-document job association grants are missing or exceed least privilege.';
+  END IF;
+END
+$supporting_documents$;

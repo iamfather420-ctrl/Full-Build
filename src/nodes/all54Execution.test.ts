@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { DurableStore } from '../database/DurableStore';
-import { SolutionPipeline } from '../solutions/SolutionPipeline';
+import { SolutionPipeline, isIndependentOracleUnavailableReason } from '../solutions/SolutionPipeline';
 import { DaisySubsystemExecutors } from './DaisySubsystemExecutors.ts';
 
 test('every canonical node is executed and fiat settlement stays prohibited', async () => {
@@ -95,4 +95,35 @@ test('every canonical node is executed and fiat settlement stays prohibited', as
     'local tamper detection must not be represented as cross-restart durability');
   assert.equal(dn07?.evidence.durable_across_restart_verified, false);
   assert.equal(dn07?.evidence.persistence_provider_required, true);
+});
+
+
+test('first-party oracle unavailability remains a provider requirement, never a verified proof', () => {
+  assert.equal(isIndependentOracleUnavailableReason(
+    'FIRST_PARTY_ORACLE_UNAVAILABLE: no first-party independent evaluator and trusted verification root are implemented.'
+  ), true);
+  assert.equal(isIndependentOracleUnavailableReason('Independent oracle provider is required.'), true);
+  assert.equal(isIndependentOracleUnavailableReason('Independent oracle returned a signed ACCEPT attestation.'), false);
+});
+
+test('DN-52 classifies an unavailable deployed signer endpoint as provider-required', async () => {
+  const previousProbe = process.env.SOLVEX_NODE_EXTERNAL_PROBES;
+  const previousSigner = process.env.SOLVEX_ORACLE_SIGNER_URL;
+  const previousFetch = globalThis.fetch;
+  process.env.SOLVEX_NODE_EXTERNAL_PROBES = 'true';
+  process.env.SOLVEX_ORACLE_SIGNER_URL = 'https://signer.example.invalid';
+  globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch;
+  try {
+    const result = await new DaisySubsystemExecutors().executeNode('DN-52');
+    assert.equal(result.status, 'PROVIDER_REQUIRED');
+    assert.equal(result.evidence.external_provider_required, true);
+    assert.equal(result.evidence.http_status, 404);
+    assert.equal(result.evidence.ed25519_signature_verified, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousProbe === undefined) delete process.env.SOLVEX_NODE_EXTERNAL_PROBES;
+    else process.env.SOLVEX_NODE_EXTERNAL_PROBES = previousProbe;
+    if (previousSigner === undefined) delete process.env.SOLVEX_ORACLE_SIGNER_URL;
+    else process.env.SOLVEX_ORACLE_SIGNER_URL = previousSigner;
+  }
 });

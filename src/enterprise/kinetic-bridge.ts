@@ -13,6 +13,7 @@ export interface KineticEnterpriseCandidate {
   jitArtifactSourceBytes: number;
   jitArtifactSourceSha256: string;
   jitArtifactSource: string;
+  supportingDocumentsIncluded: Array<{ id: string; problemId: string; filename: string; mimeType: string; sizeBytes: number; sha256: string; extractedSha256: string }>;
   softwareProject?: unknown;
   jitArtifactExecution: {
     state: "EXECUTED";
@@ -188,9 +189,23 @@ export async function runKineticEnterpriseCandidate(input: {
   description: string;
   category: string;
   tenantId: string;
+  enterpriseProblemId?: string;
+  enterpriseJobId?: string;
+  industry?: string; constraints?: string[]; expected_outcome?: string | null; documents?: Array<{id:string;problemId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;extractionStatus:string;extractedSha256:string|null;text:string}>;
 }): Promise<KineticEnterpriseCandidate> {
   const base = baseUrl();
   const token = executionToken();
+  const documents = input.documents ?? [];
+  if (documents.length > 5 || (documents.length > 0 && (!input.enterpriseProblemId || !input.enterpriseJobId))) {
+    throw new KineticEnterpriseBridgeUnavailable("Supporting documents are not bound to one enterprise problem and job.");
+  }
+  for (const document of documents) {
+    if (document.problemId !== input.enterpriseProblemId || document.extractionStatus !== "EXTRACTED" ||
+        !/^[a-f0-9]{64}$/.test(document.sha256) || !/^[a-f0-9]{64}$/.test(document.extractedSha256 ?? "") ||
+        sha256(document.text) !== document.extractedSha256) {
+      throw new KineticEnterpriseBridgeUnavailable("Supporting-document association or extracted-content digest is invalid.");
+    }
+  }
   const headers = {
     authorization: `Bearer ${token}`,
     "content-type": "application/json",
@@ -229,6 +244,24 @@ export async function runKineticEnterpriseCandidate(input: {
       !/^[a-f0-9]{64}$/.test(jitArtifactSha256)) {
     throw new KineticEnterpriseBridgeUnavailable("Kinetic response omitted its tenant-bound JIT problem reference or artifact digest.");
   }
+  const association = universalEngine?.enterpriseAssociation && typeof universalEngine.enterpriseAssociation === "object" && !Array.isArray(universalEngine.enterpriseAssociation)
+    ? universalEngine.enterpriseAssociation as Record<string, unknown> : null;
+  const documentReceipt = Array.isArray(universalEngine?.supportingDocumentReceipt) ? universalEngine.supportingDocumentReceipt : [];
+  if ((input.enterpriseProblemId && association?.problemId !== input.enterpriseProblemId) ||
+      (input.enterpriseJobId && association?.jobId !== input.enterpriseJobId) || documentReceipt.length !== documents.length) {
+    throw new KineticEnterpriseBridgeUnavailable("Kinetic did not confirm the same enterprise problem/job and supporting-document set.");
+  }
+  const supportingDocumentsIncluded = documents.map((document, index) => {
+    const receipt = documentReceipt[index] as Record<string, unknown> | null;
+    if (!receipt || receipt.id !== document.id || receipt.problemId !== document.problemId ||
+        receipt.filename !== document.filename || receipt.mimeType !== document.mimeType || receipt.sizeBytes !== document.sizeBytes ||
+        receipt.sha256 !== document.sha256 || receipt.extractedSha256 !== document.extractedSha256 ||
+        receipt.extractionStatus !== "EXTRACTED" || receipt.includedInSolutionJob !== true || receipt.independentlyVerified !== false) {
+      throw new KineticEnterpriseBridgeUnavailable("Kinetic supporting-document inclusion receipt failed exact metadata and digest checks.");
+    }
+    return { id: document.id, problemId: document.problemId, filename: document.filename, mimeType: document.mimeType,
+      sizeBytes: document.sizeBytes, sha256: document.sha256, extractedSha256: document.extractedSha256! };
+  });
 
   let artifactResponse: Response;
   try {
@@ -356,6 +389,7 @@ export async function runKineticEnterpriseCandidate(input: {
     jitArtifactSourceBytes: sourceBytes,
     jitArtifactSourceSha256: sourceSha256,
     jitArtifactSource: source,
+    supportingDocumentsIncluded,
     ...(result.softwareProject !== undefined ? { softwareProject: result.softwareProject } : {}),
     jitArtifactExecution,
   };

@@ -30,6 +30,14 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
     "export const deployment = { deployed: false, productionAuthorized: false };",
   ].join("\n");
   const artifactSha = createHash("sha256").update(source).digest("hex");
+  const enterpriseProblemId = "223e4567-e89b-42d3-a456-426614174000";
+  const enterpriseJobId = "323e4567-e89b-42d3-a456-426614174000";
+  const documentText = "Supplier invoice mismatch: 4 units; target resolution by 2026-12-01.";
+  const document = {
+    id: "423e4567-e89b-42d3-a456-426614174000", problemId: enterpriseProblemId,
+    filename: "invoice.txt", mimeType: "text/plain", sizeBytes: 68, sha256: "d".repeat(64),
+    extractionStatus: "EXTRACTED", extractedSha256: createHash("sha256").update(documentText, "utf8").digest("hex"), text: documentText,
+  };
   let calls = 0;
   globalThis.fetch = (async (input, init) => {
     calls += 1;
@@ -40,6 +48,13 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
       assert.equal(init?.method, "POST");
       const request = JSON.parse(String(init?.body)) as Record<string, unknown>;
       assert.equal(request.tenantId, "tenant:verified-business");
+      assert.equal(request.title, "Supply-chain resilience");
+      assert.equal(request.industry, "software");
+      assert.deepEqual(request.constraints, ["No production changes"]);
+      assert.equal(request.expected_outcome, "Restore traceability");
+      assert.equal(request.enterpriseProblemId, enterpriseProblemId);
+      assert.equal(request.enterpriseJobId, enterpriseJobId);
+      assert.deepEqual(request.documents, [document]);
       return new Response(JSON.stringify({
         success: true,
         status: "SOLUTION_GENERATED_DISTRIBUTION_BLOCKED",
@@ -48,6 +63,11 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
           problemId: "PRB-0123456789abcdef01234567",
           jobId: "JOB-0123456789abcdef01234567",
           jitArtifactSha256: artifactSha,
+          enterpriseAssociation: { problemId: enterpriseProblemId, jobId: enterpriseJobId },
+          supportingDocumentReceipt: [{ id: document.id, problemId: document.problemId, filename: document.filename,
+            mimeType: document.mimeType, sizeBytes: document.sizeBytes, sha256: document.sha256,
+            extractedSha256: document.extractedSha256, extractionStatus: "EXTRACTED",
+            includedInSolutionJob: true, independentlyVerified: false, signals: ["FINANCIAL_REFERENCE_PRESENT"] }],
         },
         solution,
         softwareProject,
@@ -126,6 +146,12 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
       description: "Map supplier dependencies.",
       category: "business",
       tenantId: "tenant:verified-business",
+      industry: "software",
+      constraints: ["No production changes"],
+      expected_outcome: "Restore traceability",
+      enterpriseProblemId,
+      enterpriseJobId,
+      documents: [document],
     });
     assert.deepEqual(result.solution, solution);
     assert.deepEqual(result.softwareProject, softwareProject);
@@ -138,6 +164,10 @@ test("Kinetic bridge uses service auth and verifies exact private JIT source rea
     assert.equal(result.jitArtifactSourceBytes, Buffer.byteLength(source));
     assert.equal(result.jitArtifactSourceSha256, artifactSha);
     assert.equal(result.jitArtifactSource, source);
+    assert.deepEqual(result.supportingDocumentsIncluded, [{
+      id: document.id, problemId: enterpriseProblemId, filename: document.filename, mimeType: document.mimeType,
+      sizeBytes: document.sizeBytes, sha256: document.sha256, extractedSha256: document.extractedSha256,
+    }]);
     assert.deepEqual(result.jitArtifactExecution, {
       state: "EXECUTED",
       tenantId: "tenant:verified-business",

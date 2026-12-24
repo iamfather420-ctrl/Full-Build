@@ -1,5 +1,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { Router, type Request } from "express";
+import { parseProblemMultipart } from "./problem-document-multipart.js";
+import { validateProblemDocumentBatch, prepareProblemDocument } from "./problem-documents.js";
+import { createEnterpriseProblemWithSupportingDocuments, listEnterpriseProblemSupportingDocumentReceipts } from "./problem-document-persistence.js";
+import { Router, type Request, type Response } from "express";
 import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery.js";
 import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase, readNodeInbox } from "./business-node-mesh.js";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
@@ -72,6 +75,87 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
   if (!tenantId || !role) return null;
   return { userId: userId!, tenantId, role };
 }
+
+export type EnterpriseProblemIntakeDependencies = {
+  resolvePrincipal: typeof resolveEnterprisePrincipal;
+  parseMultipart: typeof parseProblemMultipart;
+  validateProblem: typeof validateEnterpriseProblem;
+  validateDocumentBatch: typeof validateProblemDocumentBatch;
+  prepareDocument: typeof prepareProblemDocument;
+  createWithDocuments: typeof createEnterpriseProblemWithSupportingDocuments;
+  createProblem: typeof createEnterpriseProblem;
+};
+
+/** The same production handler can be mounted with isolated persistence adapters in HTTP integration tests. */
+export function createEnterpriseProblemIntakeHandler(
+  overrides: Partial<EnterpriseProblemIntakeDependencies> = {},
+) {
+  const dependencies: EnterpriseProblemIntakeDependencies = {
+    resolvePrincipal: resolveEnterprisePrincipal,
+    parseMultipart: parseProblemMultipart,
+    validateProblem: validateEnterpriseProblem,
+    validateDocumentBatch: validateProblemDocumentBatch,
+    prepareDocument: prepareProblemDocument,
+    createWithDocuments: createEnterpriseProblemWithSupportingDocuments,
+    createProblem: createEnterpriseProblem,
+    ...overrides,
+  };
+  return async (req: Request, res: Response) => {
+    const principal = dependencies.resolvePrincipal(req);
+    res.setHeader("Cache-Control", "no-store");
+    if (!principal) {
+      res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
+      return;
+    }
+    try {
+      const multipart = /^multipart\/form-data(?:\s*;|$)/i.test(req.get("content-type") ?? "");
+      if (multipart) {
+        const parsed = await dependencies.parseMultipart(req);
+        let constraints: unknown;
+        try { constraints = JSON.parse(parsed.fields.constraints ?? "[]"); }
+        catch { throw new TypeError("Constraints must be a JSON array."); }
+        if (!Array.isArray(constraints) || constraints.some(item => typeof item !== "string")) {
+          throw new TypeError("Constraints must be a JSON array of strings.");
+        }
+        const input = dependencies.validateProblem({ ...parsed.fields, constraints });
+        dependencies.validateDocumentBatch(parsed.files);
+        const docs = await Promise.all(parsed.files.map(file => dependencies.prepareDocument(file)));
+        const saved = await dependencies.createWithDocuments(
+          { tenantId: principal.tenantId, userId: principal.userId }, input, docs,
+        );
+        res.status(201).json({
+          state: "PERSISTED_CUSTOMER_TRIAL_AVAILABLE",
+          problem: saved.problem,
+          supporting_documents: saved.receipt,
+          next_step: "CUSTOMER_CONTROLLED_TRIAL",
+          solution_generation: "NOT_STARTED",
+        });
+        return;
+      }
+      const input = dependencies.validateProblem(req.body);
+      const problem = await dependencies.createProblem(
+        { tenantId: principal.tenantId, userId: principal.userId }, input,
+      );
+      res.status(201).json({
+        state: "PERSISTED_CUSTOMER_TRIAL_AVAILABLE",
+        problem,
+        next_step: "CUSTOMER_CONTROLLED_TRIAL",
+        solution_generation: "NOT_STARTED",
+      });
+    } catch (error) {
+      if (error instanceof TypeError) {
+        res.status(400).json({ state: "INVALID_SUBMISSION", message: error.message });
+        return;
+      }
+      if (error instanceof EnterprisePersistenceUnavailable) {
+        res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
+        return;
+      }
+      res.status(503).json({ state: "SUBMISSION_NOT_CONFIRMED" });
+    }
+  };
+}
+
 
 export const enterpriseRouter = Router();
 export const INDEPENDENT_VERIFIER_EVIDENCE_PATH = "/verify-evidence";
@@ -655,36 +739,18 @@ enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) =>
   }
 });
 
-enterpriseRouter.post("/problems", async (req, res) => {
+enterpriseRouter.post("/problems", createEnterpriseProblemIntakeHandler());
+
+enterpriseRouter.get("/problems/:problemId/supporting-documents", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");
-  if (!principal) {
-    res.status(401).json({ state: "AUTHORIZATION_REQUIRED" });
-    return;
-  }
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  if (!RESOURCE_ID.test(req.params.problemId)) { res.status(404).json({ state: "NOT_FOUND" }); return; }
   try {
-    const input = validateEnterpriseProblem(req.body);
-    const problem = await createEnterpriseProblem(
-      { tenantId: principal.tenantId, userId: principal.userId },
-      input,
-    );
-    res.status(201).json({
-      state: "PERSISTED_CUSTOMER_TRIAL_AVAILABLE",
-      problem,
-      next_step: "CUSTOMER_CONTROLLED_TRIAL",
-      solution_generation: "NOT_STARTED",
-    });
-  } catch (error) {
-    if (error instanceof TypeError) {
-      res.status(400).json({ state: "INVALID_SUBMISSION", message: error.message });
-      return;
-    }
-    if (error instanceof EnterprisePersistenceUnavailable) {
-      res.status(503).json({ state: "PERSISTENCE_BLOCKED", message: error.message });
-      return;
-    }
-    res.status(503).json({ state: "SUBMISSION_NOT_CONFIRMED" });
-  }
+    const documents = await listEnterpriseProblemSupportingDocumentReceipts({ tenantId: principal.tenantId, problemId: req.params.problemId });
+    if (documents === null) { res.status(404).json({ state: "NOT_FOUND" }); return; }
+    res.status(200).json({ state: "TENANT_SCOPED_SUPPORTING_DOCUMENTS", problem_id: req.params.problemId, supporting_documents: documents });
+  } catch { res.status(503).json({ state: "READ_NOT_CONFIRMED" }); }
 });
 
 enterpriseRouter.get("/problems", async (req, res) => {
