@@ -120,7 +120,7 @@ export class NeonMmtiTrackQueue {
     const encoded = JSON.stringify(result);
     if (!encoded || encoded.length > 65536) throw new TypeError("MMTI result must be a JSON object no larger than 64 KiB.");
     const rows = await withTenantContext(this.sql, this.sql`SELECT set_config('app.tenant_id',${input.tenantId},true)`,
-      this.sql`UPDATE solvex_enterprise.mmti_track_jobs SET status='SUCCEEDED',payload='{}'::jsonb,result=${encoded}::jsonb,
+      this.sql`UPDATE solvex_enterprise.mmti_track_jobs SET status='SUCCEEDED',payload='{}'::jsonb,last_error_code=NULL,result=${encoded}::jsonb,
         lease_owner=NULL,lease_expires_at=NULL,finished_at=NOW(),updated_at=NOW()
         WHERE id=${input.jobId}::uuid AND tenant_id=${input.tenantId} AND track=${input.track}
           AND status='RUNNING' AND lease_owner=${input.workerId} RETURNING id`) as Record<string, unknown>[];
