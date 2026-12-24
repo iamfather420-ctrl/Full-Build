@@ -1,3 +1,4 @@
+-- CI contract: includes additive Daisy Neon Learning Bubble migration 0027 and verifies forced tenant RLS.
 \set ON_ERROR_STOP on
 
 -- Serialize this shared disposable migration endpoint across independent CI runs.
