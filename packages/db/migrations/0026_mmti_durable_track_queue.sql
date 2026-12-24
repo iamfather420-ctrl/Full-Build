@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.mmti_track_jobs (
  track TEXT NOT NULL CHECK (track IN ('CUSTOMER_EXECUTION','RECURSIVE_MEMORY')),
  job_key TEXT NOT NULL CHECK (char_length(job_key) BETWEEN 1 AND 180),
  payload JSONB NOT NULL CHECK (jsonb_typeof(payload)='object' AND octet_length(payload::text)<=65536),
+ result JSONB CHECK (result IS NULL OR (jsonb_typeof(result)='object' AND octet_length(result::text)<=65536)),
  status TEXT NOT NULL DEFAULT 'QUEUED' CHECK (status IN ('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')),
  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count>=0),
  max_attempts INTEGER NOT NULL DEFAULT 5 CHECK (max_attempts BETWEEN 1 AND 20),
@@ -30,10 +31,14 @@ DROP POLICY IF EXISTS mmti_track_jobs_tenant_isolation ON solvex_enterprise.mmti
 CREATE POLICY mmti_track_jobs_tenant_isolation ON solvex_enterprise.mmti_track_jobs
  FOR ALL USING (tenant_id=current_setting('app.tenant_id',true))
  WITH CHECK (tenant_id=current_setting('app.tenant_id',true));
+-- Dedicated worker role may claim across customer tenants, but can never read or write Daisy's system-memory partition.
+DROP POLICY IF EXISTS mmti_customer_dispatch_worker ON solvex_enterprise.mmti_track_jobs;
+CREATE POLICY mmti_customer_dispatch_worker ON solvex_enterprise.mmti_track_jobs
+ FOR ALL TO solvex_enterprise_worker USING (track='CUSTOMER_EXECUTION') WITH CHECK (track='CUSTOMER_EXECUTION');
 DO $$ BEGIN
  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='solvex_enterprise_runtime') THEN
   GRANT SELECT,INSERT ON solvex_enterprise.mmti_track_jobs TO solvex_enterprise_runtime;
-  GRANT UPDATE (status,attempt_count,available_at,lease_owner,lease_expires_at,last_error_code,updated_at,finished_at)
+  GRANT UPDATE (status,attempt_count,available_at,lease_owner,lease_expires_at,last_error_code,updated_at,finished_at,result,payload)
    ON solvex_enterprise.mmti_track_jobs TO solvex_enterprise_runtime;
  END IF;
  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='solvex_enterprise_worker') THEN
