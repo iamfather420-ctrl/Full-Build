@@ -4,6 +4,7 @@ import { extractEnterpriseProblemDocument } from "./document-extraction.js";
 import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-result.js";
 import { persistEnterpriseSoftwareArtifactCandidate } from "./software-artifact-persistence.js";
 import { buildSoftwareArtifactCandidate } from "./software-artifact-builder.js";
+import { buildTypedSoftwareArtifact, type TypedSoftwareBuildRequest } from "./software-production-adapters.js";
 import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
@@ -70,6 +71,43 @@ function supportingDocumentReceipt(documents: Awaited<ReturnType<typeof loadEnte
   }));
 }
 
+
+
+/** Route generated software projects to the matching isolated builder family.
+ * Kinetic output is untrusted input; tenant/job/source bindings come only from
+ * the already-verified worker dispatch, never from the project payload.
+ */
+export async function buildKineticSoftwareProjectCandidate(input: {
+  project: unknown;
+  tenantId: string;
+  jobId: string;
+  sourceSha256: string;
+}) {
+  const project = input.project;
+  if (project && typeof project === "object" && !Array.isArray(project)) {
+    const value = project as Record<string, unknown>;
+    if (value.kind !== "web_app" && value.kind !== "api_service") {
+      const request = {
+        kind: value.kind,
+        target: value.target,
+        format: value.format,
+        displayName: value.displayName,
+        version: value.version,
+        files: value.files,
+        tenantId: input.tenantId,
+        jobId: input.jobId,
+        sourceSha256: input.sourceSha256,
+      } as TypedSoftwareBuildRequest;
+      return buildTypedSoftwareArtifact({ request });
+    }
+  }
+  return buildSoftwareArtifactCandidate({
+    project,
+    tenantId: input.tenantId,
+    jobId: input.jobId,
+    sourceSha256: input.sourceSha256,
+  });
+}
 
 function canonicalWorkerEvidence(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalWorkerEvidence);
@@ -493,7 +531,7 @@ export async function dispatchEnterpriseSolutionJob(
       job: blockedJob,
     };
   }
-  let softwareBuild = await buildSoftwareArtifactCandidate({
+  let softwareBuild = await buildKineticSoftwareProjectCandidate({
     project: kinetic.softwareProject,
     tenantId: dispatch.claims.tenant_id,
     jobId: dispatch.claims.job_id,
@@ -603,6 +641,7 @@ export async function dispatchEnterpriseSolutionJob(
     jit_artifact_source_base64: Buffer.from(kinetic.jitArtifactSource, "utf8").toString("base64"),
     software_artifact_build_status: softwareBuild.status,
     ...(softwareBuild.status === "BUILD_BLOCKED" ? { software_artifact_build_reason: softwareBuild.reason } : {}),
+    ...(softwareBuild.status === "BUILDER_NOT_CONFIGURED" ? { software_artifact_build_reason: "BUILDER_NOT_CONFIGURED", software_artifact_required_image_env: softwareBuild.requiredImageEnv } : {}),
     ...(softwareBuild.status === "BUILT" ? {
       software_artifact_manifest: softwareBuild.manifest,
       software_artifact_bytes_base64: softwareBuild.bytes.toString("base64"),
