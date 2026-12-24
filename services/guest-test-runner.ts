@@ -226,6 +226,14 @@ const server = createServer(async (req, res) => {
       child.on("error", () => { clearTimeout(timer); resolve(false); });
       child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
     });
+    const dockerEngineIdentityMatches = dockerInfo && await new Promise<boolean>(resolve => {
+      const child = spawn("docker", ["info", "--format", "{{.ID}}"], { stdio: ["ignore", "pipe", "ignore"], env: dockerEnv });
+      let output = "";
+      const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(false); }, 4000);
+      child.stdout.on("data", chunk => { output += chunk.toString("utf8"); });
+      child.on("error", () => { clearTimeout(timer); resolve(false); });
+      child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim() === process.env.SOLVEX_GUEST_DOCKER_ENGINE_ID); });
+    });
     const imageReady = dockerInfo && await new Promise<boolean>(resolve => {
       const child = spawn("docker", ["image", "inspect", "--format", "{{.Id}}", process.env.SOLVEX_GUEST_SANDBOX_IMAGE!], { stdio: ["ignore", "pipe", "ignore"], env: dockerEnv });
       let output = "";
@@ -235,7 +243,7 @@ const server = createServer(async (req, res) => {
       child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
     });
     let sandboxExecutionVerified = false;
-    if (dockerInfo && imageReady) {
+    if (dockerInfo && dockerEngineIdentityMatches && imageReady) {
       try {
         const probePacket = JSON.stringify({
           artifactSource: 'export default async function(input) { return { echo: input.message, isolated: true }; }',
@@ -256,14 +264,6 @@ const server = createServer(async (req, res) => {
         sandboxExecutionVerified = false;
       }
     }
-    const dockerEngineIdentityMatches = dockerInfo && await new Promise<boolean>(resolve => {
-      const child = spawn("docker", ["info", "--format", "{{.ID}}"], { stdio: ["ignore", "pipe", "ignore"], env: dockerEnv });
-      let output = "";
-      const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(false); }, 4000);
-      child.stdout.on("data", chunk => { output += chunk.toString("utf8"); });
-      child.on("error", () => { clearTimeout(timer); resolve(false); });
-      child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim() === process.env.SOLVEX_GUEST_DOCKER_ENGINE_ID); });
-    });
     const ready = dockerInfo && dockerEngineIdentityMatches && imageReady && sandboxExecutionVerified;
     const missing = !dockerInfo ? ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"]
       : !dockerEngineIdentityMatches ? ["DEDICATED_DOCKER_ENGINE_ID_MISMATCH"]
