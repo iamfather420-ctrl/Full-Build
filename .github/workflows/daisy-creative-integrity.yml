@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - "src/creative/**"
-      - "daisy-ai-os/src/native-os/system-tools/**"
+      - "daisy-ai-os/**"
       - "package.json"
       - ".github/workflows/daisy-creative-integrity.yml"
   push:
@@ -26,3 +26,4 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run test:creative-integrity
+      - run: bun run --cwd daisy-ai-os verify
