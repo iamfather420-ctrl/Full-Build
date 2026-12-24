@@ -13,9 +13,11 @@ import { attestGeneratedReply, buildConversationMessages } from '../brain/DaisyC
 import { projectKineticResultForCustomer } from './daisyKineticCustomerReceipt';
 import { DAISY_LOC_GRAMMAR_EVIDENCE } from '../inference/daisyLocGrammarEvidence';
 import { DAISY_CUSTOMER_CHAT_INSTRUCTION } from '../brain/DaisyCustomerChatInstruction';
+import { UnifiedDaisyAIOS } from '../../daisy-ai-os/src/native-os/UnifiedDaisyAIOS.ts';
 
 const router = Router();
 const inference = new InferenceRouter(getLocalInferenceRuntime());
+const daisyOs = new UnifiedDaisyAIOS({ root: process.cwd() });
 const MAX_REQUESTS_PER_MINUTE = 6;
 const MAX_TENANTS = 2_000;
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
@@ -282,6 +284,79 @@ router.post('/discovery/review', async (req, res) => {
     });
   } catch {
     return blocked(res, 503, 'DISCOVERY_REVIEW_FAILED', 'Discover-Engine review failed. No assertion was published.');
+  }
+});
+
+
+const DaisyOsAskSchema = z.object({
+  prompt: z.string().trim().min(1).max(4000),
+}).strict();
+
+router.get('/os/status', async (req, res) => {
+  const tenant = tenantId(req);
+  if (!tenant) return blocked(res, 401, 'AUTHENTICATED_TENANT_REQUIRED', 'An authenticated SolveX tenant session is required.');
+  try {
+    const snapshot = await daisyOs.status();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({
+      success: true,
+      status: 'OK',
+      data: {
+        osName: snapshot.os_name,
+        packageMode: snapshot.package_mode,
+        activation: snapshot.activation_gate.status,
+        mmti: {
+          mode: snapshot.mmti.mode,
+          status: snapshot.mmti.status,
+          dockerAuthority: snapshot.mmti.docker_authority,
+          tracks: snapshot.mmti.tracks.map((track) => ({
+            track: track.track, queued: track.queued, running: track.running,
+          })),
+        },
+        memory: {
+          configured: snapshot.learning_bubble_store.configured,
+          status: snapshot.learning_bubble_store.status,
+          durability: snapshot.learning_bubble_store.durability,
+        },
+        inference: { ready: snapshot.inference.ready === true },
+      },
+    });
+  } catch {
+    return blocked(res, 503, 'DAISY_OS_STATUS_UNAVAILABLE', 'Daisy OS status could not be verified.');
+  }
+});
+
+router.post('/os/ask', async (req, res) => {
+  const tenant = tenantId(req);
+  if (!tenant) return blocked(res, 401, 'AUTHENTICATED_TENANT_REQUIRED', 'An authenticated SolveX tenant session is required.');
+  if (!allowRequest(tenant)) return blocked(res, 429, 'TENANT_RATE_LIMITED', 'The Daisy OS request limit has been reached.');
+  const parsed = DaisyOsAskSchema.safeParse(req.body);
+  if (!parsed.success) return blocked(res, 400, 'INVALID_DAISY_OS_REQUEST', 'The Daisy OS request is invalid or too large.');
+  try {
+    const result = await daisyOs.askForTenant(parsed.data.prompt, tenant);
+    if (result.status !== 'OK' || typeof result.text !== 'string' || !result.text.trim()) {
+      return blocked(res, 503, 'DAISY_OS_INFERENCE_UNAVAILABLE', 'Daisy OS did not produce a local response.');
+    }
+    const recall = result.memory_recall;
+    const capture = result.learning_bubble_capture;
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({
+      success: true,
+      status: 'OK',
+      text: result.text,
+      evidence_label: 'UNVERIFIED',
+      tool_execution: 'NOT_PERFORMED',
+      memory_recall: {
+        status: recall?.status ?? 'UNKNOWN',
+        count: Number.isInteger(recall?.count) ? recall.count : 0,
+      },
+      learning_bubble_capture: {
+        status: capture?.status ?? 'UNKNOWN',
+        trainingEligibility: 'INELIGIBLE',
+      },
+    });
+  } catch {
+    return blocked(res, 503, 'DAISY_OS_REQUEST_FAILED', 'Daisy OS could not complete the tenant-scoped request.');
   }
 });
 
