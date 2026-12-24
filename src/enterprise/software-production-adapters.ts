@@ -39,7 +39,7 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
   {
     family: "android",
     imageEnv: "SOLVEX_ANDROID_BUILDER_IMAGE",
-    kinds: ["mobile_app"],
+    kinds: [],
     targets: ["android"],
     formats: ["apk", "aab"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
@@ -47,7 +47,7 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
   {
     family: "desktop",
     imageEnv: "SOLVEX_DESKTOP_BUILDER_IMAGE",
-    kinds: ["desktop_app", "cli_tool", "programming_tool"],
+    kinds: [],
     targets: ["windows", "macos", "linux", "wasm"],
     formats: ["exe", "msi", "dmg", "deb", "rpm", "tar_gzip", "wasm", "zip"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
@@ -55,7 +55,7 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
   {
     family: "libraries",
     imageEnv: "SOLVEX_LIBRARY_BUILDER_IMAGE",
-    kinds: ["library", "compiler"],
+    kinds: [],
     targets: ["windows", "macos", "linux", "wasm"],
     formats: ["wheel", "npm_tarball", "jar", "wasm", "exe", "deb", "rpm", "tar_gzip"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
@@ -63,15 +63,15 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
   {
     family: "services",
     imageEnv: "SOLVEX_SERVICE_BUILDER_IMAGE",
-    kinds: ["middleware", "cloud_service", "container_image", "automation", "data_pipeline"],
-    targets: ["server", "container"],
-    formats: ["jar", "zip", "tar_gzip", "container_image_digest"],
+    kinds: ["cloud_service"],
+    targets: ["server"],
+    formats: ["zip"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
   },
   {
     family: "systems",
     imageEnv: "SOLVEX_SYSTEMS_BUILDER_IMAGE",
-    kinds: ["firmware", "operating_system", "system_component", "device_driver"],
+    kinds: [],
     targets: ["embedded", "linux", "windows", "macos"],
     formats: ["tar_gzip", "iso", "img", "exe", "msi", "deb", "rpm"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
@@ -174,7 +174,7 @@ export async function buildTypedSoftwareArtifact(input: {
   }
   const payload = JSON.stringify({
     schemaVersion: 1, family: adapter.family, kind: request.kind, target: request.target,
-    format: request.format, files,
+    format: request.format, toolchainImageDigest: image, files,
     policy: {
       networkAccess: false, dependencyInstallAllowed: false,
       customerArtifactExecutionAllowed: false, outputMaxBytes: MAX_ARTIFACT_BYTES,
