@@ -30,7 +30,7 @@ services:
     cpus: 2.0
     pids_limit: 256
     healthcheck:
-      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/api/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/api/os/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -57,12 +57,18 @@ services:
       SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES: ${SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES:?set immutable sandbox image allowlist}
       SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY: ${SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY:?set runner receipt signing key}
       SOLVEX_GUEST_RUNNER_RECEIPT_KEY_ID: ${SOLVEX_GUEST_RUNNER_RECEIPT_KEY_ID:?set receipt key ID}
+      SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT: ${SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT:?set private artifact endpoint}
+      SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET: ${SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET:?set private artifact bucket}
+      SOLVEX_GUEST_RUNNER_ARTIFACT_S3_REGION: ${SOLVEX_GUEST_RUNNER_ARTIFACT_S3_REGION:?set private artifact region}
+      SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID: ${SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID:?set read-only artifact key}
+      SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY: ${SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY:?set read-only artifact secret}
+      SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE: ${SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE:?set artifact storage profile}
     volumes:
       - ${DOCKER_CERTS_DIR:?set read-only Docker mTLS certificate directory}:/run/docker-mtls:ro
     expose:
       - "10002"
     networks:
-      - daisy-private
+      - guest-runner-egress
     read_only: true
     tmpfs:
       - /tmp:size=128m,noexec,nosuid,nodev
@@ -82,3 +88,5 @@ networks:
   daisy-private:
     name: daisy-mmti-private
     internal: true
+  guest-runner-egress:
+    name: daisy-mmti-guest-runner-egress
