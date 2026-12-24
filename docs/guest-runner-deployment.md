@@ -1,6 +1,6 @@
 # SOLVEX guest runner deployment contract
 
-The guest runner is a private execution service. It is never exposed to browsers. Only the Kinetic control plane may call `POST /execute`, using a signed, one-time Ed25519 dispatch.
+The guest runner is a private execution service. It is never exposed to browsers. Only the Kinetic control plane may call `POST /execute`, using a signed, one-time Ed25519 dispatch. On Render, provision it as a **Private Service** (not a public Web Service); do not attach a public hostname or allow public ingress. Kinetic and the runner must communicate over the workspace's private network.
 
 ## Required infrastructure
 
@@ -35,6 +35,9 @@ Apply migrations in numeric order on the approved database branch. Validate each
 - `DOCKER_HOST=tcp://<dedicated-engine-host>:2376`
 - `DOCKER_TLS_VERIFY=1`
 - `DOCKER_CERT_PATH`: mounted directory containing `ca.pem`, `cert.pem`, and `key.pem`.
+- `SOLVEX_GUEST_DOCKER_ENGINE_ID`: exact Docker Engine ID provisioned for this dedicated host. The runner checks this identity during readiness and immediately before every execution.
+- The certificate directory must be mounted read-only. It must contain non-empty regular files `ca.pem`, `cert.pem`, and `key.pem`; symlinks are rejected. The client private key must not be group/world-readable and must be readable by the runner process.
+- `DOCKER_HOST` must be a remote `tcp://host:2376` endpoint. Unix sockets, loopback endpoints, missing certificates, disabled TLS verification, and missing engine identity fail closed.
 
 The service refuses execution without remote Docker mutual TLS. Its `/healthz` endpoint checks that the Docker engine responds and the exact pinned sandbox image is already present. The runner uses `--pull=never`; it does not fetch or execute mutable image tags at request time.
 
@@ -103,3 +106,15 @@ The catalog endpoint returns only active storefront products with approved, non-
 - Approved catalog bindings exist for actual approved artifacts. A product listing alone is not an executable artifact.
 
 Do not set `SOLVEX_GUEST_EXECUTION_ENABLED=true` until every condition above is observed and recorded. A CI sandbox contract test is not a production execution test. A Stage 4 pass is not independent verification, approval for delivery, marketplace publication, purchase, payment, or release.
+
+## Runner hardening — 2026-12-24
+
+The guest-runner now validates the Docker boundary before execution:
+- requires remote TCP Docker with `DOCKER_TLS_VERIFY=1`;
+- rejects local sockets and loopback endpoints;
+- checks the mounted CA/client certificate/private-key files are present, regular, non-empty, and not symlinks;
+- rejects a client private key readable by group or other users;
+- requires a configured dedicated Docker Engine ID and compares it with the connected daemon during health checks and immediately before artifact retrieval/execution;
+- reports blocked readiness when any of these conditions is not satisfied.
+
+Run `bun run test:guest-runner-config` to exercise the fail-closed configuration contract. This unit test does not establish that a production Docker host exists or prove live mTLS connectivity.

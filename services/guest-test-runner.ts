@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { spawn } from "node:child_process";
+import { validateGuestDockerMtls } from "./guest-runner-docker-config.js";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../src/enterprise/artifact-store.js";
 import { redactGuestReceiptForStorage, verifyGuestInputFingerprintKey } from "../src/enterprise/guest-input-evidence.js";
@@ -151,9 +152,24 @@ function validateTestInput(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 async function execute(claims: Claims, testInput: Record<string, unknown>, fingerprintKey: string) {
-  if (!process.env.DOCKER_HOST?.startsWith("tcp://") || process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH) {
-    throw new Error("A dedicated remote Docker engine with mutual TLS is required.");
-  }
+  const dockerMtls = validateGuestDockerMtls();
+  if (!dockerMtls.ok) throw new Error("Dedicated remote Docker mTLS is not ready: " + dockerMtls.reason);
+  const engineIdentity = await new Promise<string>((resolve, reject) => {
+    const child = spawn("docker", ["info", "--format", "{{.ID}}"], {
+      stdio: ["ignore", "pipe", "ignore"],
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", DOCKER_HOST: dockerMtls.host, DOCKER_TLS_VERIFY: "1", DOCKER_CERT_PATH: dockerMtls.certPath },
+    });
+    let output = "";
+    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("Dedicated Docker engine identity probe timed out.")); }, 4000);
+    child.stdout.on("data", chunk => { output += chunk.toString("utf8"); });
+    child.on("error", error => { clearTimeout(timer); reject(error); });
+    child.on("close", code => {
+      clearTimeout(timer);
+      if (code === 0 && output.trim()) resolve(output.trim());
+      else reject(new Error("Dedicated Docker engine identity probe failed."));
+    });
+  });
+  if (engineIdentity !== dockerMtls.engineId) throw new Error("Connected Docker engine does not match the pinned dedicated engine identity.");
   if (claims.sandbox_policy_sha256 !== runnerPolicySha256) throw new Error("Guest sandbox policy digest mismatch.");
   const sourcePrefix = "tenant-" + createHash("sha256").update(claims.source_tenant_id).digest("hex").slice(0, 32) + "/jobs/";
   if (!claims.artifact_object_key.startsWith(sourcePrefix) || claims.artifact_object_key.length > 1024 || claims.artifact_object_key.includes("..") || claims.artifact_object_key.includes("\\") || !/\/jobs\/[0-9a-f-]{36}\/artifacts\//i.test(claims.artifact_object_key)) throw new Error("Artifact object key is outside the signed source tenant namespace.");
@@ -189,7 +205,7 @@ const server = createServer(async (req, res) => {
       ...(!process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256 ? ["SOLVEX_GUEST_SANDBOX_POLICY_SHA256"] : []),
       ...(!process.env.SOLVEX_GUEST_RUNNER_DATABASE_URL ? ["SOLVEX_GUEST_RUNNER_DATABASE_URL"] : []),
       ...(!process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_REGION || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY || !process.env.SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE ? ["READ_ONLY_ARTIFACT_STORAGE_CREDENTIALS"] : []),
-      ...(!process.env.DOCKER_HOST || process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH ? ["DOCKER_HOST_TLS_REQUIRED"] : []),
+      ...(!validateGuestDockerMtls().ok ? ["DOCKER_MTLS_OR_DEDICATED_ENGINE_ID_INVALID"] : []),
     ];
     if (missing.length) return json(res, 503, {
       service: "solvex-guest-test-runner", status: "blocked",
@@ -210,6 +226,14 @@ const server = createServer(async (req, res) => {
       child.on("error", () => { clearTimeout(timer); resolve(false); });
       child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
     });
+    const dockerEngineIdentityMatches = dockerInfo && await new Promise<boolean>(resolve => {
+      const child = spawn("docker", ["info", "--format", "{{.ID}}"], { stdio: ["ignore", "pipe", "ignore"], env: dockerEnv });
+      let output = "";
+      const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(false); }, 4000);
+      child.stdout.on("data", chunk => { output += chunk.toString("utf8"); });
+      child.on("error", () => { clearTimeout(timer); resolve(false); });
+      child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim() === process.env.SOLVEX_GUEST_DOCKER_ENGINE_ID); });
+    });
     const imageReady = dockerInfo && await new Promise<boolean>(resolve => {
       const child = spawn("docker", ["image", "inspect", "--format", "{{.Id}}", process.env.SOLVEX_GUEST_SANDBOX_IMAGE!], { stdio: ["ignore", "pipe", "ignore"], env: dockerEnv });
       let output = "";
@@ -219,7 +243,7 @@ const server = createServer(async (req, res) => {
       child.on("close", code => { clearTimeout(timer); resolve(code === 0 && output.trim().length > 0); });
     });
     let sandboxExecutionVerified = false;
-    if (dockerInfo && imageReady) {
+    if (dockerInfo && dockerEngineIdentityMatches && imageReady) {
       try {
         const probePacket = JSON.stringify({
           artifactSource: 'export default async function(input) { return { echo: input.message, isolated: true }; }',
@@ -240,8 +264,9 @@ const server = createServer(async (req, res) => {
         sandboxExecutionVerified = false;
       }
     }
-    const ready = dockerInfo && imageReady && sandboxExecutionVerified;
+    const ready = dockerInfo && dockerEngineIdentityMatches && imageReady && sandboxExecutionVerified;
     const missing = !dockerInfo ? ["REMOTE_DOCKER_ENGINE_UNAVAILABLE"]
+      : !dockerEngineIdentityMatches ? ["DEDICATED_DOCKER_ENGINE_ID_MISMATCH"]
       : !imageReady ? ["PINNED_GUEST_SANDBOX_IMAGE_NOT_PRELOADED"]
       : !sandboxExecutionVerified ? ["GUEST_SANDBOX_EXECUTION_SELF_TEST_FAILED"] : [];
     return json(res, ready ? 200 : 503, {
