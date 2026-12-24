@@ -62,13 +62,20 @@ export class DaisyPersistentMemory {
       const registry = new LearningBubbleRegistry(new FileLearningBubbleStore(path.join(this.root, tenantPartition)));
       const queryTerms = terms(query);
       let indexedIds: Set<string> | null = null;
+      let indexRecords: DaisyMemoryIndex["records"] | null = null;
       try {
         const index = JSON.parse(readFileSync(path.join(this.root, ".daisy-system-memory-index.json"), "utf8")) as DaisyMemoryIndex;
         if (index.schema === "DAISY_MEMORY_INDEX_V1" && index.tenantPartition === tenantPartition && Array.isArray(index.records)) {
+          indexRecords = index.records;
           indexedIds = new Set(index.records.filter(record => Number.isInteger(record.version) && /^[a-f0-9]{64}$/i.test(record.contentSha256) && Array.isArray(record.terms) && record.terms.some(term => queryTerms.includes(term))).map(record => record.bubbleId));
         }
       } catch { /* A missing or invalid index falls back to the persistent bubble store. */ }
-      const candidates = indexedIds ? [...indexedIds].map(id => registry.get(id)).filter((bubble): bubble is LearningBubble => Boolean(bubble)) : registry.list();
+      const allBubbles = registry.list();
+      const indexComplete = Boolean(indexedIds && indexRecords && indexRecords.length === allBubbles.length && allBubbles.every(bubble => {
+        const record = indexRecords!.find(item => item.bubbleId === bubble.bubble_id);
+        return Boolean(record && record.version === bubble.version && record.contentSha256 === sha256(bubble.content));
+      }));
+      const candidates = indexComplete && indexedIds ? allBubbles.filter(bubble => indexedIds!.has(bubble.bubble_id)) : allBubbles;
       const ranked = candidates.map((bubble) => {
         const content = bubble.content.slice(0, 32_000);
         const searchable = [

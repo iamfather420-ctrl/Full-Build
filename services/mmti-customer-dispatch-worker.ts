@@ -15,7 +15,7 @@ export async function processCustomerExecutionJob(queue:NeonMmtiTrackQueue,job:M
   const payload=payloadOf(job);
   const base=new URL(url);
   if(base.protocol!=="http:"&&base.protocol!=="https:") throw new Error("MMTI_GUEST_RUNNER_URL_INVALID");
-  const response=await fetch(new URL("/execute",base),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(50000)});
+  const response=await fetch(new URL("/execute",base),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(45000)});
   const raw=await response.text();
   if(Buffer.byteLength(raw,"utf8")>64*1024) throw new Error("MMTI_GUEST_RUNNER_RESPONSE_TOO_LARGE");
   let receipt:Record<string,unknown>;
