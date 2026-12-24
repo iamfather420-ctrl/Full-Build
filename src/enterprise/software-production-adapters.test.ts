@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { validateSandboxArgv } from "../security/IsolatedExecutionSandbox.js";
 import {
   SOFTWARE_PRODUCTION_ADAPTERS,
   buildTypedSoftwareArtifact,
@@ -142,4 +143,11 @@ test("typed adapters reject a worker that reports a different pinned toolchain i
         oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output) }) });
     assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_CONTRACT_REJECTED" });
   } finally { restore(); }
+});
+
+
+test("typed adapter can use the pinned image ENTRYPOINT without an argv override", () => {
+  assert.doesNotThrow(() => validateSandboxArgv([]));
+  assert.doesNotThrow(() => validateSandboxArgv(["--version"]));
+  assert.throws(() => validateSandboxArgv([3 as unknown as string]), /Sandbox argv is invalid/);
 });
