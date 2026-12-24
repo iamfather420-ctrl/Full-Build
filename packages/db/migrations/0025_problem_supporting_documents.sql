@@ -25,6 +25,25 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.problem_supporting_documents (
   CONSTRAINT problem_supporting_documents_job_fk FOREIGN KEY (tenant_id, solution_job_id)
     REFERENCES solvex_enterprise.solution_jobs(tenant_id, id)
 );
+
+-- Keep this migration rerunnable on the isolated CI endpoint as well as fresh databases.
+ALTER TABLE solvex_enterprise.problem_supporting_documents
+  ADD COLUMN IF NOT EXISTS solution_job_id UUID;
+DO $job_fk$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'solvex_enterprise.problem_supporting_documents'::regclass
+       AND conname = 'problem_supporting_documents_job_fk'
+  ) THEN
+    ALTER TABLE solvex_enterprise.problem_supporting_documents
+      ADD CONSTRAINT problem_supporting_documents_job_fk
+      FOREIGN KEY (tenant_id, solution_job_id)
+      REFERENCES solvex_enterprise.solution_jobs(tenant_id, id);
+  END IF;
+END
+$job_fk$;
+
 CREATE INDEX IF NOT EXISTS problem_supporting_documents_problem_idx
   ON solvex_enterprise.problem_supporting_documents (tenant_id, problem_id, created_at);
 CREATE INDEX IF NOT EXISTS problem_supporting_documents_job_idx
