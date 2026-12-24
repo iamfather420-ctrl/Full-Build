@@ -31,7 +31,7 @@ function memoryHarness() {
           const query = await pending as Query;
           if (query.text.includes("INSERT INTO solvex_enterprise.problem_submissions")) {
             const [id, tenantId, , title, description, industry, constraints, status] = query.values;
-            const row = { id, tenant_id: tenantId, title, description, industry, constraints: JSON.parse(String(constraints)), status, created_at: new Date("2026-01-01T00:00:00.000Z") };
+            const row = { id, tenant_id: tenantId, title, description, industry, constraints: JSON.parse(String(constraints)), status: "RECEIVED", created_at: new Date("2026-01-01T00:00:00.000Z") };
             problems.set(String(id), row);
             results.push([row]);
           } else if (query.text.includes("INSERT INTO solvex_enterprise.problem_supporting_documents")) {
