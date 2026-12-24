@@ -48,8 +48,8 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
     family: "desktop",
     imageEnv: "SOLVEX_DESKTOP_BUILDER_IMAGE",
     kinds: ["desktop_app", "cli_tool", "programming_tool"],
-    targets: ["windows", "macos", "linux"],
-    formats: ["exe", "msi", "dmg", "deb", "rpm", "tar_gzip"],
+    targets: ["windows", "macos", "linux", "wasm"],
+    formats: ["exe", "msi", "dmg", "deb", "rpm", "tar_gzip", "wasm", "zip"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
   },
   {
