@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import type { EnterpriseArtifactStore } from "./artifact-store.js";
+import {
+  createEnterpriseProblemWithSupportingDocuments,
+  listEnterpriseProblemSupportingDocumentReceipts,
+  loadEnterpriseProblemSupportingDocumentsForWorker,
+  type ProblemDocumentPersistenceAdapters,
+} from "./problem-document-persistence.js";
+import type { ValidatedProblemDocument } from "./problem-documents.js";
+
+type Query = { text: string; values: unknown[] };
+type Row = Record<string, unknown>;
+function memoryHarness() {
+  const objects = new Map<string, Buffer>();
+  const problems = new Map<string, Row>();
+  const documents: Row[] = [];
+  const sql = Object.assign(
+    (strings: TemplateStringsArray, ...values: unknown[]) =>
+      Promise.resolve({ text: strings.join("$?"), values } satisfies Query),
+    {
+      async transaction(queries: PromiseLike<unknown>[]) {
+        const results: unknown[] = [];
+        for (const pending of queries) {
+          const query = await pending as Query;
+          if (query.text.includes("INSERT INTO solvex_enterprise.problem_submissions")) {
+            const [id, tenantId, , title, description, industry, constraints, status] = query.values;
+            const row = { id, tenant_id: tenantId, title, description, industry, constraints: JSON.parse(String(constraints)), status, created_at: new Date("2026-01-01T00:00:00.000Z") };
+            problems.set(String(id), row);
+            results.push([row]);
+          } else if (query.text.includes("INSERT INTO solvex_enterprise.problem_supporting_documents")) {
+            const [id, tenantId, problemId, filename, mimeType, sizeBytes, originalSha, originalKey, extractionStatus, extractedKey, extractedSha] = query.values;
+            documents.push({
+              id, tenant_id: tenantId, problem_id: problemId, original_filename: filename,
+              detected_mime_type: mimeType, file_size_bytes: sizeBytes, original_sha256: originalSha,
+              original_storage_key: originalKey, extraction_status: extractionStatus,
+              extracted_storage_key: extractedKey, extracted_sha256: extractedSha,
+            });
+            results.push([]);
+          } else if (query.text.includes("FROM solvex_enterprise.problem_supporting_documents")) {
+            const tenantId = String(query.values[0]), problemId = String(query.values[1]);
+            results.push(documents.filter(row => row.tenant_id === tenantId && row.problem_id === problemId));
+          } else if (query.text.includes("LEFT JOIN solvex_enterprise.problem_supporting_documents")) {
+            const tenantId = String(query.values[0]), problemId = String(query.values[1]);
+            if (!problems.has(problemId) || problems.get(problemId)?.tenant_id !== tenantId) results.push([]);
+            else results.push(documents.filter(row => row.tenant_id === tenantId && row.problem_id === problemId).map(row => ({
+              ...row, visible_problem_id: problemId,
+            })));
+          } else {
+            results.push([]);
+          }
+        }
+        return results;
+      },
+    },
+  );
+  const store: EnterpriseArtifactStore = {
+    async put() { throw new Error("not used"); },
+    async get() { throw new Error("not used"); },
+    async putProblemObject(input) {
+      const tenantPrefix = createHash("sha256").update(input.tenantId).digest("hex").slice(0, 32);
+      const objectKey = `tenant-${tenantPrefix}/problems/${input.problemId}/supporting-documents/${input.attachmentId}/${input.kind}`;
+      const bytes = Buffer.from(input.content);
+      objects.set(objectKey, bytes);
+      return { objectKey, sha256: createHash("sha256").update(bytes).digest("hex"), sizeBytes: bytes.length };
+    },
+    async getProblemObject(input) {
+      const tenantPrefix = createHash("sha256").update(input.tenantId).digest("hex").slice(0, 32);
+      const expectedKey = `tenant-${tenantPrefix}/problems/${input.problemId}/supporting-documents/${input.attachmentId}/${input.kind}`;
+      assert.equal(input.objectKey, expectedKey, "object key must be bound to tenant/problem/document");
+      const bytes = objects.get(expectedKey);
+      if (!bytes) throw new Error("object missing");
+      assert.equal(createHash("sha256").update(bytes).digest("hex"), input.expectedSha256, "object digest must match database receipt");
+      return Buffer.from(bytes);
+    },
+    async deleteProblemObject(input) { objects.delete(input.objectKey); },
+  };
+  const adapters: ProblemDocumentPersistenceAdapters = {
+    async database() { return sql as never; },
+    store: () => store,
+  };
+  return { adapters, objects, problems, documents };
+}
+
+function document(): ValidatedProblemDocument {
+  const bytes = Buffer.from("supplier mismatch evidence", "utf8");
+  const extractedText = "supplier mismatch";
+  return {
+    filename: "evidence.txt", mimeType: "text/plain", sizeBytes: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    extractedText, extractedSha256: createHash("sha256").update(extractedText).digest("hex"),
+    extractionStatus: "EXTRACTED", bytes,
+  };
+}
+
+test("supporting-document lifecycle persists private objects and tenant-bound metadata, then worker reads verified content", async () => {
+  const h = memoryHarness();
+  const principal = { tenantId: "tenant-a", userId: "user-a" };
+  const saved = await createEnterpriseProblemWithSupportingDocuments(principal, {
+    title: "Supplier mismatch", description: "A test intake", industry: "Operations",
+    constraints: ["no external dependency"],
+  }, [document()], h.adapters);
+
+  assert.equal(saved.problem.status, "RECEIVED");
+  assert.equal(saved.receipt.length, 1);
+  assert.equal(saved.receipt[0].problem_id, saved.problem.id);
+  assert.equal(saved.receipt[0].inclusion, "NOT_STARTED");
+  assert.equal(saved.receipt[0].independent_verification, "NOT_PERFORMED");
+  assert.equal(saved.receipt[0].job_id, null);
+  assert.equal(h.objects.size, 2, "original and extracted text are private stored objects");
+  assert.equal(h.documents.length, 1);
+  assert.equal(h.documents[0].tenant_id, principal.tenantId);
+  assert.equal(h.documents[0].problem_id, saved.problem.id);
+
+  const workerReadback = await loadEnterpriseProblemSupportingDocumentsForWorker({
+    tenantId: principal.tenantId, problemId: saved.problem.id,
+  }, "worker", h.adapters);
+  assert.equal(workerReadback.length, 1);
+  assert.equal(workerReadback[0].extractedText, "supplier mismatch");
+  assert.equal(workerReadback[0].sha256, saved.receipt[0].original_sha256);
+
+  const receipts = await listEnterpriseProblemSupportingDocumentReceipts({
+    tenantId: principal.tenantId, problemId: saved.problem.id,
+  }, h.adapters);
+  assert.equal(receipts?.length, 1);
+  assert.equal(receipts?.[0].id, saved.receipt[0].id);
+  assert.equal(await listEnterpriseProblemSupportingDocumentReceipts({
+    tenantId: "tenant-b", problemId: saved.problem.id,
+  }, h.adapters), null);
+  assert.deepEqual(await loadEnterpriseProblemSupportingDocumentsForWorker({
+    tenantId: "tenant-b", problemId: saved.problem.id,
+  }, "worker", h.adapters), []);
+});
+
+test("worker readback rejects tampered stored originals instead of returning them", async () => {
+  const h = memoryHarness();
+  const saved = await createEnterpriseProblemWithSupportingDocuments({
+    tenantId: "tenant-a", userId: "user-a",
+  }, { title: "Integrity", description: "Tamper test", industry: "Operations", constraints: [] }, [document()], h.adapters);
+  const key = String(h.documents[0].original_storage_key);
+  h.objects.set(key, Buffer.from("tampered"));
+  await assert.rejects(loadEnterpriseProblemSupportingDocumentsForWorker({
+    tenantId: "tenant-a", problemId: saved.problem.id,
+  }, "worker", h.adapters), /digest/);
+});
