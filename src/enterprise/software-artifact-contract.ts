@@ -34,6 +34,7 @@ export interface SoftwareArtifactManifest {
   sourceSha256: string;
   projectSourceSha256?: string;
   buildRecipeSha256: string;
+  toolchainImageDigest?: string;
   artifactSha256: string;
   sizeBytes: number;
   contentType: "application/zip" | "application/octet-stream" | "application/json";
@@ -110,6 +111,13 @@ export function validateSoftwareArtifactManifest(
     projectSourceSha256 = requiredString("projectSourceSha256", SHA256);
   }
   const buildRecipeSha256 = requiredString("buildRecipeSha256", SHA256);
+  let toolchainImageDigest: string | undefined;
+  if (input.toolchainImageDigest !== undefined) {
+    if (typeof input.toolchainImageDigest !== "string" ||
+        !/^.+@sha256:[a-f0-9]{64}$/i.test(input.toolchainImageDigest)) {
+      errors.push("invalid_toolchainImageDigest");
+    } else toolchainImageDigest = input.toolchainImageDigest;
+  }
   const artifactSha256 = requiredString("artifactSha256", SHA256);
   const sizeBytes = input.sizeBytes;
   const maxBytes = options.maxBytes ?? 20 * 1024 * 1024;
@@ -141,7 +149,7 @@ export function validateSoftwareArtifactManifest(
       schemaVersion: 1, artifactId, tenantId, solutionJobId,
       kind: kind as SoftwareArtifactKind, target: target as SoftwareArtifactTarget,
       format: format as SoftwareArtifactFormat, displayName, version,
-      sourceSha256, ...(projectSourceSha256 ? { projectSourceSha256 } : {}), buildRecipeSha256, artifactSha256,
+      sourceSha256, ...(projectSourceSha256 ? { projectSourceSha256 } : {}), buildRecipeSha256, ...(toolchainImageDigest ? { toolchainImageDigest } : {}), artifactSha256,
       sizeBytes: sizeBytes as number,
       contentType: contentType as SoftwareArtifactManifest["contentType"],
       ...(entrypoint ? { entrypoint } : {}),
