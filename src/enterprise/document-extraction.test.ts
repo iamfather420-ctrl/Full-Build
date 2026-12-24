@@ -17,7 +17,7 @@ testCase("extracts UTF-8 TXT and valid JSON only", async () => {
 });
 
 testCase("extracts basic PDF text-showing operators", async () => {
-  const bytes = Buffer.from("%PDF-1.4\\n1 0 obj\\n<< /Length 44 >>\\nstream\\nBT (Invoice total 42) Tj ET\\nendstream\\nendobj\\n%%EOF");
+  const bytes = Buffer.from(["%PDF-1.4", "1 0 obj", "<< /Length 44 >>", "stream", "BT (Invoice total 42) Tj ET", "endstream", "endobj", "%%EOF"].join("\n"));
   const result = await extractEnterpriseProblemDocument({ filename: "invoice.pdf", mimeType: "application/pdf", bytes });
   assert.match(result.text, /Invoice total 42/);
 });
