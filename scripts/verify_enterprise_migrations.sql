@@ -37,6 +37,7 @@ END $$;
 \i packages/db/migrations/0019_anonymous_guest_workspace.sql
 \i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
 \i packages/db/migrations/0025_problem_supporting_documents.sql
+\i packages/db/migrations/0026_mmti_durable_track_queue.sql
 
 DO $verify$
 BEGIN
@@ -85,7 +86,7 @@ DECLARE
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs',
-    'guest_workspace_sessions','problem_supporting_documents'
+    'guest_workspace_sessions','problem_supporting_documents','mmti_track_jobs'
   ];
   role_name TEXT;
 BEGIN
@@ -133,6 +134,15 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_submissions','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','SELECT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_owner','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_expires_at','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','result','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','result','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','status','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','worker_id','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','worker_profile','UPDATE')
@@ -167,6 +177,7 @@ BEGIN
          (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
          OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
          OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt','dispatch_nonce_sha256'))
+         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
        )
   ) THEN
     RAISE EXCEPTION 'Worker role has UPDATE privileges outside the explicit worker column allowlist.';
@@ -286,6 +297,7 @@ BEGIN
           OR (table_name = 'guest_test_sessions' AND column_name IN ('status','runs_used','revoked_at'))
           OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt'))
           OR (table_name = 'guest_workspace_sessions' AND column_name IN ('submission_count','last_seen_at'))
+         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
           OR (table_name = 'problem_supporting_documents' AND column_name IN ('solution_job_id'))
        )
   ) THEN
@@ -323,7 +335,13 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_integrity_assessments','INSERT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','INSERT') THEN
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_workspace_sessions','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','status','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','result','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','UPDATE') THEN
     RAISE EXCEPTION 'Runtime role is missing required customer evidence persistence/read privileges.';
   END IF;
 END $$;
@@ -463,7 +481,7 @@ WHERE n.nspname = 'solvex_enterprise'
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','solution_job_jit_candidates',
     'guest_test_grants','solution_job_customer_test_receipts',
-    'guest_test_sessions','guest_test_runs'
+    'guest_test_sessions','guest_test_runs','mmti_track_jobs'
   )
   AND c.relrowsecurity
   AND c.relforcerowsecurity;
@@ -492,3 +510,32 @@ BEGIN
   END IF;
 END
 $supporting_documents$;
+
+DO $mmti_grants$
+BEGIN
+  IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','status','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','SELECT')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_owner','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_expires_at','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','UPDATE') THEN
+    RAISE EXCEPTION 'MMTI queue role grants are missing or exceed the column-level allowlist.';
+  END IF;
+END
+$mmti_grants$;
+
+DO $mmti_customer_worker_policy$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname='solvex_enterprise' AND tablename='mmti_track_jobs'
+       AND policyname='mmti_customer_dispatch_worker'
+       AND qual LIKE '%solvex_enterprise_worker%'
+       AND qual LIKE '%CUSTOMER_EXECUTION%'
+  ) THEN
+    RAISE EXCEPTION 'MMTI customer dispatcher worker must have customer-only cross-tenant RLS policy.';
+  END IF;
+END
+$mmti_customer_worker_policy$;

@@ -1,0 +1,78 @@
+# MMTI shared Docker Engine: customer and recursive-memory tracks
+
+## Decision
+
+Use one dedicated Docker Engine in the existing infrastructure, coordinated by Daisy AI OS through the MMTI (Modular Multi-Track Autonomous Thinking) admission layer. The engine is shared infrastructure, not shared authority or shared data.
+
+Two independent tracks run on it:
+
+- **Customer execution:** the existing Full-Build guest runner. Only Kinetic may dispatch signed, one-time, tenant-bound jobs. The runner connects to the dedicated daemon over mutual TLS and checks the pinned engine ID and sandbox image.
+- **Daisy recursive memory:** Daisy AI OS and its memory workers. Learning Bubble files are persisted under `DAISY_LEARNING_BUBBLE_DIR`, mounted from the named Docker volume `daisy-mmti-memory-data`.
+
+## Persistence model
+
+Docker containers are replaceable processes. The durable memory is the named volume, not the container writable layer and not the Docker image.
+
+- Volume: `daisy-mmti-memory-data`
+- Container mount: `/var/lib/daisy-memory`
+- Learning Bubble path: `/var/lib/daisy-memory/learning-bubbles`
+- Environment: `DAISY_LEARNING_BUBBLE_DIR=/var/lib/daisy-memory/learning-bubbles`
+
+The existing capture implementation writes versioned, content-hashed Learning Bubbles and refuses to persist when this path is not an absolute configured path. Daisy's reasoning cycle now retrieves matching prior bubbles from the same hashed Daisy tenant partition and supplies them to the local model as explicitly untrusted context; it does not retrieve customer partitions or elevate memory to proof. Captures remain `UNREVIEWED`, license status `UNKNOWN`, and training-ineligible until independent review and explicit rights checks. Do not convert captured experience into verified training data automatically.
+
+The named volume must be included in scheduled encrypted backups and tested restores. A Docker volume is persistent across ordinary container replacement, but it is not a backup and does not protect against loss of the underlying engine host or its storage.
+
+## MMTI lane separation
+
+| Control | Customer execution | Recursive memory |
+|---|---|---|
+| Queue | Guest-runner dispatch queue | Daisy memory queue |
+| Data scope | Tenant-bound customer artifacts | Daisy system memory only |
+| Identity | Signed Kinetic dispatch + customer tenant | Daisy system identity |
+| Storage | Existing tenant-scoped artifact store | Dedicated named volume |
+| Docker authority | Guest runner only, over mTLS | No Docker socket/API grant |
+| Network | Private runner-to-control-plane paths | Internal Daisy network only |
+| Resource budget | 70% CPU / 4 GiB memory ceiling | 25% CPU / 2 GiB memory ceiling |
+| Admission | Existing guest-runner grants and policy | Daisy capture and memory policy |
+
+The coordinator still provides an in-process admission primitive and status view. Separately, the Neon queue is now wired to two process-level consumers: customer jobs go through the existing signed guest-runner contract, and Daisy-system memory jobs go through the Daisy-only memory index worker. Round-robin admission and independent concurrency/queue ceilings in the coordinator remain local admission controls, not distributed scheduling guarantees. The coordinator and queue are not execution authorization.
+
+## Deployment
+
+Use `deploy/mmti/compose.yaml` with a Docker context pointing at the already-approved dedicated engine. The compose deployment does not create a host, provision a paid service, or expose Docker's API publicly.
+
+Required operator-provided environment values are intentionally not committed:
+- `DOCKER_HOST` and `SOLVEX_GUEST_DOCKER_ENGINE_ID`
+- `DOCKER_CERTS_DIR` containing the runner's CA, client certificate, and private key
+- guest runner's existing least-privilege database URL, dispatch keys, receipt key, immutable sandbox image and policy digest
+- `DAISY_OS_API_TOKEN`
+
+Do not put the guest-runner Docker client certificates in the Daisy AI OS container. Daisy's application shell does not receive Docker daemon authority. The runner is the only workload with the Docker mTLS client certificate. **mTLS authenticates the runner but does not constrain Docker API permissions.** Because both tracks share one daemon, production deployment additionally requires a daemon authorization policy/plugin that limits the runner identity to the exact sandbox lifecycle operations and denies access to Daisy containers, the `daisy-mmti-memory-data` volume, unrelated networks, image administration, and host paths. Without that daemon-side authorization boundary, do not place customer execution and Daisy's memory on the same engine.
+
+Before enabling customer execution:
+1. Verify the daemon endpoint is the dedicated engine and its engine ID matches.
+2. Confirm the immutable sandbox image is preloaded and the real sandbox self-test passes.
+3. Verify positive execution, replay rejection, cross-tenant rejection, and signed receipt verification.
+4. Install and test Docker daemon authorization for the runner certificate identity; prove it cannot inspect or mount Daisy's memory volume or administer Daisy's container.
+5. Confirm the memory volume survives container replacement and an engine restart.
+6. Create and restore an encrypted backup of the memory volume.
+7. Verify customer workloads cannot read Daisy's volume and Daisy cannot read customer artifacts.
+8. Keep `SOLVEX_GUEST_EXECUTION_ENABLED=false` until the existing production readiness contract is met.
+
+## Current limits
+
+This PR supplies both queue consumers, the MMTI admission primitive, deployment composition, persistent-volume wiring, and a Neon-backed durable queue with tenant-scoped atomic leases, idempotent enqueue, bounded retries, and separate customer/Daisy-system partitions. Customer Stage 4 dispatch is now routed through the customer queue worker; Daisy Learning Bubble captures enqueue persistent memory-index rebuild jobs for the Daisy-only worker. These are code-path integrations and CI fixtures, not evidence that the production workers are running. Current Render inventory contains the existing Kinetic, terminal, worker, verifier, builder, Colossus, Discover Engine, and Daisy staging web services, but no dedicated Docker Engine service. Daisy staging is a free web service with no persistent disk, and ordinary Render web/private services cannot host a nested privileged Docker daemon. Therefore there is no currently verified engine endpoint or durable Docker volume target in the live inventory. Deploy this composition only to the already-designated in-infrastructure engine once that target is identified; do not repurpose the Daisy staging web service or create a paid host as a substitute. Until the engine endpoint, mTLS identity, daemon authorization policy, network route, and backup/restore are proven, the guest runner remains blocked and memory durability remains configured-but-unattested.
+
+
+### Durable Daisy memory consumer
+
+The Daisy system track now has a dedicated queue consumer, `services/mmti-memory-worker.ts`. A successful Learning Bubble capture enqueues an idempotent `REBUILD_MEMORY_INDEX` task in the `daisy-system` partition. The worker claims it with a bounded lease, validates the referenced bubble and content hash against the persistent named volume, rebuilds a tenant-bound token index, atomically replaces the index file, and acknowledges or retries the job. Daisy recall uses the index when valid and falls back to the durable bubble store if it is missing or invalid. This is memory indexing and reconciliation; it does not train model weights, elevate verification, or treat memory as proof.
+
+The worker receives no Docker API credentials and is attached only to a Daisy-specific database-egress network. It mounts the Daisy memory volume, while neither the guest runner nor customer dispatcher can mount or reach that volume.
+
+
+### Durable customer execution consumer
+
+Customer Stage 4 dispatch now enters the `CUSTOMER_EXECUTION` MMTI queue before reaching the guest runner. The control plane creates the existing short-lived signed dispatch and enqueues its test input; the dedicated dispatcher worker claims customer jobs across tenant partitions using the worker database role, forwards them to the internal guest-runner service, and stores the raw runner response. The control plane waits for the result and continues to enforce all existing receipt signature, tenant, session, product, artifact, policy, and release-boundary checks. The dispatcher does not verify receipts or authorize release.
+
+The worker's cross-tenant RLS policy is restricted to `CUSTOMER_EXECUTION`; it cannot select or mutate the `daisy-system` recursive-memory partition. Successful/terminal jobs clear their dispatch payload. The worker has no Docker socket, mTLS certificate mount, Daisy volume mount, or Daisy API access. Only the guest-runner service holds Docker mTLS credentials. The queue is a transport/scheduling boundary, not proof or execution authorization.

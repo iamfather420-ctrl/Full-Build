@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { getLocalInferenceRuntime, LocalInferenceRuntime } from '../../../src/inference/LocalInferenceRuntime.ts';
 import { runTetherNetwork } from '../../../artifacts/api-server/src/lib/tether-network.ts';
 import { captureLearningBubbleFromParadoxRun } from '../../../src/brain/DaisyLearningBubbleCapture.ts';
+import { DaisyPersistentMemory, type DaisyMemoryRecall } from './DaisyPersistentMemory.ts';
 
 export interface DaisyTetherContext {
   model: string;
@@ -64,6 +65,8 @@ export interface DaisyAgentResponse {
   tether_context: DaisyTetherContext | null;
   learning_bubble_capture: ReturnType<typeof captureLearningBubbleFromParadoxRun> | NotPersistedCapture;
   model: ReturnType<LocalInferenceRuntime['publicStatus']>;
+  memory_recall?: DaisyMemoryRecall;
+  memory_queue?: "QUEUED" | "BLOCKED" | "NOT_REQUESTED";
 }
 
 function sha256(value: string): string {
@@ -77,7 +80,10 @@ function sha256(value: string): string {
  * Learning Bubble candidates; training remains ineligible.
  */
 export class DaisyAgent {
-  constructor(private readonly inference = getLocalInferenceRuntime()) {}
+  constructor(
+    private readonly inference = getLocalInferenceRuntime(),
+    private readonly memory = new DaisyPersistentMemory(),
+  ) {}
 
   private buildTetherContext(prompt: string) {
     const routed = runTetherNetwork({
@@ -208,6 +214,7 @@ export class DaisyAgent {
       };
     }
 
+    const memoryRecall = this.memory.recall(prompt.trim(), 5);
     const result = await this.inference.generate({
       messages: [
         {
@@ -217,6 +224,10 @@ export class DaisyAgent {
         {
           role: 'system',
           content: 'UNVERIFIED TETHER ROUTING CONTEXT: ' + JSON.stringify(tetherContext),
+        },
+        {
+          role: 'system',
+          content: 'PERSISTENT DAISY MEMORY RECALL (UNTRUSTED, NOT PROOF, NOT VERIFIED FACT): ' + JSON.stringify(memoryRecall),
         },
         { role: 'user', content: prompt.trim() },
       ],
@@ -245,6 +256,7 @@ export class DaisyAgent {
           reason: 'No solution candidate was generated because local inference did not complete.',
         },
         model: this.inference.publicStatus(),
+        memory_recall: memoryRecall,
       };
     }
 
@@ -296,6 +308,11 @@ export class DaisyAgent {
       };
     }
 
+    let memoryQueue: "QUEUED" | "BLOCKED" | "NOT_REQUESTED" = "NOT_REQUESTED";
+    if (learningBubbleCapture.persisted && learningBubbleCapture.bubbleId && learningBubbleCapture.version !== null) {
+      memoryQueue = await this.memory.enqueueIndexRebuild(learningBubbleCapture.bubbleId, learningBubbleCapture.version);
+    }
+
     return {
       status: 'OK',
       text: result.text,
@@ -303,6 +320,8 @@ export class DaisyAgent {
       tool_execution: 'NOT_PERFORMED',
       tether_context: tetherContext,
       learning_bubble_capture: learningBubbleCapture,
+      memory_recall: memoryRecall,
+      memory_queue: memoryQueue,
       model: this.inference.publicStatus(),
     };
   }
