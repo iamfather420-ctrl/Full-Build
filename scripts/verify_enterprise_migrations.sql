@@ -78,8 +78,9 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i migrations/008_solvex_purchase_verification_provenance.sql
 \i migrations/009_solvex_node_inbox_delivery.sql
 \i migrations/010_solvex_node_runtime_least_privilege.sql
+\i packages/db/migrations/0028_daisy_memory_recursive_index.sql
 
-DO $$
+DO $
 DECLARE
   relation_name TEXT;
   required_tables TEXT[] := ARRAY[
