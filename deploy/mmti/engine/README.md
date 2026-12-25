@@ -15,7 +15,7 @@ The engine is installed as a first-class SOLVEX machine service, not as a separa
    - `SOLVEX_ENGINE_SANDBOX_IMAGE_ALLOWLIST`: comma-separated immutable `repository@sha256:<64 hex>` references
    - Optional `SOLVEX_ENGINE_RUNNER_CERT_CN`, default `solvex-guest-runner`
 4. From the checked-out Full-Build repository, run as root:
-   `sudo deploy/mmti/engine/install-on-host.sh`
+   `sudo sh deploy/mmti/engine/install-on-host.sh`
 
 The installer validates the host prerequisites, private bind, root-owned configuration, TLS files, and sandbox allowlist; installs the daemon authorization plugin and systemd unit; then runs `systemctl enable` and starts the service. The unit is bound to `multi-user.target`, so the engine starts automatically on every machine boot. It uses a separate data root, runtime directory, PID file, and Unix socket under `/var/lib/solvex-mmti-engine` and `/run/solvex-mmti-engine`; it does not take over the machine's ordinary Docker socket or data root.
 
