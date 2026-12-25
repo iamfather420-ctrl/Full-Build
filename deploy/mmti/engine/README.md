@@ -1,28 +1,42 @@
-# Dedicated MMTI Docker engine
+# Dedicated SOLVEX MMTI Docker engine
 
-This is the host-level Docker engine for the two MMTI tracks. It is not a Render web service, and it is not started by `deploy/mmti/compose.yaml`. Compose clients connect to an engine that is already running here.
+This is the host-level Docker engine for the two MMTI tracks. It is not a Render web service, and it is not started by `deploy/mmti/compose.yaml`. The SOLVEX machine owns this daemon; Compose clients connect to its private TLS endpoint.
 
-The engine listens only on a private `tcp://<address>:2376` endpoint with mutual TLS. `dockerd` loads `solvex-mmti-authz`. That plugin allows the guest-runner certificate to create, start, kill, inspect, and remove containers named `solvex-sandbox-<uuid>` from the pinned sandbox image, with no network, a read-only root, dropped capabilities, and no host mounts. It denies image pulls, volume and network administration, `exec`, and any reference to `daisy-mmti-memory-data` or the Docker socket. Any other TLS certificate is denied. The local Unix socket remains the operator socket and must not be mounted into Daisy or the guest runner.
+The engine listens only on a private `tcp://<address>:2376` endpoint with mutual TLS. `dockerd` loads `solvex-mmti-authz`. The guest-runner certificate can create, start, kill, inspect, and remove only named isolated sandbox containers from the digest-pinned sandbox allowlist. It cannot administer images, volumes, networks, exec, Daisy containers, the Daisy memory volume, or the host Docker socket. Any other TLS identity is denied.
+
+## Machine boot integration
+
+The engine is installed as a first-class SOLVEX machine service, not as a separately managed Render web service.
+
+1. Provision the host's Docker Engine (`dockerd`) and Node.js runtime.
+2. Provision the private TLS files at `/certs/ca.pem`, `/certs/server-cert.pem`, and `/certs/server-key.pem`. The server key must be mode `0600` or `0400`.
+3. Create the root-owned `/etc/solvex/mmti-engine.env` with mode `0600` or `0640`, containing:
+   - `SOLVEX_DOCKER_BIND`: private address on port 2376, such as `10.8.0.4:2376` or `[fd00:1:2::8]:2376`
+   - `SOLVEX_ENGINE_SANDBOX_IMAGE_ALLOWLIST`: comma-separated immutable `repository@sha256:<64 hex>` references
+   - Optional `SOLVEX_ENGINE_RUNNER_CERT_CN`, default `solvex-guest-runner`
+4. From the checked-out Full-Build repository, run as root:
+   `sudo deploy/mmti/engine/install-on-host.sh`
+
+The installer validates the host prerequisites, private bind, root-owned configuration, TLS files, and sandbox allowlist; installs the daemon authorization plugin and systemd unit; then runs `systemctl enable` and starts the service. The unit is bound to `multi-user.target`, so the engine starts automatically on every machine boot. It uses a separate data root, runtime directory, PID file, and Unix socket under `/var/lib/solvex-mmti-engine` and `/run/solvex-mmti-engine`; it does not take over the machine's ordinary Docker socket or data root.
+
+If any required configuration or certificate is absent, the installer exits without enabling the service. If the daemon fails its startup validation, systemd keeps it failed/restarting and the guest-runner remains fail-closed. The installer does not generate certificates, invent an engine identity, enable customer execution, or alter Render billing.
 
 ## Operator inputs
 
-Do not commit these values:
+Do not commit TLS keys, certificates, endpoint values, allowlists, or credentials. The installer expects these files and values to be provisioned on the SOLVEX machine, not stored in Git.
 
-- `/certs/ca.pem`, `/certs/server-cert.pem`, `/certs/server-key.pem`
-- `SOLVEX_DOCKER_BIND`: a private address and port `2376`, such as `10.8.0.4:2376` or `[fd00:1:2::8]:2376`
-- `SOLVEX_ENGINE_SANDBOX_IMAGE_ALLOWLIST`: comma-separated `repository@sha256:<64 hex>` references
-- `SOLVEX_ENGINE_RUNNER_CERT_CN`: the runner client certificate CN, default `solvex-guest-runner`
+`SOLVEX_GUEST_DOCKER_ENGINE_ID` is the engine ID returned by `docker --host unix:///run/solvex-mmti-engine/docker.sock info` after the daemon starts. Set that exact value on the guest runner; do not guess it.
 
-`SOLVEX_GUEST_DOCKER_ENGINE_ID` is the engine ID shown by `docker info` after the daemon starts. Set that on the guest runner. It is not invented by this directory.
+## Runtime verification and activation
 
-## Install
+After the service is active:
 
-Copy `authz-policy.mjs`, `authz-plugin.mjs`, `engine-bind.mjs`, and `entrypoint.sh` to `/opt/solvex-mmti-engine/` on the dedicated host. Install `solvex-mmti-engine.service` only on that host. The entrypoint exits unless the private bind, TLS files, and sandbox allowlist are present. It does not generate certificates.
+1. Verify the daemon endpoint is the dedicated engine and record its actual engine ID.
+2. Preload the immutable sandbox image through the trusted operator socket; the guest-runner identity cannot pull images.
+3. Verify the guest-runner certificate can perform only the allowed sandbox lifecycle operations.
+4. Prove that the guest-runner certificate cannot inspect or mount `daisy-mmti-memory-data`, inspect Daisy containers, administer networks/images, or access the operator socket.
+5. Verify positive execution, replay rejection, cross-tenant rejection, and signed receipt verification.
+6. Confirm the Daisy memory volume survives container replacement and engine restart; create and restore an encrypted backup.
+7. Configure the exact engine ID and mTLS client material in the guest runner.
 
-A digest-pinned image build is optional and only for that same host:
-
-```sh
-docker build --build-arg DOCKER_BASE_IMAGE='docker:27-dind@sha256:<verified-digest>' -f deploy/mmti/engine/Dockerfile deploy/mmti/engine
-```
-
-Building this image does not install the engine and does not enable guest execution. Keep `SOLVEX_GUEST_EXECUTION_ENABLED=false` until the live engine ID, preloaded sandbox image, authorization checks, and backup/restore of `daisy-mmti-memory-data` have been verified on the host.
+Keep `SOLVEX_GUEST_EXECUTION_ENABLED=false` until every live check passes. Installing and booting the engine does not itself authorize customer execution.
