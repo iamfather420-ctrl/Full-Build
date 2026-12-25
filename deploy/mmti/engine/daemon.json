@@ -1,0 +1,10 @@
+{
+  "tlsverify": true,
+  "tlscacert": "/certs/ca.pem",
+  "tlscert": "/certs/server-cert.pem",
+  "tlskey": "/certs/server-key.pem",
+  "authorization-plugins": ["solvex-mmti-authz"],
+  "userland-proxy": false,
+  "live-restore": true,
+  "icc": false
+}

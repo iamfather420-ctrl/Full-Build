@@ -39,7 +39,9 @@ The coordinator still provides an in-process admission primitive and status view
 
 ## Deployment
 
-Use `deploy/mmti/compose.yaml` with a Docker context pointing at the already-approved dedicated engine. The compose deployment does not create a host, provision a paid service, or expose Docker's API publicly.
+Use `deploy/mmti/compose.yaml` with a Docker context pointing at the dedicated engine started from `deploy/mmti/engine`. The compose file does not start `dockerd`, create a host, or expose Docker's API. Fly is not the engine target. Render web and private services are not the engine target either: they cannot host this privileged daemon.
+
+The engine entrypoint binds mutual TLS on a private `:2376` address and loads the `solvex-mmti-authz` plugin. TLS requests from the guest-runner certificate are limited to isolated `solvex-sandbox-<uuid>` lifecycle operations against the configured digest allowlist. Other TLS identities are denied. The operator Unix socket is not a runner credential and must not be mounted into Daisy or the guest runner.
 
 Required operator-provided environment values are intentionally not committed:
 - `DOCKER_HOST` and `SOLVEX_GUEST_DOCKER_ENGINE_ID`
@@ -47,7 +49,7 @@ Required operator-provided environment values are intentionally not committed:
 - guest runner's existing least-privilege database URL, dispatch keys, receipt key, immutable sandbox image and policy digest
 - `DAISY_OS_API_TOKEN`
 
-Do not put the guest-runner Docker client certificates in the Daisy AI OS container. Daisy's application shell does not receive Docker daemon authority. The runner is the only workload with the Docker mTLS client certificate. **mTLS authenticates the runner but does not constrain Docker API permissions.** Because both tracks share one daemon, production deployment additionally requires a daemon authorization policy/plugin that limits the runner identity to the exact sandbox lifecycle operations and denies access to Daisy containers, the `daisy-mmti-memory-data` volume, unrelated networks, image administration, and host paths. Without that daemon-side authorization boundary, do not place customer execution and Daisy's memory on the same engine.
+Do not put the guest-runner Docker client certificates in the Daisy AI OS container. Daisy's application shell does not receive Docker daemon authority. The runner is the only workload with the Docker mTLS client certificate. **mTLS authenticates the runner but does not by itself constrain Docker API permissions.** `deploy/mmti/engine` is that missing daemon authorization boundary. It still has to be installed on the dedicated host and shown, against the live daemon, to deny Daisy volume and container administration before both tracks share the engine.
 
 Before enabling customer execution:
 1. Verify the daemon endpoint is the dedicated engine and its engine ID matches.
@@ -61,7 +63,7 @@ Before enabling customer execution:
 
 ## Current limits
 
-This PR supplies both queue consumers, the MMTI admission primitive, deployment composition, persistent-volume wiring, and a Neon-backed durable queue with tenant-scoped atomic leases, idempotent enqueue, bounded retries, and separate customer/Daisy-system partitions. Customer Stage 4 dispatch is now routed through the customer queue worker; Daisy Learning Bubble captures enqueue persistent memory-index rebuild jobs for the Daisy-only worker. These are code-path integrations and CI fixtures, not evidence that the production workers are running. Current Render inventory contains the existing Kinetic, terminal, worker, verifier, builder, Colossus, Discover Engine, and Daisy staging web services, but no dedicated Docker Engine service. Daisy staging is a free web service with no persistent disk, and ordinary Render web/private services cannot host a nested privileged Docker daemon. Therefore there is no currently verified engine endpoint or durable Docker volume target in the live inventory. Deploy this composition only to the already-designated in-infrastructure engine once that target is identified; do not repurpose the Daisy staging web service or create a paid host as a substitute. Until the engine endpoint, mTLS identity, daemon authorization policy, network route, and backup/restore are proven, the guest runner remains blocked and memory durability remains configured-but-unattested.
+This tree supplies both queue consumers, the MMTI admission primitive, deployment composition, persistent-volume wiring, the host-level Docker engine unit in `deploy/mmti/engine`, and a Neon-backed durable queue with tenant-scoped atomic leases, idempotent enqueue, bounded retries, and separate customer/Daisy-system partitions. Customer Stage 4 dispatch is routed through the customer queue worker; Daisy Learning Bubble captures enqueue persistent memory-index rebuild jobs for the Daisy-only worker. These are code-path integrations and local authorization tests, not evidence that a production engine is running. Render still has no dedicated Docker Engine service, and ordinary Render web/private services cannot host this daemon. Do not repurpose Daisy staging or invent a public listener as a substitute. Until the private engine endpoint, mTLS identity, live authorization denial tests, network route, and backup/restore are proven on the host, the guest runner remains blocked and memory durability remains configured-but-unattested.
 
 
 ### Durable Daisy memory consumer

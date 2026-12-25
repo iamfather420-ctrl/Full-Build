@@ -86,7 +86,7 @@ export class UnifiedDaisyAIOS {
       learning_bubble_store: {
         configured: databaseConfigured,
         status: databaseConfigured ? 'NEON_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
-        durability: 'DATABASE_SCHEMA_AND_RLS_MUST_BE_VERIFIED',
+        durability: databaseConfigured ? 'DATABASE_SCHEMA_AND_RLS_MUST_BE_VERIFIED' : 'NOT_ATTESTED',
         path_exposed: false,
       },
       inference: this.inference.publicStatus(),

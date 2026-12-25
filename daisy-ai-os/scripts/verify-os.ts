@@ -32,7 +32,10 @@ class TestInferenceRuntime extends LocalInferenceRuntime {
 }
 
 const initialBubbleDirectory = process.env.DAISY_LEARNING_BUBBLE_DIR;
+const databaseEnvironmentKeys = ['DAISY_MEMORY_DATABASE_URL', 'DATABASE_URL', 'NEON_DATABASE_URL', 'DAISY_MEMORY_EXPECTED_DB_HOST', 'SOLVEX_ENV'] as const;
+const initialDatabaseEnvironment = Object.fromEntries(databaseEnvironmentKeys.map((key) => [key, process.env[key]]));
 process.env.DAISY_LEARNING_BUBBLE_DIR = '';
+for (const key of databaseEnvironmentKeys) process.env[key] = '';
 const inference = new LocalInferenceRuntime({ modelPath: '', enginePath: '' });
 const { server } = createOsServer({
   apiToken: 'daisy-os-test-token',
@@ -140,7 +143,7 @@ try {
   const testInference = new TestInferenceRuntime();
   const agent = new DaisyAgent(testInference);
   const prompt = 'Trace the Daisy tether bubble across paradoxes and nodes.';
-  const agentResult = await agent.ask(prompt);
+  const agentResult = await agent.ask(prompt, { captureMemory: true });
   assert.equal(agentResult.status, 'OK');
   assert.equal(agentResult.tether_context?.corpus.considered, 120);
   assert.equal(agentResult.tether_context?.brain.canonical_nodes, 54);
@@ -157,13 +160,13 @@ try {
   assert.equal(agentResult.learning_bubble_capture.nodeCount, 0);
   assert.equal('daisyReasoningStatus' in agentResult.learning_bubble_capture ? agentResult.learning_bubble_capture.daisyReasoningStatus : undefined, 'BLOCKED');
 
-  const unchangedResult = await agent.ask(prompt);
+  const unchangedResult = await agent.ask(prompt, { captureMemory: true });
   assert.equal(unchangedResult.learning_bubble_capture.action, 'UNCHANGED');
   assert.equal(unchangedResult.learning_bubble_capture.version, 1);
   assert.equal(unchangedResult.learning_bubble_capture.bubbleId, agentResult.learning_bubble_capture.bubbleId);
 
   testInference.answer = 'A revised test-only local answer.';
-  const revisedResult = await agent.ask(prompt);
+  const revisedResult = await agent.ask(prompt, { captureMemory: true });
   assert.equal(revisedResult.learning_bubble_capture.action, 'REVISED');
   assert.equal(revisedResult.learning_bubble_capture.version, 2);
   assert.equal(revisedResult.learning_bubble_capture.bubbleId, agentResult.learning_bubble_capture.bubbleId);
@@ -195,3 +198,7 @@ try {
 }
 if (initialBubbleDirectory === undefined) delete process.env.DAISY_LEARNING_BUBBLE_DIR;
 else process.env.DAISY_LEARNING_BUBBLE_DIR = initialBubbleDirectory;
+for (const key of databaseEnvironmentKeys) {
+  if (initialDatabaseEnvironment[key] === undefined) delete process.env[key];
+  else process.env[key] = initialDatabaseEnvironment[key];
+}

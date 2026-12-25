@@ -73,7 +73,7 @@ test('Daisy OS status requires a verified tenant and reports only diagnostic mem
   assert.equal(body.data.mmti.status, 'ADMISSION_COORDINATION_ONLY');
   assert.equal(body.data.mmti.dockerAuthority, 'GUEST_RUNNER_ONLY');
   assert.equal(typeof body.data.memory.configured, 'boolean');
-  assert.equal(body.data.memory.durability, 'DATABASE_SCHEMA_AND_RLS_MUST_BE_VERIFIED');
+  assert.equal(body.data.memory.durability, body.data.memory.configured ? 'DATABASE_SCHEMA_AND_RLS_MUST_BE_VERIFIED' : 'NOT_ATTESTED');
   assert.equal('path' in body.data.memory, false);
 });
 
@@ -288,5 +288,4 @@ test('a matched Achilles statement runs the canonical paradox path and still blo
   assert.equal(projected.authorization.productionExecution, 'NOT_AUTHORIZED');
   assert.equal('tetherNetwork' in projected, false);
 });
-
 

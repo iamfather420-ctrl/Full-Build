@@ -1,0 +1,15 @@
+[Unit]
+Description=SOLVEX MMTI dedicated Docker Engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/solvex/mmti-engine.env
+ExecStart=/opt/solvex-mmti-engine/entrypoint.sh
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target
