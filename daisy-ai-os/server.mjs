@@ -198,4 +198,10 @@ if (isMain) {
   server.listen(port, host, () => {
     process.stdout.write('[Daisy AI OS] local application shell listening on ' + host + ':' + port + '\n');
   });
+  if (process.env.DAISY_MMTI_MEMORY_WORKER_ENABLED === 'true') {
+    void import('../services/mmti-memory-worker.ts')
+      .then(({ startDaisyMemoryWorker }) => startDaisyMemoryWorker())
+      .then((worker) => process.stdout.write('[Daisy MMTAI] recursive-processing rail ' + worker.status + '\n'))
+      .catch((error) => process.stderr.write('[Daisy MMTAI] recursive-processing rail blocked: ' + (error instanceof Error ? error.message : 'WORKER_START_FAILED') + '\n'));
+  }
 }
