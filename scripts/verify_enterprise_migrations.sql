@@ -88,7 +88,7 @@ DECLARE
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs',
-    'guest_workspace_sessions','problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles'
+    'guest_workspace_sessions','problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles','daisy_memory_indexes'
   ];
   role_name TEXT;
 BEGIN
