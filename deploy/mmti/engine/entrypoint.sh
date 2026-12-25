@@ -22,7 +22,9 @@ if [ -z "${SOLVEX_ENGINE_SANDBOX_IMAGE_ALLOWLIST:-}" ]; then
   exit 1
 fi
 
-install -d -m 0755 /run/docker/plugins /run/solvex-mmti-engine /var/lib/solvex-mmti-engine
+install -d -m 0755 /run/docker/plugins
+[ -d /run/solvex-mmti-engine ] || { echo "systemd runtime directory is missing" >&2; exit 1; }
+[ -d /var/lib/solvex-mmti-engine ] || { echo "systemd state directory is missing" >&2; exit 1; }
 node /opt/solvex-mmti-engine/authz-plugin.mjs &
 plugin_pid=$!
 i=0
