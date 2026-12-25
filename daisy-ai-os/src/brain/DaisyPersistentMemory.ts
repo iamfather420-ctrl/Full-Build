@@ -101,7 +101,10 @@ export class DaisyPersistentMemory {
         paradoxIds:bubble.paradox_ids,nodeIds:bubble.node_ids,tetherIds:bubble.tether_ids,
         context:bubble.context,history:bubble.history as unknown as Array<Record<string,unknown>>,capturedAt:bubble.source.captured_at,
       });
-      return { ...captured, version: persistedVersion, action: persistedVersion > 1 ? "REVISED" as const : captured.action };
+      const mmataiProcessing = this.tenantId === "daisy-system"
+        ? await this.enqueueIndexRebuild(captured.bubbleId,persistedVersion)
+        : "NOT_APPLICABLE";
+      return { ...captured, version: persistedVersion, action: persistedVersion > 1 ? "REVISED" as const : captured.action, mmataiProcessing };
     } catch (error) {
       return {status:"BLOCKED" as const,action:"BLOCKED" as const,version:null,persisted:false,bubbleId:null,
         trainingEligibility:"INELIGIBLE" as const,paradoxCount:0,nodeCount:0,tetherEventCount:0,
