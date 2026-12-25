@@ -8,7 +8,7 @@
 const SANDBOX_NAME = /^solvex-sandbox-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DIGEST_REF = /@sha256:[a-f0-9]{64}$/i;
 const FORBIDDEN_RESPONSE = ["daisy-mmti-memory-data", "/var/lib/daisy-memory", "docker.sock", "/var/run/docker.sock"];
-const CONTAINER_ACTIONS = new Set(["start", "kill", "wait", "attach", "json", "logs"]);
+const CONTAINER_ACTIONS = new Set(["start", "kill", "wait", "json", "logs"]);
 
 function deny(msg) {
   return { allow: false, msg };
@@ -120,7 +120,8 @@ function createAllowed(parts, params, body, allowlist) {
   const swap = Number(host.MemorySwap);
   if (!Number.isFinite(memory) || memory <= 0 || memory > 2 * 1024 * 1024 * 1024) return deny("MEMORY_LIMIT_REQUIRED");
   if (swap !== memory) return deny("SWAP_MUST_EQUAL_MEMORY");
-  const tmpfs = host.Tmpfs?.["/tmp"];
+  if (!host.Tmpfs || typeof host.Tmpfs !== "object" || Array.isArray(host.Tmpfs) || Object.keys(host.Tmpfs).some((target) => target !== "/tmp")) return deny("ONLY_TMP_TMPFS_PATH_ALLOWED");
+  const tmpfs = host.Tmpfs["/tmp"];
   if (typeof tmpfs !== "string" || !/\bnoexec\b/.test(tmpfs) || !/\bnosuid\b/.test(tmpfs) || !/\bnodev\b/.test(tmpfs)) return deny("TMPFS_BOUNDARY_REQUIRED");
   if (host.Mounts != null) {
     if (!Array.isArray(host.Mounts) || host.Mounts.length > 1) return deny("MOUNTS_INVALID");
