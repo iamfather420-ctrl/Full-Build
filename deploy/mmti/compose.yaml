@@ -130,7 +130,7 @@ services:
     restart: unless-stopped
     environment:
       PORT: "10002"
-      DOCKER_HOST: ${DOCKER_HOST:?set dedicated Docker Engine endpoint}
+      DOCKER_HOST: ${DOCKER_HOST:?set dedicated Docker Engine endpoint from deploy/mmti/engine}
       DOCKER_TLS_VERIFY: "1"
       DOCKER_CERT_PATH: /run/docker-mtls
       SOLVEX_GUEST_DOCKER_ENGINE_ID: ${SOLVEX_GUEST_DOCKER_ENGINE_ID:?set pinned engine ID}
