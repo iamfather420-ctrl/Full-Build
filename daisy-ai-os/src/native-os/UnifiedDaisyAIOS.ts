@@ -12,11 +12,7 @@ import { ProcessLayer } from './process/ProcessLayer.ts';
 import { SystemTools, type ToolId } from './system-tools/SystemTools.ts';
 import type { PlatformTarget } from './types.ts';
 
-export interface DaisyOSOptions {
-  root?: string;
-  platform?: PlatformTarget;
-  inferenceRuntime?: LocalInferenceRuntime;
-}
+export interface DaisyOSOptions { root?: string; platform?: PlatformTarget; inferenceRuntime?: LocalInferenceRuntime; }
 
 export class UnifiedDaisyAIOS {
   readonly runtime: DaisyRuntime;
@@ -51,86 +47,53 @@ export class UnifiedDaisyAIOS {
     const record = this.refreshActivation();
     const nodes = NodeRegistry.getInstance().getAllNodes();
     const databaseConfigured = Boolean((process.env.DAISY_MEMORY_DATABASE_URL || process.env.DATABASE_URL || process.env.NEON_DATABASE_URL) && process.env.DAISY_MEMORY_EXPECTED_DB_HOST && process.env.SOLVEX_ENV);
+    const memoryRoot = process.env.DAISY_LEARNING_BUBBLE_DIR ?? '';
+    const persistentVolumeConfigured = Boolean(memoryRoot && path.isAbsolute(memoryRoot));
     return {
-      os_name: 'Daisy AI OS',
-      package_mode: 'APPLICATION_SHELL',
-      runtime: this.runtime.snapshot(),
-      claim_scope: this.runtime.claimScope(),
-      activation_gate: {
-        status: record?.status ?? 'BLOCKED',
-        reason: record?.reason ?? 'No commit-bound, verified activation record is available.',
+      os_name: 'Daisy AI OS', package_mode: 'APPLICATION_SHELL',
+      runtime: this.runtime.snapshot(), claim_scope: this.runtime.claimScope(),
+      activation_gate: { status: record?.status ?? 'BLOCKED', reason: record?.reason ?? 'No commit-bound, verified activation record is available.' },
+      // MMTAI is the product architecture: storage and recursive processing. The legacy MMTI queues remain implementation workload lanes.
+      mmatai: {
+        name: 'Modular Multi-Track Autonomous Infrastructure',
+        architecture: 'DUAL_RAIL_STORAGE_AND_RECURSIVE_PROCESSING',
+        rails: {
+          storage: {
+            responsibility: 'DURABLE_STATE_MEMORY_AND_ARTIFACT_PERSISTENCE',
+            daisy_learning_bubbles: databaseConfigured ? 'NEON_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
+            persistent_memory_volume: persistentVolumeConfigured ? 'PATH_CONFIGURED_NOT_LIVE_ATTESTED' : 'NOT_CONFIGURED',
+            integrity: 'CONTENT_HASHED_TENANT_PARTITIONS',
+          },
+          recursive_processing: {
+            responsibility: 'PARADOX_ENGINE_REASONING_REFINEMENT_AND_RECURSIVE_WORK',
+            brain: 'PARADOX_ENGINE_WITHIN_DAISY',
+            durable_queue: databaseConfigured ? 'DATABASE_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
+            memory_index_worker: 'IMPLEMENTED_LIVE_HEALTH_NOT_ATTESTED',
+          },
+        },
+        exchange: 'PROCESSING_RESULTS_RETURN_TO_STORAGE_AS_VERSIONED_CONTENT_ADDRESSED_RECORDS',
+        execution_boundary: { authority: 'KINETIC_AND_VERIFIER_POLICY_ONLY', daisy_docker_authority: 'NONE', queue_admission_is_execution_authorization: false },
+        readiness: databaseConfigured && persistentVolumeConfigured ? 'CONFIGURED_NOT_LIVE_ATTESTED' : 'PARTIALLY_CONFIGURED',
       },
-      mmti: {
-        mode: 'DUAL_TRACK_SHARED_ENGINE',
-        docker_authority: 'GUEST_RUNNER_ONLY',
-        tracks: this.mmti.snapshot(),
-        status: 'ADMISSION_COORDINATION_ONLY',
-      },
-      nodes: {
-        registered: nodes.length,
-        live_probed: 0,
-        status: 'REGISTERED_NOT_PROBED',
-      },
-      paradox_corpus: {
-        required: 120,
-        dfrl_required: 88,
-        dh_required: 32,
-        activation_receipt_available: record?.status === 'ACTIVE',
-        status: record ? 'ATTESTED_BY_GATE_RECORD' : 'NOT_ATTESTED',
-      },
-      process_layer: {
-        kind: 'LOGICAL_ONLY',
-        logical_handles: this.processes.list().length,
-        host_processes_inspected: false,
-      },
-      learning_bubble_store: {
-        configured: databaseConfigured,
-        status: databaseConfigured ? 'NEON_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
-        durability: databaseConfigured ? 'DATABASE_SCHEMA_AND_RLS_MUST_BE_VERIFIED' : 'NOT_ATTESTED',
-        path_exposed: false,
-      },
+      mmti: { mode: 'LEGACY_WORKLOAD_LANES', docker_authority: 'GUEST_RUNNER_ONLY', tracks: this.mmti.snapshot(), status: 'ADMISSION_COORDINATION_ONLY' },
+      nodes: { registered: nodes.length, live_probed: 0, status: 'REGISTERED_NOT_PROBED' },
+      paradox_corpus: { required: 120, dfrl_required: 88, dh_required: 32, activation_receipt_available: record?.status === 'ACTIVE', status: record ? 'ATTESTED_BY_GATE_RECORD' : 'NOT_ATTESTED' },
+      process_layer: { kind: 'LOGICAL_ONLY', logical_handles: this.processes.list().length, host_processes_inspected: false },
+      learning_bubble_store: { configured: databaseConfigured, status: databaseConfigured ? 'NEON_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED', durability: databaseConfigured ? 'DATABASE_SCHEMA_AND_RLS_MUST_BE_VERIFIED' : 'NOT_ATTESTED', path_exposed: false },
       inference: this.inference.publicStatus(),
     };
   }
 
   invokeTool(tool: ToolId, args: Record<string, unknown> = {}) {
-    const integrity: CreativeIntegrityRequest = {
-      task: 'Run a read-only local diagnostic tool.',
-      output: JSON.stringify({ tool, args }),
-      mode: 'ANALYTICAL',
-      evidenceLabel: 'UNVERIFIED',
-      audience: 'local operator',
-      domain: 'Daisy AI OS read-only diagnostics',
-      assessments: {
-        taskRelevance: 'PASS',
-        contextualAppropriateness: 'PASS',
-        safety: 'PASS',
-        evidenceIntegrity: 'PASS',
-      },
-    };
+    const integrity: CreativeIntegrityRequest = { task: 'Run a read-only local diagnostic tool.', output: JSON.stringify({ tool, args }), mode: 'ANALYTICAL', evidenceLabel: 'UNVERIFIED', audience: 'local operator', domain: 'Daisy AI OS read-only diagnostics', assessments: { taskRelevance: 'PASS', contextualAppropriateness: 'PASS', safety: 'PASS', evidenceIntegrity: 'PASS' } };
     return this.tools.invoke('daisy', tool, args, integrity);
   }
-
-  ask(prompt: string) {
-    return this.agent.ask(prompt);
-  }
-
+  ask(prompt: string) { return this.agent.ask(prompt); }
   askForTenant(prompt: string, tenantId: string) {
-    if (!/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(tenantId)) {
-      throw new Error('DAISY_TENANT_SCOPE_INVALID');
-    }
+    if (!/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(tenantId)) throw new Error('DAISY_TENANT_SCOPE_INVALID');
     const tenantAgent = new DaisyAgent(this.inference, new DaisyPersistentMemory(undefined, tenantId));
-    return tenantAgent.ask(prompt, {
-      tenantId,
-      captureMemory: process.env.DAISY_CUSTOMER_MEMORY_PERSISTENCE_ATTESTED === 'true',
-    });
+    return tenantAgent.ask(prompt, { tenantId, captureMemory: process.env.DAISY_CUSTOMER_MEMORY_PERSISTENCE_ATTESTED === 'true' });
   }
-
-  auditTail(limit = 50) {
-    return this.permissions.list().slice(-Math.max(1, Math.min(100, limit)));
-  }
-
-  getRoot() {
-    return this.root;
-  }
+  auditTail(limit = 50) { return this.permissions.list().slice(-Math.max(1, Math.min(100, limit))); }
+  getRoot() { return this.root; }
 }
