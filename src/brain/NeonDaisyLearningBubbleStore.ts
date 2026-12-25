@@ -116,6 +116,40 @@ export class NeonDaisyLearningBubbleStore {
     });
   }
 
+  async rebuildIndex(targetBubbleId: string, minimumVersion: number) {
+    if (!/^[0-9a-f-]{36}$/i.test(targetBubbleId) || !Number.isInteger(minimumVersion) || minimumVersion < 1) {
+      throw new Error('DAISY_MEMORY_INDEX_TARGET_INVALID');
+    }
+    return this.withTenant(async c => {
+      const target = await c.query(`SELECT bubble_id,version,content,content_sha256 FROM solvex_enterprise.daisy_learning_bubbles
+        WHERE tenant_id=current_setting('app.tenant_id',true) AND bubble_id=$1::uuid LIMIT 1`, [targetBubbleId]);
+      const selected = target.rows[0];
+      if (!selected || Number(selected.version) < minimumVersion ||
+          hash(String(selected.content)) !== String(selected.content_sha256)) {
+        throw new Error('DAISY_MEMORY_INDEX_SOURCE_NOT_DURABLE_OR_HASH_MISMATCH');
+      }
+      const result = await c.query(`SELECT bubble_id,version,content,content_sha256,source_type,paradox_ids,node_ids,tether_ids
+        FROM solvex_enterprise.daisy_learning_bubbles
+        WHERE tenant_id=current_setting('app.tenant_id',true) ORDER BY bubble_id`);
+      const terms = (value: string) => [...new Set(value.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])].sort();
+      const records = result.rows.map((row: any) => {
+        const content = String(row.content);
+        const contentSha256 = hash(content);
+        if (contentSha256 !== String(row.content_sha256)) throw new Error('DAISY_MEMORY_INDEX_RECORD_HASH_MISMATCH');
+        return { bubbleId:String(row.bubble_id),version:Number(row.version),contentSha256,
+          terms:terms([content,String(row.source_type),...(row.paradox_ids ?? []),...(row.node_ids ?? []),...(row.tether_ids ?? [])].join(' ')) };
+      });
+      const index = { schema:'DAISY_MEMORY_INDEX_V1',tenantPartition:hash(this.tenantId),generatedAt:new Date().toISOString(),records };
+      const payload = JSON.stringify(index);
+      const indexSha256 = hash(payload);
+      await c.query(`INSERT INTO solvex_enterprise.daisy_memory_indexes(tenant_id,index_sha256,index_payload,record_count,updated_at)
+        VALUES($1,$2,$3::jsonb,$4,NOW())
+        ON CONFLICT(tenant_id) DO UPDATE SET index_sha256=EXCLUDED.index_sha256,index_payload=EXCLUDED.index_payload,
+          record_count=EXCLUDED.record_count,updated_at=NOW()`,[this.tenantId,indexSha256,payload,records.length]);
+      return { indexSha256, recordCount:records.length, tenantPartition:hash(this.tenantId) };
+    });
+  }
+
   async recall(query: string, limit = 5): Promise<DaisyNeonMemoryRecall> {
     if (!query.trim()) return { status:'BLOCKED',count:0,memories:[],reason:'MEMORY_QUERY_REQUIRED' };
     const tokens = [...new Set(query.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])].slice(0,20);
