@@ -47,8 +47,7 @@ export class UnifiedDaisyAIOS {
     const record = this.refreshActivation();
     const nodes = NodeRegistry.getInstance().getAllNodes();
     const databaseConfigured = Boolean((process.env.DAISY_MEMORY_DATABASE_URL || process.env.DATABASE_URL || process.env.NEON_DATABASE_URL) && process.env.DAISY_MEMORY_EXPECTED_DB_HOST && process.env.SOLVEX_ENV);
-    const memoryRoot = process.env.DAISY_LEARNING_BUBBLE_DIR ?? '';
-    const persistentVolumeConfigured = Boolean(memoryRoot && path.isAbsolute(memoryRoot));
+    const recursiveWorkerEnabled = process.env.DAISY_MMTI_MEMORY_WORKER_ENABLED === 'true';
     return {
       os_name: 'Daisy AI OS', package_mode: 'APPLICATION_SHELL',
       runtime: this.runtime.snapshot(), claim_scope: this.runtime.claimScope(),
@@ -61,19 +60,19 @@ export class UnifiedDaisyAIOS {
           storage: {
             responsibility: 'DURABLE_STATE_MEMORY_AND_ARTIFACT_PERSISTENCE',
             daisy_learning_bubbles: databaseConfigured ? 'NEON_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
-            persistent_memory_volume: persistentVolumeConfigured ? 'PATH_CONFIGURED_NOT_LIVE_ATTESTED' : 'NOT_CONFIGURED',
+            persistence_backend: databaseConfigured ? 'NEON_DURABLE_STORE_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
             integrity: 'CONTENT_HASHED_TENANT_PARTITIONS',
           },
           recursive_processing: {
             responsibility: 'PARADOX_ENGINE_REASONING_REFINEMENT_AND_RECURSIVE_WORK',
             brain: 'PARADOX_ENGINE_WITHIN_DAISY',
             durable_queue: databaseConfigured ? 'DATABASE_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
-            memory_index_worker: 'IMPLEMENTED_LIVE_HEALTH_NOT_ATTESTED',
+            memory_index_worker: recursiveWorkerEnabled ? 'ENABLED_LIVE_HEALTH_NOT_ATTESTED' : 'DISABLED',
           },
         },
         exchange: 'PROCESSING_RESULTS_RETURN_TO_STORAGE_AS_VERSIONED_CONTENT_ADDRESSED_RECORDS',
         execution_boundary: { authority: 'KINETIC_AND_VERIFIER_POLICY_ONLY', daisy_docker_authority: 'NONE', queue_admission_is_execution_authorization: false },
-        readiness: databaseConfigured && persistentVolumeConfigured ? 'CONFIGURED_NOT_LIVE_ATTESTED' : 'PARTIALLY_CONFIGURED',
+        readiness: databaseConfigured && recursiveWorkerEnabled ? 'CONFIGURED_NOT_LIVE_ATTESTED' : 'PARTIALLY_CONFIGURED',
       },
       mmti: { mode: 'LEGACY_WORKLOAD_LANES', docker_authority: 'GUEST_RUNNER_ONLY', tracks: this.mmti.snapshot(), status: 'ADMISSION_COORDINATION_ONLY' },
       nodes: { registered: nodes.length, live_probed: 0, status: 'REGISTERED_NOT_PROBED' },
