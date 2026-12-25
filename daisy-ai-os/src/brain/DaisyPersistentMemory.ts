@@ -72,10 +72,18 @@ export class DaisyPersistentMemory {
   }
 
   async capture(input: Parameters<typeof captureLearningBubbleFromParadoxRun>[0]) {
-    if (input.tenantId !== this.tenantId || !hasDatabaseConfig(process.env)) {
-      return {status:"BLOCKED" as const,action:"BLOCKED" as const,version:null,persisted:false,bubbleId:null,
+    if (input.tenantId !== this.tenantId) {
+      return {status: "BLOCKED" as const,action: "BLOCKED" as const,version: null,persisted:false,bubbleId:null,
         trainingEligibility:"INELIGIBLE" as const,paradoxCount:0,nodeCount:0,tetherEventCount:0,
         reason:"NEON_DAISY_MEMORY_NOT_CONFIGURED_OR_TENANT_MISMATCH"};
+    }
+    if (!hasDatabaseConfig(process.env)) {
+      if (process.env.SOLVEX_ENV === "production" || !this.root.trim() || !path.isAbsolute(this.root)) {
+        return {status: "BLOCKED" as const,action: "BLOCKED" as const,version: null,persisted:false,bubbleId:null,
+          trainingEligibility:"INELIGIBLE" as const,paradoxCount:0,nodeCount:0,tetherEventCount:0,
+          reason:"NEON_DAISY_MEMORY_NOT_CONFIGURED_OR_TENANT_MISMATCH"};
+      }
+      return captureLearningBubbleFromParadoxRun(input, this.root);
     }
     const stagingRoot = mkdtempSync(path.join(os.tmpdir(),"daisy-neon-capture-"));
     let store: NeonDaisyLearningBubbleStore | undefined;
