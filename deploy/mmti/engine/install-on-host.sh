@@ -4,7 +4,6 @@
 set -eu
 
 ENGINE_SOURCE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-REPO_ROOT="$(CDPATH= cd -- "$ENGINE_SOURCE/../../.." && pwd)"
 CONFIG_FILE="/etc/solvex/mmti-engine.env"
 INSTALL_DIR="/opt/solvex-mmti-engine"
 SERVICE_NAME="solvex-mmti-engine.service"
