@@ -1,14 +1,23 @@
 [Unit]
 Description=SOLVEX MMTI dedicated Docker Engine
-After=network-online.target
+Documentation=https://github.com/iamfather420-ctrl/Full-Build/tree/main/deploy/mmti/engine
 Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/certs
 
 [Service]
 Type=simple
-EnvironmentFile=-/etc/solvex/mmti-engine.env
+User=root
+EnvironmentFile=/etc/solvex/mmti-engine.env
+RuntimeDirectory=solvex-mmti-engine
+RuntimeDirectoryMode=0755
+StateDirectory=solvex-mmti-engine
+StateDirectoryMode=0700
 ExecStart=/opt/solvex-mmti-engine/entrypoint.sh
 Restart=on-failure
 RestartSec=5
+TimeoutStartSec=0
+LimitNOFILE=1048576
 NoNewPrivileges=false
 
 [Install]
