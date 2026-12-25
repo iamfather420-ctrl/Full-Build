@@ -7,6 +7,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -21,6 +22,7 @@ class _StripAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 OPENER = urllib.request.build_opener(_StripAuthRedirectHandler())
+ACTIVE_TOKEN = None
 
 REPOSITORY = os.environ.get("DAISY_MODEL_RELEASE_REPOSITORY", "iamfather420-ctrl/Full-Build")
 RELEASE_TAG = os.environ.get("DAISY_MODEL_RELEASE_TAG", "daisy-model-45661493760")
@@ -40,19 +42,55 @@ DESTINATION = pathlib.Path(os.environ.get("DAISY_MODEL_PATH", "/opt/daisy/model.
 API = f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{urllib.parse.quote(RELEASE_TAG, safe='')}"
 
 
-def request(url: str, accept: str = "application/vnd.github+json"):
+def request(url: str, accept: str = "application/vnd.github+json", token: str | None = None):
     headers = {
         "Accept": accept,
         "User-Agent": "Daisy-First-Party-Model-Loader/1",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    # Use the workflow's short-lived token only for GitHub API requests.
-    # Never forward credentials to release-asset or third-party hosts.
-    token = os.environ.get("SOLVEX_DAISY_MODEL") or os.environ.get("GITHUB_TOKEN")
-    if token and urllib.parse.urlparse(url).hostname == "api.github.com":
-        headers["Authorization"] = f"Bearer {token}"
+    # Credentials are sent only to api.github.com and stripped on redirects.
+    credential = token if token is not None else ACTIVE_TOKEN
+    if credential and urllib.parse.urlparse(url).hostname == "api.github.com":
+        headers["Authorization"] = f"Bearer {credential}"
     req = urllib.request.Request(url, headers=headers)
     return OPENER.open(req, timeout=60)
+
+
+def select_release() -> dict:
+    """Select the first configured credential that can read the exact pinned release."""
+    global ACTIVE_TOKEN
+    candidates = []
+    for key in ("SOLVEX_DAISY_MODEL", "GITHUB_TOKEN"):
+        value = os.environ.get(key, "").strip()
+        if value and all(value != existing for _, existing in candidates):
+            candidates.append((key, value))
+    if not candidates:
+        raise RuntimeError("BLOCKED: no GitHub credential is configured for the private Daisy model release")
+
+    failures = []
+    for key, value in candidates:
+        try:
+            with request(API, token=value) as response:
+                release = json.load(response)
+            if release.get("tag_name") != RELEASE_TAG or release.get("draft") or release.get("prerelease"):
+                raise RuntimeError("release metadata does not match the pinned published release")
+            assets = {asset["name"]: asset for asset in release.get("assets", [])}
+            if "daisy-model.gguf" not in assets or "daisy-model-manifest.json" not in assets:
+                raise RuntimeError("release is missing the pinned model or manifest asset")
+            ACTIVE_TOKEN = value
+            print(f"Daisy release access authenticated using {key}.")
+            return release
+        except urllib.error.HTTPError as exc:
+            # Do not print credential values or response bodies; private-repo 404s
+            # are intentionally indistinguishable from missing resources at GitHub.
+            failures.append(f"{key}:HTTP_{exc.code}")
+        except (OSError, ValueError, RuntimeError) as exc:
+            failures.append(f"{key}:{type(exc).__name__}")
+    raise RuntimeError(
+        "BLOCKED: no configured GitHub credential can read the pinned Daisy release ("
+        + ", ".join(failures)
+        + ")"
+    )
 
 
 def main() -> int:
@@ -61,16 +99,11 @@ def main() -> int:
     if not re.fullmatch(r"[a-f0-9]{64}", EXPECTED_MODEL_SHA256):
         raise RuntimeError("BLOCKED: Daisy model SHA-256 pin is missing or invalid")
 
-    with request(API) as response:
-        release = json.load(response)
-    if release.get("tag_name") != RELEASE_TAG or release.get("draft") or release.get("prerelease"):
-        raise RuntimeError("BLOCKED: requested Daisy release is not the exact published release")
+    release = select_release()
     if release.get("immutable") is not True and not EXPECTED_MANIFEST_SHA256:
         raise RuntimeError("BLOCKED: release is not GitHub-immutable and has no manifest digest pin")
 
     assets = {asset["name"]: asset for asset in release.get("assets", [])}
-    if "daisy-model.gguf" not in assets or "daisy-model-manifest.json" not in assets:
-        raise RuntimeError("BLOCKED: Daisy release is missing the model or manifest asset")
     manifest_asset = assets["daisy-model-manifest.json"]
     model_asset = assets["daisy-model.gguf"]
 
