@@ -72,6 +72,38 @@ test("runner may create only a named isolated sandbox container", () => {
   }), options).allow, true);
 });
 
+test("runner cannot attach or create additional volumes or tmpfs mounts", () => {
+  const attach = decideDockerAuthz(runner({
+    requestMethod: "POST",
+    requestURI: `/v1.47/containers/${NAME}/attach?stream=1`,
+  }), options);
+  assert.equal(attach.allow, false);
+
+  const extraTmpfs = createBody();
+  extraTmpfs.HostConfig.Tmpfs["/var/lib/extra"] = "rw";
+  assert.equal(decideDockerAuthz(runner({
+    requestMethod: "POST",
+    requestURI: `/v1.47/containers/create?name=${NAME}`,
+    requestBody: extraTmpfs,
+  }), options).msg, "ONLY_TMP_TMPFS_PATH_ALLOWED");
+
+  const declaredVolume = createBody();
+  declaredVolume.Volumes = { "/workspace": {} };
+  assert.equal(decideDockerAuthz(runner({
+    requestMethod: "POST",
+    requestURI: `/v1.47/containers/create?name=${NAME}`,
+    requestBody: declaredVolume,
+  }), options).msg, "CONTAINER_VOLUMES_DENIED");
+
+  const extraMount = createBody();
+  extraMount.HostConfig.Mounts = [{ Type: "tmpfs", Target: "/workspace" }];
+  assert.equal(decideDockerAuthz(runner({
+    requestMethod: "POST",
+    requestURI: `/v1.47/containers/create?name=${NAME}`,
+    requestBody: extraMount,
+  }), options).msg, "ONLY_TMP_TMPFS_MOUNT_ALLOWED");
+});
+
 test("runner cannot administer Daisy memory, images, networks, or exec", () => {
   const cases = [
     runner({ requestMethod: "GET", requestURI: "/v1.47/volumes/daisy-mmti-memory-data" }),
