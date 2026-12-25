@@ -107,6 +107,7 @@ function createAllowed(parts, params, body, allowlist) {
   const security = Array.isArray(host.SecurityOpt) ? host.SecurityOpt.map(String) : [];
   if (!security.some((opt) => opt === "no-new-privileges" || opt === "no-new-privileges:true")) return deny("NO_NEW_PRIVILEGES_REQUIRED");
   if (security.some((opt) => /unconfined|apparmor=unconfined|seccomp=unconfined|label:disable/i.test(opt))) return deny("SECURITY_OPT_WEAKENING_DENIED");
+  if (body.Volumes != null && (typeof body.Volumes !== "object" || Array.isArray(body.Volumes) || Object.keys(body.Volumes).length > 0)) return deny("CONTAINER_VOLUMES_DENIED");
   if (!listEmpty(host.Binds) || !listEmpty(host.Devices) || !listEmpty(host.VolumesFrom) || !listEmpty(host.Links) || !listEmpty(host.ExtraHosts)) {
     return deny("HOST_MOUNT_OR_DEVICE_DENIED");
   }
@@ -122,9 +123,9 @@ function createAllowed(parts, params, body, allowlist) {
   const tmpfs = host.Tmpfs?.["/tmp"];
   if (typeof tmpfs !== "string" || !/\bnoexec\b/.test(tmpfs) || !/\bnosuid\b/.test(tmpfs) || !/\bnodev\b/.test(tmpfs)) return deny("TMPFS_BOUNDARY_REQUIRED");
   if (host.Mounts != null) {
-    if (!Array.isArray(host.Mounts)) return deny("MOUNTS_INVALID");
+    if (!Array.isArray(host.Mounts) || host.Mounts.length > 1) return deny("MOUNTS_INVALID");
     for (const mount of host.Mounts) {
-      if (!mount || mount.Type !== "tmpfs" || mount.Target !== "/tmp") return deny("ONLY_TMP_TMPFS_MOUNT_ALLOWED");
+      if (!mount || mount.Type !== "tmpfs" || mount.Target !== "/tmp" || (mount.Source && mount.Source !== "") || mount.ReadOnly === true) return deny("ONLY_TMP_TMPFS_MOUNT_ALLOWED");
     }
   }
   const serialized = JSON.stringify(body).toLowerCase();
