@@ -44,9 +44,15 @@ export async function startDaisyMemoryWorker() {
     if(active) return; active=true;
     try {
       while(!stopping) {
-        const job=await queue.claimNext({tenantId:TENANT,track:TRACK,workerId,leaseSeconds:180});
-        if(job) await processDaisyMemoryJob(queue,job,workerId);
-        else await new Promise(resolve=>setTimeout(resolve,1500));
+        try {
+          const job=await queue.claimNext({tenantId:TENANT,track:TRACK,workerId,leaseSeconds:180});
+          if(job) await processDaisyMemoryJob(queue,job,workerId);
+          else await new Promise(resolve=>setTimeout(resolve,1500));
+        } catch (error) {
+          process.stderr.write('[Daisy MMTAI] recursive worker cycle blocked: ' +
+            (error instanceof Error ? error.message : 'QUEUE_CYCLE_FAILED') + '\\n');
+          await new Promise(resolve=>setTimeout(resolve,3000));
+        }
       }
     } finally { active=false; }
   };
