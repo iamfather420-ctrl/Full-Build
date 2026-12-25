@@ -138,8 +138,10 @@ jobs:
         if: success()
         run: bun run verify:ci
 
+      # Artifact retention is best-effort; storage quota must not invalidate a passed verification.
       - name: Upload verification artifacts
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: authoritative-verification-${{ github.sha }}
