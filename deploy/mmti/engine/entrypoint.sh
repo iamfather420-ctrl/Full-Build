@@ -1,6 +1,7 @@
 #!/bin/sh
 # Starts the dedicated MMTI Docker engine. Refuses a public or plaintext listener.
-# Certificates are operator-mounted; this script does not generate or print them.
+# Uses an isolated data root, runtime directory, PID, and Unix socket so it never
+# takes over the SOLVEX machine's ordinary Docker daemon.
 set -eu
 
 BIND="${SOLVEX_DOCKER_BIND:?set SOLVEX_DOCKER_BIND to a private host:2376 address}"
@@ -21,7 +22,7 @@ if [ -z "${SOLVEX_ENGINE_SANDBOX_IMAGE_ALLOWLIST:-}" ]; then
   exit 1
 fi
 
-install -d -m 0755 /run/docker/plugins
+install -d -m 0755 /run/docker/plugins /run/solvex-mmti-engine /var/lib/solvex-mmti-engine
 node /opt/solvex-mmti-engine/authz-plugin.mjs &
 plugin_pid=$!
 i=0
@@ -36,7 +37,10 @@ while [ ! -S /run/docker/plugins/solvex-mmti-authz.sock ]; do
 done
 
 exec dockerd \
-  --host unix:///var/run/docker.sock \
+  --data-root=/var/lib/solvex-mmti-engine \
+  --exec-root=/run/solvex-mmti-engine \
+  --pidfile=/run/solvex-mmti-engine/docker.pid \
+  --host unix:///run/solvex-mmti-engine/docker.sock \
   --host "tcp://${BIND}" \
   --tlsverify \
   --tlscacert=/certs/ca.pem \
