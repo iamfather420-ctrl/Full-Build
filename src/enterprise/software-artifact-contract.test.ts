@@ -39,6 +39,26 @@ testCase("supports all declared software artifact families", () => {
   }
 });
 
+
+testCase("requires Motorola Android APK metadata with a verified signature, passing tests and ARM64 compatibility", () => {
+  const androidBuild = {
+    packageName: "com.aistudio.daisycore.mmtai99",
+    minSdkVersion: 24,
+    targetSdkVersion: 36,
+    nativeAbis: [],
+    signatureVerified: true,
+    unitTestsPassed: true,
+    buildVariant: "debug",
+    targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64",
+  };
+  const android = { ...valid, kind: "mobile_app", target: "android", format: "apk",
+    contentType: "application/octet-stream", androidBuild };
+  assert.equal(validateSoftwareArtifactManifest(android).valid, true);
+  assert.ok(validateSoftwareArtifactManifest({ ...android, androidBuild: undefined }).errors.includes("android_build_metadata_required"));
+  assert.ok(validateSoftwareArtifactManifest({ ...android, androidBuild: { ...androidBuild, nativeAbis: ["x86_64"] } }).errors.includes("invalid_androidBuild"));
+  assert.ok(validateSoftwareArtifactManifest({ ...android, androidBuild: { ...androidBuild, signatureVerified: false } }).errors.includes("invalid_androidBuild"));
+});
+
 testCase("rejects unknown artifact families and targets", () => {
   assert.ok(validateSoftwareArtifactManifest({ ...valid, kind: "unknown" }).errors.includes("unsupported_kind"));
   assert.ok(validateSoftwareArtifactManifest({ ...valid, target: "unknown" }).errors.includes("unsupported_target"));
@@ -69,8 +89,9 @@ testCase("rejects non-object manifests", () => {
 });
 
 testCase("binds optional native toolchain provenance to an immutable image digest", () => {
-  const pinned = "ghcr.io/solvex/android-builder@sha256:" + "c".repeat(64);
+  const pinned = "sha256:" + "c".repeat(64);
   assert.equal(validateSoftwareArtifactManifest({ ...valid, toolchainImageDigest: pinned }).valid, true);
+  assert.equal(validateSoftwareArtifactManifest({ ...valid, toolchainImageDigest: "ghcr.io/solvex/android-builder@sha256:" + "d".repeat(64) }).valid, true);
   const invalid = validateSoftwareArtifactManifest({ ...valid, toolchainImageDigest: "latest" });
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.includes("invalid_toolchainImageDigest"));
