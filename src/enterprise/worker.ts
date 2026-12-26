@@ -147,9 +147,15 @@ export function workerAuthorityBodyRejected(body: unknown): boolean {
 export function enterpriseWorkerDataReadinessGaps(worker: Record<string, unknown> | undefined): string[] {
   const missing: string[] = [];
   if (worker?.role_name !== "solvex_enterprise_worker") missing.push("WORKER_DATA_ROLE_NAME");
-  if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists || !worker?.supporting_documents_table_exists) missing.push("WORKER_DATA_SCHEMA");
+  if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists ||
+      !worker?.supporting_documents_table_exists || !worker?.attachments_table_exists ||
+      !worker?.jit_candidates_table_exists) missing.push("WORKER_DATA_SCHEMA");
   if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
-  if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true || worker?.can_read_stages !== true || worker?.can_read_supporting_documents !== true) missing.push("WORKER_DATA_SELECT");
+  if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true ||
+      worker?.can_read_stages !== true || worker?.can_read_supporting_documents !== true ||
+      worker?.can_read_attachments !== true || worker?.can_read_jit_candidates !== true) {
+    missing.push("WORKER_DATA_SELECT");
+  }
   if (worker?.can_update_job_state !== true || worker?.can_update_stage_state !== true) missing.push("WORKER_DATA_STATE_UPDATE");
   if (worker?.is_superuser !== false || worker?.bypass_rls !== false || worker?.can_login !== true || worker?.has_no_inherited_roles !== true) missing.push("WORKER_DATA_ROLE_LEAST_PRIVILEGE");
   return missing;
@@ -273,15 +279,21 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL AS problems_table_exists,
           to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL AS stages_table_exists,
           to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL AS supporting_documents_table_exists,
+          to_regclass('solvex_enterprise.problem_attachments') IS NOT NULL AS attachments_table_exists,
+          to_regclass('solvex_enterprise.solution_job_jit_candidates') IS NOT NULL AS jit_candidates_table_exists,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
               AND to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL
               AND to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
               AND to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL
+              AND to_regclass('solvex_enterprise.problem_attachments') IS NOT NULL
+              AND to_regclass('solvex_enterprise.solution_job_jit_candidates') IS NOT NULL
             THEN (SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid IN (
               to_regclass('solvex_enterprise.solution_jobs'),
               to_regclass('solvex_enterprise.problem_submissions'),
               to_regclass('solvex_enterprise.solution_job_stage_evidence'),
-              to_regclass('solvex_enterprise.problem_supporting_documents')
+              to_regclass('solvex_enterprise.problem_supporting_documents'),
+              to_regclass('solvex_enterprise.problem_attachments'),
+              to_regclass('solvex_enterprise.solution_job_jit_candidates')
             ))
             ELSE false END AS data_rls_forced,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
@@ -296,6 +308,12 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           CASE WHEN to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL
             THEN has_table_privilege(current_user, 'solvex_enterprise.problem_supporting_documents', 'SELECT')
             ELSE false END AS can_read_supporting_documents,
+          CASE WHEN to_regclass('solvex_enterprise.problem_attachments') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.problem_attachments', 'SELECT')
+            ELSE false END AS can_read_attachments,
+          CASE WHEN to_regclass('solvex_enterprise.solution_job_jit_candidates') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.solution_job_jit_candidates', 'SELECT')
+            ELSE false END AS can_read_jit_candidates,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
             THEN has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'status', 'UPDATE')
               AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'worker_id', 'UPDATE')
