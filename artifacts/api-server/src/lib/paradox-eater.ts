@@ -5,6 +5,7 @@ export interface ParadoxEaterProblem {
   title: string;
   description: string;
   category: string;
+  constraints?: string[];
 }
 
 export interface ParadoxEaterHypothesis {
@@ -33,6 +34,7 @@ export function ingestWithParadoxEater(
     title: problem.title.trim(),
     description: problem.description.trim(),
     category: problem.category.trim(),
+    constraints: [...(problem.constraints ?? [])].map((item) => item.trim()),
     resolverSelectedParadoxIds: [...new Set(resolverSelectedParadoxIds)].sort(),
     hypotheses: hypotheses.map((item) => ({
       id: item.id,
