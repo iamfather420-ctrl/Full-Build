@@ -659,9 +659,8 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/sof
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.end(bytes);
-  } catch (error) {
-    const unavailable = error instanceof EnterpriseSolutionJobUnavailable || error instanceof EnterprisePersistenceUnavailable;
-    json(res, unavailable ? 503 : 404, { state: unavailable ? "SOFTWARE_ARTIFACT_DOWNLOAD_UNAVAILABLE" : "SOFTWARE_ARTIFACT_NOT_FOUND" });
+  } catch {
+    json(res, 503, { state: "SOFTWARE_ARTIFACT_DOWNLOAD_UNAVAILABLE" });
   }
 });
 router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/guest-test-grants", async (req, res) => {
