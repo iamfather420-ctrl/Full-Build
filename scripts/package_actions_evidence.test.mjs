@@ -77,9 +77,13 @@ function writeAuthoritativeFixture(root, badHash = false) {
     'execution-gates.json': execution,
     [`verify-120-aggregation-${commitSha.slice(0, 12)}.json`]: runSummary
   };
+  // Separate authoritative-pipeline reports are valid evidence, but their
+  // roots belong to a different verifier invocation than the 120-case summary.
+  const standaloneDfrl = { ...dfrl, verification_root_sha256: 'd'.repeat(64) };
+  const standaloneDh = { ...dh, verification_root_sha256: 'e'.repeat(64) };
   for (const [name, value] of Object.entries({
-    'dfrl-88-verification.json': dfrl,
-    'dh-bootstrap-32-verification.json': dh,
+    'dfrl-88-verification.json': standaloneDfrl,
+    'dh-bootstrap-32-verification.json': standaloneDh,
     ...files
   })) writeJson(root, `artifacts/${name}`, value);
   const artifactHashes = Object.fromEntries(
