@@ -179,7 +179,7 @@ export async function buildTypedSoftwareArtifact(input: {
   }
   if (adapter.family === "android") {
     if (request.sourceRepository !== "iamfather420-ctrl/app-builder-workspace" ||
-        request.sourceCommit !== "11b7a25b2f5b64ef92de63004829d2af3c2fb1d3" ||
+        request.sourceCommit !== "af0b4df3708747bdd36530210e1f7777ea474de3" ||
         !/^[a-f0-9]{64}$/.test(String(request.sourceManifestSha256)) ||
         !/^[a-f0-9]{64}$/.test(String(request.sourceBundleSha256))) {
       return { status: "BUILD_BLOCKED", reason: "ANDROID_SOURCE_PROVENANCE_MISSING" };
