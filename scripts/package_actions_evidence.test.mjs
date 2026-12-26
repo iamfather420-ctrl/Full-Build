@@ -168,6 +168,29 @@ test('packages the 120-case evidence while preserving a blocked activation verdi
   }
 });
 
+test('rejects same-run aggregation roots that disagree with the 120-case summary', () => {
+  const { root, outputDir } = makeTemp();
+  try {
+    writeAuthoritativeFixture(root);
+    const aggregationPath = path.join(root, 'artifacts/verify-120-aggregation-aaaaaaaaaaaa.json');
+    const aggregation = JSON.parse(fs.readFileSync(aggregationPath, 'utf8'));
+    aggregation.dh.verification_root_sha256 = 'f'.repeat(64);
+    writeJson(root, 'artifacts/verify-120-aggregation-aaaaaaaaaaaa.json', aggregation);
+    const hashManifestPath = path.join(root, 'artifacts/formal-artifact-sha256.json');
+    const hashManifest = JSON.parse(fs.readFileSync(hashManifestPath, 'utf8'));
+    hashManifest.artifact_sha256['verify-120-aggregation-aaaaaaaaaaaa.json'] =
+      digest(fs.readFileSync(aggregationPath));
+    writeJson(root, 'artifacts/formal-artifact-sha256.json', hashManifest);
+
+    assert.throws(
+      () => packageEvidence(args(root, outputDir, 'authoritative')),
+      /DFRL\/DH verifier roots are missing or disagree with the 120-case summary/
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('marks incomplete case counts failed without discarding valid evidence', () => {
   const { root, outputDir } = makeTemp();
   try {
