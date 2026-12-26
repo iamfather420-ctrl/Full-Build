@@ -89,8 +89,9 @@ testCase("rejects non-object manifests", () => {
 });
 
 testCase("binds optional native toolchain provenance to an immutable image digest", () => {
-  const pinned = "ghcr.io/solvex/android-builder@sha256:" + "c".repeat(64);
+  const pinned = "sha256:" + "c".repeat(64);
   assert.equal(validateSoftwareArtifactManifest({ ...valid, toolchainImageDigest: pinned }).valid, true);
+  assert.equal(validateSoftwareArtifactManifest({ ...valid, toolchainImageDigest: "ghcr.io/solvex/android-builder@sha256:" + "d".repeat(64) }).valid, true);
   const invalid = validateSoftwareArtifactManifest({ ...valid, toolchainImageDigest: "latest" });
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.includes("invalid_toolchainImageDigest"));
