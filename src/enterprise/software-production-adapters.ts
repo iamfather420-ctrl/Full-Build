@@ -15,7 +15,7 @@ import { SOFTWARE_PRODUCTION_TYPES } from "./software-production-registry.js";
 const MAX_FILES = 1000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 16 * 1024 * 1024;
-const MAX_ARTIFACT_BYTES = 20 * 1024 * 1024;
+const MAX_ARTIFACT_BYTES = 40 * 1024 * 1024;
 
 export type SoftwareAdapterFamily =
   | "android"
@@ -171,7 +171,9 @@ export async function buildTypedSoftwareArtifact(input: {
     files.push({ path: file.path, contentBase64: file.contentBase64 });
   }
   const image = process.env[adapter.imageEnv]?.trim() ?? "";
-  if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
+  const dockerHost = process.env.DOCKER_HOST?.trim() ?? "";
+  if (!/@sha256:[a-f0-9]{64}$/i.test(image) || !dockerHost.startsWith("tcp://") ||
+      process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH?.trim()) {
     return { status: "BUILDER_NOT_CONFIGURED", family: adapter.family, requiredImageEnv: adapter.imageEnv };
   }
   const payload = JSON.stringify({
@@ -189,7 +191,7 @@ export async function buildTypedSoftwareArtifact(input: {
   const result = await runSandbox(image, [], payload, {
     timeoutMs: adapter.timeoutMs, memoryBytes: adapter.memoryBytes,
     cpuCount: adapter.cpuCount, pidsLimit: adapter.pidsLimit,
-    maxOutputBytes: 32 * 1024 * 1024,
+    maxOutputBytes: adapter.family === "android" ? 64 * 1024 * 1024 : 32 * 1024 * 1024,
     ...(adapter.family === "android" ? { workspaceBytes: 4 * 1024 ** 3 } : {}),
   });
   if (!result.passed) return { status: "BUILD_BLOCKED", reason: result.error ?? "TYPED_BUILDER_FAILED" };
