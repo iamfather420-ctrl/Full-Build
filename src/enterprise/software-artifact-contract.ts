@@ -132,7 +132,7 @@ export function validateSoftwareArtifactManifest(
   }
   const artifactSha256 = requiredString("artifactSha256", SHA256);
   const sizeBytes = input.sizeBytes;
-  const maxBytes = options.maxBytes ?? 20 * 1024 * 1024;
+  const maxBytes = options.maxBytes ?? 40 * 1024 * 1024;
   if (!Number.isSafeInteger(sizeBytes) || (sizeBytes as number) < 1 || (sizeBytes as number) > maxBytes) {
     errors.push("invalid_sizeBytes");
   }
