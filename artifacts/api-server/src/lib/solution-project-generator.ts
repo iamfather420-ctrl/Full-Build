@@ -133,7 +133,7 @@ export async function buildDaisyAndroidSoftwareProject(input: { title: string; c
     if (!files.some(file => file.path === path)) throw new TypeError("Daisy Android project is missing required source: " + path);
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
-  const displayName = input.title.replace(/[^A-Za-z0-9 ._+-]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 120) || "DAISY Core";
+  const displayName = input.title.replace(/[^A-Za-z0-9 ._+-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "DAISY Core";
   return {
     kind: "mobile_app" as const,
     target: "android" as const,
