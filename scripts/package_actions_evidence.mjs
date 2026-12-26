@@ -84,17 +84,16 @@ function authoritativeEvidence(root, commitSha) {
   }
   requireInteger(dfrl.deterministic_replays_matched, 'DFRL evidence deterministic_replays_matched');
   requireInteger(dh.replay_matches, 'DH evidence replay_matches');
-  const dfrlRoot = dfrl.verification_root_sha256 ?? aggregation.dfrl?.verification_root_sha256;
-  const dhRoot = dh.verification_root_sha256 ?? aggregation.dh?.verification_root_sha256;
+  // Bind each subsystem root directly from its independently emitted verifier
+  // report to the 120-case summary. The aggregate wrapper is retained and hashed
+  // as evidence, but its nested shape is not a second source of root fields.
+  const dfrlRoot = dfrl.verification_root_sha256;
+  const dhRoot = dh.verification_root_sha256;
   if (!hashPattern.test(dfrlRoot ?? '') ||
       !hashPattern.test(dhRoot ?? '') ||
-      (dfrl.verification_root_sha256 && dfrl.verification_root_sha256 !== dfrlRoot) ||
-      (dh.verification_root_sha256 && dh.verification_root_sha256 !== dhRoot) ||
-      aggregation.dfrl?.verification_root_sha256 !== dfrlRoot ||
-      aggregation.dh?.verification_root_sha256 !== dhRoot ||
       summary.subsystems?.dfrl?.root_hash !== dfrlRoot ||
       summary.subsystems?.dh?.root_hash !== dhRoot) {
-    fail('DFRL/DH evidence is incomplete or disagrees with the 120-case summary');
+    fail('DFRL/DH verifier roots are missing or disagree with the 120-case summary');
   }
   for (const [label, value] of Object.entries({
     total_z3_executions: summary.total_z3_executions,
