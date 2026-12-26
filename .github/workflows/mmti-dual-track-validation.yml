@@ -2,7 +2,7 @@ name: MMTI dual-track validation
 
 on:
   pull_request:
-    paths:
+    paths: &mmti_paths
       - "services/mmti-customer-dispatch-worker.ts"
       - "services/mmti-customer-dispatch-worker.test.ts"
       - "services/mmti-quickjs-customer-worker.ts"
@@ -28,6 +28,9 @@ on:
       - "Dockerfile.daisy-ai-os"
       - "deploy/mmti/**"
       - "docs/MMTI_SHARED_DOCKER_ARCHITECTURE.md"
+  push:
+    branches: [main]
+    paths: *mmti_paths
 
 permissions:
   contents: read
@@ -47,7 +50,7 @@ jobs:
       - name: Test internal QuickJS MMTI worker
         run: bun run test:mmti-quickjs-worker
       - name: Test SOLVEX machine boot integration
-        run: node --test deploy/mmti/engine/boot-install.test.mjs deploy/mmti/engine/authz-policy.test.mjs
+        run: node --test deploy/mmti/engine/boot-install.test.mjs deploy/mmti/engine/authz-policy.test.mjs deploy/mmti/engine/mmtai-contract.test.mjs
       - name: Validate Docker Compose configuration
         env:
           DAISY_OS_API_TOKEN: ci-placeholder

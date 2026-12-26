@@ -1,5 +1,11 @@
 # MMTI shared Docker Engine: customer and recursive-memory tracks
 
+## Name boundary
+
+MMTAI means Modular Multi-Track Autonomous Infrastructure: the dedicated host Docker engine and its systemd boot unit. MMTI means Modular Multi-Track Autonomous Thinking: the existing admission, queue, and dual-track coordination layer. Runtime identifiers stay on the MMTI spelling (`solvex-mmti-engine`, `solvex-mmti-authz`, `daisy-mmti-memory-data`) so installed hosts keep working.
+
+The Kinetic strings "MMTAI Protocol v2" and "MMTAI Protocol v3" are reference-only governance labels. They are not this engine, and the standalone Kinetic route still reports them as not executed. The Paradox Engine remains the Kinetic Paradox Eater and tether routing path. Daisy AI OS remains the memory-track owner and still has no Docker daemon authority. A merged unit file is not a physical install and is not execution authorization.
+
 ## Decision
 
 Use one dedicated Docker Engine in the existing infrastructure, coordinated by Daisy AI OS through the MMTI (Modular Multi-Track Autonomous Thinking) admission layer. The engine is shared infrastructure, not shared authority or shared data.

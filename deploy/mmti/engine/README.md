@@ -1,4 +1,14 @@
-# Dedicated SOLVEX MMTI Docker engine
+# Dedicated SOLVEX machine Docker engine
+
+Canonical infrastructure name: **MMTAI** (Modular Multi-Track Autonomous Infrastructure).
+
+Legacy compatibility name: **MMTI** (Modular Multi-Track Autonomous Thinking). Service units, data roots, the authorization plugin, environment files, and the Daisy memory volume keep their existing `mmti` identifiers. Renaming those paths would break an installed unit. The names are not interchangeable roles:
+
+- MMTAI is the host Docker engine and boot unit in this directory.
+- MMTI is the admission and dual-track coordination layer that can use that engine.
+- "MMTAI Protocol v2" and "MMTAI Protocol v3" in the standalone Kinetic route remain `REFERENCE_ONLY_NOT_EXECUTED_BY_STANDALONE_KINETIC`. They are not this daemon and are not started by the installer.
+
+The Paradox Engine stays in Kinetic. Daisy AI OS owns the recursive-memory track and does not receive the Docker socket or this engine's operator API. Source in this directory does not attest that a physical host is installed, and it does not set `SOLVEX_GUEST_EXECUTION_ENABLED`.
 
 This is the host-level Docker engine for the two MMTI tracks. It is not a Render web service, and it is not started by `deploy/mmti/compose.yaml`. The SOLVEX machine owns this daemon; Compose clients connect to its private TLS endpoint.
 
