@@ -6,12 +6,18 @@
   "javaRuntime": "21",
   "gradle": "9.3.1",
   "gradleDistributionSha256": "b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06",
-  "buildTasks": [":app:assembleDebug", ":app:testDebugUnitTest"],
+  "buildTasks": [
+    ":app:assembleDebug",
+    ":app:testDebugUnitTest"
+  ],
   "runtimeNetwork": "disabled",
   "dependencyResolution": "offline",
   "targetDevice": "Motorola XT2417-1 fogo / Android 15 / ARM64",
-  "expectedPackage": "com.aistudio.daisycore.mmtai99",
-  "expectedMinSdk": 24,
-  "expectedTargetSdk": 36,
-  "artifact": "app/build/outputs/apk/debug/app-debug.apk"
+  "expectedPackage": "com.uarefake.solvex",
+  "expectedMinSdk": 26,
+  "expectedTargetSdk": 35,
+  "artifact": "app/build/outputs/apk/debug/app-debug.apk",
+  "sourceRepository": "iamfather420-ctrl/app-builder-workspace",
+  "sourceCommit": "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d",
+  "projectRoot": "android-source"
 }
