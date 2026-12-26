@@ -155,7 +155,7 @@ def main():
     package_name = package_match.group(1) if package_match else ""
     min_sdk = int(min_match.group(1)) if min_match else 0
     target_sdk = int(target_match.group(1)) if target_match else 0
-    if package_name != EXPECTED_PACKAGE or min_sdk < 1 or min_sdk > 35 or target_sdk < 35 or target_sdk > 36:
+    if package_name != EXPECTED_PACKAGE or min_sdk != 26 or target_sdk != 35:
         fail("ANDROID_APK_PACKAGE_OR_SDK_METADATA_REJECTED")
     recipe_hash = hashlib.sha256((Path(__file__).read_bytes() + b"\n" +
                                   Path("/opt/solvex-builder/recipe.json").read_bytes())).hexdigest()
@@ -163,16 +163,24 @@ def main():
         "state": "SOFTWARE_ARTIFACT_BUILT",
         "family": "android", "kind": "mobile_app", "target": "android", "format": "apk",
         "contentType": "application/octet-stream",
-        "entrypoint": "com.example.MainActivity",
+        "entrypoint": "com.uarefake.solvex.MainActivity",
         "artifactBase64": base64.b64encode(apk_bytes).decode("ascii"),
         "artifactSha256": hashlib.sha256(apk_bytes).hexdigest(),
         "buildRecipeSha256": recipe_hash,
+        "sourceRepository": source_manifest["sourceRepository"],
+        "sourceCommit": source_manifest["sourceCommit"],
+        "sourceManifestSha256": source_manifest_sha256,
+        "sourceBundleSha256": source_bundle_sha256,
         "sizeBytes": len(apk_bytes),
         "toolchainImageDigest": image,
         "androidBuildReceipt": {
             "packageName": package_name, "minSdkVersion": min_sdk, "targetSdkVersion": target_sdk,
             "nativeAbis": abis, "signatureVerified": True, "unitTestsPassed": True,
-            "buildVariant": "debug", "targetDevice": EXPECTED_DEVICE
+            "buildVariant": "debug", "targetDevice": EXPECTED_DEVICE,
+            "sourceRepository": source_manifest["sourceRepository"],
+            "sourceCommit": source_manifest["sourceCommit"],
+            "sourceManifestSha256": source_manifest_sha256,
+            "sourceBundleSha256": source_bundle_sha256
         },
         "networkAccess": False, "dependencyInstallPerformed": False, "customerArtifactExecuted": False
     }
