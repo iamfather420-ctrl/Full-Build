@@ -65,7 +65,7 @@ test("all five toolchain families are catalogued; Android mobile_app routing is 
 
 function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftwareBuildRequest {
   const sourceRepository = "iamfather420-ctrl/app-builder-workspace";
-  const sourceCommit = "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d";
+  const sourceCommit = "11b7a25b2f5b64ef92de63004829d2af3c2fb1d3";
   const targetDevice = "Motorola XT2417-1 fogo / Android 15 / ARM64";
   const manifestBytes = Buffer.from(JSON.stringify({
     schema: "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1", sourceRepository, sourceCommit,
