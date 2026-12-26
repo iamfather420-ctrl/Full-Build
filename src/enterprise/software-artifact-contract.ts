@@ -191,6 +191,11 @@ export function validateSoftwareArtifactManifest(
   if (kind === "mobile_app" && target === "android" && format === "apk" && !androidBuild) {
     errors.push("android_build_metadata_required");
   }
+  if (kind === "mobile_app" && target === "android" && format === "apk" &&
+      (!projectSourceSha256 || projectSourceSha256 !== androidBuild?.sourceBundleSha256 ||
+       entrypoint !== "com.uarefake.solvex.MainActivity")) {
+    errors.push("android_source_bundle_binding_mismatch");
+  }
 
   if (errors.length) return { valid: false, errors: [...new Set(errors)] };
   return {
