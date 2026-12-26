@@ -21,6 +21,16 @@ export const SOFTWARE_ARTIFACT_FORMATS = [
 ] as const;
 export type SoftwareArtifactFormat = typeof SOFTWARE_ARTIFACT_FORMATS[number];
 
+export interface AndroidArtifactBuildMetadata {
+  packageName: string;
+  minSdkVersion: number;
+  targetSdkVersion: number;
+  nativeAbis: string[];
+  signatureVerified: true;
+  unitTestsPassed: true;
+  buildVariant: "debug" | "release";
+}
+
 export interface SoftwareArtifactManifest {
   schemaVersion: 1;
   artifactId: string;
@@ -39,6 +49,7 @@ export interface SoftwareArtifactManifest {
   sizeBytes: number;
   contentType: "application/zip" | "application/octet-stream" | "application/json";
   entrypoint?: string;
+  androidBuild?: AndroidArtifactBuildMetadata;
   createdAt: string;
 }
 
@@ -141,6 +152,35 @@ export function validateSoftwareArtifactManifest(
     } else entrypoint = input.entrypoint;
   }
 
+  let androidBuild: AndroidArtifactBuildMetadata | undefined;
+  if (input.androidBuild !== undefined) {
+    const value = input.androidBuild;
+    const allowedAbis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+    if (!isRecord(value) ||
+        typeof value.packageName !== "string" || !/^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$/.test(value.packageName) ||
+        !Number.isInteger(value.minSdkVersion) || Number(value.minSdkVersion) < 1 || Number(value.minSdkVersion) > 35 ||
+        !Number.isInteger(value.targetSdkVersion) || Number(value.targetSdkVersion) < 35 || Number(value.targetSdkVersion) > 36 ||
+        !Array.isArray(value.nativeAbis) || value.nativeAbis.some(abi => typeof abi !== "string" || !allowedAbis.includes(abi)) ||
+        (value.nativeAbis.length > 0 && !value.nativeAbis.includes("arm64-v8a")) ||
+        value.signatureVerified !== true || value.unitTestsPassed !== true ||
+        !["debug", "release"].includes(String(value.buildVariant))) {
+      errors.push("invalid_androidBuild");
+    } else {
+      androidBuild = {
+        packageName: value.packageName,
+        minSdkVersion: Number(value.minSdkVersion),
+        targetSdkVersion: Number(value.targetSdkVersion),
+        nativeAbis: [...value.nativeAbis] as string[],
+        signatureVerified: true,
+        unitTestsPassed: true,
+        buildVariant: value.buildVariant as "debug" | "release",
+      };
+    }
+  }
+  if (kind === "mobile_app" && target === "android" && format === "apk" && !androidBuild) {
+    errors.push("android_build_metadata_required");
+  }
+
   if (errors.length) return { valid: false, errors: [...new Set(errors)] };
   return {
     valid: true,
@@ -153,6 +193,7 @@ export function validateSoftwareArtifactManifest(
       sizeBytes: sizeBytes as number,
       contentType: contentType as SoftwareArtifactManifest["contentType"],
       ...(entrypoint ? { entrypoint } : {}),
+      ...(androidBuild ? { androidBuild } : {}),
       createdAt,
     },
   };
