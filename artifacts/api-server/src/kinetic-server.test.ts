@@ -157,7 +157,7 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
 
 test("Kinetic key selection uses business constraints when the title and description are generic", () => {
   const constraints = [
-    "Supplier coordination and collective incentives can make individually rational decisions reduce the shared project outcome.",
+    "Supplier coordination, partner collaboration, cooperation, partnership, and subcontracting can make individually rational decisions reduce the shared project outcome.",
     "Eligibility qualification and subgroup aggregation can reverse an overall capability assessment.",
   ];
   const title = [
