@@ -66,6 +66,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0025_problem_supporting_documents.sql
 \i packages/db/migrations/0026_mmti_durable_track_queue.sql
 \i packages/db/migrations/0027_daisy_neon_learning_bubbles.sql
+\i packages/db/migrations/0028_repair_problem_attachment_acl.sql
 
 DO $verify$
 BEGIN
