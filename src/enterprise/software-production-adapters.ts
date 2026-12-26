@@ -175,7 +175,7 @@ export async function buildTypedSoftwareArtifact(input: {
   }
   const image = process.env[adapter.imageEnv]?.trim() ?? "";
   const dockerHost = process.env.DOCKER_HOST?.trim() ?? "";
-  if (!/@sha256:[a-f0-9]{64}$/i.test(image) || !dockerHost.startsWith("tcp://") ||
+  if (!(/^sha256:[a-f0-9]{64}$/i.test(image) || /@sha256:[a-f0-9]{64}$/i.test(image)) || !dockerHost.startsWith("tcp://") ||
       process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH?.trim()) {
     return { status: "BUILDER_NOT_CONFIGURED", family: adapter.family, requiredImageEnv: adapter.imageEnv };
   }
@@ -217,7 +217,7 @@ export async function buildTypedSoftwareArtifact(input: {
       value.networkAccess !== false || value.dependencyInstallPerformed !== false ||
       value.customerArtifactExecuted !== false ||
       typeof value.toolchainImageDigest !== "string" ||
-      !/@sha256:[a-f0-9]{64}$/i.test(value.toolchainImageDigest) || value.toolchainImageDigest !== image ||
+      !(/^sha256:[a-f0-9]{64}$/i.test(value.toolchainImageDigest) || /@sha256:[a-f0-9]{64}$/i.test(value.toolchainImageDigest)) || value.toolchainImageDigest !== image ||
       !/^[a-f0-9]{64}$/.test(String(value.artifactSha256)) ||
       !/^[a-f0-9]{64}$/.test(String(value.buildRecipeSha256)) ||
       typeof encoded !== "string" ||
