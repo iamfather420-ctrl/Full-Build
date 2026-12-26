@@ -62,6 +62,11 @@ function authoritativeEvidence(root, commitSha) {
   const dfrl = readJson(root, files[0]);
   const dh = readJson(root, files[1]);
   const summary = readJson(root, files[3]);
+  // The complete run aggregation is the canonical cross-subsystem receipt.
+  // Some legacy DH report writers omit the top-level root field, so recover it
+  // only from the same run's aggregation artifact and still bind the summary
+  // to that exact root.
+  const aggregation = readJson(root, `artifacts/${aggregationName}`);
   const system46 = readJson(root, files[5]);
   const activation = readJson(root, files[6]);
   const execution = readJson(root, files[7]);
@@ -79,10 +84,16 @@ function authoritativeEvidence(root, commitSha) {
   }
   requireInteger(dfrl.deterministic_replays_matched, 'DFRL evidence deterministic_replays_matched');
   requireInteger(dh.replay_matches, 'DH evidence replay_matches');
-  if (!hashPattern.test(dfrl.verification_root_sha256 ?? '') ||
-      !hashPattern.test(dh.verification_root_sha256 ?? '') ||
-      summary.subsystems?.dfrl?.root_hash !== dfrl.verification_root_sha256 ||
-      summary.subsystems?.dh?.root_hash !== dh.verification_root_sha256) {
+  const dfrlRoot = dfrl.verification_root_sha256 ?? aggregation.dfrl?.verification_root_sha256;
+  const dhRoot = dh.verification_root_sha256 ?? aggregation.dh?.verification_root_sha256;
+  if (!hashPattern.test(dfrlRoot ?? '') ||
+      !hashPattern.test(dhRoot ?? '') ||
+      (dfrl.verification_root_sha256 && dfrl.verification_root_sha256 !== dfrlRoot) ||
+      (dh.verification_root_sha256 && dh.verification_root_sha256 !== dhRoot) ||
+      aggregation.dfrl?.verification_root_sha256 !== dfrlRoot ||
+      aggregation.dh?.verification_root_sha256 !== dhRoot ||
+      summary.subsystems?.dfrl?.root_hash !== dfrlRoot ||
+      summary.subsystems?.dh?.root_hash !== dhRoot) {
     fail('DFRL/DH evidence is incomplete or disagrees with the 120-case summary');
   }
   for (const [label, value] of Object.entries({
