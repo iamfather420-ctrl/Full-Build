@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { buildSolvexAndroidSoftwareProject } from "../../artifacts/api-server/src/lib/solution-project-generator.js";
 import { loadEnterpriseProblemSupportingDocumentsForWorker } from "./problem-document-persistence.js";
 import { extractEnterpriseProblemDocument } from "./document-extraction.js";
 import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-result.js";
@@ -471,6 +472,9 @@ export async function dispatchEnterpriseSolutionJob(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   options: { alreadyStarted?: boolean } = {},
 ) {
+  if (dispatch.claims.scope !== "enterprise:job:execute") {
+    throw new EnterpriseSolutionJobConflict("Artifact-build dispatch cannot execute the 21-stage pipeline.");
+  }
   const work = await loadEnterpriseWorkItem({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id);
   if (!work || String(work.job_id) !== dispatch.claims.job_id) {
     throw new EnterpriseSolutionJobConflict("Solution job is not visible for the signed tenant and job.");
@@ -950,4 +954,72 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     }
   }
   return { ...result, source_artifact_persisted: false, source_artifact_status: "NOT_REQUIRED" };
+}
+
+/** Build the private Android artifact for an already completed job without rerunning any pipeline stage. */
+export async function buildEnterpriseSoftwareArtifactForCompletedJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
+  const claims = dispatch.claims;
+  if (claims.scope !== "enterprise:job:artifact-build") {
+    throw new EnterpriseSolutionJobConflict("A separately scoped artifact-build dispatch is required.");
+  }
+  const work = await loadEnterpriseWorkItem({ tenantId: claims.tenant_id }, claims.job_id);
+  if (!work || String(work.job_id) !== claims.job_id || work.job_status !== "REVIEW_REQUIRED") {
+    throw new EnterpriseSolutionJobConflict("Only the exact completed tenant-scoped job can build its private artifact.");
+  }
+  const job = await getEnterpriseSolutionJob({ tenantId: claims.tenant_id }, claims.job_id, "worker");
+  if (!job || job.status !== "REVIEW_REQUIRED" || job.source_sha256 !== claims.source_sha256) {
+    throw new EnterpriseSolutionJobConflict("Completed job source or review state no longer matches the signed artifact dispatch.");
+  }
+  const stages = Array.isArray(job.stages) ? job.stages as Array<Record<string, unknown>> : [];
+  if (stages.length !== 21 || stages.some((stage, index) =>
+      Number(stage.stage_number) !== index + 1 || stage.status !== "PASSED")) {
+    throw new EnterpriseSolutionJobConflict("Artifact build requires all 21 original stage receipts to remain passed.");
+  }
+  const stage1 = stages.find(stage => Number(stage.stage_number) === 1);
+  const evidence = stage1?.customer_evidence && typeof stage1.customer_evidence === "object"
+    ? stage1.customer_evidence as Record<string, unknown> : {};
+  const kineticProblemId = String(evidence.kinetic_problem_id ?? "");
+  const kineticJobId = String(evidence.kinetic_job_id ?? "");
+  const targetText = [work.title, work.description, work.industry].join("\n");
+  if (!/motorola/i.test(targetText) || !/xt2417-1/i.test(targetText) ||
+      !/android/i.test(targetText) || !/arm64/i.test(targetText) ||
+      !/solvex-native android terminal/i.test(targetText)) {
+    throw new EnterpriseSolutionJobConflict("This completed job is not the pinned Motorola SOLVEX Android target.");
+  }
+  const sourceArtifact = serializeEnterpriseSourceArtifact({
+    title: String(work.title), description: String(work.description), industry: String(work.industry),
+    constraints: asConstraints(work.constraints), expected_outcome: work.expected_outcome ?? null,
+    supporting_documents: (work.supporting_documents ?? []) as Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>,
+  });
+  const currentSourceSha256 = createHash("sha256").update(sourceArtifact).digest("hex");
+  if (currentSourceSha256 !== claims.source_sha256) {
+    throw new EnterpriseSolutionJobConflict("Original problem source no longer matches the completed job receipt.");
+  }
+  if (!/^PRB-[a-f0-9]{24}$/.test(kineticProblemId) || !/^JOB-[a-f0-9]{24}$/.test(kineticJobId)) {
+    throw new EnterpriseSolutionJobConflict("Original Kinetic problem and job references are missing from stage-one evidence.");
+  }
+  const project = buildSolvexAndroidSoftwareProject({
+    title: String(work.title), category: String(work.industry),
+    problemId: kineticProblemId, jobId: kineticJobId,
+  });
+  const built = await buildKineticSoftwareProjectCandidate({
+    project, tenantId: claims.tenant_id, jobId: claims.job_id, sourceSha256: claims.source_sha256,
+  });
+  if (built.status !== "BUILT") {
+    return {
+      state: "SOFTWARE_ARTIFACT_BUILD_BLOCKED",
+      reason: "reason" in built ? built.reason : built.status,
+      job_id: claims.job_id, pipelineRerun: false, executionAuthorized: false, published: false,
+    };
+  }
+  return {
+    state: "SOFTWARE_ARTIFACT_BUILD_COMPLETED",
+    job_id: claims.job_id,
+    source_sha256: claims.source_sha256,
+    software_artifact_manifest: built.manifest,
+    software_artifact_sha256: built.manifest.artifactSha256,
+    software_artifact_bytes_base64: built.bytes.toString("base64"),
+    software_artifact_build_receipt: built.manifest.androidBuild,
+    pipelineRerun: false, customerCodeExecuted: false, executionAuthorized: false, published: false,
+  };
 }
