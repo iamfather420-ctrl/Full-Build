@@ -157,7 +157,7 @@ export function validateSoftwareArtifactManifest(
     const value = input.androidBuild;
     const allowedAbis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
     if (!isRecord(value) ||
-        typeof value.packageName !== "string" || !/^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$/.test(value.packageName) ||
+        typeof value.packageName !== "string" || !/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(value.packageName) ||
         !Number.isInteger(value.minSdkVersion) || Number(value.minSdkVersion) < 1 || Number(value.minSdkVersion) > 35 ||
         !Number.isInteger(value.targetSdkVersion) || Number(value.targetSdkVersion) < 35 || Number(value.targetSdkVersion) > 36 ||
         !Array.isArray(value.nativeAbis) || value.nativeAbis.some(abi => typeof abi !== "string" || !allowedAbis.includes(abi)) ||
