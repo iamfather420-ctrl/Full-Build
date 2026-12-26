@@ -124,7 +124,7 @@ export function createEnterpriseArtifactBuildDispatchToken(input: {
   const kid = required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_KEY_ID");
   const policySha256 = required("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256").toLowerCase();
   const privateKeyPem = required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PRIVATE_KEY");
-  if (!/^\\S+@sha256:[a-f0-9]{64}$/i.test(workerProfile) || !/^[a-f0-9]{64}$/.test(policySha256) ||
+  if (!/^\S+@sha256:[a-f0-9]{64}$/i.test(workerProfile) || !/^[a-f0-9]{64}$/.test(policySha256) ||
       kid.length > 128 || issuer.length > 256 || audience.length > 256) throw new Error("Artifact dispatch issuer configuration is invalid.");
   const constraints = Array.isArray(input.workItem.constraints) ? input.workItem.constraints.filter((item): item is string => typeof item === "string") : [];
   const source = serializeEnterpriseSourceArtifact({
