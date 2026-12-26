@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { buildCandidateSolutionSoftwareProject } from "./solution-project-generator.js";
+import { buildCandidateSolutionSoftwareProject, buildDaisyAndroidSoftwareProject } from "./solution-project-generator.js";
 
 const input={title:"Invoice reconciliation",description:"Review invoice mismatches.",category:"finance",
  problemId:"PRB-0123456789abcdef01234567",jobId:"JOB-0123456789abcdef01234567",
@@ -27,4 +27,21 @@ test("bounds lists to 32 entries",()=>{
  const p=buildCandidateSolutionSoftwareProject({...input,unknowns:Array.from({length:40},(_,i)=>"unknown-"+i)});
  const app=Buffer.from(p.files[1].contentBase64,"base64").toString("utf8");
  assert.match(app,/unknown-31/);assert.doesNotMatch(app,/unknown-32/);
+});
+
+test("packages the existing Daisy Android source as a bounded Motorola mobile_app project", async () => {
+ const p=await buildDaisyAndroidSoftwareProject({
+  title:"DAISY Core Motorola APK",category:"Software Development / Mobile Applications / Android ARM64",
+  problemId:"PRB-0123456789abcdef01234567",jobId:"JOB-0123456789abcdef01234567"
+ });
+ assert.equal(p.kind,"mobile_app");assert.equal(p.target,"android");assert.equal(p.format,"apk");
+ assert.equal(p.executionAuthorized,false);assert.equal(p.published,false);
+ assert.equal(p.targetDevice,"Motorola XT2417-1 fogo / Android 15 / ARM64");
+ const paths=p.files.map(f=>f.path);
+ for(const required of ["settings.gradle.kts","gradle/libs.versions.toml","app/build.gradle.kts","app/src/main/AndroidManifest.xml","app/src/main/java/com/example/MainActivity.kt","app/secrets.defaults.properties","index.html","style.css","app.js"]) {
+  assert.ok(paths.includes(required),"missing "+required);
+ }
+ assert.ok(paths.every(path=>!path.split("/").some(part=>part.startsWith("."))));
+ assert.ok(paths.every(path=>!/(^|\\/)(local\\.properties|.*\\.jks|.*\\.keystore)$/i.test(path)));
+ for(const f of p.files)assert.equal(Buffer.from(f.contentBase64,"base64").toString("base64"),f.contentBase64);
 });
