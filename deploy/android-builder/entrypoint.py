@@ -15,7 +15,7 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 12 * 1024 * 1024
 MAX_OUTPUT_BYTES = 40 * 1024 * 1024
 EXPECTED_DEVICE = "Motorola XT2417-1 fogo / Android 15 / ARM64"
-EXPECTED_PACKAGE = "com.aistudio.daisycore.mmtai99"
+EXPECTED_PACKAGE = "com.uarefake.solvex"
 WORKSPACE = Path("/workspace")
 PROJECT = WORKSPACE / "project"
 
@@ -59,6 +59,7 @@ def main():
         shutil.rmtree(PROJECT)
     PROJECT.mkdir(parents=True)
     total = 0
+    source_digest = hashlib.sha256()
     seen = set()
     for item in files:
         if not isinstance(item, dict):
@@ -80,14 +81,22 @@ def main():
         if base64.b64encode(data).decode("ascii") != encoded or len(data) > MAX_FILE_BYTES:
             fail("ANDROID_SOURCE_FILE_LIMIT")
         total += len(data)
+        source_digest.update(path.encode("utf-8"))
+        source_digest.update(bytes([0]))
+        source_digest.update(data)
+        source_digest.update(bytes([0]))
         if total > MAX_TOTAL_BYTES:
             fail("ANDROID_SOURCE_TOTAL_LIMIT")
         destination = PROJECT.joinpath(*relative.parts)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(data)
 
-    required = ["settings.gradle.kts", "gradle/libs.versions.toml", "app/build.gradle.kts",
-                "app/src/main/AndroidManifest.xml", "app/secrets.defaults.properties"]
+    required = ["solvex-source-manifest.json", "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
+                "app/build.gradle.kts", "app/src/main/AndroidManifest.xml",
+                "app/src/main/java/com/uarefake/solvex/MainActivity.java",
+                "app/src/main/java/com/uarefake/solvex/DraftStore.java",
+                "app/src/main/java/com/uarefake/solvex/TokenVault.java",
+                "app/src/main/java/com/uarefake/solvex/ShareFileProvider.java"]
     if any(name not in seen for name in required):
         fail("ANDROID_PROJECT_REQUIRED_SOURCE_MISSING")
     cache_source = Path("/opt/solvex-gradle-cache")
