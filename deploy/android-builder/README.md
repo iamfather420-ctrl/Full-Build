@@ -30,7 +30,7 @@ The Docker daemon must be the same host on which the image was built. It must su
 
 ## Source and output verification
 
-The builder accepts only the pinned source manifest from `iamfather420-ctrl/app-builder-workspace` commit `1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d`. The Kinetic project generator, adapter and sandbox independently bind the source bundle hash and manifest hash before accepting the result.
+The builder accepts only the pinned source manifest from `iamfather420-ctrl/app-builder-workspace` commit `11b7a25b2f5b64ef92de63004829d2af3c2fb1d3`. The Kinetic project generator, adapter and sandbox independently bind the source bundle hash and manifest hash before accepting the result.
 
 The builder runs Gradle offline, runs the unit-test task, validates APK ZIP entries, checks package `com.uarefake.solvex`, min SDK 26 and target SDK 35 with `aapt`, and verifies the APK signature with `apksigner`. It returns the APK bytes, SHA-256, toolchain image ID, build recipe digest, package metadata, signature result, test result and source provenance.
 
