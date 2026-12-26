@@ -613,12 +613,12 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/bu
       jobId: req.params.jobId,
       workItem: { ...workItem, source_sha256: String(job.source_sha256), stages: job.stages.map((stage: Record<string, unknown>) => ({ stage_number: Number(stage.stage_number), status: String(stage.status) })), existingSoftwareArtifact: false } as Parameters<typeof createEnterpriseArtifactBuildDispatchToken>[0]["workItem"],
     });
+    const completedDispatch = await authorizeCompletedEnterpriseDispatch(dispatch.token);
     const result = await dispatchEnterpriseSoftwareArtifactBuildRemote(dispatch.token, req.params.jobId);
     if (result.state === "SOFTWARE_ARTIFACT_BUILD_BLOCKED") {
       json(res, 503, { ...result, pipelineRerun: false, releaseAuthorized: false, publicationAuthorized: false });
       return;
     }
-    const completedDispatch = await authorizeCompletedEnterpriseDispatch(dispatch.token);
     const candidate = extractSoftwareArtifactWorkerCandidate(result);
     if (!candidate) throw new Error("ANDROID_ARTIFACT_CANDIDATE_MISSING");
     const persisted = await persistEnterpriseSoftwareArtifactCandidate({ dispatch: completedDispatch, manifestInput: candidate.manifest, bytes: candidate.bytes });
