@@ -126,7 +126,7 @@ export function validateSoftwareArtifactManifest(
   let toolchainImageDigest: string | undefined;
   if (input.toolchainImageDigest !== undefined) {
     if (typeof input.toolchainImageDigest !== "string" ||
-        !/^.+@sha256:[a-f0-9]{64}$/i.test(input.toolchainImageDigest)) {
+        !(/^(?:sha256:[a-f0-9]{64}|.+@sha256:[a-f0-9]{64})$/i.test(input.toolchainImageDigest))) {
       errors.push("invalid_toolchainImageDigest");
     } else toolchainImageDigest = input.toolchainImageDigest;
   }
