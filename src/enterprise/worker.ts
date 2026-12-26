@@ -47,11 +47,11 @@ export function normalizeKineticCategory(value: unknown): string {
 function safeWorkerFailureMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? "unknown");
   return message
-    .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
-    .replace(/(?:postgres(?:ql)?:\\/\\/)[^\\s"'<>]+/gi, "[DATABASE_URL_REDACTED]")
-    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[URL_REDACTED]")
+    .replace(/Bearer\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/(?:postgres(?:ql)?:\/\/)[^\\s"'<>]+/gi, "[DATABASE_URL_REDACTED]")
+    .replace(/https?:\/\/[^\\s"'<>]+/gi, "[URL_REDACTED]")
     .replace(/(?:token|secret|password|api[_-]?key)=([^&\\s]+)/gi, "$1=[REDACTED]")
-    .replace(/[\\r\\n\\0]/g, " ")
+    .replace(/[\r\n\0]/g, " ")
     .slice(0, 240);
 }
 
