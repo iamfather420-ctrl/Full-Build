@@ -25,9 +25,13 @@ function request(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftw
   };
 }
 function setImage() {
-  const previous = process.env.SOLVEX_SERVICE_BUILDER_IMAGE;
+  const keys = ["SOLVEX_SERVICE_BUILDER_IMAGE", "DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   process.env.SOLVEX_SERVICE_BUILDER_IMAGE = image;
-  return () => previous === undefined ? delete process.env.SOLVEX_SERVICE_BUILDER_IMAGE : (process.env.SOLVEX_SERVICE_BUILDER_IMAGE = previous);
+  process.env.DOCKER_HOST = "tcp://isolated-builder.invalid:2376";
+  process.env.DOCKER_TLS_VERIFY = "1";
+  process.env.DOCKER_CERT_PATH = "/tmp/test-docker-certs";
+  return () => keys.forEach(key => previous[key] === undefined ? delete process.env[key] : (process.env[key] = previous[key]));
 }
 function workerOutput(req: TypedSoftwareBuildRequest, bytes = Buffer.from("PK\\u0003\\u0004service-package")) {
   return {
@@ -46,7 +50,7 @@ test("all five toolchain families are catalogued; Android mobile_app routing is 
   const android = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "android");
   assert.deepEqual(android?.kinds, ["mobile_app"]);
   assert.deepEqual(android?.targets, ["android"]);
-  assert.deepEqual(android?.formats, ["apk", "aab"]);
+  assert.deepEqual(android?.formats, ["apk"]);
   for (const family of ["desktop", "libraries", "systems"]) {
     const adapter = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === family);
     assert.ok(adapter);
@@ -70,10 +74,13 @@ function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): Typ
   });
 }
 function setAndroidImage() {
-  const key = "SOLVEX_ANDROID_BUILDER_IMAGE";
-  const previous = process.env[key];
-  process.env[key] = "ghcr.io/solvex/solvex-android-builder@sha256:" + "d".repeat(64);
-  return () => previous === undefined ? delete process.env[key] : (process.env[key] = previous);
+  const keys = ["SOLVEX_ANDROID_BUILDER_IMAGE", "DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.SOLVEX_ANDROID_BUILDER_IMAGE = "ghcr.io/solvex/solvex-android-builder@sha256:" + "d".repeat(64);
+  process.env.DOCKER_HOST = "tcp://isolated-builder.invalid:2376";
+  process.env.DOCKER_TLS_VERIFY = "1";
+  process.env.DOCKER_CERT_PATH = "/tmp/test-docker-certs";
+  return () => keys.forEach(key => previous[key] === undefined ? delete process.env[key] : (process.env[key] = previous[key]));
 }
 function androidWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
   return {
