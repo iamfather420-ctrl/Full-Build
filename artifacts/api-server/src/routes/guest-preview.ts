@@ -3,6 +3,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { createS3EnterpriseArtifactStore } from "../../../../src/enterprise/artifact-store.js";
 import { createGuestRunnerDispatchToken } from "../../../../src/enterprise/guest-runner-dispatch.js";
+import { extractSoftwareArtifactWorkerCandidate } from "../../../../src/enterprise/software-artifact-result.js";
+import { persistEnterpriseSoftwareArtifactCandidate } from "../../../../src/enterprise/software-artifact-persistence.js";
 import { NeonMmtiTrackQueue } from "../../../../src/enterprise/NeonMmtiTrackQueue.js";
 import { verifyGuestReceiptSignature } from "../../../../src/enterprise/guest-receipt-signature.js";
 import { buildGuestTestInputEvidence, redactGuestReceiptForStorage } from "../../../../src/enterprise/guest-input-evidence.js";
@@ -22,9 +24,9 @@ import {
   createEnterpriseCustomerGuestTestGrant, getEnterpriseCustomerEvidence, recordEnterpriseIntegrityAssessment, recordEnterpriseVerifierAttestation, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
 } from "../../../../src/enterprise/solution-jobs.js";
 import {
-  probeEnterpriseWorkerReadiness, dispatchEnterpriseSolutionJobRemote, EnterpriseRemoteWorkerDispatchError,
+  probeEnterpriseWorkerReadiness, dispatchEnterpriseSolutionJobRemote, dispatchEnterpriseSoftwareArtifactBuildRemote, authorizeCompletedEnterpriseDispatch, EnterpriseRemoteWorkerDispatchError,
 } from "../../../../src/enterprise/worker.js";
-import { createEnterpriseWorkerDispatchToken } from "../../../../src/enterprise/worker-dispatch-issuer.js";
+import { createEnterpriseWorkerDispatchToken, createEnterpriseArtifactBuildDispatchToken } from "../../../../src/enterprise/worker-dispatch-issuer.js";
 import { requestIndependentIntegrityAssessment, enterpriseVerifierTrust, mayRequestIndependentAssessment } from "../../../../src/enterprise/http.js";
 import { verifyEnterpriseVerifierAttestation } from "../../../../src/enterprise/verifier-boundary.js";
 
@@ -572,6 +574,61 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/problems/:prob
   }
 });
 
+router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/build-software-artifact", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND", pipelineRerun: false, releaseAuthorized: false });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const job = await getEnterpriseSolutionJob({ tenantId: visitor.tenant_id }, req.params.jobId);
+    if (!job || !mayRequestIndependentAssessment("CUSTOMER", principal.userId, String(job.created_by ?? ""))) {
+      json(res, 403, { state: "CUSTOMER_JOB_OWNERSHIP_REQUIRED", pipelineRerun: false, releaseAuthorized: false });
+      return;
+    }
+    if (job.status !== "REVIEW_REQUIRED" || !Array.isArray(job.stages) || job.stages.length !== 21 ||
+        job.stages.some((stage: Record<string, unknown>, index: number) => Number(stage.stage_number) !== index + 1 || stage.status !== "PASSED")) {
+      json(res, 409, { state: "MOTOROLA_21_STAGE_COMPLETION_REQUIRED", pipelineRerun: false, releaseAuthorized: false });
+      return;
+    }
+    const sql = await enterpriseSql();
+    const existing = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`SELECT id FROM solvex_enterprise.solution_job_software_artifacts WHERE tenant_id = ${visitor.tenant_id} AND solution_job_id = ${req.params.jobId}::uuid LIMIT 1`);
+    if (existing.length > 0) {
+      json(res, 200, { state: "SOFTWARE_ARTIFACT_ALREADY_EXISTS", artifactId: String(existing[0].id), pipelineRerun: false, releaseAuthorized: false });
+      return;
+    }
+    const workItem = await loadEnterpriseWorkItem({ tenantId: visitor.tenant_id }, req.params.jobId);
+    if (!workItem) {
+      json(res, 503, { state: "COMPLETED_JOB_WORK_ITEM_UNAVAILABLE", pipelineRerun: false, releaseAuthorized: false });
+      return;
+    }
+    const readiness = await probeEnterpriseWorkerReadiness();
+    if (readiness.status !== "CONFIGURED") {
+      json(res, 503, { state: "CUSTOMER_TRIAL_WORKER_NOT_READY", workerState: readiness.state, workerMissing: readiness.missing, pipelineRerun: false, releaseAuthorized: false });
+      return;
+    }
+    const dispatch = createEnterpriseArtifactBuildDispatchToken({
+      tenantId: visitor.tenant_id,
+      jobId: req.params.jobId,
+      workItem: { ...workItem, source_sha256: String(job.source_sha256), stages: job.stages.map((stage: Record<string, unknown>) => ({ stage_number: Number(stage.stage_number), status: String(stage.status) })), existingSoftwareArtifact: false } as Parameters<typeof createEnterpriseArtifactBuildDispatchToken>[0]["workItem"],
+    });
+    const result = await dispatchEnterpriseSoftwareArtifactBuildRemote(dispatch.token, req.params.jobId);
+    if (result.state === "SOFTWARE_ARTIFACT_BUILD_BLOCKED") {
+      json(res, 503, { ...result, pipelineRerun: false, releaseAuthorized: false, publicationAuthorized: false });
+      return;
+    }
+    const completedDispatch = await authorizeCompletedEnterpriseDispatch(dispatch.token);
+    const candidate = extractSoftwareArtifactWorkerCandidate(result);
+    if (!candidate) throw new Error("ANDROID_ARTIFACT_CANDIDATE_MISSING");
+    const persisted = await persistEnterpriseSoftwareArtifactCandidate({ dispatch: completedDispatch, manifestInput: candidate.manifest, bytes: candidate.bytes });
+    json(res, 201, { state: "SOFTWARE_ARTIFACT_PRIVATE_CANDIDATE_STORED", artifactId: persisted.artifactId, jobId: persisted.jobId, artifactSha256: persisted.artifactSha256, sizeBytes: persisted.sizeBytes, storageProfile: persisted.storageProfile, androidBuild: candidate.manifest.androidBuild, pipelineRerun: false, customerCodeExecuted: false, executionAuthorized: false, published: false, releaseAuthorized: false });
+  } catch (error) {
+    const conflict = error instanceof EnterpriseSolutionJobConflict;
+    const unavailable = error instanceof EnterpriseSolutionJobUnavailable || error instanceof EnterprisePersistenceUnavailable;
+    json(res, conflict ? 409 : 503, { state: conflict ? "SOFTWARE_ARTIFACT_BUILD_BLOCKED" : unavailable ? "SOFTWARE_ARTIFACT_BUILD_UNAVAILABLE" : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED", reason: error instanceof Error ? error.message : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED", pipelineRerun: false, executionAuthorized: false, releaseAuthorized: false, publicationAuthorized: false });
+  }
+});
 router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/guest-test-grants", async (req, res) => {
   try {
     const { visitor } = await guestVisitor(req);
