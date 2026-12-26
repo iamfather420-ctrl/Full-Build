@@ -534,11 +534,11 @@ export function solveUniversally(
   const problemDigest = sha256(canonical(submission));
   const problemId = `PRB-${problemDigest.slice(0, 24)}`;
   const jobId = `JOB-${sha256(`job:${problemDigest}`).slice(0, 24)}`;
-  const text = [submission.title, submission.description, submission.category ?? "", ...(submission.affectedSystems ?? [])].join(" ");
+  const text = [submission.title, submission.description, submission.category ?? "", ...(submission.affectedSystems ?? []), ...(submission.constraints ?? [])].join(" ");
   const classification = classify(text);
-  const extracted = contradictions(`${submission.title}. ${submission.description}`);
+  const extracted = contradictions([`${submission.title}. ${submission.description}`, ...(submission.constraints ?? [])].join(". "));
   const bundle = precomputed ?? ingestWithParadoxEater(
-    { title: submission.title, description: submission.description, category: submission.category ?? "unspecified" },
+    { title: submission.title, description: submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
     submission.hypotheses ?? [],
   );
   const tether = bundle.tetherNetwork as {
