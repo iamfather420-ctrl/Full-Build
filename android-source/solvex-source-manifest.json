@@ -1,0 +1,10 @@
+{
+  "schema": "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1",
+  "sourceRepository": "iamfather420-ctrl/app-builder-workspace",
+  "sourceRef": "feature/motorola-native-android-terminal-20261226",
+  "sourceCommit": "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d",
+  "packageName": "com.uarefake.solvex",
+  "targetDevice": "Motorola XT2417-1 fogo / Android 15 / ARM64",
+  "projectRoot": "android-source",
+  "notes": "Native Android terminal source snapshot. No root, firmware, bootloader or direct Bluetooth permissions."
+}
