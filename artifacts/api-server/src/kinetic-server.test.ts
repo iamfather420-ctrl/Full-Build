@@ -164,14 +164,14 @@ test("Kinetic key selection includes constraints when the title and description 
     category: "mobile software / Android",
     entropy: 0.5,
     ageMs: 0,
-    title: ["Motorola dedicated terminal", "Generic device integration request", "CONSTRAINTS:", ...constraints].join("\\n"),
+    title: ["Motorola dedicated terminal", "Generic device integration request", "CONSTRAINTS:", ...constraints].join("\n"),
   });
   assert.notEqual(result.solutionType, "SOVEREIGN_HOLD");
   assert.ok(result.primaryKey);
   assert.ok(result.secondaryKey);
   const selectedIds = [result.primaryKey, result.secondaryKey]
     .flatMap((key) => {
-      const match = key?.match(/^(?:DH|DFRL)-P-\\d{3}/);
+      const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
       return match ? [match[0]] : [];
     });
   const network = runTetherNetwork({
