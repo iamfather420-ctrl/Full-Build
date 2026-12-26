@@ -39,10 +39,14 @@ function workerOutput(req: TypedSoftwareBuildRequest, bytes = Buffer.from("PK\\u
   };
 }
 
-test("all five toolchain families are catalogued but only the tested service ZIP recipe is enabled", () => {
+test("all five toolchain families are catalogued; Android mobile_app routing is enabled", () => {
   assert.deepEqual(SOFTWARE_PRODUCTION_ADAPTERS.map(adapter => adapter.family),
     ["android", "desktop", "libraries", "services", "systems"]);
-  for (const family of ["android", "desktop", "libraries", "systems"]) {
+  const android = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "android");
+  assert.deepEqual(android?.kinds, ["mobile_app"]);
+  assert.deepEqual(android?.targets, ["android"]);
+  assert.deepEqual(android?.formats, ["apk", "aab"]);
+  for (const family of ["desktop", "libraries", "systems"]) {
     const adapter = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === family);
     assert.ok(adapter);
     assert.equal(adapter.kinds.length, 0);
@@ -51,6 +55,82 @@ test("all five toolchain families are catalogued but only the tested service ZIP
   assert.deepEqual(services?.kinds, ["cloud_service"]);
   assert.deepEqual(services?.targets, ["server"]);
   assert.deepEqual(services?.formats, ["zip"]);
+});
+
+
+function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftwareBuildRequest {
+  return request({
+    kind: "mobile_app", target: "android", format: "apk",
+    displayName: "DAISY Core Motorola", files: [
+      { path: "settings.gradle.kts", contentBase64: Buffer.from('rootProject.name = "DAISY"').toString("base64") },
+      { path: "app/src/main/AndroidManifest.xml", contentBase64: Buffer.from("<manifest/>").toString("base64") },
+    ],
+    ...overrides,
+  });
+}
+function setAndroidImage() {
+  const key = "SOLVEX_ANDROID_BUILDER_IMAGE";
+  const previous = process.env[key];
+  process.env[key] = "ghcr.io/solvex/solvex-android-builder@sha256:" + "d".repeat(64);
+  return () => previous === undefined ? delete process.env[key] : (process.env[key] = previous);
+}
+function androidWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
+  return {
+    state: "SOFTWARE_ARTIFACT_BUILT", family: "android", kind: req.kind, target: req.target, format: req.format,
+    contentType: "application/octet-stream", entrypoint: "com.aistudio.daisycore.mmtai99/.MainActivity",
+    artifactBase64: bytes.toString("base64"), artifactSha256: digest(bytes),
+    buildRecipeSha256: "e".repeat(64), sizeBytes: bytes.length,
+    toolchainImageDigest: process.env.SOLVEX_ANDROID_BUILDER_IMAGE,
+    networkAccess: false, dependencyInstallPerformed: false, customerArtifactExecuted: false,
+  };
+}
+
+test("Android mobile_app selects the pinned Android family with native Gradle resource limits", async () => {
+  const restore = setAndroidImage();
+  try {
+    const req = androidRequest();
+    const bytes = Buffer.from("test-apk-bytes");
+    const result = await buildTypedSoftwareArtifact({
+      request: req,
+      runSandbox: async (usedImage, argv, input, limits) => {
+        assert.equal(usedImage, process.env.SOLVEX_ANDROID_BUILDER_IMAGE);
+        assert.deepEqual(argv, []);
+        const payload = JSON.parse(input);
+        assert.equal(payload.family, "android");
+        assert.equal(payload.kind, "mobile_app");
+        assert.equal(payload.target, "android");
+        assert.equal(payload.format, "apk");
+        assert.equal(payload.policy.networkAccess, false);
+        assert.equal(payload.policy.dependencyInstallAllowed, false);
+        assert.equal(limits?.timeoutMs, 1_200_000);
+        assert.equal(limits?.memoryBytes, 6 * 1024 ** 3);
+        assert.equal(limits?.cpuCount, 4);
+        assert.equal(limits?.workspaceBytes, 4 * 1024 ** 3);
+        return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
+          memoryLimitBytes: 1, output: JSON.stringify(androidWorkerOutput(req, bytes)) };
+      },
+    });
+    assert.equal(result.status, "BUILT");
+    if (result.status === "BUILT") {
+      assert.equal(result.family, "android");
+      assert.equal(result.manifest.kind, "mobile_app");
+      assert.equal(result.manifest.target, "android");
+      assert.equal(result.manifest.format, "apk");
+      assert.deepEqual(result.bytes, bytes);
+    }
+  } finally { restore(); }
+});
+
+test("Android mobile_app fails closed until a digest-pinned builder image is configured", async () => {
+  const key = "SOLVEX_ANDROID_BUILDER_IMAGE";
+  const previous = process.env[key];
+  delete process.env[key];
+  try {
+    const result = await buildTypedSoftwareArtifact({ request: androidRequest(),
+      runSandbox: async () => { throw new Error("unconfigured Android image must not start"); } });
+    assert.deepEqual(result, { status: "BUILDER_NOT_CONFIGURED", family: "android",
+      requiredImageEnv: "SOLVEX_ANDROID_BUILDER_IMAGE" });
+  } finally { if (previous !== undefined) process.env[key] = previous; }
 });
 
 test("dependency-free cloud service source package dispatches to pinned services image", async () => {
@@ -91,7 +171,6 @@ test("Android, desktop, library and systems requests stay blocked until their re
   const restore = setImage();
   try {
     const unsupported = [
-      request({ kind: "mobile_app", target: "android", format: "apk" }),
       request({ kind: "desktop_app", target: "linux", format: "deb" }),
       request({ kind: "library", target: "wasm", format: "wasm" }),
       request({ kind: "firmware", target: "embedded", format: "tar_gzip" }),
