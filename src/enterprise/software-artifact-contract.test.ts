@@ -48,6 +48,7 @@ testCase("requires Motorola Android APK metadata with a verified signature, pass
     nativeAbis: [],
     signatureVerified: true,
     unitTestsPassed: true,
+    unitTestCount: 3,
     buildVariant: "debug",
     targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64",
     sourceRepository: "iamfather420-ctrl/app-builder-workspace",
