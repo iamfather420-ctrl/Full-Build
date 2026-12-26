@@ -256,7 +256,8 @@ export async function buildTypedSoftwareArtifact(input: {
        value.sourceRepository !== request.sourceRepository ||
        value.sourceCommit !== request.sourceCommit ||
        value.sourceManifestSha256 !== request.sourceManifestSha256 ||
-       value.sourceBundleSha256 !== request.sourceBundleSha256)) {
+       value.sourceBundleSha256 !== request.sourceBundleSha256 ||
+       !Number.isInteger(value.unitTestCount) || value.unitTestCount !== (value.androidBuildReceipt as Record<string, unknown> | undefined)?.unitTestCount)) {
     return { status: "BUILD_BLOCKED", reason: "ANDROID_BUILD_SOURCE_RECEIPT_MISMATCH" };
   }
   const encoded = value.artifactBase64;
@@ -301,6 +302,7 @@ export async function buildTypedSoftwareArtifact(input: {
         metadata.minSdkVersion !== 26 || metadata.targetSdkVersion !== 35 ||
         !Array.isArray(metadata.nativeAbis) ||
         metadata.signatureVerified !== true || metadata.unitTestsPassed !== true ||
+        !Number.isInteger(metadata.unitTestCount) || Number(metadata.unitTestCount) < 1 ||
         metadata.buildVariant !== "debug" ||
         metadata.sourceRepository !== request.sourceRepository ||
         metadata.sourceCommit !== request.sourceCommit ||
@@ -318,6 +320,7 @@ export async function buildTypedSoftwareArtifact(input: {
       nativeAbis: metadata.nativeAbis as string[],
       signatureVerified: true,
       unitTestsPassed: true,
+      unitTestCount: Number(metadata.unitTestCount),
       buildVariant: "debug",
       targetDevice: String(metadata.targetDevice),
       sourceRepository: String(metadata.sourceRepository),
