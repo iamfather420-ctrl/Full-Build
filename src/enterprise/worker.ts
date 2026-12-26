@@ -1009,7 +1009,7 @@ export async function buildEnterpriseSoftwareArtifactForCompletedJob(dispatch: V
     return {
       state: "SOFTWARE_ARTIFACT_BUILD_BLOCKED",
       reason: "reason" in built ? built.reason : built.status,
-      job_id: claims.job_id, pipelineRerun: false, executionAuthorized: false, published: false,
+      job_id: claims.job_id, pipelineRerun: false, customerCodeExecuted: false, executionAuthorized: false, published: false,
     };
   }
   return {
