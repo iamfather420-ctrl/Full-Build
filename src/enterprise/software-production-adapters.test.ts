@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import JSZip from "jszip";
 import { validateSandboxArgv } from "../security/IsolatedExecutionSandbox.js";
 import {
   SOFTWARE_PRODUCTION_ADAPTERS,
@@ -24,9 +25,13 @@ function request(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftw
   };
 }
 function setImage() {
-  const previous = process.env.SOLVEX_SERVICE_BUILDER_IMAGE;
+  const keys = ["SOLVEX_SERVICE_BUILDER_IMAGE", "DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   process.env.SOLVEX_SERVICE_BUILDER_IMAGE = image;
-  return () => previous === undefined ? delete process.env.SOLVEX_SERVICE_BUILDER_IMAGE : (process.env.SOLVEX_SERVICE_BUILDER_IMAGE = previous);
+  process.env.DOCKER_HOST = "tcp://isolated-builder.invalid:2376";
+  process.env.DOCKER_TLS_VERIFY = "1";
+  process.env.DOCKER_CERT_PATH = "/tmp/test-docker-certs";
+  return () => keys.forEach(key => previous[key] === undefined ? delete process.env[key] : (process.env[key] = previous[key]));
 }
 function workerOutput(req: TypedSoftwareBuildRequest, bytes = Buffer.from("PK\\u0003\\u0004service-package")) {
   return {
@@ -39,10 +44,14 @@ function workerOutput(req: TypedSoftwareBuildRequest, bytes = Buffer.from("PK\\u
   };
 }
 
-test("all five toolchain families are catalogued but only the tested service ZIP recipe is enabled", () => {
+test("all five toolchain families are catalogued; Android mobile_app routing is enabled", () => {
   assert.deepEqual(SOFTWARE_PRODUCTION_ADAPTERS.map(adapter => adapter.family),
     ["android", "desktop", "libraries", "services", "systems"]);
-  for (const family of ["android", "desktop", "libraries", "systems"]) {
+  const android = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "android");
+  assert.deepEqual(android?.kinds, ["mobile_app"]);
+  assert.deepEqual(android?.targets, ["android"]);
+  assert.deepEqual(android?.formats, ["apk"]);
+  for (const family of ["desktop", "libraries", "systems"]) {
     const adapter = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === family);
     assert.ok(adapter);
     assert.equal(adapter.kinds.length, 0);
@@ -51,6 +60,92 @@ test("all five toolchain families are catalogued but only the tested service ZIP
   assert.deepEqual(services?.kinds, ["cloud_service"]);
   assert.deepEqual(services?.targets, ["server"]);
   assert.deepEqual(services?.formats, ["zip"]);
+});
+
+
+function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftwareBuildRequest {
+  return request({
+    kind: "mobile_app", target: "android", format: "apk",
+    displayName: "DAISY Core Motorola", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64", files: [
+      { path: "settings.gradle.kts", contentBase64: Buffer.from('rootProject.name = "DAISY"').toString("base64") },
+      { path: "app/src/main/AndroidManifest.xml", contentBase64: Buffer.from("<manifest/>").toString("base64") },
+    ],
+    ...overrides,
+  });
+}
+function setAndroidImage() {
+  const keys = ["SOLVEX_ANDROID_BUILDER_IMAGE", "DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.SOLVEX_ANDROID_BUILDER_IMAGE = "sha256:" + "d".repeat(64);
+  process.env.DOCKER_HOST = "tcp://isolated-builder.invalid:2376";
+  process.env.DOCKER_TLS_VERIFY = "1";
+  process.env.DOCKER_CERT_PATH = "/tmp/test-docker-certs";
+  return () => keys.forEach(key => previous[key] === undefined ? delete process.env[key] : (process.env[key] = previous[key]));
+}
+function androidWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
+  return {
+    state: "SOFTWARE_ARTIFACT_BUILT", family: "android", kind: req.kind, target: req.target, format: req.format,
+    contentType: "application/octet-stream", entrypoint: "com.example.MainActivity",
+    artifactBase64: bytes.toString("base64"), artifactSha256: digest(bytes),
+    buildRecipeSha256: "e".repeat(64), sizeBytes: bytes.length,
+    toolchainImageDigest: process.env.SOLVEX_ANDROID_BUILDER_IMAGE,
+    androidBuildReceipt: { packageName: "com.aistudio.daisycore.mmtai99", minSdkVersion: 24, targetSdkVersion: 36, nativeAbis: [], signatureVerified: true, unitTestsPassed: true, buildVariant: "debug", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64" },
+    networkAccess: false, dependencyInstallPerformed: false, customerArtifactExecuted: false,
+  };
+}
+
+test("Android mobile_app selects the pinned Android family with native Gradle resource limits", async () => {
+  const restore = setAndroidImage();
+  try {
+    const req = androidRequest();
+    const zip = new JSZip();
+    zip.file("AndroidManifest.xml", "binary-manifest-fixture");
+    zip.file("classes.dex", "dex-fixture");
+    zip.file("resources.arsc", "resources-fixture");
+    const bytes = await zip.generateAsync({ type: "nodebuffer" });
+    const result = await buildTypedSoftwareArtifact({
+      request: req,
+      runSandbox: async (usedImage, argv, input, limits) => {
+        assert.equal(usedImage, process.env.SOLVEX_ANDROID_BUILDER_IMAGE);
+        assert.deepEqual(argv, []);
+        const payload = JSON.parse(input);
+        assert.equal(payload.family, "android");
+        assert.equal(payload.kind, "mobile_app");
+        assert.equal(payload.target, "android");
+        assert.equal(payload.format, "apk");
+        assert.equal(payload.policy.networkAccess, false);
+        assert.equal(payload.policy.dependencyInstallAllowed, false);
+        assert.equal(limits?.timeoutMs, 1_200_000);
+        assert.equal(limits?.memoryBytes, 8 * 1024 ** 3);
+        assert.equal(limits?.cpuCount, 4);
+        assert.equal(limits?.workspaceBytes, 4 * 1024 ** 3);
+        assert.equal(limits?.fileSizeBytes, 256 * 1024 ** 2);
+        assert.equal(limits?.openFilesLimit, 1024);
+        return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
+          memoryLimitBytes: 1, output: JSON.stringify(androidWorkerOutput(req, bytes)) };
+      },
+    });
+    assert.equal(result.status, "BUILT");
+    if (result.status === "BUILT") {
+      assert.equal(result.family, "android");
+      assert.equal(result.manifest.kind, "mobile_app");
+      assert.equal(result.manifest.target, "android");
+      assert.equal(result.manifest.format, "apk");
+      assert.deepEqual(result.bytes, bytes);
+    }
+  } finally { restore(); }
+});
+
+test("Android mobile_app fails closed until a digest-pinned builder image is configured", async () => {
+  const key = "SOLVEX_ANDROID_BUILDER_IMAGE";
+  const previous = process.env[key];
+  delete process.env[key];
+  try {
+    const result = await buildTypedSoftwareArtifact({ request: androidRequest(),
+      runSandbox: async () => { throw new Error("unconfigured Android image must not start"); } });
+    assert.deepEqual(result, { status: "BUILDER_NOT_CONFIGURED", family: "android",
+      requiredImageEnv: "SOLVEX_ANDROID_BUILDER_IMAGE" });
+  } finally { if (previous !== undefined) process.env[key] = previous; }
 });
 
 test("dependency-free cloud service source package dispatches to pinned services image", async () => {
@@ -91,7 +186,6 @@ test("Android, desktop, library and systems requests stay blocked until their re
   const restore = setImage();
   try {
     const unsupported = [
-      request({ kind: "mobile_app", target: "android", format: "apk" }),
       request({ kind: "desktop_app", target: "linux", format: "deb" }),
       request({ kind: "library", target: "wasm", format: "wasm" }),
       request({ kind: "firmware", target: "embedded", format: "tar_gzip" }),
