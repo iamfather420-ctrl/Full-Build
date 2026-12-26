@@ -38,8 +38,6 @@ import java.net.Socket;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -290,11 +288,10 @@ public final class MainActivity extends Activity {
                         redirect.getPort() != OIDC_PORT || !"/callback".equals(redirect.getPath())) {
                     throw new IllegalStateException("Native OIDC loopback redirect is not configured on the SOLVEX API.");
                 }
-                String verifier = randomToken(32);
-                String state = randomToken(32);
-                String nonce = randomToken(32);
-                String challenge = base64Url(MessageDigest.getInstance("SHA-256")
-                        .digest(verifier.getBytes(StandardCharsets.UTF_8)));
+                String verifier = PkceUtil.randomToken(32);
+                String state = PkceUtil.randomToken(32);
+                String nonce = PkceUtil.randomToken(32);
+                String challenge = PkceUtil.challenge(verifier);
 
                 server = new ServerSocket();
                 server.setReuseAddress(true);
@@ -350,7 +347,7 @@ public final class MainActivity extends Activity {
                 setStatus("Identity provider returned: " + providerError);
                 return;
             }
-            if (code == null || state == null || !constantTimeEquals(state, expectedState)) {
+            if (code == null || state == null || !PkceUtil.constantTimeEquals(state, expectedState)) {
                 writeBrowserResponse(socket, "Sign-in state could not be verified. Close this page and retry.");
                 setStatus("OIDC state validation failed. No session was saved.");
                 return;
@@ -852,21 +849,6 @@ public final class MainActivity extends Activity {
         send.setClipData(ClipData.newUri(getContentResolver(), file.getName(), uri));
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startActivity(Intent.createChooser(send, "Share with Bluetooth or another app"));
-    }
-
-    private String randomToken(int bytes) throws Exception {
-        byte[] value = new byte[bytes];
-        new SecureRandom().nextBytes(value);
-        return base64Url(value);
-    }
-
-    private String base64Url(byte[] value) {
-        return android.util.Base64.encodeToString(value, android.util.Base64.URL_SAFE |
-                android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
-    }
-
-    private boolean constantTimeEquals(String left, String right) {
-        return MessageDigest.isEqual(left.getBytes(StandardCharsets.UTF_8), right.getBytes(StandardCharsets.UTF_8));
     }
 
     private String safeMessage(Exception error) {
