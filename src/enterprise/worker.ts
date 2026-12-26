@@ -1037,7 +1037,7 @@ export async function dispatchEnterpriseSoftwareArtifactBuildRemote(token: strin
   try {
     response = await fetch(endpoint, {
       method: "POST",
-      headers: { authorization: \`Bearer \${token}\`, "content-type": "application/json", accept: "application/json" },
+      headers: { authorization: "Bearer " + token, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({ job_id: jobId }),
       signal: AbortSignal.timeout(1_200_000),
       redirect: "error",
