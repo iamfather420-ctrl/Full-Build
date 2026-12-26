@@ -21,6 +21,17 @@ export const SOFTWARE_ARTIFACT_FORMATS = [
 ] as const;
 export type SoftwareArtifactFormat = typeof SOFTWARE_ARTIFACT_FORMATS[number];
 
+export interface AndroidArtifactBuildMetadata {
+  packageName: string;
+  minSdkVersion: number;
+  targetSdkVersion: number;
+  nativeAbis: string[];
+  signatureVerified: true;
+  unitTestsPassed: true;
+  buildVariant: "debug" | "release";
+  targetDevice: string;
+}
+
 export interface SoftwareArtifactManifest {
   schemaVersion: 1;
   artifactId: string;
@@ -39,6 +50,7 @@ export interface SoftwareArtifactManifest {
   sizeBytes: number;
   contentType: "application/zip" | "application/octet-stream" | "application/json";
   entrypoint?: string;
+  androidBuild?: AndroidArtifactBuildMetadata;
   createdAt: string;
 }
 
@@ -114,13 +126,13 @@ export function validateSoftwareArtifactManifest(
   let toolchainImageDigest: string | undefined;
   if (input.toolchainImageDigest !== undefined) {
     if (typeof input.toolchainImageDigest !== "string" ||
-        !/^.+@sha256:[a-f0-9]{64}$/i.test(input.toolchainImageDigest)) {
+        !(/^(?:sha256:[a-f0-9]{64}|.+@sha256:[a-f0-9]{64})$/i.test(input.toolchainImageDigest))) {
       errors.push("invalid_toolchainImageDigest");
     } else toolchainImageDigest = input.toolchainImageDigest;
   }
   const artifactSha256 = requiredString("artifactSha256", SHA256);
   const sizeBytes = input.sizeBytes;
-  const maxBytes = options.maxBytes ?? 20 * 1024 * 1024;
+  const maxBytes = options.maxBytes ?? 40 * 1024 * 1024;
   if (!Number.isSafeInteger(sizeBytes) || (sizeBytes as number) < 1 || (sizeBytes as number) > maxBytes) {
     errors.push("invalid_sizeBytes");
   }
@@ -141,6 +153,37 @@ export function validateSoftwareArtifactManifest(
     } else entrypoint = input.entrypoint;
   }
 
+  let androidBuild: AndroidArtifactBuildMetadata | undefined;
+  if (input.androidBuild !== undefined) {
+    const value = input.androidBuild;
+    const allowedAbis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+    if (!isRecord(value) ||
+        typeof value.packageName !== "string" || !/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(value.packageName) ||
+        !Number.isInteger(value.minSdkVersion) || Number(value.minSdkVersion) < 1 || Number(value.minSdkVersion) > 35 ||
+        !Number.isInteger(value.targetSdkVersion) || Number(value.targetSdkVersion) < 35 || Number(value.targetSdkVersion) > 36 ||
+        !Array.isArray(value.nativeAbis) || value.nativeAbis.some(abi => typeof abi !== "string" || !allowedAbis.includes(abi)) ||
+        (value.nativeAbis.length > 0 && !value.nativeAbis.includes("arm64-v8a")) ||
+        value.signatureVerified !== true || value.unitTestsPassed !== true ||
+        !["debug", "release"].includes(String(value.buildVariant)) ||
+        value.targetDevice !== "Motorola XT2417-1 fogo / Android 15 / ARM64") {
+      errors.push("invalid_androidBuild");
+    } else {
+      androidBuild = {
+        packageName: value.packageName,
+        minSdkVersion: Number(value.minSdkVersion),
+        targetSdkVersion: Number(value.targetSdkVersion),
+        nativeAbis: [...value.nativeAbis] as string[],
+        signatureVerified: true,
+        unitTestsPassed: true,
+        buildVariant: value.buildVariant as "debug" | "release",
+        targetDevice: value.targetDevice as string,
+      };
+    }
+  }
+  if (kind === "mobile_app" && target === "android" && format === "apk" && !androidBuild) {
+    errors.push("android_build_metadata_required");
+  }
+
   if (errors.length) return { valid: false, errors: [...new Set(errors)] };
   return {
     valid: true,
@@ -153,6 +196,7 @@ export function validateSoftwareArtifactManifest(
       sizeBytes: sizeBytes as number,
       contentType: contentType as SoftwareArtifactManifest["contentType"],
       ...(entrypoint ? { entrypoint } : {}),
+      ...(androidBuild ? { androidBuild } : {}),
       createdAt,
     },
   };
