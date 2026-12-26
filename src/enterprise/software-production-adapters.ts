@@ -255,6 +255,7 @@ export async function buildTypedSoftwareArtifact(input: {
       signatureVerified: true,
       unitTestsPassed: true,
       buildVariant: "debug",
+      targetDevice: String(metadata.targetDevice),
     };
   }
   const manifest: SoftwareArtifactManifest = {
