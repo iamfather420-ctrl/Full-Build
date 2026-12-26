@@ -116,7 +116,7 @@ test("Android mobile_app selects the pinned Android family with native Gradle re
         assert.equal(payload.policy.networkAccess, false);
         assert.equal(payload.policy.dependencyInstallAllowed, false);
         assert.equal(limits?.timeoutMs, 1_200_000);
-        assert.equal(limits?.memoryBytes, 6 * 1024 ** 3);
+        assert.equal(limits?.memoryBytes, 8 * 1024 ** 3);
         assert.equal(limits?.cpuCount, 4);
         assert.equal(limits?.workspaceBytes, 4 * 1024 ** 3);
         return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
