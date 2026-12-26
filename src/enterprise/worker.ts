@@ -969,7 +969,7 @@ export async function buildEnterpriseSoftwareArtifactForCompletedJob(dispatch: V
   if (work.source_sha256 !== claims.source_sha256 || !work.jit_candidate_id) {
     throw new EnterpriseSolutionJobConflict("Completed job source or JIT candidate no longer matches the signed artifact dispatch.");
   }
-  const stages = Array.isArray(work.stages) ? work.stages as Array<Record<string, unknown>> : [];
+  const stages = Array.isArray(work.stages) ? (work.stages as Array<Record<string, unknown>>).slice().sort((a, b) => Number(a.stage_number) - Number(b.stage_number)) : [];
   if (stages.length !== 21 || stages.some((stage, index) =>
       Number(stage.stage_number) !== index + 1 || stage.status !== "PASSED")) {
     throw new EnterpriseSolutionJobConflict("Artifact build requires all 21 original stage receipts to remain passed.");
