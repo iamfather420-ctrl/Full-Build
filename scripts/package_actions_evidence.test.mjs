@@ -68,7 +68,7 @@ function writeAuthoritativeFixture(root, badHash = false) {
   };
   const execution = { commit_sha: commitSha, gates_total: 1, gates: [{ gate_id: 'GATE-00' }] };
   const aggregation = { source_commit_sha: commitSha, dfrl: { verification_root_sha256: dfrl.verification_root_sha256 }, dh: { verification_root_sha256: dh.verification_root_sha256 } };
-  const runSummary = { source_commit_sha: commitSha };
+  const runSummary = { source_commit_sha: commitSha, dfrl, dh };
   const files = {
     'formal-aggregation.json': aggregation,
     'z3-120-formal-verification-summary.json': summary,
