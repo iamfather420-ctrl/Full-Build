@@ -103,6 +103,7 @@ export async function buildKineticSoftwareProjectCandidate(input: {
         format: value.format,
         displayName: value.displayName,
         version: value.version,
+        targetDevice: value.targetDevice,
         files: value.files,
         tenantId: input.tenantId,
         jobId: input.jobId,
@@ -813,7 +814,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     throw new EnterpriseSolutionJobUnavailable("Remote worker could not be reached; execution result is unconfirmed.");
   }
   const raw = await response.text();
-  if (raw.length > 30 * 1024 * 1024) throw new EnterpriseSolutionJobUnavailable("Remote worker response exceeded the 20 MiB artifact transport limit.");
+  if (raw.length > 64 * 1024 * 1024) throw new EnterpriseSolutionJobUnavailable("Remote worker response exceeded the 40 MiB artifact transport limit.");
   let payload: unknown;
   try { payload = JSON.parse(raw); }
   catch { throw new EnterpriseSolutionJobUnavailable("Remote worker returned a non-JSON response."); }
