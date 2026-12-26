@@ -29,6 +29,7 @@ export interface AndroidArtifactBuildMetadata {
   signatureVerified: true;
   unitTestsPassed: true;
   buildVariant: "debug" | "release";
+  targetDevice: string;
 }
 
 export interface SoftwareArtifactManifest {
@@ -163,7 +164,8 @@ export function validateSoftwareArtifactManifest(
         !Array.isArray(value.nativeAbis) || value.nativeAbis.some(abi => typeof abi !== "string" || !allowedAbis.includes(abi)) ||
         (value.nativeAbis.length > 0 && !value.nativeAbis.includes("arm64-v8a")) ||
         value.signatureVerified !== true || value.unitTestsPassed !== true ||
-        !["debug", "release"].includes(String(value.buildVariant))) {
+        !["debug", "release"].includes(String(value.buildVariant)) ||
+        value.targetDevice !== "Motorola XT2417-1 fogo / Android 15 / ARM64") {
       errors.push("invalid_androidBuild");
     } else {
       androidBuild = {
@@ -174,6 +176,7 @@ export function validateSoftwareArtifactManifest(
         signatureVerified: true,
         unitTestsPassed: true,
         buildVariant: value.buildVariant as "debug" | "release",
+        targetDevice: value.targetDevice as string,
       };
     }
   }
