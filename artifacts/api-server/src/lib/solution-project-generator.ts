@@ -99,7 +99,7 @@ export function buildSolvexAndroidSoftwareProject(input: CandidateSolutionProjec
   const targetDevice = "Motorola XT2417-1 fogo / Android 15 / ARM64";
   if (manifest.schema !== "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1" ||
       manifest.sourceRepository !== "iamfather420-ctrl/app-builder-workspace" ||
-      manifest.sourceCommit !== "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d" ||
+      manifest.sourceCommit !== "11b7a25b2f5b64ef92de63004829d2af3c2fb1d3" ||
       manifest.packageName !== "com.uarefake.solvex" ||
       manifest.targetDevice !== targetDevice) {
     throw new TypeError("Pinned SOLVEX Android source manifest does not match the Motorola target.");
