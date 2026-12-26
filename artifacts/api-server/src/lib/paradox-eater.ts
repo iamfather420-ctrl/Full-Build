@@ -94,6 +94,7 @@ export function ingestUniversalTriggers(
     title: problem.title.trim(),
     description: problem.description.trim(),
     category: problem.category.trim(),
+    constraints: [...(problem.constraints ?? [])].map((item) => item.trim()),
     hypotheses: hypotheses.map((item) => ({
       id: item.id,
       label: item.label,
