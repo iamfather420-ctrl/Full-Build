@@ -45,8 +45,6 @@ function requireInteger(value, label) {
 function authoritativeEvidence(root, commitSha) {
   const aggregationName = `verify-120-aggregation-${commitSha.slice(0, 12)}.json`;
   const files = [
-    'artifacts/dfrl-88-verification.json',
-    'artifacts/dh-bootstrap-32-verification.json',
     'artifacts/formal-aggregation.json',
     'artifacts/z3-120-formal-verification-summary.json',
     `artifacts/${aggregationName}`,
@@ -59,25 +57,33 @@ function authoritativeEvidence(root, commitSha) {
     'enterprise-verification-report.json',
     'production-gate-evaluation.json'
   ];
-  const dfrl = readJson(root, files[0]);
-  const dh = readJson(root, files[1]);
-  const summary = readJson(root, files[3]);
+  const summary = readJson(root, files[1]);
   // The complete run aggregation is the canonical cross-subsystem receipt.
   // Some legacy DH report writers omit the top-level root field, so recover it
   // only from the same run's aggregation artifact and still bind the summary
   // to that exact root.
   const aggregation = readJson(root, `artifacts/${aggregationName}`);
-  const system46 = readJson(root, files[5]);
-  const activation = readJson(root, files[6]);
-  const execution = readJson(root, files[7]);
-  const hashManifest = readJson(root, files[8]);
+  // Use the DFRL/DH reports embedded in this exact aggregation run. The
+  // standalone authoritative-pipeline artifacts may be from a separate run
+  // and are not valid substitutes for this workflow's commit-bound evidence.
+  const dfrl = aggregation.dfrl;
+  const dh = aggregation.dh;
+  if (!dfrl || typeof dfrl !== 'object' || !dh || typeof dh !== 'object') {
+    fail('Same-run aggregation is missing embedded DFRL/DH verifier reports');
+  }
+  const system46 = readJson(root, files[3]);
+  const activation = readJson(root, files[4]);
+  const execution = readJson(root, files[5]);
+  const hashManifest = readJson(root, files[6]);
 
   validateIdentity(summary, commitSha, files[3]);
   validateIdentity(aggregation, commitSha, aggregationName);
-  validateIdentity(system46, commitSha, files[5]);
-  validateIdentity(activation, commitSha, files[6]);
-  validateIdentity(execution, commitSha, files[7]);
-  validateIdentity(hashManifest, commitSha, files[8]);
+  validateIdentity(dfrl, commitSha, `${aggregationName} DFRL report`, ['commit_sha', 'source_commit_sha']);
+  validateIdentity(dh, commitSha, `${aggregationName} DH report`, ['commit_sha', 'source_commit_sha']);
+  validateIdentity(system46, commitSha, files[3]);
+  validateIdentity(activation, commitSha, files[4]);
+  validateIdentity(execution, commitSha, files[5]);
+  validateIdentity(hashManifest, commitSha, files[6]);
   for (const [label, report] of [['DFRL', dfrl], ['DH', dh]]) {
     for (const field of ['executed', 'unknown_count', 'error_count']) {
       requireInteger(report[field], `${label} evidence ${field}`);
