@@ -30,6 +30,10 @@ export interface AndroidArtifactBuildMetadata {
   unitTestsPassed: true;
   buildVariant: "debug" | "release";
   targetDevice: string;
+  sourceRepository: string;
+  sourceCommit: string;
+  sourceManifestSha256: string;
+  sourceBundleSha256: string;
 }
 
 export interface SoftwareArtifactManifest {
@@ -165,7 +169,7 @@ export function validateSoftwareArtifactManifest(
         (value.nativeAbis.length > 0 && !value.nativeAbis.includes("arm64-v8a")) ||
         value.signatureVerified !== true || value.unitTestsPassed !== true ||
         !["debug", "release"].includes(String(value.buildVariant)) ||
-        value.targetDevice !== "Motorola XT2417-1 fogo / Android 15 / ARM64") {
+         value.targetDevice !== "Motorola XT2417-1 fogo / Android 15 / ARM64" || value.packageName !== "com.uarefake.solvex" || Number(value.minSdkVersion) !== 26 || Number(value.targetSdkVersion) !== 35 || value.sourceRepository !== "iamfather420-ctrl/app-builder-workspace" || value.sourceCommit !== "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d" || typeof value.sourceManifestSha256 !== "string" || !SHA256.test(value.sourceManifestSha256) || typeof value.sourceBundleSha256 !== "string" || !SHA256.test(value.sourceBundleSha256)) {
       errors.push("invalid_androidBuild");
     } else {
       androidBuild = {
@@ -177,6 +181,10 @@ export function validateSoftwareArtifactManifest(
         unitTestsPassed: true,
         buildVariant: value.buildVariant as "debug" | "release",
         targetDevice: value.targetDevice as string,
+        sourceRepository: value.sourceRepository as string,
+        sourceCommit: value.sourceCommit as string,
+        sourceManifestSha256: value.sourceManifestSha256 as string,
+        sourceBundleSha256: value.sourceBundleSha256 as string,
       };
     }
   }
