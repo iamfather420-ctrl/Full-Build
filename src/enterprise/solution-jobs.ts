@@ -747,10 +747,8 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
            p.id AS problem_id, p.title, p.description, p.industry, p.constraints, p.expected_outcome,
            COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
              'stage_number', s.stage_number,
-             'stage_name', s.stage_name,
-             'source_sha256', s.source_sha256,
-             'customer_evidence', s.customer_evidence,
-             'status', s.status
+             'status', s.status,
+             'customer_evidence', CASE WHEN s.stage_number = 1 THEN s.customer_evidence ELSE NULL END
            )) FILTER (WHERE s.id IS NOT NULL), '[]'::jsonb) AS stages,
            COALESCE((SELECT jsonb_agg(jsonb_build_object(
              'id', a.id, 'file_name', a.file_name, 'content_type', a.content_type,
