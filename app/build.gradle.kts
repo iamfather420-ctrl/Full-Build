@@ -57,7 +57,7 @@ android {
 // to match the convention used in Web projects.
 secrets {
   propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
+  defaultPropertiesFileName = "secrets.defaults.properties"
 }
 
 googleServices {
