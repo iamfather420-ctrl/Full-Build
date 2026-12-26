@@ -1,4 +1,7 @@
 import { Buffer } from "node:buffer";
+import { readdir, readFile } from "node:fs/promises";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export interface CandidateSolutionProjectInput {
   title: string; description: string; category: string; problemId: string; jobId: string;
@@ -64,4 +67,83 @@ render();
   const files = [ ["index.html",html], ["app.js",app], ["README.md",readme] ].map(([path,content])=>({path,contentBase64:Buffer.from(content,"utf8").toString("base64")}));
   return { kind:"web_app" as const, target:"browser" as const, displayName, version:"1.0.0", files,
     generation:"DETERMINISTIC_CANDIDATE_REVIEW_WORKSPACE" as const, executionAuthorized:false as const, published:false as const };
+}
+
+
+const DAISY_ANDROID_ROOT = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
+const DAISY_ANDROID_SOURCE_ROOTS = [
+  "app",
+  "gradle",
+] as const;
+const DAISY_ANDROID_ROOT_FILES = [
+  "settings.gradle.kts",
+  "gradle.properties",
+  "index.html",
+  "style.css",
+  "app.js",
+] as const;
+const DAISY_ANDROID_IGNORED_DIRS = new Set([".git", ".gradle", "build", "node_modules", "outputs", "captures"]);
+const DAISY_ANDROID_MAX_FILES = 900;
+const DAISY_ANDROID_MAX_FILE_BYTES = 2 * 1024 * 1024;
+const DAISY_ANDROID_MAX_TOTAL_BYTES = 12 * 1024 * 1024;
+
+async function collectDaisyAndroidFiles(root: string, directory: string, files: Array<{ path: string; contentBase64: string }>, budget: { bytes: number }): Promise<void> {
+  const entries = await readdir(directory, { withFileTypes: true });
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (entry.name.startsWith(".") || DAISY_ANDROID_IGNORED_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
+    const absolute = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      await collectDaisyAndroidFiles(root, absolute, files, budget);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const path = relative(root, absolute).split("\\\\").join("/");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,239}$/.test(path) || path.split("/").some(part => part === "." || part === "..")) continue;
+    const bytes = await readFile(absolute);
+    if (bytes.length > DAISY_ANDROID_MAX_FILE_BYTES) throw new TypeError("Daisy Android source file exceeds the bounded project limit.");
+    budget.bytes += bytes.length;
+    if (budget.bytes > DAISY_ANDROID_MAX_TOTAL_BYTES || files.length >= DAISY_ANDROID_MAX_FILES) {
+      throw new TypeError("Daisy Android source project exceeds the bounded project limit.");
+    }
+    files.push({ path, contentBase64: bytes.toString("base64") });
+  }
+}
+
+/** Package the existing, repository-owned Daisy Android application as a typed Android project. */
+export async function buildDaisyAndroidSoftwareProject(input: { title: string; category: string; problemId: string; jobId: string }) {
+  if (!/^PRB-[a-f0-9]{24}$/.test(input.problemId) || !/^JOB-[a-f0-9]{24}$/.test(input.jobId)) {
+    throw new TypeError("Daisy Android project requires valid problem and job references.");
+  }
+  const files: Array<{ path: string; contentBase64: string }> = [];
+  const budget = { bytes: 0 };
+  for (const rootName of DAISY_ANDROID_SOURCE_ROOTS) {
+    const root = join(DAISY_ANDROID_ROOT, rootName);
+    await collectDaisyAndroidFiles(DAISY_ANDROID_ROOT, root, files, budget);
+  }
+  for (const relativePath of DAISY_ANDROID_ROOT_FILES) {
+    const bytes = await readFile(join(DAISY_ANDROID_ROOT, relativePath));
+    if (bytes.length > DAISY_ANDROID_MAX_FILE_BYTES) throw new TypeError("Daisy Android root source file exceeds the bounded project limit.");
+    budget.bytes += bytes.length;
+    if (budget.bytes > DAISY_ANDROID_MAX_TOTAL_BYTES) throw new TypeError("Daisy Android source project exceeds the bounded project limit.");
+    files.push({ path: relativePath, contentBase64: bytes.toString("base64") });
+  }
+  const required = ["settings.gradle.kts", "gradle/libs.versions.toml", "app/build.gradle.kts", "app/src/main/AndroidManifest.xml"];
+  for (const path of required) {
+    if (!files.some(file => file.path === path)) throw new TypeError("Daisy Android project is missing required source: " + path);
+  }
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  const displayName = input.title.replace(/[^A-Za-z0-9 ._+-]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 120) || "DAISY Core";
+  return {
+    kind: "mobile_app" as const,
+    target: "android" as const,
+    format: "apk" as const,
+    displayName,
+    version: "1.0.0",
+    files,
+    generation: "EXISTING_DAISY_ANDROID_SOURCE" as const,
+    targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64",
+    executionAuthorized: false as const,
+    published: false as const,
+  };
 }
