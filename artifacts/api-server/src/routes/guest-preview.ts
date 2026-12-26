@@ -626,7 +626,7 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/bu
   } catch (error) {
     const conflict = error instanceof EnterpriseSolutionJobConflict;
     const unavailable = error instanceof EnterpriseSolutionJobUnavailable || error instanceof EnterprisePersistenceUnavailable;
-    json(res, conflict ? 409 : 503, { state: conflict ? "SOFTWARE_ARTIFACT_BUILD_BLOCKED" : unavailable ? "SOFTWARE_ARTIFACT_BUILD_UNAVAILABLE" : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED", reason: error instanceof Error ? error.message : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED", pipelineRerun: false, executionAuthorized: false, releaseAuthorized: false, publicationAuthorized: false });
+    json(res, conflict ? 409 : 503, { state: conflict ? "SOFTWARE_ARTIFACT_BUILD_BLOCKED" : unavailable ? "SOFTWARE_ARTIFACT_BUILD_UNAVAILABLE" : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED", reason: conflict || unavailable ? (error instanceof Error ? error.message : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED") : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED", pipelineRerun: false, executionAuthorized: false, releaseAuthorized: false, publicationAuthorized: false });
   }
 });
 router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/guest-test-grants", async (req, res) => {
