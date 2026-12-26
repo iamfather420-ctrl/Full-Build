@@ -35,8 +35,10 @@ END $$;
 \i packages/db/migrations/0012_guest_pre_purchase_isolation.sql
 \i packages/db/migrations/0013_guest_runner_dispatch_nonce.sql
 \i packages/db/migrations/0014_guest_runner_least_privilege.sql
+\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
 \i packages/db/migrations/0019_anonymous_guest_workspace.sql
 \i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
+\i packages/db/migrations/0023_enterprise_problem_attachments.sql
 \i packages/db/migrations/0025_problem_supporting_documents.sql
 \i packages/db/migrations/0026_mmti_durable_track_queue.sql
 \i packages/db/migrations/0027_daisy_neon_learning_bubbles.sql
@@ -151,7 +153,7 @@ BEGIN
      OR has_table_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.problem_attachments','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','INSERT')
-     OR NOT has_table_privilege('solvex_enterprise.mmti_track_jobs','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','SELECT')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','INSERT')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_owner','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_expires_at','UPDATE')
