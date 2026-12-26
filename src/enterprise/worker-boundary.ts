@@ -6,7 +6,7 @@ export interface EnterpriseWorkerDispatchClaims {
   iss: string;
   aud: string;
   sub: string;
-  scope: "enterprise:job:execute";
+  scope: "enterprise:job:execute" | "enterprise:job:artifact-build";
   tenant_id: string;
   job_id: string;
   worker_id: string;
@@ -95,7 +95,7 @@ function parseClaims(payload: Buffer): EnterpriseWorkerDispatchClaims {
   if (keys.length !== CLAIM_KEYS.length || keys.some((key, index) => key !== CLAIM_KEYS[index])) {
     throw new EnterpriseWorkerDispatchRejected("Dispatch payload contains missing or unknown claims.");
   }
-  if (value.v !== 1 || value.scope !== "enterprise:job:execute") {
+  if (value.v !== 1 || !["enterprise:job:execute", "enterprise:job:artifact-build"].includes(String(value.scope))) {
     throw new EnterpriseWorkerDispatchRejected("Dispatch version or scope is not authorized.");
   }
   for (const field of ["iss", "aud", "sub", "tenant_id", "job_id", "worker_id", "worker_profile", "source_sha256", "nonce", "kid"]) {
