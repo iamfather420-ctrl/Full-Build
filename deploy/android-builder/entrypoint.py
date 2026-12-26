@@ -99,6 +99,21 @@ def main():
                 "app/src/main/java/com/uarefake/solvex/ShareFileProvider.java"]
     if any(name not in seen for name in required):
         fail("ANDROID_PROJECT_REQUIRED_SOURCE_MISSING")
+    source_manifest_path = PROJECT / "solvex-source-manifest.json"
+    try:
+        source_manifest_bytes = source_manifest_path.read_bytes()
+        source_manifest = json.loads(source_manifest_bytes.decode("utf-8"))
+    except Exception:
+        fail("ANDROID_SOURCE_MANIFEST_INVALID")
+    if (source_manifest.get("schema") != "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1" or
+            source_manifest.get("sourceRepository") != "iamfather420-ctrl/app-builder-workspace" or
+            source_manifest.get("sourceCommit") != "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d" or
+            source_manifest.get("packageName") != EXPECTED_PACKAGE or
+            source_manifest.get("targetDevice") != EXPECTED_DEVICE):
+        fail("ANDROID_SOURCE_MANIFEST_MISMATCH")
+    source_bundle_sha256 = source_digest.hexdigest()
+    source_manifest_sha256 = hashlib.sha256(source_manifest_bytes).hexdigest()
+
     cache_source = Path("/opt/solvex-gradle-cache")
     cache_target = WORKSPACE / "gradle-cache"
     if not cache_target.exists():
