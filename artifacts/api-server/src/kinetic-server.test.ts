@@ -316,6 +316,56 @@ test("internal Kinetic execution accepts the existing 82-character industry cate
   }
 });
 
+test("internal Kinetic execution accepts 18 continuation constraints", async () => {
+  const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
+  process.env.SOLVEX_EXECUTION_TOKEN = "internal-constraint-capacity-test-token";
+  const tenantId = "tenant:constraint-capacity";
+  const constraints = [
+    "This is a NEW RUN continuing an EXISTING Motorola project.",
+    "Preserve the original problem, solution, artifacts, and evidence.",
+    "Do not overwrite or reset the original successful run.",
+    "Use the original run IDs as continuation references.",
+    "Inspect existing generated output before generating replacements.",
+    "Identify the actual missing implementation before modifying anything.",
+    "Target Motorola XT2417-1, codename fogo.",
+    "Target Android 15 and ARM64.",
+    "Generate a genuine installable APK, not a JSON or validator substitute.",
+    "Preserve Android OS and existing device functionality.",
+    "No root access, bootloader unlocking, or firmware flashing.",
+    "Support offline functionality.",
+    "Support Bluetooth file transfer.",
+    "Verify the actual APK and its SHA256.",
+    "Record genuine build and test receipts.",
+    "Preserve all 21 stages, 46 gates, 54 nodes, and 120 paradoxes.",
+    "Do not fabricate execution, verification, or deployment results.",
+    "Keep production release blocked until its required proof and authorization exist.",
+  ];
+  assert.equal(constraints.length, 18);
+  try {
+    const response = await fetch(`${baseUrl}/kinetic/internal/execute`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer internal-constraint-capacity-test-token",
+      },
+      body: JSON.stringify({
+        title: "Continue Motorola SOLVEX ARM64 Android terminal",
+        description: "Continue the existing Motorola Android project and repair the missing APK generation and verification path.",
+        category: "Mobile Technology",
+        tenantId,
+        constraints,
+      }),
+    });
+    const body = await response.json() as Record<string, any>;
+    assert.notEqual(body.error, "constraints must be a bounded string array", JSON.stringify(body));
+    assert.notEqual(response.status, 400, JSON.stringify(body));
+    assert.ok([200, 409].includes(response.status), JSON.stringify({ status: response.status, body }));
+  } finally {
+    if (previousToken === undefined) delete process.env.SOLVEX_EXECUTION_TOKEN;
+    else process.env.SOLVEX_EXECUTION_TOKEN = previousToken;
+  }
+});
+
 test("internal full solve blocks synthesis when source-backed paradox pathways are incomplete", async () => {
   const previousToken = process.env.SOLVEX_EXECUTION_TOKEN;
   process.env.SOLVEX_EXECUTION_TOKEN = "internal-full-solve-test-token";
