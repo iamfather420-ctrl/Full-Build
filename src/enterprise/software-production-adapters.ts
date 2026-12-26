@@ -206,6 +206,10 @@ export async function buildTypedSoftwareArtifact(input: {
     return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_INVALID" };
   }
   const value = output as Record<string, unknown>;
+  if (value.state === "SOFTWARE_ARTIFACT_BUILD_BLOCKED" && typeof value.reason === "string" &&
+      /^[A-Z0-9_]{1,96}$/.test(value.reason)) {
+    return { status: "BUILD_BLOCKED", reason: value.reason };
+  }
   const encoded = value.artifactBase64;
   if (value.state !== "SOFTWARE_ARTIFACT_BUILT" || value.kind !== request.kind ||
       value.target !== request.target || value.format !== request.format ||
