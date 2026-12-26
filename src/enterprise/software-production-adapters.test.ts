@@ -76,7 +76,7 @@ function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): Typ
 function setAndroidImage() {
   const keys = ["SOLVEX_ANDROID_BUILDER_IMAGE", "DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-  process.env.SOLVEX_ANDROID_BUILDER_IMAGE = "ghcr.io/solvex/solvex-android-builder@sha256:" + "d".repeat(64);
+  process.env.SOLVEX_ANDROID_BUILDER_IMAGE = "sha256:" + "d".repeat(64);
   process.env.DOCKER_HOST = "tcp://isolated-builder.invalid:2376";
   process.env.DOCKER_TLS_VERIFY = "1";
   process.env.DOCKER_CERT_PATH = "/tmp/test-docker-certs";
