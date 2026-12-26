@@ -107,7 +107,7 @@ def main():
         fail("ANDROID_SOURCE_MANIFEST_INVALID")
     if (source_manifest.get("schema") != "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1" or
             source_manifest.get("sourceRepository") != "iamfather420-ctrl/app-builder-workspace" or
-            source_manifest.get("sourceCommit") != "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d" or
+            source_manifest.get("sourceCommit") != "11b7a25b2f5b64ef92de63004829d2af3c2fb1d3" or
             source_manifest.get("packageName") != EXPECTED_PACKAGE or
             source_manifest.get("targetDevice") != EXPECTED_DEVICE):
         fail("ANDROID_SOURCE_MANIFEST_MISMATCH")
