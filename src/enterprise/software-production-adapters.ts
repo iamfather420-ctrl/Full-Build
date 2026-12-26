@@ -39,10 +39,10 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
   {
     family: "android",
     imageEnv: "SOLVEX_ANDROID_BUILDER_IMAGE",
-    kinds: [],
+    kinds: ["mobile_app"],
     targets: ["android"],
     formats: ["apk", "aab"],
-    timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
+    timeoutMs: 1_200_000, memoryBytes: 6 * 1024 ** 3, cpuCount: 4, pidsLimit: 256,
   },
   {
     family: "desktop",
