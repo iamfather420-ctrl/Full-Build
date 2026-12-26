@@ -119,6 +119,8 @@ test("Android mobile_app selects the pinned Android family with native Gradle re
         assert.equal(limits?.memoryBytes, 8 * 1024 ** 3);
         assert.equal(limits?.cpuCount, 4);
         assert.equal(limits?.workspaceBytes, 4 * 1024 ** 3);
+        assert.equal(limits?.fileSizeBytes, 256 * 1024 ** 2);
+        assert.equal(limits?.openFilesLimit, 1024);
         return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
           memoryLimitBytes: 1, output: JSON.stringify(androidWorkerOutput(req, bytes)) };
       },
