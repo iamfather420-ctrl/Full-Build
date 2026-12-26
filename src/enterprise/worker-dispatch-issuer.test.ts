@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 import { createEnterpriseArtifactBuildDispatchToken, createEnterpriseWorkerDispatchToken } from "./worker-dispatch-issuer.js";
 import { serializeEnterpriseSourceArtifact } from "./solution-jobs.js";
