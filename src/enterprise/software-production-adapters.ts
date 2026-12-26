@@ -251,6 +251,14 @@ export async function buildTypedSoftwareArtifact(input: {
       /^[A-Z0-9_]{1,96}$/.test(value.reason)) {
     return { status: "BUILD_BLOCKED", reason: value.reason };
   }
+  if (adapter.family === "android" &&
+      (value.entrypoint !== "com.uarefake.solvex.MainActivity" ||
+       value.sourceRepository !== request.sourceRepository ||
+       value.sourceCommit !== request.sourceCommit ||
+       value.sourceManifestSha256 !== request.sourceManifestSha256 ||
+       value.sourceBundleSha256 !== request.sourceBundleSha256)) {
+    return { status: "BUILD_BLOCKED", reason: "ANDROID_BUILD_SOURCE_RECEIPT_MISMATCH" };
+  }
   const encoded = value.artifactBase64;
   if (value.state !== "SOFTWARE_ARTIFACT_BUILT" || value.kind !== request.kind ||
       value.target !== request.target || value.format !== request.format ||
