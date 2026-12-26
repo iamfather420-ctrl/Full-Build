@@ -138,21 +138,6 @@ jobs:
         if: success()
         run: bun run verify:ci
 
-      - name: Upload verification artifacts
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: authoritative-verification-${{ github.sha }}
-          path: |
-            artifacts/
-            DFRL-88-MACHINE-VERIFICATION-AUDIT.json
-            DFRL-88-MACHINE-VERIFICATION-AUDIT.md
-            enterprise-verification-report.json
-            production-gate-evaluation.json
-            execution-gates.json
-          retention-days: 30
-          if-no-files-found: warn
-
       - name: Fail if verification did not produce 120/120
         if: always()
         run: |
@@ -175,6 +160,38 @@ jobs:
             }
             console.log("120-case gate PASSED");
           '
+
+      - name: Prepare compact authoritative evidence bundle
+        id: package_evidence
+        if: always()
+        run: node scripts/package_actions_evidence.mjs authoritative
+
+      - name: Upload compact authoritative evidence
+        id: upload_evidence
+        if: ${{ always() && steps.package_evidence.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-authoritative-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ci-evidence-bundle/authoritative/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Report evidence upload outcome
+        if: always()
+        env:
+          PACKAGE_OUTCOME: ${{ steps.package_evidence.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload_evidence.outcome }}
+        run: |
+          if [ "$PACKAGE_OUTCOME" != "success" ]; then
+            echo "::error::EVIDENCE_BUNDLE_PREPARATION_FAILURE: required verification evidence was missing, malformed, or invalid."
+            exit 1
+          fi
+          if [ "$UPLOAD_OUTCOME" != "success" ]; then
+            echo "::error::ARTIFACT_UPLOAD_FAILURE: authoritative verification completed independently; GitHub did not store its evidence bundle."
+            exit 1
+          fi
+          echo "Authoritative evidence bundle uploaded successfully."
 
 # Combined 120-case authoritative gate execution trigger: DFRL 88 + DH-P 32.
 

@@ -337,14 +337,32 @@ jobs:
         if: ${{ always() && steps.authoritative_45.outcome != 'skipped' }}
         run: |
           bun run verify:46-closure || node scripts/ci_nonproduction_gate_policy.mjs 46
-      - name: Upload separate 45-gate and GATE-46 evidence
-        if: ${{ always() }}
+      - name: Prepare compact 45-gate and GATE-46 evidence bundle
+        id: package_evidence
+        if: always()
+        run: node scripts/package_actions_evidence.mjs gates
+      - name: Upload compact 45-gate and GATE-46 evidence
+        id: upload_evidence
+        if: ${{ always() && steps.package_evidence.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: solvex-45-gates-and-separate-46-closure-${{ github.sha }}
-          path: |
-            artifacts/system-45-gates.json
-            artifacts/system-46-closure-gate.json
-            artifacts/daisy-54-node-execution.json
-            artifacts/execution-gates.json
-          if-no-files-found: warn
+          name: solvex-gate-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ci-evidence-bundle/gates/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Report gate evidence upload outcome
+        if: always()
+        env:
+          PACKAGE_OUTCOME: ${{ steps.package_evidence.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload_evidence.outcome }}
+        run: |
+          if [ "$PACKAGE_OUTCOME" != "success" ]; then
+            echo "::error::EVIDENCE_BUNDLE_PREPARATION_FAILURE: required 45/46-gate evidence was missing, malformed, or invalid."
+            exit 1
+          fi
+          if [ "$UPLOAD_OUTCOME" != "success" ]; then
+            echo "::error::ARTIFACT_UPLOAD_FAILURE: gate evaluation completed independently; GitHub did not store its evidence bundle."
+            exit 1
+          fi
+          echo "Gate evidence bundle uploaded successfully."
