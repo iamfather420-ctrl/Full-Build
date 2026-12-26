@@ -8,6 +8,8 @@ export interface SandboxLimits {
   pidsLimit?: number;
   maxOutputBytes?: number;
   workspaceBytes?: number;
+  fileSizeBytes?: number;
+  openFilesLimit?: number;
 }
 export interface SandboxResult {
   passed: boolean;
@@ -39,6 +41,8 @@ export class IsolatedExecutionSandbox {
     const pidsLimit = Math.min(Math.max(Math.floor(limits.pidsLimit ?? 64), 8), 512);
     const maxOutputBytes = Math.min(Math.max(limits.maxOutputBytes ?? 256 * 1024, 1024), 128 * 1024 * 1024);
     const workspaceBytes = Math.min(Math.max(limits.workspaceBytes ?? 0, 0), 4 * 1024 * 1024 * 1024);
+    const fileSizeBytes = Math.min(Math.max(limits.fileSizeBytes ?? 1024 * 1024, 1024 * 1024), 256 * 1024 * 1024);
+    const openFilesLimit = Math.min(Math.max(Math.floor(limits.openFilesLimit ?? 64), 64), 4096);
     const name = 'solvex-sandbox-' + randomUUID();
     const dockerEnv = {
       PATH: process.env.PATH ?? '/usr/bin:/bin',
@@ -51,7 +55,7 @@ export class IsolatedExecutionSandbox {
     }
     const args = ['run', '-i', '--init', '--name', name, '--network=none', '--ipc=private', '--cgroupns=private', '--restart=no', '--read-only', '--memory', String(memoryBytes),
       '--memory-swap', String(memoryBytes), '--cpus', String(cpuCount), '--pids-limit', String(pidsLimit),
-      '--ulimit', 'nofile=64:64', '--ulimit', 'fsize=1048576:1048576', '--ulimit', 'core=0:0',
+      '--ulimit', `nofile=${openFilesLimit}:${openFilesLimit}`, '--ulimit', `fsize=${fileSizeBytes}:${fileSizeBytes}`, '--ulimit', 'core=0:0',
       '--user', '65534:65534', '--cap-drop=ALL', '--security-opt=no-new-privileges',
       '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m',
       ...(workspaceBytes > 0 ? ['--tmpfs', `/workspace:rw,exec,nosuid,nodev,size=${workspaceBytes}`] : []),
