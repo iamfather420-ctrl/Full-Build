@@ -44,6 +44,8 @@ test("builds the pinned SOLVEX native Android source snapshot for the Motorola t
  const files=new Map(project.files.map(file=>[file.path,Buffer.from(file.contentBase64,"base64").toString("utf8")]));
  assert.ok(files.has("app/src/main/java/com/uarefake/solvex/MainActivity.java"));
  assert.ok(files.has("app/src/main/AndroidManifest.xml"));
+ assert.ok(files.has("app/src/main/java/com/uarefake/solvex/PkceUtil.java"));
+ assert.ok(files.has("app/src/test/java/com/uarefake/solvex/PkceUtilTest.java"));
  assert.match(files.get("app/src/main/java/com/uarefake/solvex/MainActivity.java"),/SQLiteOpenHelper|DraftStore/);
  assert.match(files.get("app/src/main/java/com/uarefake/solvex/MainActivity.java"),/ACTION_SEND/);
  assert.ok(/^[a-f0-9]{64}$/.test(project.sourceBundleSha256));
