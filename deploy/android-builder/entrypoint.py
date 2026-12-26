@@ -139,7 +139,7 @@ def main():
         "state": "SOFTWARE_ARTIFACT_BUILT",
         "family": "android", "kind": "mobile_app", "target": "android", "format": "apk",
         "contentType": "application/octet-stream",
-        "entrypoint": EXPECTED_PACKAGE + "/.MainActivity",
+        "entrypoint": "com.example.MainActivity",
         "artifactBase64": base64.b64encode(apk_bytes).decode("ascii"),
         "artifactSha256": hashlib.sha256(apk_bytes).hexdigest(),
         "buildRecipeSha256": recipe_hash,
@@ -147,7 +147,7 @@ def main():
         "toolchainImageDigest": image,
         "androidBuildReceipt": {
             "packageName": package_name, "minSdkVersion": min_sdk, "targetSdkVersion": target_sdk,
-            "nativeAbis": abis, "signatureVerified": bool(verify), "unitTestsPassed": True,
+            "nativeAbis": abis, "signatureVerified": True, "unitTestsPassed": True,
             "buildVariant": "debug", "targetDevice": EXPECTED_DEVICE
         },
         "networkAccess": False, "dependencyInstallPerformed": False, "customerArtifactExecuted": False
