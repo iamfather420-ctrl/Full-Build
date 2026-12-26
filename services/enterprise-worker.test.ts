@@ -48,6 +48,10 @@ test("standalone worker remains blocked without dedicated identity and dispatch 
     assert.equal(execute.status, 503);
     const executeBody = await execute.json() as { state: string; missing?: string[] };
     assert.equal(executeBody.state, "WORKER_NOT_CONFIGURED");
+    const artifactBuild = await fetch(\`http://127.0.0.1:\${port}/build-artifact\`, { method: "POST", headers: { authorization: "Bearer invalid" } });
+    assert.equal(artifactBuild.status, 503);
+    const artifactBuildBody = await artifactBuild.json() as { state: string };
+    assert.equal(artifactBuildBody.state, "WORKER_NOT_CONFIGURED");
     for (const name of [
       "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
       "SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE",
