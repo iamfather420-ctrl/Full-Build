@@ -51,7 +51,7 @@ testCase("requires Motorola Android APK metadata with a verified signature, pass
     buildVariant: "debug",
     targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64",
     sourceRepository: "iamfather420-ctrl/app-builder-workspace",
-    sourceCommit: "11b7a25b2f5b64ef92de63004829d2af3c2fb1d3",
+    sourceCommit: "af0b4df3708747bdd36530210e1f7777ea474de3",
     sourceManifestSha256: "c".repeat(64),
     sourceBundleSha256: "d".repeat(64),
   };
