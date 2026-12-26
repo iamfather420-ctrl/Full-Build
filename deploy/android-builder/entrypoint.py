@@ -96,7 +96,9 @@ def main():
                 "app/src/main/java/com/uarefake/solvex/MainActivity.java",
                 "app/src/main/java/com/uarefake/solvex/DraftStore.java",
                 "app/src/main/java/com/uarefake/solvex/TokenVault.java",
-                "app/src/main/java/com/uarefake/solvex/ShareFileProvider.java"]
+                "app/src/main/java/com/uarefake/solvex/ShareFileProvider.java",
+                "app/src/main/java/com/uarefake/solvex/PkceUtil.java",
+                "app/src/test/java/com/uarefake/solvex/PkceUtilTest.java"]
     if any(name not in seen for name in required):
         fail("ANDROID_PROJECT_REQUIRED_SOURCE_MISSING")
     source_manifest_path = PROJECT / "solvex-source-manifest.json"
