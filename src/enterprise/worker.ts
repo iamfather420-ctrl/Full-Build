@@ -44,6 +44,17 @@ export function normalizeKineticCategory(value: unknown): string {
   return (boundary > 0 ? bounded.slice(0, boundary) : bounded).trim() || "business";
 }
 
+function safeWorkerFailureMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? "unknown");
+  return message
+    .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/(?:postgres(?:ql)?:\\/\\/)[^\\s"'<>]+/gi, "[DATABASE_URL_REDACTED]")
+    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[URL_REDACTED]")
+    .replace(/(?:token|secret|password|api[_-]?key)=([^&\\s]+)/gi, "$1=[REDACTED]")
+    .replace(/[\\r\\n\\0]/g, " ")
+    .slice(0, 240);
+}
+
 function safeSupportingFilename(value: string): string {
   return value.replace(/[\r\n\0]/g, "_")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[REDACTED]")
@@ -500,24 +511,52 @@ export async function dispatchEnterpriseSolutionJob(
       })),
     });
   } catch (error) {
+    const originalFailureMessage = safeWorkerFailureMessage(error);
     const reason = error instanceof KineticEnterpriseBridgeUnavailable
-      ? error.message : "Kinetic candidate execution failed closed.";
+      ? originalFailureMessage : "Kinetic candidate execution failed closed.";
     const kineticFailure = error instanceof KineticEnterpriseBridgeUnavailable && error.diagnostics
       ? error.diagnostics : undefined;
-    await recordEnterpriseStageEvidence(dispatch, {
-      stageNumber: 1,
-      status: "BLOCKED",
-      durationMs: 0,
-      sourceSha256: dispatch.claims.source_sha256,
-      customerEvidence: {
-        kinetic_execution: "BLOCKED",
-        candidate_attached: false,
-        supporting_documents: supportingDocumentReceipt(supportingDocuments, {
-          problemId: String(work.problem_id), jobId: dispatch.claims.job_id, includedIds: new Set(),
-        }),
-        ...(kineticFailure ? { kinetic_failure_diagnostics: kineticFailure } : {}),
+    const failureEvidence = {
+      kinetic_execution: "BLOCKED",
+      candidate_attached: false,
+      kinetic_failure: {
+        error_name: error instanceof Error ? error.name : "UnknownError",
+        error_message: originalFailureMessage,
       },
-      reason,
+      supporting_documents: supportingDocumentReceipt(supportingDocuments, {
+        problemId: String(work.problem_id), jobId: dispatch.claims.job_id, includedIds: new Set(),
+      }),
+      ...(kineticFailure ? { kinetic_failure_diagnostics: kineticFailure } : {}),
+    };
+    try {
+      // Stage receipts are accepted only after the stage has explicitly entered RUNNING.
+      // Kinetic runs before the 21-stage analysis loop, so this transition belongs here.
+      await markEnterpriseStageStarted(dispatch, 1);
+      await recordEnterpriseStageEvidence(dispatch, {
+        stageNumber: 1,
+        status: "BLOCKED",
+        durationMs: 0,
+        sourceSha256: dispatch.claims.source_sha256,
+        customerEvidence: failureEvidence,
+        reason,
+      });
+    } catch (receiptError) {
+      console.error("[SOLVEX-ENTERPRISE] Kinetic failure receipt persistence failed", {
+        job_id: dispatch.claims.job_id,
+        failure_stage: "STAGE_1_KINETIC_CANDIDATE",
+        original_error_name: error instanceof Error ? error.name : "UnknownError",
+        original_error_message: originalFailureMessage,
+        receipt_error_name: receiptError instanceof Error ? receiptError.name : "UnknownError",
+        receipt_error_message: safeWorkerFailureMessage(receiptError),
+      });
+      throw receiptError;
+    }
+    console.error("[SOLVEX-ENTERPRISE] Kinetic candidate blocked with original diagnostics", {
+      job_id: dispatch.claims.job_id,
+      failure_stage: "STAGE_1_KINETIC_CANDIDATE",
+      error_name: error instanceof Error ? error.name : "UnknownError",
+      error_message: originalFailureMessage,
+      kinetic_failure_diagnostics: kineticFailure ?? null,
     });
     const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
     return {
