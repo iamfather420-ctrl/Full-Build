@@ -810,7 +810,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     : [];
   const isDaisyMotorolaAndroidTarget =
     /daisy/i.test(title + "\n" + description) &&
-    /motorola\s+(?:moto\s+g\s+5g\s*\\(2024\\)\s*,?\s*)?xt2417-1/i.test(description) &&
+    /motorola\s+(?:moto\s+g\s+5g\s*\(2024\)\s*,?\s*)?xt2417-1/i.test(description) &&
     /android/i.test(category) &&
     /arm64/i.test(category + "\n" + description);
   const softwareProject = isDaisyMotorolaAndroidTarget
