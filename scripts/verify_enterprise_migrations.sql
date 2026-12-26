@@ -87,8 +87,9 @@ DECLARE
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
-    'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs',
-    'guest_workspace_sessions','problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles'
+    'solution_job_integrity_assessments','solution_job_jit_candidates','problem_attachments',
+    'guest_test_sessions','guest_test_runs','guest_workspace_sessions',
+    'problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles'
   ];
   role_name TEXT;
 BEGIN
@@ -136,7 +137,21 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_submissions','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','SELECT')
-     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_attachments','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','SELECT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_attachments','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_attachments','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_attachments','DELETE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','DELETE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_attachments','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_attachments','INSERT')
+     OR has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.problem_attachments','SELECT')
+     OR has_table_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.problem_attachments','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise.mmti_track_jobs','SELECT')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','INSERT')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_owner','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_expires_at','UPDATE')
