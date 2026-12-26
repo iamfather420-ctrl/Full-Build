@@ -169,7 +169,7 @@ export function validateSoftwareArtifactManifest(
         (value.nativeAbis.length > 0 && !value.nativeAbis.includes("arm64-v8a")) ||
         value.signatureVerified !== true || value.unitTestsPassed !== true ||
         !["debug", "release"].includes(String(value.buildVariant)) ||
-         value.targetDevice !== "Motorola XT2417-1 fogo / Android 15 / ARM64" || value.packageName !== "com.uarefake.solvex" || Number(value.minSdkVersion) !== 26 || Number(value.targetSdkVersion) !== 35 || value.sourceRepository !== "iamfather420-ctrl/app-builder-workspace" || value.sourceCommit !== "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d" || typeof value.sourceManifestSha256 !== "string" || !SHA256.test(value.sourceManifestSha256) || typeof value.sourceBundleSha256 !== "string" || !SHA256.test(value.sourceBundleSha256)) {
+         value.targetDevice !== "Motorola XT2417-1 fogo / Android 15 / ARM64" || value.packageName !== "com.uarefake.solvex" || Number(value.minSdkVersion) !== 26 || Number(value.targetSdkVersion) !== 35 || value.sourceRepository !== "iamfather420-ctrl/app-builder-workspace" || value.sourceCommit !== "11b7a25b2f5b64ef92de63004829d2af3c2fb1d3" || typeof value.sourceManifestSha256 !== "string" || !SHA256.test(value.sourceManifestSha256) || typeof value.sourceBundleSha256 !== "string" || !SHA256.test(value.sourceBundleSha256)) {
       errors.push("invalid_androidBuild");
     } else {
       androidBuild = {
