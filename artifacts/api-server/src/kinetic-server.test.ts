@@ -215,7 +215,12 @@ test("universal trigger evaluation runs all 120 contracts without consulting nod
     title: "Conflicting measurements",
     description: "Two independent observations report incompatible values for the same measurement. Preserve uncertainty and identify the evidence needed to distinguish them.",
     category: "customer-provided",
+    constraints: [
+      "Russell set membership and self-reference create an unrestricted set-theory contradiction.",
+      "Barber self-reference creates a second set-theory contradiction that must be analyzed independently.",
+    ],
   });
+  assert.ok(result.corpus.activated > 0);
   assert.equal(result.corpus.considered, 120);
   assert.deepEqual(result.corpus.composition, { dfrl: 88, dh: 32 });
   assert.equal(result.brain.canonical_nodes, 0);
