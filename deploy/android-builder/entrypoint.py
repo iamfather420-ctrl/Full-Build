@@ -25,8 +25,8 @@ def fail(reason):
                       "customerArtifactExecuted": False}, separators=(",", ":")))
     raise SystemExit(0)
 
-def run(command, cwd=None):
-    result = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE,
+def run(command, cwd=None, env=None):
+    result = subprocess.run(command, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, timeout=1100, check=False)
     if result.returncode != 0:
         fail("ANDROID_BUILD_OR_VERIFICATION_FAILED")
@@ -97,10 +97,13 @@ def main():
     env = os.environ.copy()
     env["GRADLE_USER_HOME"] = str(cache_target)
     env["HOME"] = str(WORKSPACE / "home")
+    env["TMPDIR"] = str(WORKSPACE / "tmp")
+    env["JAVA_TOOL_OPTIONS"] = "-Djava.io.tmpdir=" + env["TMPDIR"]
     Path(env["HOME"]).mkdir(parents=True, exist_ok=True)
+    Path(env["TMPDIR"]).mkdir(parents=True, exist_ok=True)
     gradle = "/opt/gradle-9.3.1/bin/gradle"
     run([gradle, "--offline", "--no-daemon", "--no-build-cache", "--stacktrace",
-         ":app:assembleDebug", ":app:testDebugUnitTest"], cwd=PROJECT)
+         ":app:assembleDebug", ":app:testDebugUnitTest"], cwd=PROJECT, env=env)
 
     apk = PROJECT / "app/build/outputs/apk/debug/app-debug.apk"
     if not apk.is_file():
@@ -130,7 +133,6 @@ def main():
     target_sdk = int(target_match.group(1)) if target_match else 0
     if package_name != EXPECTED_PACKAGE or min_sdk < 1 or min_sdk > 35 or target_sdk < 35 or target_sdk > 36:
         fail("ANDROID_APK_PACKAGE_OR_SDK_METADATA_REJECTED")
-    script_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     recipe_hash = hashlib.sha256((Path(__file__).read_bytes() + b"\n" +
                                   Path("/opt/solvex-builder/recipe.json").read_bytes())).hexdigest()
     output = {
