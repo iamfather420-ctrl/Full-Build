@@ -42,6 +42,8 @@ jobs:
           bun-version: 1.4.5
       - name: Install exact dependencies from the committed Bun lockfile
         run: bun install --frozen-lockfile
+      - name: Test compact GitHub Actions evidence packaging and integrity checks
+        run: bun run test:actions-evidence
       - name: Refuse enterprise migrations on the public Neon Auth endpoint
         run: bun run test:migration-endpoint-guard
       - name: MMTI durable queue isolation and bounds
