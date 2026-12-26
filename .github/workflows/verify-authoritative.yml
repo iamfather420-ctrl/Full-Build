@@ -49,6 +49,9 @@ jobs:
           bun --version
           bun -e "import('z3-solver').then(() => console.log('z3-solver resolved'))"
 
+      - name: Test compact GitHub Actions evidence packaging and integrity checks
+        run: bun run test:actions-evidence
+
       - name: Verify fail-closed release safety
         run: bun run verify:release-safety
 
