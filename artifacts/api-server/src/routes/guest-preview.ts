@@ -653,7 +653,7 @@ router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/sof
       return;
     }
     res.status(200);
-    res.setHeader("Content-Type", row.content_type || "application/vnd.android.package-archive");
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
     res.setHeader("Content-Disposition", 'attachment; filename="solvex-mobile-motorola.apk"');
     res.setHeader("Content-Length", String(bytes.length));
     res.setHeader("Cache-Control", "no-store");
