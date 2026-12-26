@@ -135,6 +135,10 @@ test("Android mobile_app selects the pinned Android family with native Gradle re
         assert.equal(payload.kind, "mobile_app");
         assert.equal(payload.target, "android");
         assert.equal(payload.format, "apk");
+        assert.equal(payload.sourceRepository, req.sourceRepository);
+        assert.equal(payload.sourceCommit, req.sourceCommit);
+        assert.equal(payload.sourceManifestSha256, req.sourceManifestSha256);
+        assert.equal(payload.sourceBundleSha256, req.sourceBundleSha256);
         assert.equal(payload.policy.networkAccess, false);
         assert.equal(payload.policy.dependencyInstallAllowed, false);
         assert.equal(limits?.timeoutMs, 1_200_000);
