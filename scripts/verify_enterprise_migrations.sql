@@ -35,25 +35,6 @@ END $$;
 \i packages/db/migrations/0012_guest_pre_purchase_isolation.sql
 \i packages/db/migrations/0013_guest_runner_dispatch_nonce.sql
 \i packages/db/migrations/0014_guest_runner_least_privilege.sql
-\i packages/db/migrations/0019_anonymous_guest_workspace.sql
-\i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
-\i packages/db/migrations/0025_problem_supporting_documents.sql
-\i packages/db/migrations/0026_mmti_durable_track_queue.sql
-\i packages/db/migrations/0027_daisy_neon_learning_bubbles.sql
-
-DO $verify$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-      FROM pg_constraint
-     WHERE conrelid = 'solvex_enterprise.solution_job_stage_evidence'::regclass
-       AND conname = 'solution_job_stage_evidence_status_check'
-       AND pg_get_constraintdef(oid) LIKE '%RUNNING%'
-  ) THEN
-    RAISE EXCEPTION 'Stage evidence schema does not permit the persisted RUNNING lifecycle state.';
-  END IF;
-END
-$verify$;
 
 -- Reproduce the legacy production default ACL before creating the mesh tables.
 -- Migration 010 must revoke this from every service role.
@@ -78,6 +59,29 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i migrations/008_solvex_purchase_verification_provenance.sql
 \i migrations/009_solvex_node_inbox_delivery.sql
 \i migrations/010_solvex_node_runtime_least_privilege.sql
+\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
+\i packages/db/migrations/0019_anonymous_guest_workspace.sql
+\i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
+\i packages/db/migrations/0023_enterprise_problem_attachments.sql
+\i packages/db/migrations/0025_problem_supporting_documents.sql
+\i packages/db/migrations/0026_mmti_durable_track_queue.sql
+\i packages/db/migrations/0027_daisy_neon_learning_bubbles.sql
+\i packages/db/migrations/0028_repair_problem_attachment_acl.sql
+
+DO $verify$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conrelid = 'solvex_enterprise.solution_job_stage_evidence'::regclass
+       AND conname = 'solution_job_stage_evidence_status_check'
+       AND pg_get_constraintdef(oid) LIKE '%RUNNING%'
+  ) THEN
+    RAISE EXCEPTION 'Stage evidence schema does not permit the persisted RUNNING lifecycle state.';
+  END IF;
+END
+$verify$;
+
 
 DO $$
 DECLARE
@@ -87,8 +91,9 @@ DECLARE
     'solution_job_stage_evidence','worker_dispatch_nonces','solution_job_artifacts',
     'solution_job_verifications','verifier_attestation_nonces',
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
-    'solution_job_integrity_assessments','guest_test_sessions','guest_test_runs',
-    'guest_workspace_sessions','problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles'
+    'solution_job_integrity_assessments','solution_job_jit_candidates','problem_attachments',
+    'guest_test_sessions','guest_test_runs','guest_workspace_sessions',
+    'problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles'
   ];
   role_name TEXT;
 BEGIN
@@ -136,6 +141,20 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_submissions','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_jobs','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_stage_evidence','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_attachments','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','SELECT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_attachments','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_attachments','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.problem_attachments','DELETE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','INSERT')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.solution_job_jit_candidates','DELETE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_attachments','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.problem_attachments','INSERT')
+     OR has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.problem_attachments','SELECT')
+     OR has_table_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.problem_attachments','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_jit_candidates','INSERT')
      OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','SELECT')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','INSERT')
      OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.mmti_track_jobs','lease_owner','UPDATE')
@@ -429,7 +448,6 @@ $verify$;
 DROP SEQUENCE solvex_enterprise.__default_acl_probe_seq;
 
 -- Apply the customer-owned Stage 4 schema only on this pinned disposable Neon branch.
-\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
 
 DO $verify$
 BEGIN

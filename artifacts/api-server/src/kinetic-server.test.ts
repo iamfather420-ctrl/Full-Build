@@ -155,6 +155,45 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   assert.match(unmatched.directive, /next universal trigger cycle/i);
 });
 
+test("Kinetic key selection uses business constraints when the title and description are generic", () => {
+  const constraints = [
+    "Supplier coordination and collective incentives can make individually rational decisions reduce the shared project outcome.",
+    "Eligibility qualification and subgroup aggregation can reverse an overall capability assessment.",
+  ];
+  const title = [
+    "Customer operations platform",
+    "Build an integrated workflow across marketing, sales, administration, support, and research.",
+    "CONSTRAINTS:",
+    ...constraints,
+  ].join("\n");
+  const result = resolveHeuristic({
+    category: "business operations",
+    entropy: 0.5,
+    ageMs: 0,
+    title,
+  });
+  assert.match(result.primaryKey ?? "", /^DH-P-018\b/);
+  assert.match(result.secondaryKey ?? "", /^DH-P-019\b/);
+  const selectedIds = [result.primaryKey, result.secondaryKey]
+    .flatMap((key) => {
+      const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
+      return match ? [match[0]] : [];
+    });
+  const problem = {
+    title: "Customer operations platform",
+    description: "Build an integrated workflow across marketing, sales, administration, support, and research.",
+    category: "business operations",
+    constraints,
+  };
+  const network = runTetherNetwork(problem, [], selectedIds);
+  assert.equal(network.corpus.considered, 120);
+  assert.ok(network.corpus.activated >= selectedIds.length);
+  assert.ok(selectedIds.every((id) => network.paradox_activations.some((item: any) => item.id === id && item.status === "ACTIVATED")));
+  assert.ok(network.tether_bubble.events.some((event: any) =>
+    event.relation === "customer-intake bounded deterministic execution" && event.to === "DN-48"
+  ));
+});
+
 test("BDC SME procurement problem selects two explicit institutional comparison lenses", () => {
   const result = resolveHeuristic({
     category: "Business Operations / Procurement / Project Management / SME Development",
@@ -179,7 +218,12 @@ test("universal trigger evaluation runs all 120 contracts without consulting nod
     title: "Conflicting measurements",
     description: "Two independent observations report incompatible values for the same measurement. Preserve uncertainty and identify the evidence needed to distinguish them.",
     category: "customer-provided",
+    constraints: [
+      "Russell set membership and self-reference create an unrestricted set-theory contradiction.",
+      "Barber self-reference creates a second set-theory contradiction that must be analyzed independently.",
+    ],
   });
+  assert.ok(result.corpus.activated > 0);
   assert.equal(result.corpus.considered, 120);
   assert.deepEqual(result.corpus.composition, { dfrl: 88, dh: 32 });
   assert.equal(result.brain.canonical_nodes, 0);

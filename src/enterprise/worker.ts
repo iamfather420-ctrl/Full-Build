@@ -44,6 +44,16 @@ export function normalizeKineticCategory(value: unknown): string {
   return (boundary > 0 ? bounded.slice(0, boundary) : bounded).trim() || "business";
 }
 
+function safeWorkerFailureMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? "unknown");
+  return message
+    .replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/(?:postgres(?:ql)?:\/\/)[^\s"'<>]+/gi, "[DATABASE_URL_REDACTED]")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[URL_REDACTED]")
+    .replace(/(token|secret|password|api[_-]?key)=[^&\s]+/gi, "$1=[REDACTED]")
+    .replace(/[\r\n\0]/g, " ")
+    .slice(0, 240);
+}
 function safeSupportingFilename(value: string): string {
   return value.replace(/[\r\n\0]/g, "_")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[REDACTED]")
@@ -137,9 +147,15 @@ export function workerAuthorityBodyRejected(body: unknown): boolean {
 export function enterpriseWorkerDataReadinessGaps(worker: Record<string, unknown> | undefined): string[] {
   const missing: string[] = [];
   if (worker?.role_name !== "solvex_enterprise_worker") missing.push("WORKER_DATA_ROLE_NAME");
-  if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists || !worker?.supporting_documents_table_exists) missing.push("WORKER_DATA_SCHEMA");
+  if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists ||
+      !worker?.supporting_documents_table_exists || !worker?.attachments_table_exists ||
+      !worker?.jit_candidates_table_exists) missing.push("WORKER_DATA_SCHEMA");
   if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
-  if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true || worker?.can_read_stages !== true || worker?.can_read_supporting_documents !== true) missing.push("WORKER_DATA_SELECT");
+  if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true ||
+      worker?.can_read_stages !== true || worker?.can_read_supporting_documents !== true ||
+      worker?.can_read_attachments !== true || worker?.can_read_jit_candidates !== true) {
+    missing.push("WORKER_DATA_SELECT");
+  }
   if (worker?.can_update_job_state !== true || worker?.can_update_stage_state !== true) missing.push("WORKER_DATA_STATE_UPDATE");
   if (worker?.is_superuser !== false || worker?.bypass_rls !== false || worker?.can_login !== true || worker?.has_no_inherited_roles !== true) missing.push("WORKER_DATA_ROLE_LEAST_PRIVILEGE");
   return missing;
@@ -263,15 +279,21 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL AS problems_table_exists,
           to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL AS stages_table_exists,
           to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL AS supporting_documents_table_exists,
+          to_regclass('solvex_enterprise.problem_attachments') IS NOT NULL AS attachments_table_exists,
+          to_regclass('solvex_enterprise.solution_job_jit_candidates') IS NOT NULL AS jit_candidates_table_exists,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
               AND to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL
               AND to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
               AND to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL
+              AND to_regclass('solvex_enterprise.problem_attachments') IS NOT NULL
+              AND to_regclass('solvex_enterprise.solution_job_jit_candidates') IS NOT NULL
             THEN (SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid IN (
               to_regclass('solvex_enterprise.solution_jobs'),
               to_regclass('solvex_enterprise.problem_submissions'),
               to_regclass('solvex_enterprise.solution_job_stage_evidence'),
-              to_regclass('solvex_enterprise.problem_supporting_documents')
+              to_regclass('solvex_enterprise.problem_supporting_documents'),
+              to_regclass('solvex_enterprise.problem_attachments'),
+              to_regclass('solvex_enterprise.solution_job_jit_candidates')
             ))
             ELSE false END AS data_rls_forced,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
@@ -286,6 +308,12 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           CASE WHEN to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL
             THEN has_table_privilege(current_user, 'solvex_enterprise.problem_supporting_documents', 'SELECT')
             ELSE false END AS can_read_supporting_documents,
+          CASE WHEN to_regclass('solvex_enterprise.problem_attachments') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.problem_attachments', 'SELECT')
+            ELSE false END AS can_read_attachments,
+          CASE WHEN to_regclass('solvex_enterprise.solution_job_jit_candidates') IS NOT NULL
+            THEN has_table_privilege(current_user, 'solvex_enterprise.solution_job_jit_candidates', 'SELECT')
+            ELSE false END AS can_read_jit_candidates,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
             THEN has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'status', 'UPDATE')
               AND has_column_privilege(current_user, 'solvex_enterprise.solution_jobs', 'worker_id', 'UPDATE')
@@ -500,24 +528,52 @@ export async function dispatchEnterpriseSolutionJob(
       })),
     });
   } catch (error) {
+    const originalFailureMessage = safeWorkerFailureMessage(error);
     const reason = error instanceof KineticEnterpriseBridgeUnavailable
-      ? error.message : "Kinetic candidate execution failed closed.";
+      ? originalFailureMessage : "Kinetic candidate execution failed closed.";
     const kineticFailure = error instanceof KineticEnterpriseBridgeUnavailable && error.diagnostics
       ? error.diagnostics : undefined;
-    await recordEnterpriseStageEvidence(dispatch, {
-      stageNumber: 1,
-      status: "BLOCKED",
-      durationMs: 0,
-      sourceSha256: dispatch.claims.source_sha256,
-      customerEvidence: {
-        kinetic_execution: "BLOCKED",
-        candidate_attached: false,
-        supporting_documents: supportingDocumentReceipt(supportingDocuments, {
-          problemId: String(work.problem_id), jobId: dispatch.claims.job_id, includedIds: new Set(),
-        }),
-        ...(kineticFailure ? { kinetic_failure_diagnostics: kineticFailure } : {}),
+    const failureEvidence = {
+      kinetic_execution: "BLOCKED",
+      candidate_attached: false,
+      kinetic_failure: {
+        error_name: error instanceof Error ? error.name : "UnknownError",
+        error_message: originalFailureMessage,
       },
-      reason,
+      supporting_documents: supportingDocumentReceipt(supportingDocuments, {
+        problemId: String(work.problem_id), jobId: dispatch.claims.job_id, includedIds: new Set(),
+      }),
+      ...(kineticFailure ? { kinetic_failure_diagnostics: kineticFailure } : {}),
+    };
+    try {
+      // Stage receipts are accepted only after the stage has explicitly entered RUNNING.
+      // Kinetic runs before the 21-stage analysis loop, so this transition belongs here.
+      await markEnterpriseStageStarted(dispatch, 1);
+      await recordEnterpriseStageEvidence(dispatch, {
+        stageNumber: 1,
+        status: "BLOCKED",
+        durationMs: 0,
+        sourceSha256: dispatch.claims.source_sha256,
+        customerEvidence: failureEvidence,
+        reason,
+      });
+    } catch (receiptError) {
+      console.error("[SOLVEX-ENTERPRISE] Kinetic failure receipt persistence failed", {
+        job_id: dispatch.claims.job_id,
+        failure_stage: "STAGE_1_KINETIC_CANDIDATE",
+        original_error_name: error instanceof Error ? error.name : "UnknownError",
+        original_error_message: originalFailureMessage,
+        receipt_error_name: receiptError instanceof Error ? receiptError.name : "UnknownError",
+        receipt_error_message: safeWorkerFailureMessage(receiptError),
+      });
+      throw receiptError;
+    }
+    console.error("[SOLVEX-ENTERPRISE] Kinetic candidate blocked with original diagnostics", {
+      job_id: dispatch.claims.job_id,
+      failure_stage: "STAGE_1_KINETIC_CANDIDATE",
+      error_name: error instanceof Error ? error.name : "UnknownError",
+      error_message: originalFailureMessage,
+      kinetic_failure_diagnostics: kineticFailure ?? null,
     });
     const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
     return {

@@ -86,10 +86,10 @@ function corpus(): ParadoxRecord[] {
  * This evaluates the same canonical 88 DFRL + 32 DH trigger corpus and returns
  * activation evidence only. No Tether nodes, node propagation, or worker grid run.
  */
-export function runUniversalTriggers(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = []) {
+export function runUniversalTriggers(problem: { title: string; description: string; category: string; constraints?: string[] }, hypotheses: EvidenceHypothesis[] = []) {
   const paradoxes = corpus();
   const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
-  const problemTerms = tokens([problem.title, problem.description, problem.category].join(" "));
+  const problemTerms = tokens([problem.title, problem.description, problem.category, ...(problem.constraints ?? [])].join(" "));
   const paradoxTermSets = paradoxes.map((p) => tokens([p.id, p.name, p.domain, p.text].join(" ")));
   const documentFrequency = new Map<string, number>();
   for (const terms of paradoxTermSets) {
@@ -151,7 +151,7 @@ export function runUniversalTriggers(problem: { title: string; description: stri
   };
 }
 
-export function runTetherNetwork(problem: { title: string; description: string; category: string }, hypotheses: EvidenceHypothesis[] = [], resolverSelectedParadoxIds: readonly string[] = []) {
+export function runTetherNetwork(problem: { title: string; description: string; category: string; constraints?: string[] }, hypotheses: EvidenceHypothesis[] = [], resolverSelectedParadoxIds: readonly string[] = []) {
   const paradoxes = corpus();
   const resolverSelected = new Set(resolverSelectedParadoxIds.filter((id) => paradoxes.some((paradox) => paradox.id === id)));
   const hypothesisAnalysis = analyzeCompetingHypotheses(hypotheses, paradoxes);
@@ -160,7 +160,7 @@ export function runTetherNetwork(problem: { title: string; description: string; 
     throw new Error(`TETHER_RUNTIME_BLOCKED: expected 54 canonical nodes, found ${nodes.length}`);
   }
 
-  const problemTerms = tokens([problem.title, problem.description, problem.category].join(" "));
+  const problemTerms = tokens([problem.title, problem.description, problem.category, ...(problem.constraints ?? [])].join(" "));
   // Corpus-derived inverse-document-frequency guard: words shared by many
   // paradox records are not discriminating evidence and cannot trigger firing.
   const paradoxTermSets = paradoxes.map((p) => tokens([p.id, p.name, p.domain, p.text].join(" ")));
