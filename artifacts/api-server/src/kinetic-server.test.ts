@@ -172,11 +172,11 @@ test("Kinetic key selection uses business constraints when the title and descrip
     ageMs: 0,
     title,
   });
-  assert.match(result.primaryKey ?? "", /^DH-P-018\\b/);
-  assert.match(result.secondaryKey ?? "", /^DH-P-019\\b/);
+  assert.match(result.primaryKey ?? "", /^DH-P-018\b/);
+  assert.match(result.secondaryKey ?? "", /^DH-P-019\b/);
   const selectedIds = [result.primaryKey, result.secondaryKey]
     .flatMap((key) => {
-      const match = key?.match(/^(?:DH|DFRL)-P-\\d{3}/);
+      const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
       return match ? [match[0]] : [];
     });
   const problem = {
