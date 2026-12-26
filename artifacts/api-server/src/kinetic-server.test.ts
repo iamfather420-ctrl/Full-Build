@@ -155,6 +155,38 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   assert.match(unmatched.directive, /next universal trigger cycle/i);
 });
 
+test("Kinetic key selection includes constraints when the title and description are generic", () => {
+  const constraints = [
+    "Russell set membership and self-reference create an unrestricted set-theory contradiction.",
+    "Barber self-reference creates a second set-theory contradiction that must be analyzed independently.",
+  ];
+  const result = resolveHeuristic({
+    category: "mobile software / Android",
+    entropy: 0.5,
+    ageMs: 0,
+    title: ["Motorola dedicated terminal", "Generic device integration request", "CONSTRAINTS:", ...constraints].join("\\n"),
+  });
+  assert.notEqual(result.solutionType, "SOVEREIGN_HOLD");
+  assert.ok(result.primaryKey);
+  assert.ok(result.secondaryKey);
+  const selectedIds = [result.primaryKey, result.secondaryKey]
+    .flatMap((key) => {
+      const match = key?.match(/^(?:DH|DFRL)-P-\\d{3}/);
+      return match ? [match[0]] : [];
+    });
+  const network = runTetherNetwork({
+    title: "Motorola dedicated terminal",
+    description: "Generic device integration request",
+    category: "mobile software / Android",
+    constraints,
+  }, [], selectedIds);
+  assert.equal(network.corpus.considered, 120);
+  assert.equal(network.corpus.activated, selectedIds.length);
+  assert.ok(network.tether_bubble.events.some((event: any) =>
+    event.relation === "customer-intake bounded deterministic execution" && event.to === "DN-48"
+  ));
+});
+
 test("BDC SME procurement problem selects two explicit institutional comparison lenses", () => {
   const result = resolveHeuristic({
     category: "Business Operations / Procurement / Project Management / SME Development",
