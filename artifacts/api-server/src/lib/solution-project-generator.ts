@@ -142,6 +142,8 @@ export function buildSolvexAndroidSoftwareProject(input: CandidateSolutionProjec
     "app/src/main/java/com/uarefake/solvex/DraftStore.java",
     "app/src/main/java/com/uarefake/solvex/TokenVault.java",
     "app/src/main/java/com/uarefake/solvex/ShareFileProvider.java",
+    "app/src/main/java/com/uarefake/solvex/PkceUtil.java",
+    "app/src/test/java/com/uarefake/solvex/PkceUtilTest.java",
   ];
   if (required.some(path => !paths.includes(path))) {
     throw new TypeError("Pinned SOLVEX Android project is missing a required source file.");
