@@ -1023,3 +1023,52 @@ export async function buildEnterpriseSoftwareArtifactForCompletedJob(dispatch: V
     pipelineRerun: false, customerCodeExecuted: false, executionAuthorized: false, published: false,
   };
 }
+
+
+/** Dispatch only the private artifact build for an existing completed job. */
+export async function dispatchEnterpriseSoftwareArtifactBuildRemote(token: string, jobId: string) {
+  const base = enterpriseWorkerUrl();
+  if (!base) throw new EnterpriseSolutionJobUnavailable("Remote enterprise worker URL is not configured securely.");
+  if (!token || token.length > 16_384 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(jobId)) {
+    throw new EnterpriseRemoteWorkerDispatchError(401, "WORKER_AUTHENTICATION_REQUIRED");
+  }
+  const endpoint = new URL("/build-artifact", base);
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { authorization: \`Bearer \${token}\`, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ job_id: jobId }),
+      signal: AbortSignal.timeout(1_200_000),
+      redirect: "error",
+    });
+  } catch {
+    throw new EnterpriseSolutionJobUnavailable("Remote Android builder could not be reached; build result is unconfirmed.");
+  }
+  const raw = await response.text();
+  if (raw.length > 64 * 1024 * 1024) throw new EnterpriseSolutionJobUnavailable("Android builder response exceeded the 64 MiB transport limit.");
+  let payload: unknown;
+  try { payload = JSON.parse(raw); }
+  catch { throw new EnterpriseSolutionJobUnavailable("Android builder returned a non-JSON response."); }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new EnterpriseSolutionJobUnavailable("Android builder response shape is invalid.");
+  }
+  const result = payload as Record<string, unknown>;
+  if (!response.ok) {
+    const state = typeof result.state === "string" ? result.state : "SOFTWARE_ARTIFACT_BUILD_BLOCKED";
+    const failureStage = typeof result.failure_stage === "string" ? result.failure_stage : undefined;
+    throw new EnterpriseRemoteWorkerDispatchError(response.status, state, failureStage);
+  }
+  if (result.job_id !== jobId || result.pipelineRerun !== false ||
+      result.customerCodeExecuted !== false || result.executionAuthorized !== false || result.published !== false) {
+    throw new EnterpriseSolutionJobUnavailable("Android builder response violated the artifact-only execution boundary.");
+  }
+  if (result.state === "SOFTWARE_ARTIFACT_BUILD_BLOCKED") return result;
+  if (result.state !== "SOFTWARE_ARTIFACT_BUILD_COMPLETED" ||
+      typeof result.software_artifact_bytes_base64 !== "string" ||
+      typeof result.software_artifact_sha256 !== "string" ||
+      !result.software_artifact_manifest || typeof result.software_artifact_manifest !== "object") {
+    throw new EnterpriseSolutionJobUnavailable("Android builder response failed the private artifact contract.");
+  }
+  return result;
+}
