@@ -33,7 +33,7 @@ export function validateSandboxArgv(argv: string[]): void {
 
 export class IsolatedExecutionSandbox {
   static async execute(image: string, argv: string[], input: string, limits: SandboxLimits = {}): Promise<SandboxResult> {
-    if (!/@sha256:[a-f0-9]{64}$/i.test(image)) throw new Error('Sandbox image must be pinned by immutable sha256 digest.');
+    if (!/^sha256:[a-f0-9]{64}$/i.test(image) && !/@sha256:[a-f0-9]{64}$/i.test(image)) throw new Error('Sandbox image must be pinned by immutable sha256 digest.');
     validateSandboxArgv(argv);
     const timeoutMs = Math.min(Math.max(limits.timeoutMs ?? 15_000, 100), 1_800_000);
     const memoryBytes = Math.min(Math.max(limits.memoryBytes ?? 256 * 1024 * 1024, 32 * 1024 * 1024), 8 * 1024 * 1024 * 1024);
