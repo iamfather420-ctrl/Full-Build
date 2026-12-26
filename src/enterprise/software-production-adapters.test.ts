@@ -64,16 +64,30 @@ test("all five toolchain families are catalogued; Android mobile_app routing is 
 
 
 function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftwareBuildRequest {
+  const sourceRepository = "iamfather420-ctrl/app-builder-workspace";
+  const sourceCommit = "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d";
+  const targetDevice = "Motorola XT2417-1 fogo / Android 15 / ARM64";
+  const manifestBytes = Buffer.from(JSON.stringify({
+    schema: "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1", sourceRepository, sourceCommit,
+    packageName: "com.uarefake.solvex", targetDevice,
+  }));
+  const androidFiles = [
+    { path: "solvex-source-manifest.json", contentBase64: manifestBytes.toString("base64") },
+    { path: "settings.gradle.kts", contentBase64: Buffer.from("rootProject.name = \\"SOLVEXMobile\\"").toString("base64") },
+  ];
+  const sourceDigest = createHash("sha256");
+  for (const file of androidFiles) {
+    const bytes = Buffer.from(file.contentBase64, "base64");
+    sourceDigest.update(file.path, "utf8");
+    sourceDigest.update(Buffer.from([0]));
+    sourceDigest.update(bytes);
+    sourceDigest.update(Buffer.from([0]));
+  }
   return request({
     kind: "mobile_app", target: "android", format: "apk",
-    displayName: "SOLVEX Mobile Terminal", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64", files: [
-      { path: "settings.gradle.kts", contentBase64: Buffer.from('rootProject.name = "DAISY"').toString("base64") },
-      { path: "app/src/main/AndroidManifest.xml", contentBase64: Buffer.from("<manifest/>").toString("base64") },
-    ],
-    sourceRepository: "iamfather420-ctrl/app-builder-workspace",
-    sourceCommit: "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d",
-    sourceManifestSha256: "c".repeat(64),
-    sourceBundleSha256: "d".repeat(64),
+    displayName: "SOLVEX Mobile Terminal", targetDevice, files: androidFiles,
+    sourceRepository, sourceCommit, sourceManifestSha256: digest(manifestBytes),
+    sourceBundleSha256: sourceDigest.digest("hex"),
     ...overrides,
   });
 }
