@@ -85,7 +85,7 @@ function setAndroidImage() {
 function androidWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
   return {
     state: "SOFTWARE_ARTIFACT_BUILT", family: "android", kind: req.kind, target: req.target, format: req.format,
-    contentType: "application/octet-stream", entrypoint: "com.aistudio.daisycore.mmtai99/.MainActivity",
+    contentType: "application/octet-stream", entrypoint: "com.example.MainActivity",
     artifactBase64: bytes.toString("base64"), artifactSha256: digest(bytes),
     buildRecipeSha256: "e".repeat(64), sizeBytes: bytes.length,
     toolchainImageDigest: process.env.SOLVEX_ANDROID_BUILDER_IMAGE,
