@@ -21,9 +21,7 @@ RUN mkdir -p /opt/solvex-gradle-cache /opt/solvex-builder /opt/solvex-builder-sr
     && chown -R 65534:65534 /opt/solvex-gradle-cache /opt/solvex-builder /opt/solvex-builder-src /home
 
 WORKDIR /opt/solvex-builder-src
-COPY --chown=65534:65534 settings.gradle.kts gradle.properties index.html style.css app.js ./
-COPY --chown=65534:65534 gradle ./gradle
-COPY --chown=65534:65534 app ./app
+COPY --chown=65534:65534 android-source/ ./
 COPY --chown=65534:65534 deploy/android-builder/entrypoint.py /opt/solvex-builder/entrypoint.py
 COPY --chown=65534:65534 deploy/android-builder/recipe.json /opt/solvex-builder/recipe.json
 
