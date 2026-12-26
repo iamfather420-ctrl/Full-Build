@@ -66,10 +66,14 @@ test("all five toolchain families are catalogued; Android mobile_app routing is 
 function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftwareBuildRequest {
   return request({
     kind: "mobile_app", target: "android", format: "apk",
-    displayName: "DAISY Core Motorola", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64", files: [
+    displayName: "SOLVEX Mobile Terminal", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64", files: [
       { path: "settings.gradle.kts", contentBase64: Buffer.from('rootProject.name = "DAISY"').toString("base64") },
       { path: "app/src/main/AndroidManifest.xml", contentBase64: Buffer.from("<manifest/>").toString("base64") },
     ],
+    sourceRepository: "iamfather420-ctrl/app-builder-workspace",
+    sourceCommit: "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d",
+    sourceManifestSha256: "c".repeat(64),
+    sourceBundleSha256: "d".repeat(64),
     ...overrides,
   });
 }
@@ -85,11 +89,15 @@ function setAndroidImage() {
 function androidWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
   return {
     state: "SOFTWARE_ARTIFACT_BUILT", family: "android", kind: req.kind, target: req.target, format: req.format,
-    contentType: "application/octet-stream", entrypoint: "com.example.MainActivity",
+    contentType: "application/octet-stream", entrypoint: "com.uarefake.solvex.MainActivity",
     artifactBase64: bytes.toString("base64"), artifactSha256: digest(bytes),
     buildRecipeSha256: "e".repeat(64), sizeBytes: bytes.length,
     toolchainImageDigest: process.env.SOLVEX_ANDROID_BUILDER_IMAGE,
-    androidBuildReceipt: { packageName: "com.aistudio.daisycore.mmtai99", minSdkVersion: 24, targetSdkVersion: 36, nativeAbis: [], signatureVerified: true, unitTestsPassed: true, buildVariant: "debug", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64" },
+    sourceRepository: req.sourceRepository,
+    sourceCommit: req.sourceCommit,
+    sourceManifestSha256: req.sourceManifestSha256,
+    sourceBundleSha256: req.sourceBundleSha256,
+    androidBuildReceipt: { packageName: "com.uarefake.solvex", minSdkVersion: 26, targetSdkVersion: 35, nativeAbis: [], signatureVerified: true, unitTestsPassed: true, buildVariant: "debug", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64", sourceRepository: req.sourceRepository, sourceCommit: req.sourceCommit, sourceManifestSha256: req.sourceManifestSha256, sourceBundleSha256: req.sourceBundleSha256 },
     networkAccess: false, dependencyInstallPerformed: false, customerArtifactExecuted: false,
   };
 }
