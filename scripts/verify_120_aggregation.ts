@@ -502,7 +502,7 @@ async function main() {
     distribution: { unsat: totalUnsat, sat: totalSat, unknown: totalUnknown, error: totalError },
     subsystems: {
       dfrl: { total_required: 88, executed: dfrlReport.executed, expected_matches: dfrlExpectedMatches, replays_matched: dfrlReplayMatches, root_hash: dfrlReport.verification_root_sha256, status: dfrlReport.overall_status },
-      dh: { total_required: 32, executed: dhReport.executed, expected_matches: dhReport.expected_result_matches, replays_matched: dhReplayMatches, sat_count: dhReport.sat_count, unsat_count: dhReport.unsat_count, status: dhReport.overall_status }
+      dh: { total_required: 32, executed: dhReport.executed, expected_matches: dhReport.expected_result_matches, replays_matched: dhReplayMatches, sat_count: dhReport.sat_count, unsat_count: dhReport.unsat_count, root_hash: dhReport.verification_root_sha256, status: dhReport.overall_status }
     },
     activation_gate: passed120 ? 'PROVEN_120_FORMAL_CLOSURE' : 'BLOCKED'
   };
