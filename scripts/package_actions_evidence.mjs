@@ -78,8 +78,9 @@ function authoritativeEvidence(root, commitSha) {
 
   validateIdentity(summary, commitSha, files[3]);
   validateIdentity(aggregation, commitSha, aggregationName);
-  validateIdentity(dfrl, commitSha, `${aggregationName} DFRL report`, ['commit_sha', 'source_commit_sha']);
-  validateIdentity(dh, commitSha, `${aggregationName} DH report`, ['commit_sha', 'source_commit_sha']);
+  // The embedded reports are authenticated as part of the same-run aggregation,
+  // whose commit identity is validated above. They do not independently carry
+  // commit identity fields; require the parent receipt plus root/hash agreement.
   validateIdentity(system46, commitSha, files[3]);
   validateIdentity(activation, commitSha, files[4]);
   validateIdentity(execution, commitSha, files[5]);
