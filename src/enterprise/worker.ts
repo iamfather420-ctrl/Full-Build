@@ -103,6 +103,7 @@ export async function buildKineticSoftwareProjectCandidate(input: {
         format: value.format,
         displayName: value.displayName,
         version: value.version,
+        targetDevice: value.targetDevice,
         files: value.files,
         tenantId: input.tenantId,
         jobId: input.jobId,
