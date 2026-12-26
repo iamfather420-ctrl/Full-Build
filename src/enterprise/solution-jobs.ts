@@ -743,9 +743,13 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
       SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
     )
     SELECT j.id AS job_id, j.status AS job_status, j.worker_id, j.source_sha256,
+           jit_candidate.id AS jit_candidate_id,
            p.id AS problem_id, p.title, p.description, p.industry, p.constraints, p.expected_outcome,
            COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
              'stage_number', s.stage_number,
+             'stage_name', s.stage_name,
+             'source_sha256', s.source_sha256,
+             'customer_evidence', s.customer_evidence,
              'status', s.status
            )) FILTER (WHERE s.id IS NOT NULL), '[]'::jsonb) AS stages,
            COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -761,9 +765,16 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
       CROSS JOIN tenant_context
       LEFT JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+      LEFT JOIN LATERAL (
+        SELECT c.id
+          FROM solvex_enterprise.solution_job_jit_candidates c
+         WHERE c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+           AND c.source_sha256 = j.source_sha256
+         ORDER BY c.created_at DESC LIMIT 1
+      ) jit_candidate ON TRUE
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${jobId}::uuid
-    GROUP BY j.id, p.id
+    GROUP BY j.id, p.id, jit_candidate.id
   `);
   const row = rows[0];
   if (!row) return null;
