@@ -35,13 +35,6 @@ END $$;
 \i packages/db/migrations/0012_guest_pre_purchase_isolation.sql
 \i packages/db/migrations/0013_guest_runner_dispatch_nonce.sql
 \i packages/db/migrations/0014_guest_runner_least_privilege.sql
-\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
-\i packages/db/migrations/0019_anonymous_guest_workspace.sql
-\i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
-\i packages/db/migrations/0023_enterprise_problem_attachments.sql
-\i packages/db/migrations/0025_problem_supporting_documents.sql
-\i packages/db/migrations/0026_mmti_durable_track_queue.sql
-\i packages/db/migrations/0027_daisy_neon_learning_bubbles.sql
 
 DO $verify$
 BEGIN
@@ -80,6 +73,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i migrations/008_solvex_purchase_verification_provenance.sql
 \i migrations/009_solvex_node_inbox_delivery.sql
 \i migrations/010_solvex_node_runtime_least_privilege.sql
+\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
+\i packages/db/migrations/0019_anonymous_guest_workspace.sql
+\i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
+\i packages/db/migrations/0023_enterprise_problem_attachments.sql
+\i packages/db/migrations/0025_problem_supporting_documents.sql
+\i packages/db/migrations/0026_mmti_durable_track_queue.sql
+\i packages/db/migrations/0027_daisy_neon_learning_bubbles.sql
 
 DO $$
 DECLARE
@@ -446,7 +446,6 @@ $verify$;
 DROP SEQUENCE solvex_enterprise.__default_acl_probe_seq;
 
 -- Apply the customer-owned Stage 4 schema only on this pinned disposable Neon branch.
-\i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
 
 DO $verify$
 BEGIN
