@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
 MAX_FILES = 900
@@ -131,6 +132,20 @@ def main():
     run([gradle, "--offline", "--no-daemon", "--no-build-cache", "--stacktrace",
          ":app:assembleDebug", ":app:testDebugUnitTest"], cwd=PROJECT, env=env)
 
+    test_results = PROJECT / "app/build/test-results/testDebugUnitTest"
+    test_files = sorted(test_results.glob("TEST-*.xml")) if test_results.is_dir() else []
+    test_count = failures = errors = 0
+    for test_file in test_files:
+        try:
+            suite = ET.parse(test_file).getroot()
+            test_count += int(suite.attrib.get("tests", "0"))
+            failures += int(suite.attrib.get("failures", "0"))
+            errors += int(suite.attrib.get("errors", "0"))
+        except Exception:
+            fail("ANDROID_UNIT_TEST_RESULTS_INVALID")
+    if test_count < 1 or failures != 0 or errors != 0:
+        fail("ANDROID_UNIT_TESTS_FAILED")
+
     apk = PROJECT / "app/build/outputs/apk/debug/app-debug.apk"
     if not apk.is_file():
         fail("ANDROID_APK_OUTPUT_MISSING")
@@ -169,6 +184,7 @@ def main():
         "artifactBase64": base64.b64encode(apk_bytes).decode("ascii"),
         "artifactSha256": hashlib.sha256(apk_bytes).hexdigest(),
         "buildRecipeSha256": recipe_hash,
+        "unitTestCount": test_count,
         "sourceRepository": source_manifest["sourceRepository"],
         "sourceCommit": source_manifest["sourceCommit"],
         "sourceManifestSha256": source_manifest_sha256,
@@ -178,7 +194,7 @@ def main():
         "androidBuildReceipt": {
             "packageName": package_name, "minSdkVersion": min_sdk, "targetSdkVersion": target_sdk,
             "nativeAbis": abis, "signatureVerified": True, "unitTestsPassed": True,
-            "buildVariant": "debug", "targetDevice": EXPECTED_DEVICE,
+            "buildVariant": "debug", "targetDevice": EXPECTED_DEVICE, "unitTestCount": test_count,
             "sourceRepository": source_manifest["sourceRepository"],
             "sourceCommit": source_manifest["sourceCommit"],
             "sourceManifestSha256": source_manifest_sha256,
