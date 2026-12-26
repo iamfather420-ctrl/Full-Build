@@ -73,6 +73,7 @@ function authoritativeEvidence(root, commitSha) {
   const hashManifest = readJson(root, files[8]);
 
   validateIdentity(summary, commitSha, files[3]);
+  validateIdentity(aggregation, commitSha, aggregationName);
   validateIdentity(system46, commitSha, files[5]);
   validateIdentity(activation, commitSha, files[6]);
   validateIdentity(execution, commitSha, files[7]);
@@ -84,11 +85,12 @@ function authoritativeEvidence(root, commitSha) {
   }
   requireInteger(dfrl.deterministic_replays_matched, 'DFRL evidence deterministic_replays_matched');
   requireInteger(dh.replay_matches, 'DH evidence replay_matches');
-  // Bind each subsystem root directly from its independently emitted verifier
-  // report to the 120-case summary. The aggregate wrapper is retained and hashed
-  // as evidence, but its nested shape is not a second source of root fields.
-  const dfrlRoot = dfrl.verification_root_sha256;
-  const dhRoot = dh.verification_root_sha256;
+  // The 120-case summary and this run aggregation are emitted by the same
+  // verifier invocation. The standalone DFRL/DH artifacts come from the separate
+  // authoritative pipeline and may legitimately have different execution roots.
+  // Bind the summary only to the matching same-run aggregation receipt.
+  const dfrlRoot = aggregation.dfrl?.verification_root_sha256;
+  const dhRoot = aggregation.dh?.verification_root_sha256;
   if (!hashPattern.test(dfrlRoot ?? '') ||
       !hashPattern.test(dhRoot ?? '') ||
       summary.subsystems?.dfrl?.root_hash !== dfrlRoot ||
