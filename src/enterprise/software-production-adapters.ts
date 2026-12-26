@@ -196,7 +196,7 @@ export async function buildTypedSoftwareArtifact(input: {
     timeoutMs: adapter.timeoutMs, memoryBytes: adapter.memoryBytes,
     cpuCount: adapter.cpuCount, pidsLimit: adapter.pidsLimit,
     maxOutputBytes: adapter.family === "android" ? 64 * 1024 * 1024 : 32 * 1024 * 1024,
-    ...(adapter.family === "android" ? { workspaceBytes: 4 * 1024 ** 3 } : {}),
+    ...(adapter.family === "android" ? { workspaceBytes: 4 * 1024 ** 3, fileSizeBytes: 256 * 1024 ** 2, openFilesLimit: 1024 } : {}),
   });
   if (!result.passed) return { status: "BUILD_BLOCKED", reason: result.error ?? "TYPED_BUILDER_FAILED" };
   let output: unknown;
