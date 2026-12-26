@@ -38,7 +38,7 @@ test("builds the pinned SOLVEX native Android source snapshot for the Motorola t
  assert.equal(project.displayName,"SOLVEX Mobile Terminal");
  assert.equal(project.targetDevice,"Motorola XT2417-1 fogo / Android 15 / ARM64");
  assert.equal(project.sourceRepository,"iamfather420-ctrl/app-builder-workspace");
- assert.equal(project.sourceCommit,"1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d");
+ assert.equal(project.sourceCommit,"11b7a25b2f5b64ef92de63004829d2af3c2fb1d3");
  assert.equal(project.executionAuthorized,false);
  assert.equal(project.published,false);
  const files=new Map(project.files.map(file=>[file.path,Buffer.from(file.contentBase64,"base64").toString("utf8")]));
