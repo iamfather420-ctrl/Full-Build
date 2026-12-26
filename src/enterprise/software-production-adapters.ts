@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from "node:crypto";
+import JSZip from "jszip";
 import { IsolatedExecutionSandbox } from "../security/IsolatedExecutionSandbox.js";
 import {
   SOFTWARE_ARTIFACT_FORMATS,
@@ -41,7 +42,7 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
     imageEnv: "SOLVEX_ANDROID_BUILDER_IMAGE",
     kinds: ["mobile_app"],
     targets: ["android"],
-    formats: ["apk", "aab"],
+    formats: ["apk"],
     timeoutMs: 1_200_000, memoryBytes: 6 * 1024 ** 3, cpuCount: 4, pidsLimit: 256,
   },
   {
@@ -88,6 +89,7 @@ export interface TypedSoftwareBuildRequest {
   jobId: string;
   sourceSha256: string;
   files: Array<{ path: string; contentBase64: string }>;
+  targetDevice?: string;
 }
 
 export type TypedSoftwareBuildResult =
@@ -218,6 +220,43 @@ export async function buildTypedSoftwareArtifact(input: {
       value.sizeBytes !== bytes.length) {
     return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_ARTIFACT_INTEGRITY_FAILED" };
   }
+  let androidBuild: SoftwareArtifactManifest["androidBuild"];
+  if (adapter.family === "android") {
+    if (request.format !== "apk" || bytes.length < 8 ||
+        bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+      return { status: "BUILD_BLOCKED", reason: "ANDROID_APK_ARCHIVE_INVALID" };
+    }
+    let zip: JSZip;
+    try { zip = await JSZip.loadAsync(bytes, { checkCRC32: true }); }
+    catch { return { status: "BUILD_BLOCKED", reason: "ANDROID_APK_ARCHIVE_INVALID" }; }
+    for (const required of ["AndroidManifest.xml", "classes.dex", "resources.arsc"]) {
+      if (!zip.file(required)) return { status: "BUILD_BLOCKED", reason: "ANDROID_APK_REQUIRED_ENTRY_MISSING" };
+    }
+    const receipt = value.androidBuildReceipt;
+    const expectedPackage = "com.aistudio.daisycore.mmtai99";
+    if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
+      return { status: "BUILD_BLOCKED", reason: "ANDROID_BUILD_RECEIPT_MISSING" };
+    }
+    const metadata = receipt as Record<string, unknown>;
+    if (metadata.packageName !== expectedPackage ||
+        !Number.isInteger(metadata.minSdkVersion) || Number(metadata.minSdkVersion) > 35 ||
+        !Number.isInteger(metadata.targetSdkVersion) || Number(metadata.targetSdkVersion) < 35 ||
+        !Array.isArray(metadata.nativeAbis) ||
+        metadata.signatureVerified !== true || metadata.unitTestsPassed !== true ||
+        metadata.buildVariant !== "debug" ||
+        (request.targetDevice && metadata.targetDevice !== request.targetDevice)) {
+      return { status: "BUILD_BLOCKED", reason: "ANDROID_BUILD_RECEIPT_REJECTED" };
+    }
+    androidBuild = {
+      packageName: expectedPackage,
+      minSdkVersion: Number(metadata.minSdkVersion),
+      targetSdkVersion: Number(metadata.targetSdkVersion),
+      nativeAbis: metadata.nativeAbis as string[],
+      signatureVerified: true,
+      unitTestsPassed: true,
+      buildVariant: "debug",
+    };
+  }
   const manifest: SoftwareArtifactManifest = {
     schemaVersion: 1, artifactId: randomUUID(), tenantId: request.tenantId,
     solutionJobId: request.jobId, kind: request.kind, target: request.target,
@@ -230,6 +269,7 @@ export async function buildTypedSoftwareArtifact(input: {
     artifactSha256: String(value.artifactSha256), sizeBytes: bytes.length,
     contentType: contentTypeFor(request.format),
     ...(typeof value.entrypoint === "string" ? { entrypoint: value.entrypoint } : {}),
+    ...(androidBuild ? { androidBuild } : {}),
     createdAt: new Date().toISOString(),
   };
   const checked = validateSoftwareArtifactManifest(manifest, { maxBytes: MAX_ARTIFACT_BYTES });
