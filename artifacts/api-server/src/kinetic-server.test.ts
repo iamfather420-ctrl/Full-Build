@@ -174,12 +174,15 @@ test("Kinetic key selection includes constraints when the title and description 
       const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
       return match ? [match[0]] : [];
     });
-  const network = runTetherNetwork({
+  const problem = {
     title: "Motorola dedicated terminal",
     description: "Generic device integration request",
     category: "mobile software / Android",
     constraints,
-  }, [], selectedIds);
+  };
+  const constraintOnlyNetwork = runTetherNetwork(problem, [], []);
+  assert.ok(constraintOnlyNetwork.corpus.activated > 0);
+  const network = runTetherNetwork(problem, [], selectedIds);
   assert.equal(network.corpus.considered, 120);
   assert.ok(network.corpus.activated >= selectedIds.length);
   assert.ok(selectedIds.every((id) => network.paradox_activations.some((item: any) => item.id === id && item.status === "ACTIVATED")));
