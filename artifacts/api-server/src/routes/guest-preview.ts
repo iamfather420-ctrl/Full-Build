@@ -629,6 +629,41 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/bu
     json(res, conflict ? 409 : 503, { state: conflict ? "SOFTWARE_ARTIFACT_BUILD_BLOCKED" : unavailable ? "SOFTWARE_ARTIFACT_BUILD_UNAVAILABLE" : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED", reason: conflict || unavailable ? (error instanceof Error ? error.message : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED") : "SOFTWARE_ARTIFACT_BUILD_NOT_CONFIRMED", pipelineRerun: false, executionAuthorized: false, releaseAuthorized: false, publicationAuthorized: false });
   }
 });
+router.get("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/software-artifact", async (req, res) => {
+  try {
+    const { visitor } = await guestVisitor(req);
+    if (!isUuid(req.params.sessionId) || req.params.sessionId !== visitor.id || !isUuid(req.params.jobId)) {
+      json(res, 404, { state: "GUEST_WORKSPACE_JOB_NOT_FOUND" });
+      return;
+    }
+    const principal = guestPrincipal(visitor);
+    const job = await getEnterpriseSolutionJob({ tenantId: visitor.tenant_id }, req.params.jobId);
+    if (!job || !mayRequestIndependentAssessment("CUSTOMER", principal.userId, String(job.created_by ?? ""))) {
+      json(res, 403, { state: "CUSTOMER_JOB_OWNERSHIP_REQUIRED" });
+      return;
+    }
+    const sql = await enterpriseSql();
+    const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${visitor.tenant_id}, true)`, sql`SELECT object_key, artifact_sha256, content_type, size_bytes FROM solvex_enterprise.solution_job_software_artifacts WHERE tenant_id = ${visitor.tenant_id} AND solution_job_id = ${req.params.jobId}::uuid LIMIT 1`);
+    if (rows.length !== 1) { json(res, 404, { state: "SOFTWARE_ARTIFACT_NOT_FOUND" }); return; }
+    const row = rows[0] as { object_key: string; artifact_sha256: string; content_type: string; size_bytes: number };
+    const store = createS3EnterpriseArtifactStore("SOLVEX_ENTERPRISE_ARTIFACT");
+    const bytes = await store.get({ tenantId: visitor.tenant_id, objectKey: row.object_key, expectedSha256: row.artifact_sha256 });
+    if (bytes.length !== Number(row.size_bytes) || bytes.length < 1 || bytes.length > 40 * 1024 * 1024) {
+      json(res, 503, { state: "SOFTWARE_ARTIFACT_INTEGRITY_CHECK_FAILED" });
+      return;
+    }
+    res.status(200);
+    res.setHeader("Content-Type", row.content_type || "application/vnd.android.package-archive");
+    res.setHeader("Content-Disposition", 'attachment; filename="solvex-mobile-motorola.apk"');
+    res.setHeader("Content-Length", String(bytes.length));
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.end(bytes);
+  } catch (error) {
+    const unavailable = error instanceof EnterpriseSolutionJobUnavailable || error instanceof EnterprisePersistenceUnavailable;
+    json(res, unavailable ? 503 : 404, { state: unavailable ? "SOFTWARE_ARTIFACT_DOWNLOAD_UNAVAILABLE" : "SOFTWARE_ARTIFACT_NOT_FOUND" });
+  }
+});
 router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/guest-test-grants", async (req, res) => {
   try {
     const { visitor } = await guestVisitor(req);
