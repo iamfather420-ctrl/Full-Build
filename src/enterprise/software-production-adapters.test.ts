@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import JSZip from "jszip";
 import { validateSandboxArgv } from "../security/IsolatedExecutionSandbox.js";
 import {
   SOFTWARE_PRODUCTION_ADAPTERS,
@@ -61,7 +62,7 @@ test("all five toolchain families are catalogued; Android mobile_app routing is 
 function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): TypedSoftwareBuildRequest {
   return request({
     kind: "mobile_app", target: "android", format: "apk",
-    displayName: "DAISY Core Motorola", files: [
+    displayName: "DAISY Core Motorola", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64", files: [
       { path: "settings.gradle.kts", contentBase64: Buffer.from('rootProject.name = "DAISY"').toString("base64") },
       { path: "app/src/main/AndroidManifest.xml", contentBase64: Buffer.from("<manifest/>").toString("base64") },
     ],
@@ -81,6 +82,7 @@ function androidWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
     artifactBase64: bytes.toString("base64"), artifactSha256: digest(bytes),
     buildRecipeSha256: "e".repeat(64), sizeBytes: bytes.length,
     toolchainImageDigest: process.env.SOLVEX_ANDROID_BUILDER_IMAGE,
+    androidBuildReceipt: { packageName: "com.aistudio.daisycore.mmtai99", minSdkVersion: 24, targetSdkVersion: 36, nativeAbis: [], signatureVerified: true, unitTestsPassed: true, buildVariant: "debug", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64" },
     networkAccess: false, dependencyInstallPerformed: false, customerArtifactExecuted: false,
   };
 }
@@ -89,7 +91,11 @@ test("Android mobile_app selects the pinned Android family with native Gradle re
   const restore = setAndroidImage();
   try {
     const req = androidRequest();
-    const bytes = Buffer.from("test-apk-bytes");
+    const zip = new JSZip();
+    zip.file("AndroidManifest.xml", "binary-manifest-fixture");
+    zip.file("classes.dex", "dex-fixture");
+    zip.file("resources.arsc", "resources-fixture");
+    const bytes = await zip.generateAsync({ type: "nodebuffer" });
     const result = await buildTypedSoftwareArtifact({
       request: req,
       runSandbox: async (usedImage, argv, input, limits) => {
