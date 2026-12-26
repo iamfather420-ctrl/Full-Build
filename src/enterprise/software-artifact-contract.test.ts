@@ -42,17 +42,21 @@ testCase("supports all declared software artifact families", () => {
 
 testCase("requires Motorola Android APK metadata with a verified signature, passing tests and ARM64 compatibility", () => {
   const androidBuild = {
-    packageName: "com.aistudio.daisycore.mmtai99",
-    minSdkVersion: 24,
-    targetSdkVersion: 36,
+    packageName: "com.uarefake.solvex",
+    minSdkVersion: 26,
+    targetSdkVersion: 35,
     nativeAbis: [],
     signatureVerified: true,
     unitTestsPassed: true,
     buildVariant: "debug",
     targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64",
+    sourceRepository: "iamfather420-ctrl/app-builder-workspace",
+    sourceCommit: "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d",
+    sourceManifestSha256: "c".repeat(64),
+    sourceBundleSha256: "d".repeat(64),
   };
   const android = { ...valid, kind: "mobile_app", target: "android", format: "apk",
-    contentType: "application/octet-stream", androidBuild };
+    contentType: "application/octet-stream", entrypoint: "com.uarefake.solvex.MainActivity", projectSourceSha256: "d".repeat(64), androidBuild };
   assert.equal(validateSoftwareArtifactManifest(android).valid, true);
   assert.ok(validateSoftwareArtifactManifest({ ...android, androidBuild: undefined }).errors.includes("android_build_metadata_required"));
   assert.ok(validateSoftwareArtifactManifest({ ...android, androidBuild: { ...androidBuild, nativeAbis: ["x86_64"] } }).errors.includes("invalid_androidBuild"));
