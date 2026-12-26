@@ -30,7 +30,7 @@ REVOKE ALL ON solvex_enterprise.problem_attachments FROM PUBLIC;
 
 -- The legacy default ACL may grant every new enterprise table to service roles.
 -- Reset this table explicitly before applying its narrow runtime/worker contract.
-DO $
+DO $acl$
 DECLARE
   role_name TEXT;
 BEGIN
@@ -55,4 +55,4 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_enterprise_worker') THEN
     GRANT SELECT ON solvex_enterprise.problem_attachments TO solvex_enterprise_worker;
   END IF;
-END $;
+END $acl$;
