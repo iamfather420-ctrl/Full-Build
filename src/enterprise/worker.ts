@@ -966,11 +966,10 @@ export async function buildEnterpriseSoftwareArtifactForCompletedJob(dispatch: V
   if (!work || String(work.job_id) !== claims.job_id || work.job_status !== "REVIEW_REQUIRED") {
     throw new EnterpriseSolutionJobConflict("Only the exact completed tenant-scoped job can build its private artifact.");
   }
-  const job = await getEnterpriseSolutionJob({ tenantId: claims.tenant_id }, claims.job_id, "worker");
-  if (!job || job.status !== "REVIEW_REQUIRED" || job.source_sha256 !== claims.source_sha256) {
-    throw new EnterpriseSolutionJobConflict("Completed job source or review state no longer matches the signed artifact dispatch.");
+  if (work.source_sha256 !== claims.source_sha256 || !work.jit_candidate_id) {
+    throw new EnterpriseSolutionJobConflict("Completed job source or JIT candidate no longer matches the signed artifact dispatch.");
   }
-  const stages = Array.isArray(job.stages) ? job.stages as Array<Record<string, unknown>> : [];
+  const stages = Array.isArray(work.stages) ? work.stages as Array<Record<string, unknown>> : [];
   if (stages.length !== 21 || stages.some((stage, index) =>
       Number(stage.stage_number) !== index + 1 || stage.status !== "PASSED")) {
     throw new EnterpriseSolutionJobConflict("Artifact build requires all 21 original stage receipts to remain passed.");
