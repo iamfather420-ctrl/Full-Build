@@ -18,7 +18,7 @@ This is usable as a local application shell. It does not boot or replace the hos
 | Platform | Current evidence | Status |
 |---|---|---|
 | Linux | Node/Bun server and browser UI in current Full-Build; separate archived i386 kernel source | Current app shell is usable; archived kernel is not integrated and reports 0/54 native nodes |
-| Android | Legacy Android UI source exists in archived Daisy material | Not built or verified by the current Full-Build package |
+| Android | Native Kotlin/Compose app source and manifest exist under `app/`; native Gradle settings/module wiring is being restored on the Motorola handoff branch | Source present; APK build, device install, and runtime verification remain unverified |
 | macOS | Browser UI can be opened from a supported browser | No native macOS adapter or app build in the current package |
 | iOS | Browser UI can be opened from a supported browser | No native iOS adapter or app build in the current package |
 
