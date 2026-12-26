@@ -140,6 +140,9 @@ export async function buildTypedSoftwareArtifact(input: {
   const request = input.request;
   const adapter = findAdapter(request);
   if (!adapter) return { status: "BUILD_BLOCKED", reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED" };
+  if (adapter.family === "android" && request.targetDevice !== "Motorola XT2417-1 fogo / Android 15 / ARM64") {
+    return { status: "BUILD_BLOCKED", reason: "ANDROID_DEVICE_TARGET_REQUIRED" };
+  }
   if (!request.tenantId.trim() || request.tenantId.length > 128 ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.jobId) ||
       !/^[a-f0-9]{64}$/.test(request.sourceSha256) ||
@@ -178,7 +181,8 @@ export async function buildTypedSoftwareArtifact(input: {
   }
   const payload = JSON.stringify({
     schemaVersion: 1, family: adapter.family, kind: request.kind, target: request.target,
-    format: request.format, toolchainImageDigest: image, files,
+    format: request.format, toolchainImageDigest: image,
+    ...(request.targetDevice ? { targetDevice: request.targetDevice } : {}), files,
     policy: {
       networkAccess: false, dependencyInstallAllowed: false,
       customerArtifactExecutionAllowed: false, outputMaxBytes: MAX_ARTIFACT_BYTES,
