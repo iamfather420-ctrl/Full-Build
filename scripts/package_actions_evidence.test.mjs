@@ -67,8 +67,8 @@ function writeAuthoritativeFixture(root, badHash = false) {
     }
   };
   const execution = { commit_sha: commitSha, gates_total: 1, gates: [{ gate_id: 'GATE-00' }] };
-  const aggregation = { source_commit_sha: commitSha, dfrl: { verification_root_sha256: dfrl.verification_root_sha256 }, dh: { verification_root_sha256: dh.verification_root_sha256 } };
-  const runSummary = { source_commit_sha: commitSha, dfrl, dh };
+  const aggregation = { source_commit_sha: commitSha, commit_sha: commitSha, dfrl, dh };
+  const runSummary = aggregation;
   const files = {
     'formal-aggregation.json': aggregation,
     'z3-120-formal-verification-summary.json': summary,
@@ -80,7 +80,7 @@ function writeAuthoritativeFixture(root, badHash = false) {
   // Separate authoritative-pipeline reports are valid evidence, but their
   // roots belong to a different verifier invocation than the 120-case summary.
   const standaloneDfrl = { ...dfrl, verification_root_sha256: 'd'.repeat(64) };
-  const standaloneDh = { ...dh, verification_root_sha256: 'e'.repeat(64) };
+  const standaloneDh = { ...dh, commit_sha: 'f'.repeat(40), verification_root_sha256: 'e'.repeat(64) };
   for (const [name, value] of Object.entries({
     'dfrl-88-verification.json': standaloneDfrl,
     'dh-bootstrap-32-verification.json': standaloneDh,
@@ -162,7 +162,7 @@ test('packages the 120-case evidence while preserving a blocked activation verdi
     const manifest = packageEvidence(args(root, outputDir, 'authoritative'));
     assert.equal(manifest.verification_verdict, 'PASSED_120_CASES');
     assert.equal(manifest.activation_gate_status, 'BLOCKED');
-    assert.equal(Object.keys(manifest.artifacts).length, 13);
+    assert.equal(Object.keys(manifest.artifacts).length, 11);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
