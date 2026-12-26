@@ -109,6 +109,19 @@ test("worker requests cannot supply tenant, role, image, or source authority", (
   assert.equal(workerAuthorityBodyRejected([]), true);
 });
 
+test("Kinetic failure receipt starts Stage 1 before recording BLOCKED and preserves original diagnostics", () => {
+  const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
+  const catchStart = source.indexOf("const originalFailureMessage = safeWorkerFailureMessage(error);");
+  const catchEnd = source.indexOf("const blockedJob = await getEnterpriseSolutionJob", catchStart);
+  assert.ok(catchStart >= 0 && catchEnd > catchStart);
+  const failurePath = source.slice(catchStart, catchEnd);
+  assert.ok(failurePath.indexOf("await markEnterpriseStageStarted(dispatch, 1)") <
+    failurePath.indexOf("await recordEnterpriseStageEvidence(dispatch"));
+  assert.match(failurePath, /kinetic_failure_diagnostics/);
+  assert.match(failurePath, /original_error_message: originalFailureMessage/);
+  assert.match(source, /function safeWorkerFailureMessage\(error: unknown\)/);
+});
+
 test("scoring persistence stops at the first stage that is not PASSED", () => {
   const persisted = stagesToPersist([
     stage(1, "PASSED"),
