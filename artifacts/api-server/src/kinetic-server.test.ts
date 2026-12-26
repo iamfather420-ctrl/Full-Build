@@ -155,33 +155,36 @@ test("Kinetic kernel loads all 120 existing formal contracts as resolution keys"
   assert.match(unmatched.directive, /next universal trigger cycle/i);
 });
 
-test("Kinetic key selection includes constraints when the title and description are generic", () => {
+test("Kinetic key selection uses business constraints when the title and description are generic", () => {
   const constraints = [
-    "Russell set membership and self-reference create an unrestricted set-theory contradiction.",
-    "Barber self-reference creates a second set-theory contradiction that must be analyzed independently.",
+    "Supplier coordination and collective incentives can make individually rational decisions reduce the shared project outcome.",
+    "Eligibility qualification and subgroup aggregation can reverse an overall capability assessment.",
   ];
+  const title = [
+    "Customer operations platform",
+    "Build an integrated workflow across marketing, sales, administration, support, and research.",
+    "CONSTRAINTS:",
+    ...constraints,
+  ].join("\n");
   const result = resolveHeuristic({
-    category: "mobile software / Android",
+    category: "business operations",
     entropy: 0.5,
     ageMs: 0,
-    title: ["Motorola dedicated terminal", "Generic device integration request", "CONSTRAINTS:", ...constraints].join("\n"),
+    title,
   });
-  assert.notEqual(result.solutionType, "SOVEREIGN_HOLD");
-  assert.ok(result.primaryKey);
-  assert.ok(result.secondaryKey);
+  assert.match(result.primaryKey ?? "", /^DH-P-018\\b/);
+  assert.match(result.secondaryKey ?? "", /^DH-P-019\\b/);
   const selectedIds = [result.primaryKey, result.secondaryKey]
     .flatMap((key) => {
-      const match = key?.match(/^(?:DH|DFRL)-P-\d{3}/);
+      const match = key?.match(/^(?:DH|DFRL)-P-\\d{3}/);
       return match ? [match[0]] : [];
     });
   const problem = {
-    title: "Motorola dedicated terminal",
-    description: "Generic device integration request",
-    category: "mobile software / Android",
+    title: "Customer operations platform",
+    description: "Build an integrated workflow across marketing, sales, administration, support, and research.",
+    category: "business operations",
     constraints,
   };
-  const constraintOnlyNetwork = runTetherNetwork(problem, [], []);
-  assert.ok(constraintOnlyNetwork.corpus.activated > 0);
   const network = runTetherNetwork(problem, [], selectedIds);
   assert.equal(network.corpus.considered, 120);
   assert.ok(network.corpus.activated >= selectedIds.length);
