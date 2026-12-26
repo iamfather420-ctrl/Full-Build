@@ -47,7 +47,7 @@ def main():
     if payload.get("targetDevice") != EXPECTED_DEVICE:
         fail("ANDROID_DEVICE_TARGET_MISMATCH")
     image = payload.get("toolchainImageDigest", "")
-    if not isinstance(image, str) or not re.search(r"@sha256:[a-f0-9]{64}$", image):
+    if not isinstance(image, str) or not re.search(r"^(?:sha256:[a-f0-9]{64}|.+@sha256:[a-f0-9]{64})$", image):
         fail("ANDROID_TOOLCHAIN_IMAGE_NOT_PINNED")
     policy = payload.get("policy")
     if not isinstance(policy, dict) or policy.get("networkAccess") is not False or policy.get("dependencyInstallAllowed") is not False or policy.get("customerArtifactExecutionAllowed") is not False:
