@@ -359,12 +359,14 @@ const handleNodeFreeSolve = async (req: Request, res: Response) => {
       title: submission.title,
       description: submission.description,
       category: submission.category ?? "unspecified",
+      constraints: submission.constraints ?? [],
     }, submission.hypotheses ?? []);
     const receipt = solveUniversally(submission, triggerBundle);
     const problem = {
       title: submission.title,
       description: submission.description,
       category: submission.category ?? "unspecified",
+      constraints: submission.constraints ?? [],
     };
     const proofTerminal = await sealCustomerProof({
       problem,
@@ -586,9 +588,9 @@ router.get(["/", "/customer"], (_req, res) => {
   res.type("html").send(customerWorkspacePage());
 });
 
-async function runCustomerProof(problem: { title: string; description: string; category: string }, tenantId: string) {
+async function runCustomerProof(problem: { title: string; description: string; category: string; constraints?: string[] }, tenantId: string) {
   const routingAssessment = resolveHeuristic({
-    title: `${problem.title}\n\n${problem.description}`,
+    title: [problem.title, problem.description, "CONSTRAINTS:", ...(problem.constraints ?? [])].join("\n"),
     category: problem.category,
     entropy: 0,
     ageMs: 0,
@@ -598,7 +600,7 @@ async function runCustomerProof(problem: { title: string; description: string; c
   if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
     throw new ParadoxExecutionRequiredError(paradoxExecution, paradoxEater.receipt);
   }
-  const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category, tenantId }, paradoxEater);
+  const universal = solveUniversally({ title: problem.title, description: problem.description, category: problem.category, constraints: problem.constraints ?? [], tenantId }, paradoxEater);
   const sealed = await sealCustomerProof({
     problem,
     solution: universal.solution,
@@ -620,6 +622,11 @@ router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) =>
   const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
   const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
   const category = typeof req.body?.category === "string" ? req.body.category.trim() : "business";
+  const constraints = Array.isArray(req.body?.constraints) ? req.body.constraints : [];
+  if (!Array.isArray(constraints) || constraints.length > 16 || constraints.some((x: any) => typeof x !== "string" || x.length > 300)) {
+    res.status(400).json({ error: "constraints must be a bounded string array" });
+    return;
+  }
   if (!title || !description) {
     res.status(400).json({ error: "title and description are required" });
     return;
@@ -629,7 +636,7 @@ router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) =>
     return;
   }
   try {
-    res.status(200).json({ ...(await runCustomerProof({ title, description, category }, tenantId)), tenantId });
+    res.status(200).json({ ...(await runCustomerProof({ title, description, category, constraints }, tenantId)), tenantId });
   } catch (error) {
     if (error instanceof ParadoxExecutionRequiredError) {
       res.status(409).json({
@@ -720,7 +727,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     documentTextBytes += Buffer.byteLength(text, "utf8");
     if (documentTextBytes > 256 * 1024) { res.status(413).json({ error: "supporting document text exceeds supported bounds" }); return; }
   }
-  const problem = { title, description, category };
+  const problem = { title, description, category, constraints: constraints as string[] };
   const rawHypotheses = req.body?.hypotheses;
   if (rawHypotheses !== undefined && (!Array.isArray(rawHypotheses) || rawHypotheses.length < 2 || rawHypotheses.length > 8 || rawHypotheses.some((h: any) =>
     !h || typeof h.id !== "string" || typeof h.label !== "string" || typeof h.statement !== "string" ||
@@ -732,7 +739,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     return;
   }
   const hypotheses = (rawHypotheses ?? []) as Array<{ id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string }>;
-  const input: ParadoxState = { title: `${title}\n\n${description}`, category, entropy: 0, ageMs: 0 };
+  const input: ParadoxState = { title: [title, description, "CONSTRAINTS:", ...constraints].join("\n"), category, entropy: 0, ageMs: 0 };
   const heuristic = resolveHeuristic(input);
   const paradoxEater = ingestWithParadoxEater(problem, hypotheses, resolverSelectedParadoxIds(heuristic));
   const tetherNetwork = paradoxEater.tetherNetwork;
