@@ -73,7 +73,7 @@ function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): Typ
   }));
   const androidFiles = [
     { path: "solvex-source-manifest.json", contentBase64: manifestBytes.toString("base64") },
-    { path: "settings.gradle.kts", contentBase64: Buffer.from("rootProject.name = \\"SOLVEXMobile\\"").toString("base64") },
+    { path: "settings.gradle.kts", contentBase64: Buffer.from('rootProject.name = "SOLVEXMobile"').toString("base64") },
   ];
   const sourceDigest = createHash("sha256");
   for (const file of androidFiles) {
