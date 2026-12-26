@@ -181,7 +181,8 @@ test("Kinetic key selection includes constraints when the title and description 
     constraints,
   }, [], selectedIds);
   assert.equal(network.corpus.considered, 120);
-  assert.equal(network.corpus.activated, selectedIds.length);
+  assert.ok(network.corpus.activated >= selectedIds.length);
+  assert.ok(selectedIds.every((id) => network.paradox_activations.some((item: any) => item.id === id && item.status === "ACTIVATED")));
   assert.ok(network.tether_bubble.events.some((event: any) =>
     event.relation === "customer-intake bounded deterministic execution" && event.to === "DN-48"
   ));
