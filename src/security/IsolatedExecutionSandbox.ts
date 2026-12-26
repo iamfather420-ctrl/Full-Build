@@ -58,7 +58,7 @@ export class IsolatedExecutionSandbox {
       '--ulimit', `nofile=${openFilesLimit}:${openFilesLimit}`, '--ulimit', `fsize=${fileSizeBytes}:${fileSizeBytes}`, '--ulimit', 'core=0:0',
       '--user', '65534:65534', '--cap-drop=ALL', '--security-opt=no-new-privileges',
       '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m',
-      ...(workspaceBytes > 0 ? ['--tmpfs', `/workspace:rw,exec,nosuid,nodev,size=${workspaceBytes}`] : []),
+      ...(workspaceBytes > 0 ? ['--tmpfs', `/workspace:rw,exec,nosuid,nodev,uid=65534,gid=65534,mode=0700,size=${workspaceBytes}`] : []),
       '--pull=never', image, ...argv];
     let output = '';
     let timedOut = false;
