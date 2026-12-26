@@ -7,6 +7,7 @@ export interface SandboxLimits {
   cpuCount?: number;
   pidsLimit?: number;
   maxOutputBytes?: number;
+  workspaceBytes?: number;
 }
 export interface SandboxResult {
   passed: boolean;
@@ -32,11 +33,12 @@ export class IsolatedExecutionSandbox {
   static async execute(image: string, argv: string[], input: string, limits: SandboxLimits = {}): Promise<SandboxResult> {
     if (!/@sha256:[a-f0-9]{64}$/i.test(image)) throw new Error('Sandbox image must be pinned by immutable sha256 digest.');
     validateSandboxArgv(argv);
-    const timeoutMs = Math.min(Math.max(limits.timeoutMs ?? 15_000, 100), 120_000);
-    const memoryBytes = Math.min(Math.max(limits.memoryBytes ?? 256 * 1024 * 1024, 32 * 1024 * 1024), 2 * 1024 * 1024 * 1024);
-    const cpuCount = Math.min(Math.max(limits.cpuCount ?? 1, 0.1), 2);
-    const pidsLimit = Math.min(Math.max(Math.floor(limits.pidsLimit ?? 64), 8), 256);
-    const maxOutputBytes = Math.min(Math.max(limits.maxOutputBytes ?? 256 * 1024, 1024), 32 * 1024 * 1024);
+    const timeoutMs = Math.min(Math.max(limits.timeoutMs ?? 15_000, 100), 1_800_000);
+    const memoryBytes = Math.min(Math.max(limits.memoryBytes ?? 256 * 1024 * 1024, 32 * 1024 * 1024), 8 * 1024 * 1024 * 1024);
+    const cpuCount = Math.min(Math.max(limits.cpuCount ?? 1, 0.1), 8);
+    const pidsLimit = Math.min(Math.max(Math.floor(limits.pidsLimit ?? 64), 8), 512);
+    const maxOutputBytes = Math.min(Math.max(limits.maxOutputBytes ?? 256 * 1024, 1024), 128 * 1024 * 1024);
+    const workspaceBytes = Math.min(Math.max(limits.workspaceBytes ?? 0, 0), 4 * 1024 * 1024 * 1024);
     const name = 'solvex-sandbox-' + randomUUID();
     const dockerEnv = {
       PATH: process.env.PATH ?? '/usr/bin:/bin',
@@ -51,7 +53,9 @@ export class IsolatedExecutionSandbox {
       '--memory-swap', String(memoryBytes), '--cpus', String(cpuCount), '--pids-limit', String(pidsLimit),
       '--ulimit', 'nofile=64:64', '--ulimit', 'fsize=1048576:1048576', '--ulimit', 'core=0:0',
       '--user', '65534:65534', '--cap-drop=ALL', '--security-opt=no-new-privileges',
-      '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m', '--pull=never', image, ...argv];
+      '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m',
+      ...(workspaceBytes > 0 ? ['--tmpfs', `/workspace:rw,exec,nosuid,nodev,size=${workspaceBytes}`] : []),
+      '--pull=never', image, ...argv];
     let output = '';
     let timedOut = false;
     let overflow = false;
