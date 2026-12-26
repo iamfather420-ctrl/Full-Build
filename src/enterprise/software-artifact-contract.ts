@@ -28,6 +28,7 @@ export interface AndroidArtifactBuildMetadata {
   nativeAbis: string[];
   signatureVerified: true;
   unitTestsPassed: true;
+  unitTestCount: number;
   buildVariant: "debug" | "release";
   targetDevice: string;
   sourceRepository: string;
@@ -168,6 +169,7 @@ export function validateSoftwareArtifactManifest(
         !Array.isArray(value.nativeAbis) || value.nativeAbis.some(abi => typeof abi !== "string" || !allowedAbis.includes(abi)) ||
         (value.nativeAbis.length > 0 && !value.nativeAbis.includes("arm64-v8a")) ||
         value.signatureVerified !== true || value.unitTestsPassed !== true ||
+        !Number.isInteger(value.unitTestCount) || Number(value.unitTestCount) < 1 || Number(value.unitTestCount) > 1000 ||
         !["debug", "release"].includes(String(value.buildVariant)) ||
          value.targetDevice !== "Motorola XT2417-1 fogo / Android 15 / ARM64" || value.packageName !== "com.uarefake.solvex" || Number(value.minSdkVersion) !== 26 || Number(value.targetSdkVersion) !== 35 || value.sourceRepository !== "iamfather420-ctrl/app-builder-workspace" || value.sourceCommit !== "11b7a25b2f5b64ef92de63004829d2af3c2fb1d3" || typeof value.sourceManifestSha256 !== "string" || !SHA256.test(value.sourceManifestSha256) || typeof value.sourceBundleSha256 !== "string" || !SHA256.test(value.sourceBundleSha256)) {
       errors.push("invalid_androidBuild");
@@ -179,6 +181,7 @@ export function validateSoftwareArtifactManifest(
         nativeAbis: [...value.nativeAbis] as string[],
         signatureVerified: true,
         unitTestsPassed: true,
+        unitTestCount: Number(value.unitTestCount),
         buildVariant: value.buildVariant as "debug" | "release",
         targetDevice: value.targetDevice as string,
         sourceRepository: value.sourceRepository as string,
