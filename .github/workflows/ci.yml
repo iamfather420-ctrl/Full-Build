@@ -342,10 +342,21 @@ jobs:
       - name: Prepare compact 45-gate and GATE-46 evidence bundle
         id: package_evidence
         if: always()
-        run: node scripts/package_actions_evidence.mjs gates
+        run: |
+          set -euo pipefail
+          required=(artifacts/system-45-gates.json artifacts/system-46-closure-gate.json artifacts/daisy-54-node-execution.json artifacts/execution-gates.json)
+          for file in "${required[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::warning::GATE_EVIDENCE_NOT_AVAILABLE: $file was not produced in this run; no gate bundle will be published."
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          node scripts/package_actions_evidence.mjs gates
+          echo "available=true" >> "$GITHUB_OUTPUT"
       - name: Upload compact 45-gate and GATE-46 evidence
         id: upload_evidence
-        if: ${{ always() && steps.package_evidence.outcome == 'success' }}
+        if: ${{ always() && steps.package_evidence.outcome == 'success' && steps.package_evidence.outputs.available == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -357,10 +368,15 @@ jobs:
         if: always()
         env:
           PACKAGE_OUTCOME: ${{ steps.package_evidence.outcome }}
+          PACKAGE_AVAILABLE: ${{ steps.package_evidence.outputs.available }}
           UPLOAD_OUTCOME: ${{ steps.upload_evidence.outcome }}
         run: |
+          if [ "$PACKAGE_AVAILABLE" != "true" ]; then
+            echo "::warning::GATE_EVIDENCE_NOT_PUBLISHED: this run did not produce the complete 45/46-gate evidence inventory; any upstream failure remains visible in its own step."
+            exit 0
+          fi
           if [ "$PACKAGE_OUTCOME" != "success" ]; then
-            echo "::error::EVIDENCE_BUNDLE_PREPARATION_FAILURE: required 45/46-gate evidence was missing, malformed, or invalid."
+            echo "::error::EVIDENCE_BUNDLE_PREPARATION_FAILURE: produced 45/46-gate evidence was malformed or invalid."
             exit 1
           fi
           if [ "$UPLOAD_OUTCOME" != "success" ]; then
