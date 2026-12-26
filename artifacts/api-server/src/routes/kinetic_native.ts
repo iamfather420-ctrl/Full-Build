@@ -700,7 +700,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
       (typeof req.body.expected_outcome !== "string" || req.body.expected_outcome.length > 4000)) {
     res.status(413).json({ error: "expected outcome exceeds supported bounds" }); return;
   }
-  if (!Array.isArray(constraints) || constraints.length > 16 || constraints.some((x: any) => typeof x !== "string" || x.length > 300)) {
+  if (!Array.isArray(constraints) || constraints.length > 32 || constraints.some((x: any) => typeof x !== "string" || x.length > 300)) {
     res.status(400).json({ error: "constraints must be a bounded string array" }); return;
   }
   if (!Array.isArray(documents) || documents.length > 3 ||
