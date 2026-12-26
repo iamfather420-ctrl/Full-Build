@@ -177,6 +177,38 @@ export async function buildTypedSoftwareArtifact(input: {
     seen.add(file.path);
     files.push({ path: file.path, contentBase64: file.contentBase64 });
   }
+  if (adapter.family === "android") {
+    if (request.sourceRepository !== "iamfather420-ctrl/app-builder-workspace" ||
+        request.sourceCommit !== "1f6e1d702861abc25ddb4f6ce313d375f8b9ef5d" ||
+        !/^[a-f0-9]{64}$/.test(String(request.sourceManifestSha256)) ||
+        !/^[a-f0-9]{64}$/.test(String(request.sourceBundleSha256))) {
+      return { status: "BUILD_BLOCKED", reason: "ANDROID_SOURCE_PROVENANCE_MISSING" };
+    }
+    const manifestFile = files.find(file => file.path === "solvex-source-manifest.json");
+    if (!manifestFile) return { status: "BUILD_BLOCKED", reason: "ANDROID_SOURCE_MANIFEST_MISSING" };
+    const manifestBytes = Buffer.from(manifestFile.contentBase64, "base64");
+    let sourceManifest: Record<string, unknown>;
+    try { sourceManifest = JSON.parse(manifestBytes.toString("utf8")); }
+    catch { return { status: "BUILD_BLOCKED", reason: "ANDROID_SOURCE_MANIFEST_INVALID" }; }
+    const sourceDigest = createHash("sha256");
+    for (const file of files) {
+      const bytes = Buffer.from(file.contentBase64, "base64");
+      sourceDigest.update(file.path, "utf8");
+      sourceDigest.update(Buffer.from([0]));
+      sourceDigest.update(bytes);
+      sourceDigest.update(Buffer.from([0]));
+    }
+    if (sourceManifest.schema !== "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1" ||
+        sourceManifest.sourceRepository !== request.sourceRepository ||
+        sourceManifest.sourceCommit !== request.sourceCommit ||
+        sourceManifest.packageName !== "com.uarefake.solvex" ||
+        sourceManifest.targetDevice !== request.targetDevice ||
+        sha256(manifestBytes) !== request.sourceManifestSha256 ||
+        sourceDigest.digest("hex") !== request.sourceBundleSha256) {
+      return { status: "BUILD_BLOCKED", reason: "ANDROID_SOURCE_PROVENANCE_MISMATCH" };
+    }
+  }
+
   const image = process.env[adapter.imageEnv]?.trim() ?? "";
   const dockerHost = process.env.DOCKER_HOST?.trim() ?? "";
   if (!(/^sha256:[a-f0-9]{64}$/i.test(image) || /@sha256:[a-f0-9]{64}$/i.test(image)) || !dockerHost.startsWith("tcp://") ||
