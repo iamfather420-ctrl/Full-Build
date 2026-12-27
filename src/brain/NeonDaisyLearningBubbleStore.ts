@@ -56,7 +56,13 @@ export class NeonDaisyLearningBubbleStore {
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [this.tenantId]);
       const value = await fn(client);
-      await client.query('COMMIT');
+      try {
+        await client.query('COMMIT');
+      } catch {
+        // A lost connection during COMMIT can leave the outcome indeterminate.
+        // Never report this as a confirmed rollback to the caller.
+        throw new Error('DAISY_MEMORY_COMMIT_OUTCOME_UNKNOWN');
+      }
       return value;
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
