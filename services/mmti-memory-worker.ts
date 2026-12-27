@@ -4,6 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { FileLearningBubbleStore } from "../src/brain/FileLearningBubbleStore.js";
 import { LearningBubbleRegistry } from "../src/brain/LearningBubbleRegistry.js";
+import { NeonDaisyLearningBubbleStore } from "../src/brain/NeonDaisyLearningBubbleStore.js";
 import { NeonMmtiTrackQueue, type MmtiQueueJob } from "../src/enterprise/NeonMmtiTrackQueue.js";
 const TENANT = "daisy-system";
 const TRACK = "RECURSIVE_MEMORY" as const;
