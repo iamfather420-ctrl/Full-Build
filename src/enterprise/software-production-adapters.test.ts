@@ -92,12 +92,12 @@ function androidRequest(overrides: Partial<TypedSoftwareBuildRequest> = {}): Typ
   });
 }
 function setAndroidImage() {
-  const keys = ["SOLVEX_ANDROID_BUILDER_IMAGE", "DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"];
+  const keys = ["SOLVEX_ANDROID_BUILDER_IMAGE", "SOLVEX_ANDROID_DOCKER_HOST", "SOLVEX_ANDROID_DOCKER_TLS_VERIFY", "SOLVEX_ANDROID_DOCKER_CERT_PATH"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   process.env.SOLVEX_ANDROID_BUILDER_IMAGE = "sha256:" + "d".repeat(64);
-  process.env.DOCKER_HOST = "tcp://isolated-builder.invalid:2376";
-  process.env.DOCKER_TLS_VERIFY = "1";
-  process.env.DOCKER_CERT_PATH = "/tmp/test-docker-certs";
+  process.env.SOLVEX_ANDROID_DOCKER_HOST = "tcp://isolated-builder.invalid:2376";
+  process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY = "1";
+  process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH = "/tmp/test-android-builder-certs";
   return () => keys.forEach(key => previous[key] === undefined ? delete process.env[key] : (process.env[key] = previous[key]));
 }
 function androidWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
@@ -148,6 +148,7 @@ test("Android mobile_app selects the pinned Android family with native Gradle re
         assert.equal(limits?.workspaceBytes, 4 * 1024 ** 3);
         assert.equal(limits?.fileSizeBytes, 256 * 1024 ** 2);
         assert.equal(limits?.openFilesLimit, 1024);
+        assert.equal(limits?.dockerProfile, "android");
         return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
           memoryLimitBytes: 1, output: JSON.stringify(androidWorkerOutput(req, bytes)) };
       },
