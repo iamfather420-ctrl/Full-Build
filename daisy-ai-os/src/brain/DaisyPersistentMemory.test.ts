@@ -50,3 +50,9 @@ test("Daisy fails closed when persistent memory path is not configured", async (
   assert.equal(recall.status, "NOT_CONFIGURED");
   assert.equal(recall.count, 0);
 });
+
+test("Daisy recursive index enqueue is restricted to the Daisy system partition", async () => {
+  const memory = new DaisyPersistentMemory("", "customer-tenant");
+  const result = await memory.enqueueIndexRebuild("00000000-0000-4000-8000-000000000001", 1);
+  assert.equal(result, "BLOCKED");
+});
