@@ -136,11 +136,29 @@ export async function listEnterpriseProblemSupportingDocumentReceipts(
   const rows = await withTenantContext(
     sql, sql`SELECT set_config('app.tenant_id',${principal.tenantId},true)`,
     sql`SELECT p.id AS visible_problem_id,d.id,d.problem_id,d.original_filename,d.detected_mime_type,
-      d.file_size_bytes,d.original_sha256,d.extraction_status,d.extracted_sha256,d.solution_job_id
+      d.file_size_bytes,d.original_sha256,d.extraction_status,d.extracted_sha256,d.solution_job_id,
+      COALESCE(receipt.item->>'inclusion_status',
+        CASE WHEN d.solution_job_id IS NULL THEN 'NOT_STARTED'
+             ELSE 'PENDING_KINETIC_CONFIRMATION' END) AS inclusion_status
       FROM solvex_enterprise.problem_submissions p
       LEFT JOIN solvex_enterprise.problem_supporting_documents d
-      ON d.tenant_id=p.tenant_id AND d.problem_id=p.id
-      WHERE p.tenant_id=${principal.tenantId} AND p.id=${principal.problemId}::uuid ORDER BY d.created_at`,
+        ON d.tenant_id=p.tenant_id AND d.problem_id=p.id
+      LEFT JOIN solvex_enterprise.solution_job_stage_evidence stage1
+        ON stage1.tenant_id=d.tenant_id
+       AND stage1.solution_job_id=d.solution_job_id
+       AND stage1.stage_number=1
+      LEFT JOIN LATERAL (
+        SELECT item
+          FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(stage1.customer_evidence->'supporting_documents')='array'
+                 THEN stage1.customer_evidence->'supporting_documents'
+                 ELSE '[]'::jsonb END
+          ) item
+         WHERE item->>'id'=d.id::text
+         LIMIT 1
+      ) receipt ON true
+      WHERE p.tenant_id=${principal.tenantId} AND p.id=${principal.problemId}::uuid
+      ORDER BY d.created_at`,
   );
   const records = rows as Array<Record<string, unknown>>;
   if (!records.length) return null;
@@ -149,7 +167,8 @@ export async function listEnterpriseProblemSupportingDocumentReceipts(
     mime_type: String(row.detected_mime_type), size_bytes: Number(row.file_size_bytes),
     original_sha256: String(row.original_sha256), extraction_status: String(row.extraction_status),
     extracted_sha256: row.extracted_sha256 ? String(row.extracted_sha256) : null,
-    inclusion: "NOT_STARTED", independent_verification: "NOT_PERFORMED",
+    inclusion: String(row.inclusion_status ?? (row.solution_job_id ? "PENDING_KINETIC_CONFIRMATION" : "NOT_STARTED")),
+    independent_verification: "NOT_PERFORMED",
     job_id: row.solution_job_id ? String(row.solution_job_id) : null,
   }));
 }
