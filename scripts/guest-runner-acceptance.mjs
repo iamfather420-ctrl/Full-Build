@@ -92,8 +92,8 @@ async function main() {
     record(4, "Invalid authentication is rejected", "SKIP");
   } else {
     try {
-      const bad = await post("/execute", { token: "invalid.token", testInput: {} });
-      if (bad.status === 401 || bad.body?.state === "GUEST_DISPATCH_REJECTED") {
+      const bad = await post("/execute", { dispatch: "invalid.token", receiptHmacKey: "invalid", testInput: {} });
+      if (bad.status === 401 && bad.body?.state === "GUEST_DISPATCH_REJECTED") {
         record(4, "Invalid authentication is rejected", "PASS", `status=${bad.status}`);
       } else {
         record(4, "Invalid authentication is rejected", "FAIL", `unexpected ${bad.status}`);
@@ -130,9 +130,10 @@ async function main() {
     try {
       const live = await get("/livez");
       const ready = await get("/readyz");
-      const liveOnly = live.body.readiness === "LIVENESS_ONLY" || live.body.executionVerified === false;
-      const readyHonest = ready.body.readiness === "EXECUTION_VERIFIED" || ready.body.readiness === "NOT_EXECUTION_VERIFIED";
-      if (live.status === 200 && ready.status === 200 && liveOnly && readyHonest) {
+      const liveOnly = live.body.readiness === "LIVENESS_ONLY" && live.body.executionVerified === false;
+      const blockedHonestly = ready.status === 503 && ready.body.readiness === "NOT_EXECUTION_VERIFIED" && ready.body.executionProbe === "BLOCKED";
+      const verifiedHonestly = ready.status === 200 && ready.body.readiness === "EXECUTION_VERIFIED" && ready.body.executionProbe === "PASS";
+      if (live.status === 200 && liveOnly && (blockedHonestly || verifiedHonestly)) {
         record(19, "Health checks reflect actual readiness", "PASS",
           `livez=${live.body.readiness} readyz=${ready.body.readiness} probe=${ready.body.executionProbe}`);
       } else {
