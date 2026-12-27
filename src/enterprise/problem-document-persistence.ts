@@ -143,10 +143,13 @@ export async function listEnterpriseProblemSupportingDocumentReceipts(
       FROM solvex_enterprise.problem_submissions p
       LEFT JOIN solvex_enterprise.problem_supporting_documents d
         ON d.tenant_id=p.tenant_id AND d.problem_id=p.id
+      LEFT JOIN solvex_enterprise.solution_jobs job
+        ON job.tenant_id=d.tenant_id AND job.id=d.solution_job_id
       LEFT JOIN solvex_enterprise.solution_job_stage_evidence stage1
-        ON stage1.tenant_id=d.tenant_id
-       AND stage1.solution_job_id=d.solution_job_id
+        ON stage1.tenant_id=job.tenant_id
+       AND stage1.solution_job_id=job.id
        AND stage1.stage_number=1
+       AND stage1.source_sha256=job.source_sha256
       LEFT JOIN LATERAL (
         SELECT item
           FROM jsonb_array_elements(
