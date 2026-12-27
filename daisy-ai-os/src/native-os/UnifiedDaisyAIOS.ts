@@ -51,6 +51,7 @@ export class UnifiedDaisyAIOS {
     const record = this.refreshActivation();
     const nodes = NodeRegistry.getInstance().getAllNodes();
     const databaseConfigured = Boolean((process.env.DAISY_MEMORY_DATABASE_URL || process.env.DATABASE_URL || process.env.NEON_DATABASE_URL) && process.env.DAISY_MEMORY_EXPECTED_DB_HOST && process.env.SOLVEX_ENV);
+    const queueConfigured = Boolean(process.env.SOLVEX_ENTERPRISE_DATABASE_URL);
     const recursiveWorkerEnabled = process.env.DAISY_MMTI_MEMORY_WORKER_ENABLED === 'true';
     return {
       os_name: 'Daisy AI OS',
@@ -75,8 +76,8 @@ export class UnifiedDaisyAIOS {
           recursive_processing: {
             responsibility: 'PARADOX_ENGINE_REASONING_REFINEMENT_AND_RECURSIVE_WORK',
             brain: 'PARADOX_ENGINE_WITHIN_DAISY',
-            durable_queue: databaseConfigured ? 'DATABASE_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
-            memory_index_worker: recursiveWorkerEnabled ? 'ENABLED_LIVE_HEALTH_NOT_ATTESTED' : 'DISABLED',
+            durable_queue: queueConfigured ? 'DATABASE_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
+            memory_index_worker: recursiveWorkerEnabled ? 'OPTED_IN_LIVE_HEALTH_NOT_ATTESTED' : 'DISABLED',
           },
         },
         exchange: 'PROCESSING_RESULTS_RETURN_TO_STORAGE_AS_VERSIONED_CONTENT_ADDRESSED_RECORDS',
@@ -85,7 +86,7 @@ export class UnifiedDaisyAIOS {
           daisy_docker_authority: 'NONE',
           queue_admission_is_execution_authorization: false,
         },
-        readiness: databaseConfigured && recursiveWorkerEnabled ? 'CONFIGURED_NOT_LIVE_ATTESTED' : 'PARTIALLY_CONFIGURED',
+        readiness: databaseConfigured && queueConfigured && recursiveWorkerEnabled ? 'CONFIGURED_NOT_LIVE_ATTESTED' : 'PARTIALLY_CONFIGURED',
       },
       mmti: {
         mode: 'LEGACY_WORKLOAD_LANES',
