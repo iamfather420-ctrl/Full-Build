@@ -4,6 +4,8 @@ This is the host-level Docker engine for the two MMTI tracks. It is not a Render
 
 The engine listens only on a private `tcp://<address>:2376` endpoint with mutual TLS. `dockerd` loads `solvex-mmti-authz`. The guest-runner certificate can create, start, kill, inspect, and remove only named isolated sandbox containers from the digest-pinned sandbox allowlist. It cannot administer images, volumes, networks, exec, Daisy containers, the Daisy memory volume, or the host Docker socket. Any other TLS identity is denied.
 
+The Android artifact builder is a separate Docker authorization lane, not an expansion of the guest-runner grant. Configure `SOLVEX_ENGINE_ANDROID_BUILDER_CERT_CN` to the exact dedicated client-certificate CN and `SOLVEX_ENGINE_ANDROID_BUILDER_IMAGE_ALLOWLIST` to the exact locally loaded immutable Android builder image ID (`sha256:<64 hex>`). The guest-runner certificate cannot create or control `solvex-android-builder-*` containers, and the Android-builder certificate cannot control `solvex-sandbox-*` containers. Android admission is limited to an 8 GiB memory ceiling, 4 CPU ceiling, 256 PIDs, no network, read-only root, non-root UID/GID 65534, no added capabilities, no host mounts, `/tmp` noexec, and one bounded executable `/workspace` tmpfs of at most 4 GiB. An empty Android image allowlist denies the lane.
+
 ## Machine boot integration
 
 The engine is installed as a first-class SOLVEX machine service, not as a separately managed Render web service.
@@ -14,6 +16,8 @@ The engine is installed as a first-class SOLVEX machine service, not as a separa
    - `SOLVEX_DOCKER_BIND`: private address on port 2376, such as `10.8.0.4:2376` or `[fd00:1:2::8]:2376`
    - `SOLVEX_ENGINE_SANDBOX_IMAGE_ALLOWLIST`: comma-separated immutable `repository@sha256:<64 hex>` references
    - Optional `SOLVEX_ENGINE_RUNNER_CERT_CN`, default `solvex-guest-runner`
+   - Optional `SOLVEX_ENGINE_ANDROID_BUILDER_CERT_CN`, default `solvex-android-builder`
+   - Optional `SOLVEX_ENGINE_ANDROID_BUILDER_IMAGE_ALLOWLIST`, comma-separated exact local `sha256:<64 hex>` Android builder image IDs; leave empty to keep Android builder admission disabled
 4. From the checked-out Full-Build repository, run as root:
    `sudo sh deploy/mmti/engine/install-on-host.sh`
 
