@@ -10,7 +10,7 @@ const ANDROID_BUILDER_NAME = /^solvex-android-builder-[0-9a-f]{8}-[0-9a-f]{4}-[0
 const DIGEST_ID = /^sha256:[a-f0-9]{64}$/i;
 const DIGEST_REF = /@sha256:[a-f0-9]{64}$/i;
 const FORBIDDEN_RESPONSE = ["daisy-mmti-memory-data", "/var/lib/daisy-memory", "docker.sock", "/var/run/docker.sock"];
-const CONTAINER_ACTIONS = new Set(["start", "kill", "wait", "json", "logs"]);
+const CONTAINER_ACTIONS = new Set(["attach", "start", "kill", "wait", "json", "logs"]);
 
 function deny(msg) {
   return { allow: false, msg };
