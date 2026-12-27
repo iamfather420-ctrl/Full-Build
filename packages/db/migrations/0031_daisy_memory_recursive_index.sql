@@ -10,6 +10,12 @@ CREATE TABLE IF NOT EXISTS solvex_enterprise.daisy_memory_indexes (
 );
 
 REVOKE ALL ON solvex_enterprise.daisy_memory_indexes FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON TABLE solvex_enterprise.daisy_memory_indexes FROM
+  solvex_enterprise_runtime,
+  solvex_enterprise_worker,
+  solvex_enterprise_verifier,
+  solvex_enterprise_dispatch_control,
+  solvex_enterprise_verifier_control;
 ALTER TABLE solvex_enterprise.daisy_memory_indexes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE solvex_enterprise.daisy_memory_indexes FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS daisy_memory_indexes_tenant_isolation
