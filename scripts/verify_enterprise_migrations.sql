@@ -67,6 +67,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0026_mmti_durable_track_queue.sql
 \i packages/db/migrations/0027_daisy_neon_learning_bubbles.sql
 \i packages/db/migrations/0028_repair_problem_attachment_acl.sql
+\i packages/db/migrations/0029_mmti_track_queue_rls_policy_repair.sql
+\i packages/db/migrations/0030_repair_business_node_service_role_grants.sql
 
 DO $verify$
 BEGIN
@@ -558,10 +560,52 @@ BEGIN
     SELECT 1 FROM pg_policies
      WHERE schemaname='solvex_enterprise' AND tablename='mmti_track_jobs'
        AND policyname='mmti_customer_dispatch_worker'
-       AND qual LIKE '%solvex_enterprise_worker%'
+       AND roles = ARRAY['solvex_enterprise_worker']::name[]
        AND qual LIKE '%CUSTOMER_EXECUTION%'
+       AND qual LIKE '%daisy-system%'
+       AND with_check LIKE '%CUSTOMER_EXECUTION%'
+       AND with_check LIKE '%daisy-system%'
   ) THEN
-    RAISE EXCEPTION 'MMTI customer dispatcher worker must have customer-only cross-tenant RLS policy.';
+    RAISE EXCEPTION 'MMTAI customer dispatcher worker must have a worker-only, customer-only cross-tenant RLS policy.';
   END IF;
 END
 $mmti_customer_worker_policy$;
+
+DO $mmtaI_policy_verify$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname='solvex_enterprise'
+       AND tablename='mmti_track_jobs'
+       AND policyname='mmti_track_jobs_tenant_isolation'
+       AND roles = ARRAY['solvex_enterprise_runtime']::name[]
+       AND cmd='ALL'
+       AND qual LIKE '%app.tenant_id%'
+       AND with_check LIKE '%app.tenant_id%'
+  ) THEN
+    RAISE EXCEPTION 'MMTAI runtime queue policy is missing or overbroad.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname='solvex_enterprise'
+       AND tablename='mmti_track_jobs'
+       AND policyname='mmti_customer_dispatch_worker'
+       AND roles = ARRAY['solvex_enterprise_worker']::name[]
+       AND cmd='ALL'
+       AND qual LIKE '%CUSTOMER_EXECUTION%'
+       AND qual LIKE '%daisy-system%'
+       AND with_check LIKE '%CUSTOMER_EXECUTION%'
+       AND with_check LIKE '%daisy-system%'
+  ) THEN
+    RAISE EXCEPTION 'MMTAI worker queue policy is missing or does not exclude recursive memory.';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname='solvex_enterprise'
+       AND tablename='mmti_track_jobs'
+       AND roles @> ARRAY['public']::name[]
+  ) THEN
+    RAISE EXCEPTION 'MMTAI queue has a PUBLIC policy that could OR-bypass the track boundary.';
+  END IF;
+END
+$mmtaI_policy_verify$;
