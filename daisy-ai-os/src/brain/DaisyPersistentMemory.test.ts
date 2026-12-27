@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { FileLearningBubbleStore } from "../../../src/brain/FileLearningBubbleSt
 import { LearningBubbleRegistry } from "../../../src/brain/LearningBubbleRegistry.ts";
 import { DaisyPersistentMemory } from "./DaisyPersistentMemory.ts";
 import { NeonDaisyLearningBubbleStore } from "../../../src/brain/NeonDaisyLearningBubbleStore.ts";
+import { NeonMmtiTrackQueue } from "../../../src/enterprise/NeonMmtiTrackQueue.ts";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -126,4 +127,65 @@ test("Daisy customer memory cannot request the recursive system queue", async ()
   const store = new (NeonDaisyLearningBubbleStore as any)({ connect: async () => client }, "customer-tenant");
   await assert.rejects(() => store.save(neonMemoryRecord("customer-tenant"), { enqueueIndexRebuild: true }),
     /DAISY_MEMORY_INDEX_TENANT_REJECTED/);
+});
+
+
+test("MMTAI integration: persisted Daisy bubble is indexed and its durable queue job completes", {
+  skip: process.env.SOLVEX_MMTI_INTEGRATION_TEST !== "true",
+}, async () => {
+  assert.notEqual(process.env.SOLVEX_ENV, "production", "MMTAI integration test must never target production");
+  const bubbleId = randomUUID();
+  const sourceId = "mmatai-integration-" + randomUUID();
+  const content = "MMTAI integration verifies durable Daisy storage, recursive processing, and index completion.";
+  const store = await NeonDaisyLearningBubbleStore.fromEnvironment("daisy-system");
+  const queue = await NeonMmtiTrackQueue.fromEnvironment();
+  try {
+    const version = await store.save({
+      bubbleId,
+      tenantId: "daisy-system",
+      sourceId,
+      sourceType: "DAISY_EXPERIENCE",
+      version: 1,
+      content,
+      contentSha256: hash(content),
+      sourceSha256: hash("source:" + content),
+      capturedContentSha256: hash(content),
+      evidenceRefs: [],
+      verification: "UNREVIEWED",
+      licenseStatus: "UNKNOWN",
+      paradoxIds: [],
+      nodeIds: [],
+      tetherIds: [],
+      capturedAt: new Date().toISOString(),
+    }, { enqueueIndexRebuild: true });
+    assert.equal(version, 1);
+
+    const job = await queue.claimNext({
+      tenantId: "daisy-system",
+      track: "RECURSIVE_MEMORY",
+      workerId: "mmatai-integration-test-" + randomUUID(),
+      leaseSeconds: 60,
+    });
+    assert.ok(job, "atomic memory save must create a claimable recursive queue job");
+    assert.equal(job.tenantId, "daisy-system");
+    assert.equal(job.track, "RECURSIVE_MEMORY");
+    assert.equal(job.payload.bubbleId, bubbleId);
+
+    const index = await store.rebuildIndex(bubbleId, version);
+    assert.ok(index.indexSha256);
+    assert.ok(index.recordCount >= 1);
+
+    const completed = await queue.complete({
+      tenantId: "daisy-system",
+      track: "RECURSIVE_MEMORY",
+      jobId: job.id,
+      workerId: job.leaseOwner!,
+    }, index);
+    assert.equal(completed, true);
+    const settled = await queue.get({ tenantId: "daisy-system", track: "RECURSIVE_MEMORY", jobKey: job.jobKey });
+    assert.equal(settled?.status, "SUCCEEDED");
+    assert.equal(settled?.result?.indexSha256, index.indexSha256);
+  } finally {
+    await store.close();
+  }
 });
