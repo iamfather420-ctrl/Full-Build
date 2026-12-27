@@ -16,6 +16,19 @@ import {
 const OIDC_COOKIE_TTL = 10 * 60 * 1000;
 const router: IRouter = Router();
 
+export function getMobileOidcRedirectUri(value: string | undefined): string | null {
+  if (!value?.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" ||
+        url.port !== "49152" || url.pathname !== "/callback" ||
+        url.search || url.hash || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 function getOrigin(req: Request): string {
   return trustedPublicOrigin({
     host: req.headers.host,
@@ -62,6 +75,7 @@ router.get("/mobile-auth/config", async (_req: Request, res: Response) => {
     const config = await getOidcConfig();
     const authorizationEndpoint = config.serverMetadata().authorization_endpoint;
     const resource = process.env.OIDC_RESOURCE_URL?.trim() ?? "";
+    const redirectUri = getMobileOidcRedirectUri(process.env.MOBILE_OIDC_REDIRECT_URI);
     if (!authorizationEndpoint || !resource) {
       res.status(503).json({ state: "MOBILE_OIDC_CONFIG_UNAVAILABLE" });
       return;
@@ -71,6 +85,7 @@ router.get("/mobile-auth/config", async (_req: Request, res: Response) => {
       client_id: OIDC_CLIENT_ID,
       authorization_endpoint: authorizationEndpoint,
       resource,
+      ...(redirectUri ? { redirect_uri: redirectUri } : {}),
       scope: "openid email profile offline_access",
     });
   } catch {
