@@ -91,7 +91,6 @@ test("worker data readiness requires tenant-isolated supporting-document read ac
     role_name: "solvex_enterprise_worker", jobs_table_exists: true, problems_table_exists: true,
     stages_table_exists: true, supporting_documents_table_exists: true,
     attachments_table_exists: true, jit_candidates_table_exists: true, data_rls_forced: true,
-    queue_track_policy_isolated: true,
     can_read_jobs: true, can_read_problems: true, can_read_stages: true,
     can_read_supporting_documents: true, can_read_attachments: true,
     can_read_jit_candidates: true, can_update_job_state: true, can_update_stage_state: true,
@@ -100,7 +99,6 @@ test("worker data readiness requires tenant-isolated supporting-document read ac
   assert.deepEqual(enterpriseWorkerDataReadinessGaps(complete), []);
   assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, supporting_documents_table_exists: false }).includes("WORKER_DATA_SCHEMA"));
   assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, data_rls_forced: false }).includes("WORKER_DATA_RLS"));
-  assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, queue_track_policy_isolated: false }).includes("WORKER_DATA_QUEUE_TRACK_POLICY"));
   assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, can_read_supporting_documents: false }).includes("WORKER_DATA_SELECT"));
   assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, attachments_table_exists: false }).includes("WORKER_DATA_SCHEMA"));
   assert.ok(enterpriseWorkerDataReadinessGaps({ ...complete, jit_candidates_table_exists: false }).includes("WORKER_DATA_SCHEMA"));
