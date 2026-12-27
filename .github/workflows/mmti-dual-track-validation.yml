@@ -13,6 +13,7 @@ on:
       - "src/enterprise/NeonMmtiTrackQueue.test.ts"
       - "packages/db/migrations/0026_mmti_durable_track_queue.sql"
       - "packages/db/migrations/0027_daisy_neon_learning_bubbles.sql"
+      - "packages/db/migrations/0031_daisy_memory_recursive_index.sql"
       - "src/brain/NeonDaisyLearningBubbleStore.ts"
       - "src/brain/NeonDaisyLearningBubbleStore.test.ts"
       - "scripts/verify_enterprise_migrations.sql"
