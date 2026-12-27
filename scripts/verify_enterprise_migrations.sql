@@ -559,10 +559,13 @@ BEGIN
     SELECT 1 FROM pg_policies
      WHERE schemaname='solvex_enterprise' AND tablename='mmti_track_jobs'
        AND policyname='mmti_customer_dispatch_worker'
-       AND qual LIKE '%solvex_enterprise_worker%'
+       AND roles = ARRAY['solvex_enterprise_worker']::name[]
        AND qual LIKE '%CUSTOMER_EXECUTION%'
+       AND qual LIKE '%daisy-system%'
+       AND with_check LIKE '%CUSTOMER_EXECUTION%'
+       AND with_check LIKE '%daisy-system%'
   ) THEN
-    RAISE EXCEPTION 'MMTI customer dispatcher worker must have customer-only cross-tenant RLS policy.';
+    RAISE EXCEPTION 'MMTAI customer dispatcher worker must have a worker-only, customer-only cross-tenant RLS policy.';
   END IF;
 END
 $mmti_customer_worker_policy$;
