@@ -79,7 +79,7 @@ test("Daisy memory and recursive queue admission commit in one database transact
   const calls: string[] = [];
   const client = {
     async query(sql: string) {
-      calls.push(sql.trim().split(/\\s+/).slice(0, 3).join(" "));
+      calls.push(sql.trim().split(/\s+/).slice(0, 3).join(" "));
       if (sql.includes("INSERT INTO solvex_enterprise.daisy_learning_bubbles")) {
         return { rows: [{ version: 1, bubble_id: "00000000-0000-4000-8000-000000000001" }] };
       }
@@ -101,7 +101,7 @@ test("Daisy memory transaction rolls back if durable recursive queue admission f
   const calls: string[] = [];
   const client = {
     async query(sql: string) {
-      calls.push(sql.trim().split(/\\s+/).slice(0, 3).join(" "));
+      calls.push(sql.trim().split(/\s+/).slice(0, 3).join(" "));
       if (sql.includes("INSERT INTO solvex_enterprise.daisy_learning_bubbles")) {
         return { rows: [{ version: 1, bubble_id: "00000000-0000-4000-8000-000000000001" }] };
       }
