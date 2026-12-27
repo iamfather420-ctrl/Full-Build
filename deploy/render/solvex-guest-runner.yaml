@@ -1,9 +1,21 @@
-# Dedicated SOLVEX guest runner. This blueprint is intentionally separate from
-# render.yaml so applying the live Kinetic blueprint cannot create this service.
-# Render free web services suspend after inactivity and are not always-on.
-# Render private services are paid, have no public URL, and still cannot run a
-# nested Docker daemon. Leave autoDeploy false until a dedicated remote Docker
-# engine, mTLS material, and receipt-signing key are installed out of band.
+# Dedicated SOLVEX guest runner.
+# Intentionally separate from the main render.yaml so the Kinetic blueprint
+# cannot create this service by accident.
+#
+# ALWAYS-ON LIMITATIONS (do not claim otherwise):
+# - Render free web services suspend after inactivity → not always-on.
+# - Render private services (pserv) stay running but cannot host a nested
+#   Docker daemon. A dedicated remote Docker engine with mTLS is required.
+# - Leave autoDeploy: false until the remote engine, certificates, receipt
+#   signing key, and database URL are installed out of band.
+#
+# Health endpoints implemented by the service process itself:
+#   GET /livez   → process liveness only (never claims execution readiness)
+#   GET /readyz  → EXECUTION_VERIFIED only after real sandbox self-test
+#   GET /healthz → same as /readyz
+# (No healthCheckPath here: Render pserv health probing is left to the
+#  process and external monitors so the blueprint does not imply free-tier
+#  web-service semantics.)
 services:
   - type: pserv
     name: solvex-guest-runner
