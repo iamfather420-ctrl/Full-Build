@@ -21,12 +21,12 @@ The Dockerfile pins the Android SDK base image by digest and verifies the Gradle
 
 The enterprise worker needs a mutual-TLS Docker connection. Configure these values on that worker service; do not commit certificates or private keys:
 
-- `DOCKER_HOST=tcp://<isolated-docker-host>:2376`
-- `DOCKER_TLS_VERIFY=1`
-- `DOCKER_CERT_PATH=<mounted-client-certificate-directory>`
+- `SOLVEX_ANDROID_DOCKER_HOST=tcp://<isolated-docker-host>:2376`
+- `SOLVEX_ANDROID_DOCKER_TLS_VERIFY=1`
+- `SOLVEX_ANDROID_DOCKER_CERT_PATH=<dedicated-android-builder-client-certificate-directory>`
 - `SOLVEX_ANDROID_BUILDER_IMAGE=sha256:<local-image-id>`
 
-The Docker daemon must be the same host on which the image was built. It must support an 8 GiB container, 4 CPUs, a 4 GiB writable workspace, and a 20-minute build. The worker runs the image non-root, with no network, a read-only root filesystem, bounded writable tmpfs, no dependency installation, and no execution of the resulting app.
+The dedicated client certificate must have the exact CN configured as `SOLVEX_ENGINE_ANDROID_BUILDER_CERT_CN` on the MMTAI engine. The engine's `SOLVEX_ENGINE_ANDROID_BUILDER_IMAGE_ALLOWLIST` must contain the exact immutable local image ID. Do not reuse the guest-runner certificate or its image allowlist. The Docker daemon must be the same existing dedicated MMTAI host on which the image was built. Android authorization is separate from guest-runner authorization and is bounded to an 8 GiB container, 4 CPUs, 256 PIDs, a 4 GiB writable workspace, and a 20-minute build. The worker runs the image non-root, with no network, a read-only root filesystem, bounded writable tmpfs, no dependency installation, and no execution of the resulting app.
 
 ## Source and output verification
 
