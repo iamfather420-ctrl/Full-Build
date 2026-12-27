@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Pool } from '@neondatabase/serverless';
 
 export interface DaisyNeonMemoryRecord {
@@ -86,10 +86,24 @@ export class NeonDaisyLearningBubbleStore {
           !row.with_check?.includes("current_setting('app.tenant_id'")) {
         throw new Error('DAISY_MEMORY_FORCED_TENANT_RLS_NOT_READY');
       }
+      const queue = await c.query(`SELECT q.relrowsecurity, q.relforcerowsecurity,
+          has_table_privilege(current_user,'solvex_enterprise.mmti_track_jobs','INSERT') AS can_insert,
+          p.cmd, p.roles, p.qual, p.with_check
+        FROM pg_class q JOIN pg_namespace n ON n.oid=q.relnamespace
+        LEFT JOIN pg_policies p ON p.schemaname=n.nspname AND p.tablename=q.relname
+          AND p.policyname='mmti_track_jobs_tenant_isolation'
+        WHERE n.nspname='solvex_enterprise' AND q.relname='mmti_track_jobs'`);
+      const queuePolicy = queue.rows[0];
+      if (!queuePolicy?.relrowsecurity || !queuePolicy?.relforcerowsecurity || !queuePolicy.can_insert ||
+          queuePolicy.cmd !== 'ALL' || !queuePolicy.roles?.includes('solvex_enterprise_runtime') ||
+          !queuePolicy.qual?.includes("current_setting('app.tenant_id'") ||
+          !queuePolicy.with_check?.includes("current_setting('app.tenant_id'")) {
+        throw new Error('DAISY_MEMORY_ATOMIC_QUEUE_RLS_NOT_READY');
+      }
     } finally { c.release(); }
   }
 
-  async save(record: DaisyNeonMemoryRecord): Promise<number> {
+  async save(record: DaisyNeonMemoryRecord, options: { enqueueIndexRebuild?: boolean } = {}): Promise<number> {
     if (record.tenantId !== this.tenantId || !record.content.trim() || record.content.length > 100000 ||
         !sha(record.contentSha256) || !sha(record.sourceSha256) || !sha(record.capturedContentSha256) ||
         hash(record.content) !== record.contentSha256 || record.verification !== 'UNREVIEWED' ||
@@ -107,12 +121,26 @@ export class NeonDaisyLearningBubbleStore {
           evidence_refs=EXCLUDED.evidence_refs,verification='UNREVIEWED',license_status='UNKNOWN',
           training_eligibility='INELIGIBLE',paradox_ids=EXCLUDED.paradox_ids,node_ids=EXCLUDED.node_ids,
           tether_ids=EXCLUDED.tether_ids,context=EXCLUDED.context,history=solvex_enterprise.daisy_learning_bubbles.history || EXCLUDED.history,
-          captured_at=EXCLUDED.captured_at,updated_at=NOW() RETURNING version`,
+          captured_at=EXCLUDED.captured_at,updated_at=NOW() RETURNING version,bubble_id`,
       [record.bubbleId,record.tenantId,record.sourceId,record.sourceType,record.version,record.content,record.contentSha256,
        record.sourceSha256,record.capturedContentSha256,JSON.stringify(record.evidenceRefs),'UNREVIEWED','UNKNOWN',
        JSON.stringify(record.paradoxIds),JSON.stringify(record.nodeIds),JSON.stringify(record.tetherIds),
        JSON.stringify(record.context ?? {}),JSON.stringify(record.history ?? []),record.capturedAt]);
-      return Number(result.rows[0]?.version ?? record.version);
+      const persistedVersion = Number(result.rows[0]?.version ?? record.version);
+      if (options.enqueueIndexRebuild) {
+        if (this.tenantId !== 'daisy-system') throw new Error('DAISY_MEMORY_INDEX_TENANT_REJECTED');
+        const bubbleId = String(result.rows[0]?.bubble_id ?? record.bubbleId);
+        const jobKey = 'bubble:' + bubbleId + ':v' + persistedVersion;
+        const payload = JSON.stringify({ operation: 'REBUILD_MEMORY_INDEX', bubbleId, version: persistedVersion });
+        await c.query(`INSERT INTO solvex_enterprise.mmti_track_jobs
+          (id,tenant_id,track,job_key,payload,max_attempts)
+          VALUES($1::uuid,'daisy-system','RECURSIVE_MEMORY',$2,$3::jsonb,8)
+          ON CONFLICT(tenant_id,track,job_key) DO NOTHING`, [randomUUID(), jobKey, payload]);
+        const acknowledged = await c.query(`SELECT id FROM solvex_enterprise.mmti_track_jobs
+          WHERE tenant_id='daisy-system' AND track='RECURSIVE_MEMORY' AND job_key=$1 LIMIT 1`, [jobKey]);
+        if (acknowledged.rows.length !== 1) throw new Error('DAISY_MEMORY_INDEX_QUEUE_NOT_DURABLY_ACKNOWLEDGED');
+      }
+      return persistedVersion;
     });
   }
 
