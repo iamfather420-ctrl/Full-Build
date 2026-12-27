@@ -155,6 +155,10 @@ async function main() {
   console.log("Set alwaysOn claim only after paid private service + dedicated engine are confirmed live.");
 
   if (failed > 0) process.exit(1);
+  if (skipped > 0) {
+    console.error(`\nBLOCKED: ${skipped} required proof(s) remain SKIP. Production acceptance is incomplete.`);
+    process.exit(2);
+  }
   process.exit(0);
 }
 
