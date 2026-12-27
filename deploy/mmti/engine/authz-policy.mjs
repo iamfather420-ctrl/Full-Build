@@ -6,6 +6,8 @@
  */
 
 const SANDBOX_NAME = /^solvex-sandbox-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ANDROID_BUILDER_NAME = /^solvex-android-builder-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const DIGEST_ID = /^sha256:[a-f0-9]{64}$/i;
 const DIGEST_REF = /@sha256:[a-f0-9]{64}$/i;
 const FORBIDDEN_RESPONSE = ["daisy-mmti-memory-data", "/var/lib/daisy-memory", "docker.sock", "/var/run/docker.sock"];
 const CONTAINER_ACTIONS = new Set(["start", "kill", "wait", "json", "logs"]);
@@ -62,10 +64,10 @@ function listEmpty(value) {
   return value == null || (Array.isArray(value) && value.length === 0);
 }
 
-function imageAllowed(reference, allowlist) {
+function imageAllowed(reference, allowlist, allowImageId = false) {
   let decoded = reference;
   try { decoded = decodeURIComponent(reference); } catch { return false; }
-  if (!DIGEST_REF.test(decoded)) return false;
+  if (!DIGEST_REF.test(decoded) && !(allowImageId && DIGEST_ID.test(decoded))) return false;
   return allowlist.has(decoded.toLowerCase());
 }
 
@@ -74,24 +76,28 @@ function inspectImageName(parts) {
   return parts.slice(1, -1).join("/");
 }
 
-function runnerContainerAllowed(parts, method) {
+function runnerContainerAllowed(parts, method, namePattern = SANDBOX_NAME) {
   if (parts[0] !== "containers" || parts.length < 2) return false;
   let name = parts[1];
   try { name = decodeURIComponent(parts[1]); } catch { return false; }
-  if (!SANDBOX_NAME.test(name)) return false;
+  if (!namePattern.test(name)) return false;
   if (method === "DELETE" && parts.length === 2) return true;
   if (method === "GET" && parts.length === 3 && (parts[2] === "json" || parts[2] === "logs")) return true;
   if (method === "POST" && parts.length === 3 && CONTAINER_ACTIONS.has(parts[2])) return true;
   return false;
 }
 
-function createAllowed(parts, params, body, allowlist) {
+function createAllowed(parts, params, body, allowlist, profile = "runner") {
+  const android = profile === "android";
+  const namePattern = android ? ANDROID_BUILDER_NAME : SANDBOX_NAME;
+  const maxMemory = android ? 8 * 1024 * 1024 * 1024 : 2 * 1024 * 1024 * 1024;
+  const maxCpuNano = (android ? 4 : 2) * 1_000_000_000;
   if (parts[0] !== "containers" || parts[1] !== "create" || parts.length !== 2) return deny("CONTAINER_CREATE_ROUTE_DENIED");
   const name = params.get("name") ?? "";
-  if (!SANDBOX_NAME.test(name)) return deny("SANDBOX_CONTAINER_NAME_REQUIRED");
+  if (!namePattern.test(name)) return deny(android ? "ANDROID_BUILDER_CONTAINER_NAME_REQUIRED" : "SANDBOX_CONTAINER_NAME_REQUIRED");
   if (!body || typeof body !== "object") return deny("CONTAINER_CREATE_BODY_REQUIRED");
   const image = typeof body.Image === "string" ? body.Image : "";
-  if (!imageAllowed(image, allowlist)) return deny("SANDBOX_IMAGE_NOT_ALLOWLISTED");
+  if (!imageAllowed(image, allowlist, android)) return deny(android ? "ANDROID_BUILDER_IMAGE_NOT_ALLOWLISTED" : "SANDBOX_IMAGE_NOT_ALLOWLISTED");
   if (body.User !== "65534:65534") return deny("SANDBOX_USER_REQUIRED");
   const host = body.HostConfig;
   if (!host || typeof host !== "object") return deny("HOST_CONFIG_REQUIRED");
@@ -118,11 +124,26 @@ function createAllowed(parts, params, body, allowlist) {
   if (Array.isArray(host.ReadonlyPaths) && host.ReadonlyPaths.length === 0) return deny("READONLY_PATHS_CANNOT_BE_CLEARED");
   const memory = Number(host.Memory);
   const swap = Number(host.MemorySwap);
-  if (!Number.isFinite(memory) || memory <= 0 || memory > 2 * 1024 * 1024 * 1024) return deny("MEMORY_LIMIT_REQUIRED");
+  const nanoCpus = Number(host.NanoCpus);
+  const pidsLimit = Number(host.PidsLimit);
+  if (!Number.isFinite(memory) || memory <= 0 || memory > maxMemory) return deny("MEMORY_LIMIT_REQUIRED");
   if (swap !== memory) return deny("SWAP_MUST_EQUAL_MEMORY");
-  if (!host.Tmpfs || typeof host.Tmpfs !== "object" || Array.isArray(host.Tmpfs) || Object.keys(host.Tmpfs).some((target) => target !== "/tmp")) return deny("ONLY_TMP_TMPFS_PATH_ALLOWED");
+  if (!Number.isFinite(nanoCpus) || nanoCpus <= 0 || nanoCpus > maxCpuNano) return deny("CPU_LIMIT_REQUIRED");
+  if (!Number.isInteger(pidsLimit) || pidsLimit < 8 || pidsLimit > 256) return deny("PIDS_LIMIT_REQUIRED");
+  const allowedTmpfs = android ? new Set(["/tmp", "/workspace"]) : new Set(["/tmp"]);
+  if (!host.Tmpfs || typeof host.Tmpfs !== "object" || Array.isArray(host.Tmpfs) || Object.keys(host.Tmpfs).some((target) => !allowedTmpfs.has(target))) return deny(android ? "ANDROID_TMPFS_PATHS_INVALID" : "ONLY_TMP_TMPFS_PATH_ALLOWED");
   const tmpfs = host.Tmpfs["/tmp"];
   if (typeof tmpfs !== "string" || !/\bnoexec\b/.test(tmpfs) || !/\bnosuid\b/.test(tmpfs) || !/\bnodev\b/.test(tmpfs)) return deny("TMPFS_BOUNDARY_REQUIRED");
+  if (android) {
+    const workspace = host.Tmpfs["/workspace"];
+    const size = typeof workspace === "string" ? Number(workspace.match(/(?:^|,)size=(\d+)(?:,|$)/)?.[1]) : NaN;
+    if (typeof workspace !== "string" || !/\bexec\b/.test(workspace) || /\bnoexec\b/.test(workspace) ||
+        !/\bnosuid\b/.test(workspace) || !/\bnodev\b/.test(workspace) ||
+        !/\buid=65534\b/.test(workspace) || !/\bgid=65534\b/.test(workspace) ||
+        !/\bmode=0700\b/.test(workspace) || !Number.isSafeInteger(size) || size < 1 || size > 4 * 1024 * 1024 * 1024) {
+      return deny("ANDROID_WORKSPACE_TMPFS_POLICY_REQUIRED");
+    }
+  }
   if (host.Mounts != null) {
     if (!Array.isArray(host.Mounts) || host.Mounts.length > 1) return deny("MOUNTS_INVALID");
     for (const mount of host.Mounts) {
@@ -147,9 +168,11 @@ export function decideDockerAuthz(request, options = {}) {
   const phase = request?.phase === "response" ? "response" : "request";
   if (!tls) return allow();
   const runnerCn = options.runnerCn ?? "solvex-guest-runner";
-  if (user !== runnerCn) return deny("TLS_IDENTITY_NOT_GUEST_RUNNER");
-  const allowlist = new Set((options.allowlist ?? []).map((image) => String(image).toLowerCase()));
-  if (allowlist.size === 0) return deny("SANDBOX_ALLOWLIST_REQUIRED");
+  const androidBuilderCn = options.androidBuilderCn ?? "solvex-android-builder";
+  const android = user === androidBuilderCn;
+  if (user !== runnerCn && !android) return deny("TLS_IDENTITY_NOT_AUTHORIZED");
+  const allowlist = new Set(((android ? options.androidBuilderAllowlist : options.allowlist) ?? []).map((image) => String(image).toLowerCase()));
+  if (allowlist.size === 0) return deny(android ? "ANDROID_BUILDER_ALLOWLIST_REQUIRED" : "SANDBOX_ALLOWLIST_REQUIRED");
   const { parts, params } = route(request?.requestURI);
   if (parts.length === 0) return deny("EMPTY_DOCKER_ROUTE");
   if (phase === "response" && FORBIDDEN_RESPONSE.some((marker) => bodyText(request?.requestBody).includes(marker))) {
@@ -157,9 +180,10 @@ export function decideDockerAuthz(request, options = {}) {
   }
   if (method === "GET" && parts.length === 1 && (parts[0] === "info" || parts[0] === "version" || parts[0] === "_ping")) return allow();
   const imageName = method === "GET" ? inspectImageName(parts) : null;
-  if (imageName) return imageAllowed(imageName, allowlist) ? allow() : deny("IMAGE_INSPECT_NOT_ALLOWLISTED");
-  if (runnerContainerAllowed(parts, method)) return allow();
-  if (phase === "request" && method === "POST") return createAllowed(parts, params, decodeBody(request?.requestBody), allowlist);
+  if (imageName) return imageAllowed(imageName, allowlist, android) ? allow() : deny("IMAGE_INSPECT_NOT_ALLOWLISTED");
+  const namePattern = android ? ANDROID_BUILDER_NAME : SANDBOX_NAME;
+  if (runnerContainerAllowed(parts, method, namePattern)) return allow();
+  if (phase === "request" && method === "POST") return createAllowed(parts, params, decodeBody(request?.requestBody), allowlist, android ? "android" : "runner");
   return deny("DOCKER_API_DENIED");
 }
 
