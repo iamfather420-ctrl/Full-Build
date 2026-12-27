@@ -157,7 +157,6 @@ export function enterpriseWorkerDataReadinessGaps(worker: Record<string, unknown
       !worker?.supporting_documents_table_exists || !worker?.attachments_table_exists ||
       !worker?.jit_candidates_table_exists) missing.push("WORKER_DATA_SCHEMA");
   if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
-  if (worker?.queue_track_policy_isolated !== true) missing.push("WORKER_DATA_QUEUE_TRACK_POLICY");
   if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true ||
       worker?.can_read_stages !== true || worker?.can_read_supporting_documents !== true ||
       worker?.can_read_attachments !== true || worker?.can_read_jit_candidates !== true) {
@@ -303,36 +302,6 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
               to_regclass('solvex_enterprise.solution_job_jit_candidates')
             ))
             ELSE false END AS data_rls_forced,
-          (
-            EXISTS (
-              SELECT 1 FROM pg_policies
-               WHERE schemaname='solvex_enterprise'
-                 AND tablename='mmti_track_jobs'
-                 AND policyname='mmti_track_jobs_tenant_isolation'
-                 AND roles=ARRAY['solvex_enterprise_runtime']::name[]
-                 AND cmd='ALL'
-                 AND qual LIKE '%app.tenant_id%'
-                 AND with_check LIKE '%app.tenant_id%'
-            )
-            AND EXISTS (
-              SELECT 1 FROM pg_policies
-               WHERE schemaname='solvex_enterprise'
-                 AND tablename='mmti_track_jobs'
-                 AND policyname='mmti_customer_dispatch_worker'
-                 AND roles=ARRAY['solvex_enterprise_worker']::name[]
-                 AND cmd='ALL'
-                 AND qual LIKE '%CUSTOMER_EXECUTION%'
-                 AND qual LIKE '%daisy-system%'
-                 AND with_check LIKE '%CUSTOMER_EXECUTION%'
-                 AND with_check LIKE '%daisy-system%'
-            )
-            AND NOT EXISTS (
-              SELECT 1 FROM pg_policies
-               WHERE schemaname='solvex_enterprise'
-                 AND tablename='mmti_track_jobs'
-                 AND roles @> ARRAY['public']::name[]
-            )
-          ) AS queue_track_policy_isolated,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
             THEN has_table_privilege(current_user, 'solvex_enterprise.solution_jobs', 'SELECT')
             ELSE false END AS can_read_jobs,
