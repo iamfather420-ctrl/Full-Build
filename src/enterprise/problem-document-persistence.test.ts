@@ -24,6 +24,7 @@ function memoryHarness() {
   const objects = new Map<string, Buffer>();
   const problems = new Map<string, Row>();
   const documents: Row[] = [];
+  const stageEvidence: Row[] = [];
   const sql = Object.assign(
     (strings: TemplateStringsArray, ...values: unknown[]) =>
       Promise.resolve({ text: strings.join("$?"), values } satisfies Query),
@@ -58,9 +59,16 @@ function memoryHarness() {
           } else if (query.text.includes("LEFT JOIN solvex_enterprise.problem_supporting_documents")) {
             const tenantId = String(query.values[0]), problemId = String(query.values[1]);
             if (!problems.has(problemId) || problems.get(problemId)?.tenant_id !== tenantId) results.push([]);
-            else results.push(documents.filter(row => row.tenant_id === tenantId && row.problem_id === problemId).map(row => ({
-              ...row, visible_problem_id: problemId,
-            })));
+            else results.push(documents.filter(row => row.tenant_id === tenantId && row.problem_id === problemId).map(row => {
+              const stage = stageEvidence.find(item =>
+                item.tenant_id === tenantId && item.solution_job_id === row.solution_job_id && item.stage_number === 1);
+              const receipts = (stage?.customer_evidence as { supporting_documents?: Array<{ id?: string; inclusion_status?: string }> } | undefined)?.supporting_documents ?? [];
+              const receipt = receipts.find(item => item.id === row.id);
+              return {
+                ...row, visible_problem_id: problemId,
+                inclusion_status: receipt?.inclusion_status ?? (row.solution_job_id ? "PENDING_KINETIC_CONFIRMATION" : "NOT_STARTED"),
+              };
+            }));
           } else {
             results.push([]);
           }
@@ -94,7 +102,7 @@ function memoryHarness() {
     async database() { return sql as never; },
     store: () => store,
   };
-  return { adapters, objects, problems, documents };
+  return { adapters, objects, problems, documents, stageEvidence };
 }
 
 function document(): ValidatedProblemDocument {
@@ -147,12 +155,27 @@ test("supporting-document lifecycle persists private objects and tenant-bound me
     tenantId: principal.tenantId, problemId: saved.problem.id, jobId: "523e4567-e89b-42d3-a456-426614174000",
   }, "worker", h.adapters), /solution-job association/);
 
+  const pendingReceipts = await listEnterpriseProblemSupportingDocumentReceipts({
+    tenantId: principal.tenantId, problemId: saved.problem.id,
+  }, h.adapters);
+  assert.equal(pendingReceipts?.[0].inclusion, "PENDING_KINETIC_CONFIRMATION");
+  h.stageEvidence.push({
+    tenant_id: principal.tenantId,
+    solution_job_id: jobId,
+    stage_number: 1,
+    customer_evidence: { supporting_documents: [{
+      id: saved.receipt[0].id,
+      inclusion_status: "INCLUDED_IN_KINETIC_JOB",
+      included_in_solution_job: true,
+    }] },
+  });
   const receipts = await listEnterpriseProblemSupportingDocumentReceipts({
     tenantId: principal.tenantId, problemId: saved.problem.id,
   }, h.adapters);
   assert.equal(receipts?.length, 1);
   assert.equal(receipts?.[0].id, saved.receipt[0].id);
   assert.equal(receipts?.[0].job_id, jobId);
+  assert.equal(receipts?.[0].inclusion, "INCLUDED_IN_KINETIC_JOB");
   assert.equal(await listEnterpriseProblemSupportingDocumentReceipts({
     tenantId: "tenant-b", problemId: saved.problem.id,
   }, h.adapters), null);
@@ -223,6 +246,7 @@ test("authenticated Express multipart route persists supporting documents and bi
       tenantId: "tenant-route", problemId: body.problem.id,
     }, h.adapters);
     assert.equal(receipts?.[0].job_id, jobId);
+    assert.equal(receipts?.[0].inclusion, "PENDING_KINETIC_CONFIRMATION");
     assert.equal(await listEnterpriseProblemSupportingDocumentReceipts({
       tenantId: "other-tenant", problemId: body.problem.id,
     }, h.adapters), null);
