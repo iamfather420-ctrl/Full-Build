@@ -318,6 +318,7 @@ BEGIN
           OR (table_name = 'software_purchase_entitlements' AND column_name IN ('nodes_issued'))
           OR (table_name = 'business_node_messages' AND column_name IN ('delivered_at'))
           OR (table_name = 'guest_test_sessions' AND column_name IN ('status','runs_used','revoked_at'))
+          OR (table_name = 'guest_test_grants' AND column_name IN ('status','runs_used','revoked_at','revocation_reason'))
           OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt'))
           OR (table_name = 'guest_workspace_sessions' AND column_name IN ('submission_count','last_seen_at'))
          OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
