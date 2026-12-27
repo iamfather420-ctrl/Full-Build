@@ -71,6 +71,31 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0030_repair_business_node_service_role_grants.sql
 \i packages/db/migrations/0031_daisy_memory_recursive_index.sql
 
+DO $daisy_index_policy$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname = 'solvex_enterprise'
+       AND tablename = 'daisy_memory_indexes'
+       AND policyname = 'daisy_memory_indexes_tenant_isolation'
+       AND roles = ARRAY['solvex_enterprise_runtime']::name[]
+       AND cmd = 'ALL'
+       AND qual LIKE '%app.tenant_id%'
+       AND with_check LIKE '%app.tenant_id%'
+  ) THEN
+    RAISE EXCEPTION 'Daisy memory index must have a runtime-only tenant isolation policy.';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname = 'solvex_enterprise'
+       AND tablename = 'daisy_memory_indexes'
+       AND roles @> ARRAY['public']::name[]
+  ) THEN
+    RAISE EXCEPTION 'Daisy memory index must not expose a PUBLIC RLS policy.';
+  END IF;
+END
+$daisy_index_policy$;
+
 DO $verify$
 BEGIN
   IF NOT EXISTS (
