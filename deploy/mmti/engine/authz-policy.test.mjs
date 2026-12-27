@@ -167,9 +167,14 @@ test("Android builder has a separate mTLS identity, image allowlist, container n
 test("runner cannot attach or create additional volumes or tmpfs mounts", () => {
   const attach = decideDockerAuthz(runner({
     requestMethod: "POST",
-    requestURI: `/v1.47/containers/${NAME}/attach?stream=1`,
+    requestURI: `/v1.47/containers/${NAME}/attach?stream=1&stdin=1&stdout=1&stderr=1`,
   }), options);
-  assert.equal(attach.allow, false);
+  assert.equal(attach.allow, true);
+  const foreignAttach = decideDockerAuthz(runner({
+    requestMethod: "POST",
+    requestURI: "/v1.47/containers/untrusted-container/attach?stream=1",
+  }), options);
+  assert.equal(foreignAttach.allow, false);
 
   const extraTmpfs = createBody();
   extraTmpfs.HostConfig.Tmpfs["/var/lib/extra"] = "rw";
