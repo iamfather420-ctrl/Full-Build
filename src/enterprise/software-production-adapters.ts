@@ -210,9 +210,12 @@ export async function buildTypedSoftwareArtifact(input: {
   }
 
   const image = process.env[adapter.imageEnv]?.trim() ?? "";
-  const dockerHost = process.env.DOCKER_HOST?.trim() ?? "";
+  const androidBuild = adapter.family === "android";
+  const dockerHost = (androidBuild ? process.env.SOLVEX_ANDROID_DOCKER_HOST : process.env.DOCKER_HOST)?.trim() ?? "";
+  const dockerTlsVerify = androidBuild ? process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY : process.env.DOCKER_TLS_VERIFY;
+  const dockerCertPath = (androidBuild ? process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH : process.env.DOCKER_CERT_PATH)?.trim() ?? "";
   if (!(/^sha256:[a-f0-9]{64}$/i.test(image) || /@sha256:[a-f0-9]{64}$/i.test(image)) || !dockerHost.startsWith("tcp://") ||
-      process.env.DOCKER_TLS_VERIFY !== "1" || !process.env.DOCKER_CERT_PATH?.trim()) {
+      dockerTlsVerify !== "1" || !dockerCertPath) {
     return { status: "BUILDER_NOT_CONFIGURED", family: adapter.family, requiredImageEnv: adapter.imageEnv };
   }
   const payload = JSON.stringify({
@@ -237,7 +240,7 @@ export async function buildTypedSoftwareArtifact(input: {
     timeoutMs: adapter.timeoutMs, memoryBytes: adapter.memoryBytes,
     cpuCount: adapter.cpuCount, pidsLimit: adapter.pidsLimit,
     maxOutputBytes: adapter.family === "android" ? 64 * 1024 * 1024 : 32 * 1024 * 1024,
-    ...(adapter.family === "android" ? { workspaceBytes: 4 * 1024 ** 3, fileSizeBytes: 256 * 1024 ** 2, openFilesLimit: 1024 } : {}),
+    ...(adapter.family === "android" ? { workspaceBytes: 4 * 1024 ** 3, fileSizeBytes: 256 * 1024 ** 2, openFilesLimit: 1024, dockerProfile: "android" as const } : {}),
   });
   if (!result.passed) return { status: "BUILD_BLOCKED", reason: result.error ?? "TYPED_BUILDER_FAILED" };
   let output: unknown;
