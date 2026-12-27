@@ -19,6 +19,7 @@ on:
       - "src/enterprise/guest-input-evidence.ts"
       - "src/enterprise/guest-runner-dispatch.ts"
       - "src/enterprise/guest-runner-dispatch.test.ts"
+      - "scripts/integration-authorization-chain.mjs"
       - "src/enterprise/artifact-store.ts"
       - "src/security/IsolatedExecutionSandbox.ts"
       - "sandbox/guest-test-runner/**"
@@ -55,6 +56,8 @@ jobs:
           test "$ACTUAL" = "$EXPECTED"
       - name: Verify signed dispatch, receipt evidence, and API receipt integration
         run: bunx tsx --test --test-concurrency=1 src/enterprise/guest-runner-dispatch.test.ts services/guest-runner-receipt.test.ts services/guest-runner-operations.test.ts src/enterprise/guest-receipt-signature.test.ts artifacts/api-server/src/routes/guest-preview.test.ts
+      - name: Verify production authorization and guest-runner regression chain
+        run: node scripts/integration-authorization-chain.mjs
       - name: Verify existing private artifact storage contract
         run: bun run test:enterprise-artifact-store
       - name: TypeScript
