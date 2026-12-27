@@ -9,7 +9,7 @@ const TENANT = "daisy-system";
 const TRACK = "RECURSIVE_MEMORY" as const;
 const workerId = process.env.DAISY_MEMORY_WORKER_ID?.trim() ?? "";
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
-const terms = (v: string) => [...new Set(v.toLocaleLowerCase().match(/[a-z0-9]{3,}/g) ?? [])].sort();
+const terms = (v: string) => [...new Set(v.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])].sort();
 export function buildDaisyMemoryIndex(bubbles: ReturnType<LearningBubbleRegistry["list"]>, tenantId = TENANT) {
   if (tenantId !== TENANT) throw new Error("DAISY_MEMORY_INDEX_TENANT_REJECTED");
   return { schema: "DAISY_MEMORY_INDEX_V1" as const, tenantPartition: sha256(tenantId), generatedAt: new Date().toISOString(),
