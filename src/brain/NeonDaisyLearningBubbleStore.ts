@@ -93,6 +93,7 @@ export class NeonDaisyLearningBubbleStore {
         throw new Error('DAISY_MEMORY_FORCED_TENANT_RLS_NOT_READY');
       }
       const queue = await c.query(`SELECT q.relrowsecurity, q.relforcerowsecurity,
+          has_table_privilege(current_user,'solvex_enterprise.mmti_track_jobs','SELECT') AS can_select,
           has_table_privilege(current_user,'solvex_enterprise.mmti_track_jobs','INSERT') AS can_insert,
           p.cmd, p.roles, p.qual, p.with_check
         FROM pg_class q JOIN pg_namespace n ON n.oid=q.relnamespace
@@ -100,7 +101,7 @@ export class NeonDaisyLearningBubbleStore {
           AND p.policyname='mmti_track_jobs_tenant_isolation'
         WHERE n.nspname='solvex_enterprise' AND q.relname='mmti_track_jobs'`);
       const queuePolicy = queue.rows[0];
-      if (!queuePolicy?.relrowsecurity || !queuePolicy?.relforcerowsecurity || !queuePolicy.can_insert ||
+      if (!queuePolicy?.relrowsecurity || !queuePolicy?.relforcerowsecurity || !queuePolicy.can_select || !queuePolicy.can_insert ||
           queuePolicy.cmd !== 'ALL' || !queuePolicy.roles?.includes('solvex_enterprise_runtime') ||
           !queuePolicy.qual?.includes("current_setting('app.tenant_id'") ||
           !queuePolicy.with_check?.includes("current_setting('app.tenant_id'")) {
