@@ -5,7 +5,6 @@ import path from "node:path";
 import { FileLearningBubbleStore } from "../../../src/brain/FileLearningBubbleStore.ts";
 import { LearningBubbleRegistry, type LearningBubble } from "../../../src/brain/LearningBubbleRegistry.ts";
 import { captureLearningBubbleFromParadoxRun } from "../../../src/brain/DaisyLearningBubbleCapture.ts";
-import { NeonMmtiTrackQueue } from "../../../src/enterprise/NeonMmtiTrackQueue.ts";
 import { NeonDaisyLearningBubbleStore } from "../../../src/brain/NeonDaisyLearningBubbleStore.ts";
 
 export interface DaisyMemoryRecall {
@@ -87,8 +86,9 @@ export class DaisyPersistentMemory {
     }
     const stagingRoot = mkdtempSync(path.join(os.tmpdir(),"daisy-neon-capture-"));
     let store: NeonDaisyLearningBubbleStore | undefined;
+    let captured: ReturnType<typeof captureLearningBubbleFromParadoxRun> | undefined;
     try {
-      const captured = captureLearningBubbleFromParadoxRun(input,stagingRoot);
+      captured = captureLearningBubbleFromParadoxRun(input,stagingRoot);
       if (!captured.persisted || !captured.bubbleId) return captured;
       const bubble = new LearningBubbleRegistry(new FileLearningBubbleStore(path.join(stagingRoot,sha256(this.tenantId)))).get(captured.bubbleId);
       if (!bubble) throw new Error("DAISY_MEMORY_CAPTURE_STAGING_RECORD_MISSING");
@@ -100,25 +100,21 @@ export class DaisyPersistentMemory {
         evidenceRefs:bubble.evidence_refs,verification:"UNREVIEWED",licenseStatus:"UNKNOWN",
         paradoxIds:bubble.paradox_ids,nodeIds:bubble.node_ids,tetherIds:bubble.tether_ids,
         context:bubble.context,history:bubble.history as unknown as Array<Record<string,unknown>>,capturedAt:bubble.source.captured_at,
-      });
-      return { ...captured, version: persistedVersion, action: persistedVersion > 1 ? "REVISED" as const : captured.action };
+      }, { enqueueIndexRebuild: this.tenantId === "daisy-system" });
+      const mmataiProcessing = this.tenantId === "daisy-system" ? "QUEUED" as const : "NOT_APPLICABLE" as const;
+      return { ...captured, version: persistedVersion, action: persistedVersion > 1 ? "REVISED" as const : captured.action, mmataiProcessing,
+        persistenceStatus: "PERSISTED" as const };
     } catch (error) {
-      return {status:"BLOCKED" as const,action:"BLOCKED" as const,version:null,persisted:false,bubbleId:null,
-        trainingEligibility:"INELIGIBLE" as const,paradoxCount:0,nodeCount:0,tetherEventCount:0,
-        reason:error instanceof Error?error.message:"NEON_DAISY_MEMORY_CAPTURE_BLOCKED"};
+      const reason = error instanceof Error ? error.message : "NEON_DAISY_MEMORY_CAPTURE_BLOCKED";
+      const persistenceStatus = reason === "DAISY_MEMORY_COMMIT_OUTCOME_UNKNOWN" ? "UNKNOWN" as const : "NOT_PERSISTED" as const;
+      return {status:"BLOCKED" as const,action:"BLOCKED" as const,version:null,persisted:false,bubbleId:captured?.bubbleId ?? null,
+        persistenceStatus,
+        trainingEligibility:"INELIGIBLE" as const,paradoxCount:captured?.paradoxCount ?? 0,nodeCount:captured?.nodeCount ?? 0,
+        tetherEventCount:captured?.tetherEventCount ?? 0,reason};
     } finally {
       if (store) await store.close().catch(()=>undefined);
       rmSync(stagingRoot,{recursive:true,force:true});
     }
   }
 
-  async enqueueIndexRebuild(bubbleId: string, version: number): Promise<"QUEUED" | "BLOCKED"> {
-    if (this.tenantId !== "daisy-system" || !/^[0-9a-f-]{36}$/i.test(bubbleId) || !Number.isInteger(version) || version < 1) return "BLOCKED";
-    try {
-      const queue = await NeonMmtiTrackQueue.fromEnvironment();
-      await queue.enqueue({tenantId:"daisy-system",track:"RECURSIVE_MEMORY",jobKey:"bubble:"+bubbleId+":v"+version,
-        payload:{operation:"REBUILD_MEMORY_INDEX",bubbleId,version},maxAttempts:8});
-      return "QUEUED";
-    } catch { return "BLOCKED"; }
-  }
 }

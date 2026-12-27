@@ -51,6 +51,8 @@ export class UnifiedDaisyAIOS {
     const record = this.refreshActivation();
     const nodes = NodeRegistry.getInstance().getAllNodes();
     const databaseConfigured = Boolean((process.env.DAISY_MEMORY_DATABASE_URL || process.env.DATABASE_URL || process.env.NEON_DATABASE_URL) && process.env.DAISY_MEMORY_EXPECTED_DB_HOST && process.env.SOLVEX_ENV);
+    const queueConfigured = Boolean(process.env.SOLVEX_ENTERPRISE_DATABASE_URL);
+    const recursiveWorkerEnabled = process.env.DAISY_MMTI_MEMORY_WORKER_ENABLED === 'true';
     return {
       os_name: 'Daisy AI OS',
       package_mode: 'APPLICATION_SHELL',
@@ -60,8 +62,34 @@ export class UnifiedDaisyAIOS {
         status: record?.status ?? 'BLOCKED',
         reason: record?.reason ?? 'No commit-bound, verified activation record is available.',
       },
+      // MMTAI is Daisy's storage-and-recursive-processing infrastructure. Legacy MMTI values remain workload lanes.
+      mmatai: {
+        name: 'Modular Multi-Track Autonomous Infrastructure',
+        architecture: 'DUAL_RAIL_STORAGE_AND_RECURSIVE_PROCESSING',
+        rails: {
+          storage: {
+            responsibility: 'DURABLE_STATE_MEMORY_AND_ARTIFACT_PERSISTENCE',
+            daisy_learning_bubbles: databaseConfigured ? 'NEON_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
+            persistence_backend: databaseConfigured ? 'NEON_DURABLE_STORE_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
+            integrity: 'CONTENT_HASHED_TENANT_PARTITIONS',
+          },
+          recursive_processing: {
+            responsibility: 'PARADOX_ENGINE_REASONING_REFINEMENT_AND_RECURSIVE_WORK',
+            brain: 'PARADOX_ENGINE_WITHIN_DAISY',
+            durable_queue: queueConfigured ? 'DATABASE_CONFIGURED_SCHEMA_UNVERIFIED' : 'NOT_CONFIGURED',
+            memory_index_worker: recursiveWorkerEnabled ? 'OPTED_IN_LIVE_HEALTH_NOT_ATTESTED' : 'DISABLED',
+          },
+        },
+        exchange: 'PROCESSING_RESULTS_RETURN_TO_STORAGE_AS_VERSIONED_CONTENT_ADDRESSED_RECORDS',
+        execution_boundary: {
+          authority: 'KINETIC_AND_VERIFIER_POLICY_ONLY',
+          daisy_docker_authority: 'NONE',
+          queue_admission_is_execution_authorization: false,
+        },
+        readiness: databaseConfigured && queueConfigured && recursiveWorkerEnabled ? 'CONFIGURED_NOT_LIVE_ATTESTED' : 'PARTIALLY_CONFIGURED',
+      },
       mmti: {
-        mode: 'DUAL_TRACK_SHARED_ENGINE',
+        mode: 'LEGACY_WORKLOAD_LANES',
         docker_authority: 'GUEST_RUNNER_ONLY',
         tracks: this.mmti.snapshot(),
         status: 'ADMISSION_COORDINATION_ONLY',

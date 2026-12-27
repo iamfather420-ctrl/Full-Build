@@ -61,7 +61,7 @@ export class NeonMmtiTrackQueue {
       this.sql`SELECT * FROM solvex_enterprise.mmti_track_jobs WHERE tenant_id=${input.tenantId} AND track=${input.track} AND job_key=${input.jobKey} LIMIT 1`) as Record<string, unknown>[];
     return rows.length === 1 ? map(rows[0]) : null;
   }
-  async claimNext(input: { tenantId: string; track: MmtiTrack; workerId: string; leaseSeconds?: number }) {
+  async claimNext(input: { tenantId: string; track: MmtiTrack; workerId: string; leaseSeconds?: number; jobKey?: string }) {
     scope(input.tenantId, input.track);
     return this.claim({ ...input, runtime: "DOCKER" }, false);
   }
@@ -72,7 +72,7 @@ export class NeonMmtiTrackQueue {
     if (runtime !== "DOCKER" && runtime !== "QUICKJS_WASM") throw new TypeError("MMTI customer runtime selector is invalid.");
     return this.claim({ tenantId: "*", track: "CUSTOMER_EXECUTION", workerId: input.workerId, leaseSeconds: input.leaseSeconds, runtime }, true);
   }
-  private async claim(input: { tenantId: string; track: MmtiTrack; workerId: string; leaseSeconds?: number; runtime?: "DOCKER" | "QUICKJS_WASM" }, crossTenant: boolean) {
+  private async claim(input: { tenantId: string; track: MmtiTrack; workerId: string; leaseSeconds?: number; runtime?: "DOCKER" | "QUICKJS_WASM"; jobKey?: string }, crossTenant: boolean) {
     if (!input.workerId.trim() || input.workerId.length > 160) throw new TypeError("MMTI worker identity is invalid.");
     const lease = input.leaseSeconds ?? 60;
     if (!Number.isInteger(lease) || lease < 10 || lease > 900) throw new TypeError("MMTI lease must be 10–900 seconds.");
@@ -83,7 +83,9 @@ export class NeonMmtiTrackQueue {
           WHERE (${crossTenant} OR tenant_id=${input.tenantId}) AND track=${input.track} AND COALESCE(payload->>'runtime','DOCKER')=${input.runtime ?? 'DOCKER'} AND status='RUNNING' AND lease_expires_at<NOW() AND attempt_count>=max_attempts RETURNING id
         ), candidate AS (
           SELECT id FROM solvex_enterprise.mmti_track_jobs WHERE (${crossTenant} OR tenant_id=${input.tenantId}) AND track=${input.track}
-            AND COALESCE(payload->>'runtime','DOCKER')=${input.runtime ?? 'DOCKER'} AND attempt_count<max_attempts AND ((status='QUEUED' AND available_at<=NOW()) OR (status='RUNNING' AND lease_expires_at<NOW()))
+            AND COALESCE(payload->>'runtime','DOCKER')=${input.runtime ?? 'DOCKER'}
+            AND (${input.jobKey ?? null}::text IS NULL OR job_key=${input.jobKey ?? ''})
+            AND attempt_count<max_attempts AND ((status='QUEUED' AND available_at<=NOW()) OR (status='RUNNING' AND lease_expires_at<NOW()))
           ORDER BY available_at,created_at FOR UPDATE SKIP LOCKED LIMIT 1
         )
         UPDATE solvex_enterprise.mmti_track_jobs j SET status='RUNNING',lease_owner=${input.workerId},

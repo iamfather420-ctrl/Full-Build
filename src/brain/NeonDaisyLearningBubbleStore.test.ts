@@ -20,3 +20,10 @@ test('Neon Daisy memory store rejects an invalid tenant identifier before connec
   await assert.rejects(() => NeonDaisyLearningBubbleStore.fromEnvironment('../other', {} as NodeJS.ProcessEnv),
     /DAISY_MEMORY_TENANT_INVALID/);
 });
+
+test('Neon Daisy memory index refuses customer tenant scope before opening a database connection', async () => {
+  const fakePool = { connect: async () => { throw new Error('DATABASE_SHOULD_NOT_BE_OPENED'); } };
+  const store = new (NeonDaisyLearningBubbleStore as any)(fakePool, 'customer-tenant');
+  await assert.rejects(() => store.rebuildIndex('00000000-0000-4000-8000-000000000001', 1),
+    /DAISY_MEMORY_INDEX_TENANT_REJECTED/);
+});
