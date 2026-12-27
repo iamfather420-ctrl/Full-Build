@@ -16,8 +16,6 @@ from render import TaskContext, Workflows
 
 app = Workflows()
 
-# Keep this first run strictly read-only. Kaggle's current CLI accepts the
-# account API token through KAGGLE_API_TOKEN.
 SECRET_ENV_NAMES = (
     "solvex_daisy_recovery_api_key",
     "SOLVEX_DAISY_RECOVERY_API_KEY",
@@ -48,12 +46,10 @@ def _run_inventory(command: list[str]) -> dict[str, Any]:
     except subprocess.TimeoutExpired:
         return {"ok": False, "reason": "KAGGLE_REQUEST_TIMEOUT"}
     except OSError as exc:
-        # Return only the exception type; never echo environment or command data.
         return {"ok": False, "reason": f"CLI_LAUNCH_FAILED:{type(exc).__name__}"}
 
     if completed.returncode != 0:
-        # Do not expose stderr: third-party CLI diagnostics are not trusted and
-        # must never be allowed to echo credential material into workflow logs.
+        # Never emit third-party stderr: it is untrusted and could contain secrets.
         return {
             "ok": False,
             "reason": "KAGGLE_API_REQUEST_FAILED",
@@ -65,11 +61,7 @@ def _run_inventory(command: list[str]) -> dict[str, Any]:
     except (csv.Error, UnicodeError):
         return {"ok": False, "reason": "UNREADABLE_CSV_RESPONSE"}
 
-    return {
-        "ok": True,
-        "count_returned": len(rows),
-        "items": rows[:MAX_ROWS],
-    }
+    return {"ok": True, "count_returned": len(rows), "items": rows[:MAX_ROWS]}
 
 
 @app.task
@@ -86,14 +78,13 @@ def inspect_kaggle_recovery_assets(_ctx: TaskContext) -> dict[str, Any]:
             "training_started": False,
         }
 
-    # Map the existing SOLVEX secret name to Kaggle's supported variable name.
     os.environ["KAGGLE_API_TOKEN"] = token
 
     kernels = _run_inventory(
         ["kaggle", "kernels", "list", "--mine", "--page-size", str(MAX_ROWS), "--csv"]
     )
     datasets = _run_inventory(
-        ["kaggle", "datasets", "list", "--mine", "--page-size", str(MAX_ROWS), "--csv"]
+        ["kaggle", "datasets", "list", "--mine", "--csv"]
     )
 
     if not kernels["ok"] or not datasets["ok"]:
