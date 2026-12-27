@@ -1,4 +1,4 @@
--- CI contract: includes additive Daisy Neon Learning Bubble migration 0027 and verifies forced tenant RLS.
+-- CI contract: includes Daisy Neon memory/index migrations and verifies forced tenant RLS.
 \set ON_ERROR_STOP on
 
 -- Serialize this shared disposable migration endpoint across independent CI runs.
@@ -121,7 +121,7 @@ DECLARE
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','solution_job_jit_candidates','problem_attachments',
     'guest_test_sessions','guest_test_runs','guest_workspace_sessions',
-    'problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles','daisy_memory_indexes'
+    'problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles','daisy_memory_indexes','daisy_memory_indexes'
   ];
   role_name TEXT;
 BEGIN
