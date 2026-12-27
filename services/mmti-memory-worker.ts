@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { FileLearningBubbleStore } from "../src/brain/FileLearningBubbleStore.js";
@@ -65,7 +64,7 @@ export async function startDaisyMemoryWorker() {
           else await new Promise(resolve=>setTimeout(resolve,1500));
         } catch(error) {
           process.stderr.write("[Daisy MMTAI] recursive worker cycle blocked: " +
-            (error instanceof Error?error.message:"QUEUE_CYCLE_FAILED") + "\\n");
+            (error instanceof Error?error.message:"QUEUE_CYCLE_FAILED") + "\n");
           await new Promise(resolve=>setTimeout(resolve,3000));
         }
       }
@@ -75,7 +74,7 @@ export async function startDaisyMemoryWorker() {
   process.once("SIGINT",()=>{ void stop(); });
   void run().catch(error=>{
     process.stderr.write("[Daisy MMTAI] worker stopped: " +
-      (error instanceof Error?error.message:"WORKER_FAILED") + "\\n");
+      (error instanceof Error?error.message:"WORKER_FAILED") + "\n");
   });
   return { status:"RUNNING" as const, stop };
 }
@@ -85,7 +84,7 @@ async function main() {
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url) {
   void main().catch(error=>{
-    process.stderr.write((error instanceof Error?error.message:"MMTI_MEMORY_WORKER_FAILED")+"\\n");
+    process.stderr.write((error instanceof Error?error.message:"MMTI_MEMORY_WORKER_FAILED")+"\n");
     process.exitCode=1;
   });
 }
