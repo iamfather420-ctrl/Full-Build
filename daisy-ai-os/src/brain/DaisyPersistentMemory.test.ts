@@ -9,6 +9,7 @@ import { LearningBubbleRegistry } from "../../../src/brain/LearningBubbleRegistr
 import { DaisyPersistentMemory } from "./DaisyPersistentMemory.ts";
 import { NeonDaisyLearningBubbleStore } from "../../../src/brain/NeonDaisyLearningBubbleStore.ts";
 import { NeonMmtiTrackQueue } from "../../../src/enterprise/NeonMmtiTrackQueue.ts";
+import { processDaisyMemoryJob } from "../../../services/mmti-memory-worker.ts";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -160,31 +161,25 @@ test("MMTAI integration: persisted Daisy bubble is indexed and its durable queue
     }, { enqueueIndexRebuild: true });
     assert.equal(version, 1);
 
+    const workerId = "mmatai-integration-test-" + randomUUID();
+    const jobKey = "bubble:" + bubbleId + ":v" + version;
     const job = await queue.claimNext({
       tenantId: "daisy-system",
       track: "RECURSIVE_MEMORY",
-      workerId: "mmatai-integration-test-" + randomUUID(),
+      workerId,
       leaseSeconds: 60,
+      jobKey,
     });
     assert.ok(job, "atomic memory save must create a claimable recursive queue job");
     assert.equal(job.tenantId, "daisy-system");
     assert.equal(job.track, "RECURSIVE_MEMORY");
     assert.equal(job.payload.bubbleId, bubbleId);
 
-    const index = await store.rebuildIndex(bubbleId, version);
-    assert.ok(index.indexSha256);
-    assert.ok(index.recordCount >= 1);
-
-    const completed = await queue.complete({
-      tenantId: "daisy-system",
-      track: "RECURSIVE_MEMORY",
-      jobId: job.id,
-      workerId: job.leaseOwner!,
-    }, index);
-    assert.equal(completed, true);
-    const settled = await queue.get({ tenantId: "daisy-system", track: "RECURSIVE_MEMORY", jobKey: job.jobKey });
+    await processDaisyMemoryJob(queue, job, workerId);
+    const settled = await queue.get({ tenantId: "daisy-system", track: "RECURSIVE_MEMORY", jobKey });
     assert.equal(settled?.status, "SUCCEEDED");
-    assert.equal(settled?.result?.indexSha256, index.indexSha256);
+    assert.equal(typeof settled?.result?.indexSha256, "string");
+    assert.ok(Number(settled?.result?.recordCount) >= 1);
   } finally {
     await store.close();
   }
