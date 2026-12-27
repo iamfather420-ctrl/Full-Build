@@ -69,6 +69,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0028_repair_problem_attachment_acl.sql
 \i packages/db/migrations/0029_mmti_track_queue_rls_policy_repair.sql
 \i packages/db/migrations/0030_repair_business_node_service_role_grants.sql
+\i packages/db/migrations/0031_daisy_memory_recursive_index.sql
 
 DO $verify$
 BEGIN
@@ -95,7 +96,7 @@ DECLARE
     'business_nodes','software_purchase_entitlements','business_node_messages','business_node_audit',
     'solution_job_integrity_assessments','solution_job_jit_candidates','problem_attachments',
     'guest_test_sessions','guest_test_runs','guest_workspace_sessions',
-    'problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles'
+    'problem_supporting_documents','mmti_track_jobs','daisy_learning_bubbles','daisy_memory_indexes'
   ];
   role_name TEXT;
 BEGIN
@@ -366,6 +367,13 @@ BEGIN
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','payload','UPDATE')
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','result','UPDATE')
      OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.daisy_memory_indexes','SELECT')
+     OR has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.daisy_memory_indexes','SELECT')
+     OR has_table_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.daisy_memory_indexes','SELECT')
+     OR has_table_privilege('solvex_enterprise_verifier_control','solvex_enterprise.daisy_memory_indexes','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_learning_bubbles','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_learning_bubbles','INSERT')
      OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_learning_bubbles','UPDATE')
