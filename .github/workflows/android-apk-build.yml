@@ -135,7 +135,7 @@ jobs:
             test_status=$?
             mkdir -p android-runtime-evidence
             adb shell am force-stop com.aistudio.daisycore.mmtai99
-            adb shell am start -n com.aistudio.daisycore.mmtai99/com.example.MainActivity
+            adb shell monkey -p com.aistudio.daisycore.mmtai99 -c android.intent.category.LAUNCHER 1
             adb shell sleep 8
             adb exec-out screencap -p > android-runtime-evidence/solvex-android-launch.png
             adb shell dumpsys activity activities > android-runtime-evidence/activity-state.txt
