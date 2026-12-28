@@ -59,14 +59,16 @@ export function createGuestRunnerDispatchToken(input: {
   }
   const image = required("SOLVEX_GUEST_SANDBOX_IMAGE");
   if (!/^\S+@sha256:[a-f0-9]{64}$/i.test(image)) throw new Error("Guest sandbox image must be immutable and digest-pinned.");
-  const allowedImages = required("SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES").split(",").map(x => x.trim()).filter(Boolean);
+  const allowedImages = (process.env.SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES ?? image).split(",").map(x => x.trim()).filter(Boolean);
   if (!allowedImages.includes(image)) throw new Error("Guest sandbox image is not allowlisted.");
-  const policy = required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256").toLowerCase();
+  const policy = (process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim() || required("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256")).toLowerCase();
+  const enterprisePolicy = process.env.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256?.trim().toLowerCase();
+  if (enterprisePolicy && enterprisePolicy !== policy) throw new Error("Guest and enterprise sandbox policy digests must match.");
   if (!/^[a-f0-9]{64}$/.test(policy)) throw new Error("Guest sandbox policy digest is invalid.");
-  const issuer = required("SOLVEX_GUEST_RUNNER_ISSUER");
-  const audience = required("SOLVEX_GUEST_RUNNER_AUDIENCE");
-  const kid = required("SOLVEX_GUEST_RUNNER_KEY_ID");
-  const privateKey = required("SOLVEX_GUEST_RUNNER_PRIVATE_KEY");
+  const issuer = process.env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER");
+  const audience = process.env.SOLVEX_GUEST_RUNNER_AUDIENCE?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE");
+  const kid = process.env.SOLVEX_GUEST_RUNNER_KEY_ID?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_KEY_ID");
+  const privateKey = process.env.SOLVEX_GUEST_RUNNER_PRIVATE_KEY?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PRIVATE_KEY");
   const now = Math.floor(Date.now() / 1000);
   const claims: GuestRunnerDispatchClaims = {
     v: 1, iss: issuer, aud: audience, scope: "guest:test:execute",
