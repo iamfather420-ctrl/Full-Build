@@ -1,8 +1,8 @@
-# MMTI shared Docker Engine: customer and recursive-memory tracks
+# MMTAI shared Docker Engine: customer and recursive-memory tracks
 
 ## Decision
 
-Use one dedicated Docker Engine in the existing infrastructure, coordinated by Daisy AI OS through the MMTI (Modular Multi-Track Autonomous Thinking) admission layer. The engine is shared infrastructure, not shared authority or shared data.
+Use one dedicated Docker Engine in the existing infrastructure, coordinated through the MMTAI (Modular Multi-Track Autonomous Thinking) admission layer. The engine is shared infrastructure, not shared authority or shared data.
 
 Two independent tracks run on it:
 
@@ -30,7 +30,7 @@ The named volume must be included in scheduled encrypted backups and tested rest
 | Data scope | Tenant-bound customer artifacts | Daisy system memory only |
 | Identity | Signed Kinetic dispatch + customer tenant | Daisy system identity |
 | Storage | Existing tenant-scoped artifact store | Dedicated named volume |
-| Docker authority | Guest runner only, over mTLS | No Docker socket/API grant |
+| Docker authority | Guest-runner mTLS for execution; separate Android-builder mTLS for APK artifact builds | No Docker socket/API grant |
 | Network | Private runner-to-control-plane paths | Internal Daisy network only |
 | Resource budget | 70% CPU / 4 GiB memory ceiling | 25% CPU / 2 GiB memory ceiling |
 | Admission | Existing guest-runner grants and policy | Daisy capture and memory policy |
@@ -41,7 +41,7 @@ The coordinator still provides an in-process admission primitive and status view
 
 Use `deploy/mmti/compose.yaml` with a Docker context pointing at the dedicated engine started from `deploy/mmti/engine`. The compose file does not start `dockerd`, create a host, or expose Docker's API. Fly is not the engine target. Render web and private services are not the engine target either: they cannot host this privileged daemon.
 
-The engine entrypoint binds mutual TLS on a private `:2376` address and loads the `solvex-mmti-authz` plugin. TLS requests from the guest-runner certificate are limited to isolated `solvex-sandbox-<uuid>` lifecycle operations against the configured digest allowlist. Other TLS identities are denied. The operator Unix socket is not a runner credential and must not be mounted into Daisy or the guest runner.
+The engine entrypoint binds mutual TLS on a private `:2376` address and loads the `solvex-mmti-authz` plugin. The guest-runner certificate is limited to isolated `solvex-sandbox-<uuid>` lifecycle operations against its own digest allowlist. The Android builder uses a distinct client-certificate CN, image allowlist, and `solvex-android-builder-<uuid>` container namespace; its policy is separately bounded to 8 GiB memory, 4 CPUs, 256 PIDs, no network, read-only root, and a single executable `/workspace` tmpfs capped at 4 GiB. Neither identity can control the other lane. Other TLS identities are denied. The operator Unix socket is not a workload credential and must not be mounted into Daisy, the guest runner, or the Android builder.
 
 Required operator-provided environment values are intentionally not committed:
 - `DOCKER_HOST` and `SOLVEX_GUEST_DOCKER_ENGINE_ID`
@@ -61,9 +61,17 @@ Before enabling customer execution:
 7. Verify customer workloads cannot read Daisy's volume and Daisy cannot read customer artifacts.
 8. Keep `SOLVEX_GUEST_EXECUTION_ENABLED=false` until the existing production readiness contract is met.
 
+## Android artifact-build lane
+
+The Motorola Android APK build is a post-pipeline artifact operation. It consumes the pinned source manifest and a completed, already-reviewed 21-stage job; it does not rerun the 21-stage pipeline, execute the APK, install it on a device, or authorize marketplace release.
+
+The worker must use the Android-specific Docker client settings (`SOLVEX_ANDROID_DOCKER_HOST`, `SOLVEX_ANDROID_DOCKER_TLS_VERIFY`, `SOLVEX_ANDROID_DOCKER_CERT_PATH`) and a dedicated mTLS certificate. The MMTAI host must set `SOLVEX_ENGINE_ANDROID_BUILDER_CERT_CN` and an exact `SOLVEX_ENGINE_ANDROID_BUILDER_IMAGE_ALLOWLIST` entry for the local immutable image ID. The general guest-runner certificate and allowlist are not reused. Missing image, allowlist, certificate, or live engine access keeps the build blocked.
+
+The Android policy permits Docker attach only to the named container in the authenticated lane; it does not permit arbitrary container attach, host mounts, devices, networks, image pulls, exec, or Daisy resource access. The generated APK remains a private candidate until separate verification and owner-controlled release gates are satisfied.
+
 ## Current limits
 
-This tree supplies both queue consumers, the MMTI admission primitive, deployment composition, persistent-volume wiring, the host-level Docker engine unit in `deploy/mmti/engine`, and a Neon-backed durable queue with tenant-scoped atomic leases, idempotent enqueue, bounded retries, and separate customer/Daisy-system partitions. Customer Stage 4 dispatch is routed through the customer queue worker; Daisy Learning Bubble captures enqueue persistent memory-index rebuild jobs for the Daisy-only worker. These are code-path integrations and local authorization tests, not evidence that a production engine is running. Render still has no dedicated Docker Engine service, and ordinary Render web/private services cannot host this daemon. Do not repurpose Daisy staging or invent a public listener as a substitute. Until the private engine endpoint, mTLS identity, live authorization denial tests, network route, and backup/restore are proven on the host, the guest runner remains blocked and memory durability remains configured-but-unattested.
+This tree supplies both queue consumers, the MMTI admission primitive, deployment composition, persistent-volume wiring, the host-level Docker engine unit in `deploy/mmti/engine`, and a Neon-backed durable queue with tenant-scoped atomic leases, idempotent enqueue, bounded retries, and separate customer/Daisy-system partitions. Customer Stage 4 dispatch is routed through the customer queue worker; Daisy Learning Bubble captures enqueue persistent memory-index rebuild jobs for the Daisy-only worker. These are code-path integrations and local authorization tests, not evidence that a production engine is running. Render still has no dedicated Docker Engine service, and ordinary Render web/private services cannot host this daemon. Do not repurpose Daisy staging or invent a public listener as a substitute. Until the private engine endpoint, each lane's mTLS identity, live authorization allow/deny tests, network route, and backup/restore are proven on the host, guest execution and Android artifact builds remain blocked and memory durability remains configured-but-unattested.
 
 
 ### Durable Daisy memory consumer

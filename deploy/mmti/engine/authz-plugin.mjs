@@ -2,17 +2,22 @@ import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { decideDockerAuthz } from "./authz-policy.mjs";
 
+function listFromEnv(value) {
+  return String(value ?? "").split(",").map((image) => image.trim()).filter(Boolean);
+}
 function allowlistFromEnv(env = process.env) {
-  return String(env.SOLVEX_ENGINE_SANDBOX_IMAGE_ALLOWLIST ?? "")
-    .split(",")
-    .map((image) => image.trim())
-    .filter(Boolean);
+  return listFromEnv(env.SOLVEX_ENGINE_SANDBOX_IMAGE_ALLOWLIST);
+}
+function androidBuilderAllowlistFromEnv(env = process.env) {
+  return listFromEnv(env.SOLVEX_ENGINE_ANDROID_BUILDER_IMAGE_ALLOWLIST);
 }
 
 export function startAuthzPlugin({
   socketPath = "/run/docker/plugins/solvex-mmti-authz.sock",
   runnerCn = process.env.SOLVEX_ENGINE_RUNNER_CERT_CN || "solvex-guest-runner",
   allowlist = allowlistFromEnv(),
+  androidBuilderCn = process.env.SOLVEX_ENGINE_ANDROID_BUILDER_CERT_CN || "solvex-android-builder",
+  androidBuilderAllowlist = androidBuilderAllowlistFromEnv(),
 } = {}) {
   const server = createServer((req, res) => {
     const chunks = [];
@@ -39,7 +44,7 @@ export function startAuthzPlugin({
         requestURI: payload.RequestURI,
         requestBody: payload.RequestBody ?? payload.ResponseBody,
         phase,
-      }, { runnerCn, allowlist });
+      }, { runnerCn, allowlist, androidBuilderCn, androidBuilderAllowlist });
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ Allow: decision.allow, Msg: decision.msg, Err: decision.allow ? "" : decision.msg }));
     });

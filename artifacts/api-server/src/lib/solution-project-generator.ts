@@ -1,4 +1,8 @@
 import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export interface CandidateSolutionProjectInput {
   title: string; description: string; category: string; problemId: string; jobId: string;
@@ -64,4 +68,100 @@ render();
   const files = [ ["index.html",html], ["app.js",app], ["README.md",readme] ].map(([path,content])=>({path,contentBase64:Buffer.from(content,"utf8").toString("base64")}));
   return { kind:"web_app" as const, target:"browser" as const, displayName, version:"1.0.0", files,
     generation:"DETERMINISTIC_CANDIDATE_REVIEW_WORKSPACE" as const, executionAuthorized:false as const, published:false as const };
+}
+
+
+export interface SolvexAndroidSoftwareProject {
+  kind: "mobile_app";
+  target: "android";
+  format: "apk";
+  displayName: string;
+  version: "1.0.0";
+  targetDevice: string;
+  sourceRepository: string;
+  sourceCommit: string;
+  sourceManifestSha256: string;
+  sourceBundleSha256: string;
+  files: Array<{ path: string; contentBase64: string }>;
+  generation: "PINNED_NATIVE_ANDROID_SOURCE_SNAPSHOT";
+  executionAuthorized: false;
+  published: false;
+}
+
+export function buildSolvexAndroidSoftwareProject(input: CandidateSolutionProjectInput): SolvexAndroidSoftwareProject {
+  if (!/^PRB-[a-f0-9]{24}$/.test(input.problemId) || !/^JOB-[a-f0-9]{24}$/.test(input.jobId)) {
+    throw new TypeError("Motorola Android project requires valid problem and job references.");
+  }
+  const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../android-source");
+  const manifestPath = join(sourceRoot, "solvex-source-manifest.json");
+  const manifestBytes = readFileSync(manifestPath);
+  const manifest = JSON.parse(manifestBytes.toString("utf8")) as Record<string, unknown>;
+  const targetDevice = "Motorola XT2417-1 fogo / Android 15 / ARM64";
+  if (manifest.schema !== "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1" ||
+      manifest.sourceRepository !== "iamfather420-ctrl/app-builder-workspace" ||
+      manifest.sourceCommit !== "af0b4df3708747bdd36530210e1f7777ea474de3" ||
+      manifest.packageName !== "com.uarefake.solvex" ||
+      manifest.targetDevice !== targetDevice) {
+    throw new TypeError("Pinned SOLVEX Android source manifest does not match the Motorola target.");
+  }
+
+  const files: Array<{ path: string; contentBase64: string }> = [];
+  const digest = createHash("sha256");
+  const paths: string[] = [];
+  let totalBytes = 0;
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.startsWith(".") || ["build", ".gradle", "local.properties"].includes(entry.name)) continue;
+      const absolute = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        walk(absolute);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const path = relative(sourceRoot, absolute).split(sep).join("/");
+      const size = statSync(absolute).size;
+      if (size < 1 || size > 2 * 1024 * 1024) throw new TypeError("Android source file exceeds the bounded project file limit.");
+      const bytes = readFileSync(absolute);
+      totalBytes += bytes.length;
+      if (totalBytes > 12 * 1024 * 1024 || files.length >= 900) {
+        throw new TypeError("Android source bundle exceeds the bounded project limits.");
+      }
+      digest.update(path, "utf8");
+      digest.update(Buffer.from([0]));
+      digest.update(bytes);
+      digest.update(Buffer.from([0]));
+      paths.push(path);
+      files.push({ path, contentBase64: bytes.toString("base64") });
+    }
+  };
+  walk(sourceRoot);
+  const required = [
+    "solvex-source-manifest.json", "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
+    "app/build.gradle.kts", "app/src/main/AndroidManifest.xml",
+    "app/src/main/java/com/uarefake/solvex/MainActivity.java",
+    "app/src/main/java/com/uarefake/solvex/DraftStore.java",
+    "app/src/main/java/com/uarefake/solvex/TokenVault.java",
+    "app/src/main/java/com/uarefake/solvex/ShareFileProvider.java",
+    "app/src/main/java/com/uarefake/solvex/PkceUtil.java",
+    "app/src/test/java/com/uarefake/solvex/PkceUtilTest.java",
+  ];
+  if (required.some(path => !paths.includes(path))) {
+    throw new TypeError("Pinned SOLVEX Android project is missing a required source file.");
+  }
+  return {
+    kind: "mobile_app",
+    target: "android",
+    format: "apk",
+    displayName: "SOLVEX Mobile Terminal",
+    version: "1.0.0",
+    targetDevice,
+    sourceRepository: String(manifest.sourceRepository),
+    sourceCommit: String(manifest.sourceCommit),
+    sourceManifestSha256: createHash("sha256").update(manifestBytes).digest("hex"),
+    sourceBundleSha256: digest.digest("hex"),
+    files,
+    generation: "PINNED_NATIVE_ANDROID_SOURCE_SNAPSHOT",
+    executionAuthorized: false,
+    published: false,
+  };
 }

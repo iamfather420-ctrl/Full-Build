@@ -13,7 +13,7 @@ import { runSourceBackedParadoxExecutions, type ActivatedParadoxExecutionReceipt
 import { sandboxSkipped, verifySolutionOnly, type SandboxPacket } from "../lib/solution-sandbox-verification";
 import { sealCustomerProof } from "../lib/customer-proof-terminal";
 import { customerWorkspacePage } from "../lib/customer-workspace";
-import { buildCandidateSolutionSoftwareProject } from "../lib/solution-project-generator";
+import { buildCandidateSolutionSoftwareProject, buildSolvexAndroidSoftwareProject } from "../lib/solution-project-generator";
 
 const router = Router();
 const ENTERPRISE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -808,19 +808,39 @@ const handleKineticExecution = async (req: Request, res: Response) => {
   const stringList = (value: unknown): string[] => Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string").slice(0, 32)
     : [];
-  const softwareProject = buildCandidateSolutionSoftwareProject({
-    title,
-    description,
-    category,
-    problemId: universalEngine.problemId,
-    jobId: universalEngine.jobId,
-    solution,
-    unknowns: universalEngine.decomposition.unknowns,
-    constraints: stringList(req.body?.constraints),
-    desiredOutcomes: stringList(req.body?.desiredOutcomes),
-    verificationCriteria: stringList(solution.verificationCriteria),
-    risks: stringList(solution.risks),
-  });
+  const isSolvexMotorolaAndroidTarget =
+    /motorola/i.test(title + "\n" + description) &&
+    /xt2417-1/i.test(description) &&
+    /android/i.test(title + "\n" + description + "\n" + category) &&
+    /arm64/i.test(title + "\n" + description + "\n" + category) &&
+    /solvex-native android terminal/i.test(title + "\n" + description);
+  const softwareProject = isSolvexMotorolaAndroidTarget
+    ? buildSolvexAndroidSoftwareProject({
+        title,
+        description,
+        category,
+        problemId: universalEngine.problemId,
+        jobId: universalEngine.jobId,
+        solution,
+        unknowns: universalEngine.decomposition.unknowns,
+        constraints: stringList(req.body?.constraints),
+        desiredOutcomes: stringList(req.body?.desiredOutcomes),
+        verificationCriteria: stringList(req.body?.verificationCriteria),
+        risks: stringList(req.body?.risks),
+      })
+    : buildCandidateSolutionSoftwareProject({
+        title,
+        description,
+        category,
+        problemId: universalEngine.problemId,
+        jobId: universalEngine.jobId,
+        solution,
+        unknowns: universalEngine.decomposition.unknowns,
+        constraints: stringList(req.body?.constraints),
+        desiredOutcomes: stringList(req.body?.desiredOutcomes),
+        verificationCriteria: stringList(solution.verificationCriteria),
+        risks: stringList(solution.risks),
+      });
   const internalExecution = req.path === "/kinetic/internal/execute";
   const tetherTraceDigest = createHash("sha256").update(JSON.stringify({
     contract: "SOLVEX_KINETIC_EXECUTION_TETHER_SYNC_V1",

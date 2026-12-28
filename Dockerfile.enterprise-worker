@@ -20,6 +20,10 @@ RUN bun install --frozen-lockfile
 
 COPY src ./src
 COPY services ./services
+# The worker builds only the pinned Android project for an already completed job.
+# Copy the pure project generator and its exact source snapshot; do not ship the full API server.
+COPY artifacts/api-server/src/lib/solution-project-generator.ts ./artifacts/api-server/src/lib/solution-project-generator.ts
+COPY android-source ./android-source
 
 # Exercise the exact Node/tsx runtime used by the service before publishing
 # the image. Stage 11 must obtain a genuine Z3 receipt, never a synthetic pass.

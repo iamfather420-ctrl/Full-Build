@@ -1,0 +1,10 @@
+{
+  "schema": "SOLVEX_ANDROID_SOURCE_SNAPSHOT_V1",
+  "sourceRepository": "iamfather420-ctrl/app-builder-workspace",
+  "sourceRef": "feature/motorola-native-android-terminal-20261226",
+  "sourceCommit": "af0b4df3708747bdd36530210e1f7777ea474de3",
+  "packageName": "com.uarefake.solvex",
+  "targetDevice": "Motorola XT2417-1 fogo / Android 15 / ARM64",
+  "projectRoot": "android-source",
+  "notes": "Native Android terminal with tested PKCE, local-first drafts, supporting-document upload and Android Sharesheet Bluetooth handoff."
+}

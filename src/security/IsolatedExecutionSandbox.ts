@@ -7,6 +7,10 @@ export interface SandboxLimits {
   cpuCount?: number;
   pidsLimit?: number;
   maxOutputBytes?: number;
+  workspaceBytes?: number;
+  fileSizeBytes?: number;
+  openFilesLimit?: number;
+  dockerProfile?: "default" | "android";
 }
 export interface SandboxResult {
   passed: boolean;
@@ -30,28 +34,43 @@ export function validateSandboxArgv(argv: string[]): void {
 
 export class IsolatedExecutionSandbox {
   static async execute(image: string, argv: string[], input: string, limits: SandboxLimits = {}): Promise<SandboxResult> {
-    if (!/@sha256:[a-f0-9]{64}$/i.test(image)) throw new Error('Sandbox image must be pinned by immutable sha256 digest.');
+    if (!/^sha256:[a-f0-9]{64}$/i.test(image) && !/@sha256:[a-f0-9]{64}$/i.test(image)) throw new Error('Sandbox image must be pinned by immutable sha256 digest.');
     validateSandboxArgv(argv);
-    const timeoutMs = Math.min(Math.max(limits.timeoutMs ?? 15_000, 100), 120_000);
-    const memoryBytes = Math.min(Math.max(limits.memoryBytes ?? 256 * 1024 * 1024, 32 * 1024 * 1024), 2 * 1024 * 1024 * 1024);
-    const cpuCount = Math.min(Math.max(limits.cpuCount ?? 1, 0.1), 2);
-    const pidsLimit = Math.min(Math.max(Math.floor(limits.pidsLimit ?? 64), 8), 256);
-    const maxOutputBytes = Math.min(Math.max(limits.maxOutputBytes ?? 256 * 1024, 1024), 32 * 1024 * 1024);
-    const name = 'solvex-sandbox-' + randomUUID();
+    const timeoutMs = Math.min(Math.max(limits.timeoutMs ?? 15_000, 100), 1_800_000);
+    const memoryBytes = Math.min(Math.max(limits.memoryBytes ?? 256 * 1024 * 1024, 32 * 1024 * 1024), 8 * 1024 * 1024 * 1024);
+    const cpuCount = Math.min(Math.max(limits.cpuCount ?? 1, 0.1), 8);
+    const pidsLimit = Math.min(Math.max(Math.floor(limits.pidsLimit ?? 64), 8), 512);
+    const maxOutputBytes = Math.min(Math.max(limits.maxOutputBytes ?? 256 * 1024, 1024), 128 * 1024 * 1024);
+    const workspaceBytes = Math.min(Math.max(limits.workspaceBytes ?? 0, 0), 4 * 1024 * 1024 * 1024);
+    const fileSizeBytes = Math.min(Math.max(limits.fileSizeBytes ?? 1024 * 1024, 1024 * 1024), 256 * 1024 * 1024);
+    const openFilesLimit = Math.min(Math.max(Math.floor(limits.openFilesLimit ?? 64), 64), 4096);
+    const androidProfile = limits.dockerProfile === "android";
+    const dockerHost = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_HOST : process.env.DOCKER_HOST;
+    const dockerTlsVerify = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY : process.env.DOCKER_TLS_VERIFY;
+    const dockerCertPath = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH : process.env.DOCKER_CERT_PATH;
+    const name = (androidProfile ? 'solvex-android-builder-' : 'solvex-sandbox-') + randomUUID();
     const dockerEnv = {
       PATH: process.env.PATH ?? '/usr/bin:/bin',
-      ...(process.env.DOCKER_HOST ? { DOCKER_HOST: process.env.DOCKER_HOST } : {}),
-      ...(process.env.DOCKER_TLS_VERIFY ? { DOCKER_TLS_VERIFY: process.env.DOCKER_TLS_VERIFY } : {}),
-      ...(process.env.DOCKER_CERT_PATH ? { DOCKER_CERT_PATH: process.env.DOCKER_CERT_PATH } : {}),
+      ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}),
+      ...(dockerTlsVerify ? { DOCKER_TLS_VERIFY: dockerTlsVerify } : {}),
+      ...(dockerCertPath ? { DOCKER_CERT_PATH: dockerCertPath } : {}),
     };
-    if (process.env.DOCKER_HOST && (!process.env.DOCKER_HOST.startsWith('tcp://') || process.env.DOCKER_TLS_VERIFY !== '1' || !process.env.DOCKER_CERT_PATH)) {
+    if (androidProfile && (!dockerHost?.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
+      throw new Error('Android builder requires its own tcp:// Docker endpoint and dedicated mutual-TLS certificate directory.');
+    }
+    if (dockerHost && (!dockerHost.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
       throw new Error('Remote Docker requires tcp:// with mutual TLS verification and a certificate directory.');
+    }
+    if (androidProfile && workspaceBytes < 1) {
+      throw new Error('Android builder requires a bounded writable workspace.');
     }
     const args = ['run', '-i', '--init', '--name', name, '--network=none', '--ipc=private', '--cgroupns=private', '--restart=no', '--read-only', '--memory', String(memoryBytes),
       '--memory-swap', String(memoryBytes), '--cpus', String(cpuCount), '--pids-limit', String(pidsLimit),
-      '--ulimit', 'nofile=64:64', '--ulimit', 'fsize=1048576:1048576', '--ulimit', 'core=0:0',
+      '--ulimit', `nofile=${openFilesLimit}:${openFilesLimit}`, '--ulimit', `fsize=${fileSizeBytes}:${fileSizeBytes}`, '--ulimit', 'core=0:0',
       '--user', '65534:65534', '--cap-drop=ALL', '--security-opt=no-new-privileges',
-      '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m', '--pull=never', image, ...argv];
+      '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m',
+      ...(workspaceBytes > 0 ? ['--tmpfs', `/workspace:rw,exec,nosuid,nodev,uid=65534,gid=65534,mode=0700,size=${workspaceBytes}`] : []),
+      '--pull=never', image, ...argv];
     let output = '';
     let timedOut = false;
     let overflow = false;

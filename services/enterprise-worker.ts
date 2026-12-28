@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { authorizeEnterpriseDispatch, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, enterpriseWorkerTrustGaps, probeEnterpriseWorkerDatabases, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
+import { authorizeEnterpriseDispatch, buildEnterpriseSoftwareArtifactForCompletedJob, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, enterpriseWorkerTrustGaps, probeEnterpriseWorkerDatabases, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
 
 const port = Number(process.env.PORT ?? 10001);
 const workerId = process.env.SOLVEX_ENTERPRISE_WORKER_ID?.trim() ?? "";
@@ -61,7 +61,7 @@ const server = createServer(async (req, res) => {
       }
       return json(res, 200, { status: "configured", readiness: "LIVE_DATABASE_VERIFIED", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile });
     }
-    if (req.method !== "POST" || req.url !== "/execute") return json(res, 404, { state: "NOT_FOUND" });
+    if (req.method !== "POST" || !["/execute", "/build-artifact"].includes(req.url ?? "")) return json(res, 404, { state: "NOT_FOUND" });
     failureStage = "WORKER_CONFIGURATION";
     if (!configured()) return json(res, 503, { state: "WORKER_NOT_CONFIGURED", missing: trustGaps() });
     failureStage = "DISPATCH_TOKEN_PRESENCE";
@@ -81,8 +81,15 @@ const server = createServer(async (req, res) => {
     if (dispatch.claims.worker_id !== workerId || dispatch.claims.worker_profile !== workerProfile) {
       return json(res, 403, { state: "WORKER_IDENTITY_MISMATCH" });
     }
-    failureStage = "21_STAGE_PIPELINE_EXECUTION";
-    const result = await dispatchEnterpriseSolutionJob(dispatch, { alreadyStarted: true });
+    if (req.url === "/execute") {
+      if (dispatch.claims.scope !== "enterprise:job:execute") return json(res, 403, { state: "WORKER_DISPATCH_SCOPE_MISMATCH" });
+      failureStage = "21_STAGE_PIPELINE_EXECUTION";
+      const result = await dispatchEnterpriseSolutionJob(dispatch, { alreadyStarted: true });
+      return json(res, 200, result as unknown as Record<string, unknown>);
+    }
+    if (dispatch.claims.scope !== "enterprise:job:artifact-build") return json(res, 403, { state: "WORKER_DISPATCH_SCOPE_MISMATCH" });
+    failureStage = "POST_PIPELINE_ANDROID_ARTIFACT_BUILD";
+    const result = await buildEnterpriseSoftwareArtifactForCompletedJob(dispatch);
     return json(res, 200, result as unknown as Record<string, unknown>);
   } catch (error) {
     const rawMessage = error instanceof Error ? error.message : "Unknown worker execution error";

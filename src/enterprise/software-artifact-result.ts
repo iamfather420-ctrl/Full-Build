@@ -4,7 +4,7 @@ import {
   type SoftwareArtifactManifest,
 } from "./software-artifact-contract.js";
 
-const MAX_ARTIFACT_BYTES = 20 * 1024 * 1024;
+const MAX_ARTIFACT_BYTES = 40 * 1024 * 1024;
 const MAX_BASE64_CHARS = Math.ceil(MAX_ARTIFACT_BYTES / 3) * 4;
 
 export interface SoftwareArtifactWorkerCandidate {
@@ -26,7 +26,7 @@ export function extractSoftwareArtifactWorkerCandidate(
   if (manifestInput === undefined || typeof encoded !== "string" ||
       encoded.length === 0 || encoded.length > MAX_BASE64_CHARS ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
-    throw new TypeError("Remote worker software artifact candidate is malformed or exceeds 20 MiB.");
+    throw new TypeError("Remote worker software artifact candidate is malformed or exceeds 40 MiB.");
   }
   const validation = validateSoftwareArtifactManifest(manifestInput, { maxBytes: MAX_ARTIFACT_BYTES });
   if (!validation.valid || !validation.manifest) {

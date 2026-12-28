@@ -13,6 +13,48 @@ const IMAGE = "ghcr.io/iamfather420-ctrl/solvex-sandbox@sha256:aaaaaaaaaaaaaaaaa
 const NAME = "solvex-sandbox-b4e8d7b3-8a3c-4a5b-9a2a-1a4e2e2e8c10";
 const options = { runnerCn: "solvex-guest-runner", allowlist: [IMAGE] };
 
+const ANDROID_IMAGE = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const ANDROID_NAME = "solvex-android-builder-b4e8d7b3-8a3c-4a5b-9a2a-1a4e2e2e8c10";
+const androidOptions = {
+  ...options,
+  androidBuilderCn: "solvex-android-builder",
+  androidBuilderAllowlist: [ANDROID_IMAGE],
+};
+function androidBuilder(over = {}) {
+  return {
+    user: "solvex-android-builder",
+    userAuthNMethod: "TLS",
+    requestMethod: "GET",
+    requestURI: "/v1.47/info",
+    ...over,
+  };
+}
+function androidCreateBody(over = {}) {
+  return {
+    Image: ANDROID_IMAGE,
+    User: "65534:65534",
+    HostConfig: {
+      NetworkMode: "none",
+      IpcMode: "private",
+      CgroupnsMode: "private",
+      Privileged: false,
+      ReadonlyRootfs: true,
+      Init: true,
+      CapDrop: ["ALL"],
+      SecurityOpt: ["no-new-privileges:true"],
+      Memory: 8 * 1024 * 1024 * 1024,
+      MemorySwap: 8 * 1024 * 1024 * 1024,
+      NanoCpus: 4_000_000_000,
+      PidsLimit: 256,
+      Tmpfs: {
+        "/tmp": "rw,noexec,nosuid,nodev,size=16m",
+        "/workspace": "rw,exec,nosuid,nodev,uid=65534,gid=65534,mode=0700,size=4294967296",
+      },
+      ...over,
+    },
+  };
+}
+
 function runner(over = {}) {
   return {
     user: "solvex-guest-runner",
@@ -38,6 +80,8 @@ function createBody(over = {}) {
       SecurityOpt: ["no-new-privileges:true"],
       Memory: 268435456,
       MemorySwap: 268435456,
+      NanoCpus: 1_000_000_000,
+      PidsLimit: 64,
       Tmpfs: { "/tmp": "rw,noexec,nosuid,nodev,size=16m" },
       ...over,
     },
@@ -72,12 +116,65 @@ test("runner may create only a named isolated sandbox container", () => {
   }), options).allow, true);
 });
 
+
+test("Android builder has a separate mTLS identity, image allowlist, container namespace, and bounded workspace", () => {
+  const create = decideDockerAuthz(androidBuilder({
+    requestMethod: "POST",
+    requestURI: `/v1.47/containers/create?name=${ANDROID_NAME}`,
+    requestBody: Buffer.from(JSON.stringify(androidCreateBody())).toString("base64"),
+  }), androidOptions);
+  assert.equal(create.allow, true, create.msg);
+  assert.equal(decideDockerAuthz(androidBuilder({
+    requestMethod: "POST", requestURI: `/v1.47/containers/${ANDROID_NAME}/start`,
+  }), androidOptions).allow, true);
+  assert.equal(decideDockerAuthz(androidBuilder({
+    requestMethod: "GET", requestURI: `/v1.47/images/${encodeURIComponent(ANDROID_IMAGE)}/json`,
+  }), androidOptions).allow, true);
+
+  const overMemory = androidCreateBody({ Memory: 8 * 1024 * 1024 * 1024 + 1, MemorySwap: 8 * 1024 * 1024 * 1024 + 1 });
+  assert.equal(decideDockerAuthz(androidBuilder({
+    requestMethod: "POST", requestURI: `/v1.47/containers/create?name=${ANDROID_NAME}`,
+    requestBody: overMemory,
+  }), androidOptions).msg, "MEMORY_LIMIT_REQUIRED");
+
+  const overCpu = androidCreateBody({ NanoCpus: 4_000_000_001 });
+  assert.equal(decideDockerAuthz(androidBuilder({
+    requestMethod: "POST", requestURI: `/v1.47/containers/create?name=${ANDROID_NAME}`,
+    requestBody: overCpu,
+  }), androidOptions).msg, "CPU_LIMIT_REQUIRED");
+
+  const unsafeWorkspace = androidCreateBody();
+  unsafeWorkspace.HostConfig.Tmpfs["/workspace"] = "rw,noexec,nosuid,nodev,uid=65534,gid=65534,mode=0700,size=4294967296";
+  assert.equal(decideDockerAuthz(androidBuilder({
+    requestMethod: "POST", requestURI: `/v1.47/containers/create?name=${ANDROID_NAME}`,
+    requestBody: unsafeWorkspace,
+  }), androidOptions).msg, "ANDROID_WORKSPACE_TMPFS_POLICY_REQUIRED");
+
+  assert.equal(decideDockerAuthz(runner({
+    requestMethod: "POST", requestURI: `/v1.47/containers/create?name=${ANDROID_NAME}`,
+    requestBody: androidCreateBody(),
+  }), options).allow, false);
+  assert.equal(decideDockerAuthz(androidBuilder({
+    requestMethod: "POST", requestURI: `/v1.47/containers/create?name=${NAME}`,
+    requestBody: createBody(),
+  }), androidOptions).allow, false);
+  assert.equal(decideDockerAuthz(androidBuilder({
+    requestMethod: "POST", requestURI: `/v1.47/containers/create?name=${ANDROID_NAME}`,
+    requestBody: androidCreateBody({ NetworkMode: "bridge" }),
+  }), androidOptions).msg, "NETWORK_MUST_BE_NONE");
+});
+
 test("runner cannot attach or create additional volumes or tmpfs mounts", () => {
   const attach = decideDockerAuthz(runner({
     requestMethod: "POST",
-    requestURI: `/v1.47/containers/${NAME}/attach?stream=1`,
+    requestURI: `/v1.47/containers/${NAME}/attach?stream=1&stdin=1&stdout=1&stderr=1`,
   }), options);
-  assert.equal(attach.allow, false);
+  assert.equal(attach.allow, true);
+  const foreignAttach = decideDockerAuthz(runner({
+    requestMethod: "POST",
+    requestURI: "/v1.47/containers/untrusted-container/attach?stream=1",
+  }), options);
+  assert.equal(foreignAttach.allow, false);
 
   const extraTmpfs = createBody();
   extraTmpfs.HostConfig.Tmpfs["/var/lib/extra"] = "rw";
@@ -130,7 +227,7 @@ test("runner cannot administer Daisy memory, images, networks, or exec", () => {
 });
 
 test("other TLS identities are denied and the local operator socket is not a runner credential", () => {
-  assert.equal(decideDockerAuthz(runner({ user: "someone-else" }), options).msg, "TLS_IDENTITY_NOT_GUEST_RUNNER");
+  assert.equal(decideDockerAuthz(runner({ user: "someone-else" }), options).msg, "TLS_IDENTITY_NOT_AUTHORIZED");
   assert.equal(decideDockerAuthz(runner({ user: "", userAuthNMethod: "" , requestMethod: "POST", requestURI: "/images/load" }), options).allow, true);
   assert.equal(decideDockerAuthz(runner({
     phase: "response",
@@ -150,7 +247,7 @@ test("engine listener must be a private TLS port", () => {
 test("authorization plugin speaks the Docker plugin handshake", async () => {
   const dir = mkdtempSync(join(tmpdir(), "solvex-authz-"));
   const socketPath = join(dir, "authz.sock");
-  const server = await startAuthzPlugin({ socketPath, runnerCn: "solvex-guest-runner", allowlist: [IMAGE] });
+  const server = await startAuthzPlugin({ socketPath, runnerCn: "solvex-guest-runner", allowlist: [IMAGE], androidBuilderCn: "solvex-android-builder", androidBuilderAllowlist: [ANDROID_IMAGE] });
   try {
     const activate = await post(socketPath, "/Plugin.Activate", {});
     assert.deepEqual(activate.body.Implements, ["authz"]);
