@@ -41,7 +41,6 @@ import kotlin.math.sin
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.webkit.JavascriptInterface
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewModelScope
 
@@ -511,9 +510,9 @@ fun NativeCyberWorkspace(
                         )
                     }
                     "WEB" -> {
-                        HybridWebView(
-                            viewModel = viewModel,
-                            onWebViewCreated = { activeWebView = it }
+                        DaisyBrowserTab(
+                            onWebViewCreated = { activeWebView = it },
+                            onBindSelector = { showBindDialog = true }
                         )
                     }
                 }
@@ -671,11 +670,24 @@ fun NativeCyberWorkspace(
 
                         Button(
                             onClick = {
-                                viewModel.nodeNameInput.value = nodeNameVal
-                                viewModel.targetElementInput.value = nodeElementVal
-                                viewModel.targetBucketInput.value = nodeBucketVal
-                                viewModel.performBindElement()
-                                showBindDialog = false
+                                val webView = activeWebView
+                                if (webView == null) {
+                                    viewModel.reportBindingFailure("Open the Web tab and load the target site before binding a selector.")
+                                    showBindDialog = false
+                                } else {
+                                    val selector = org.json.JSONObject.quote(nodeElementVal)
+                                    webView.evaluateJavascript("document.querySelector($selector) !== null") { result ->
+                                        if (result == "true") {
+                                            viewModel.nodeNameInput.value = nodeNameVal
+                                            viewModel.targetElementInput.value = nodeElementVal
+                                            viewModel.targetBucketInput.value = nodeBucketVal
+                                            viewModel.performBindElement(verified = true)
+                                        } else {
+                                            viewModel.reportBindingFailure("Selector '$nodeElementVal' was not found on the currently loaded page.")
+                                        }
+                                    }
+                                    showBindDialog = false
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = CyberDark)
                         ) {
@@ -1606,84 +1618,78 @@ fun AudioWaveform(
 }
 
 @Composable
-fun HybridWebView(
-    viewModel: DaisyViewModel,
+fun DaisyBrowserTab(
     modifier: Modifier = Modifier,
-    onWebViewCreated: (WebView) -> Unit
+    onWebViewCreated: (WebView?) -> Unit,
+    onBindSelector: () -> Unit
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    AndroidView(
-        factory = { context ->
-            WebView(context).apply {
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    allowFileAccess = true
-                    allowContentAccess = true
+    var address by remember { mutableStateOf("https://aistudio.google.com/") }
+    var pageStatus by remember { mutableStateOf("Enter a site or choose an anchor target.") }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+
+    Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("HTTPS website address") }
+            )
+            Button(onClick = {
+                val safeUrl = com.example.browser.DaisyBrowserUrl.normalize(address)
+                if (safeUrl == null) {
+                    pageStatus = "Blocked: enter a valid HTTP or HTTPS website address."
+                } else {
+                    address = safeUrl
+                    pageStatus = "Loading $safeUrl"
+                    webView?.loadUrl(safeUrl)
                 }
-                webViewClient = WebViewClient()
-                addJavascriptInterface(object {
-                    @JavascriptInterface
-                    fun performBindElement(name: String, element: String, bucket: String) {
-                        coroutineScope.launch {
-                            viewModel.tetherManager.bindToElement(name, element, bucket)
+            }) { Text("GO") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { webView?.loadUrl("https://aistudio.google.com/") }) { Text("AI STUDIO") }
+            OutlinedButton(onClick = { webView?.loadUrl("https://www.meta.ai/") }) { Text("META AI") }
+            OutlinedButton(onClick = onBindSelector) { Text("BIND SELECTOR") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { if (webView?.canGoBack() == true) webView?.goBack() }) { Text("BACK") }
+            OutlinedButton(onClick = { if (webView?.canGoForward() == true) webView?.goForward() }) { Text("FORWARD") }
+            OutlinedButton(onClick = { webView?.reload() }) { Text("REFRESH") }
+        }
+        Text(pageStatus, color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        AndroidView(
+            factory = { context ->
+                WebView(context).apply {
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        javaScriptCanOpenWindowsAutomatically = false
+                        setSupportMultipleWindows(false)
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            return com.example.browser.DaisyBrowserUrl.normalize(request?.url?.toString().orEmpty()) == null
+                        }
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            if (!url.isNullOrBlank()) {
+                                address = url
+                                pageStatus = "Loaded: $url"
+                            }
                         }
                     }
-
-                    @JavascriptInterface
-                    fun ingestManualFile(name: String, content: String) {
-                        viewModel.ingestManualFile(name, content)
-                    }
-
-                    @JavascriptInterface
-                    fun simulateDragDropFile(name: String, content: String) {
-                        viewModel.simulateDragDropFile(name, content)
-                    }
-
-                    @JavascriptInterface
-                    fun analyzeCodebaseGaps() {
-                        viewModel.analyzeCodebaseGaps()
-                    }
-
-                    @JavascriptInterface
-                    fun triggerMapReduce(prompt: String) {
-                        coroutineScope.launch {
-                            viewModel.userWrittenPrompt.value = prompt
-                            viewModel.triggerMapReduce()
-                        }
-                    }
-
-                    @JavascriptInterface
-                    fun runConsensusValidation() {
-                        viewModel.runConsensusValidation()
-                    }
-
-                    @JavascriptInterface
-                    fun forceTripNode(sessionId: String) {
-                        viewModel.forceTripNode(sessionId)
-                    }
-
-                    @JavascriptInterface
-                    fun reconnectNode(sessionId: String) {
-                        viewModel.reconnectNode(sessionId)
-                    }
-
-                    @JavascriptInterface
-                    fun severTether(sessionId: String) {
-                        viewModel.severTether(sessionId)
-                    }
-
-                    @JavascriptInterface
-                    fun clearLogs() {
-                        viewModel.clearLogs()
-                    }
-                }, "DaisyBridge")
-
-                loadUrl("file:///android_asset/index.html")
-                onWebViewCreated(this)
-            }
-        },
-        modifier = modifier.fillMaxSize()
-    )
+                    webView = this
+                    onWebViewCreated(this)
+                    loadUrl(address)
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            update = { webView = it }
+        )
+    }
 }
 
