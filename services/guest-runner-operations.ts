@@ -54,7 +54,6 @@ export function claimDecision(rowsClaimed: number): "claimed" | "duplicate_or_in
 export function guestRunnerWorkerId(env: GuestDockerEnvironment = process.env): string {
   const configured = env.SOLVEX_GUEST_RUNNER_WORKER_ID?.trim() ?? "";
   if (/^[A-Za-z0-9._:-]{1,128}$/.test(configured)) return configured;
-  // Stable process identity when operator does not supply one.
   return `guest-runner-${randomUUID()}`;
 }
 
@@ -66,7 +65,10 @@ export function missingGuestRunnerConfig(env: GuestDockerEnvironment = process.e
   ]) {
     if (!env[name]?.trim()) missing.push(name);
   }
-  // Accept guest-specific names OR shared enterprise dispatcher names (same as execute path).
+  const sandboxImage = env.SOLVEX_GUEST_SANDBOX_IMAGE?.trim() ?? "";
+  if (sandboxImage && !/^\S+@sha256:[a-f0-9]{64}$/i.test(sandboxImage)) {
+    missing.push("SOLVEX_GUEST_SANDBOX_IMAGE_MUST_BE_DIGEST_PINNED");
+  }
   if (!(env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER?.trim())) {
     missing.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER");
   }
