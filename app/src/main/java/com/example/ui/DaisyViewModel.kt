@@ -31,7 +31,10 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
                 application,
                 DaisyDatabase::class.java,
                 "daisy_core_db"
-            ).fallbackToDestructiveMigration().build()
+            )
+                // Never erase user data to recover from an unknown schema version.
+                // Add an explicit Room Migration before increasing DaisyDatabase.version.
+                .build()
         }
     }
 
