@@ -303,7 +303,7 @@ export async function buildTypedSoftwareArtifact(input: {
     const metadata = receipt as Record<string, unknown>;
     if (metadata.packageName !== expectedPackage ||
         metadata.minSdkVersion !== 26 || metadata.targetSdkVersion !== 35 ||
-        !Array.isArray(metadata.nativeAbis) ||
+        !Array.isArray(metadata.nativeAbis) || !metadata.nativeAbis.includes("arm64-v8a") ||
         metadata.signatureVerified !== true || metadata.unitTestsPassed !== true ||
         !Number.isInteger(metadata.unitTestCount) || Number(metadata.unitTestCount) < 1 ||
         metadata.buildVariant !== "debug" ||
@@ -337,9 +337,9 @@ export async function buildTypedSoftwareArtifact(input: {
     solutionJobId: request.jobId, kind: request.kind, target: request.target,
     format: request.format, displayName: request.displayName, version: request.version,
     sourceSha256: request.sourceSha256,
-    projectSourceSha256: sha256(Buffer.from(JSON.stringify(
-      [...files].sort((a, b) => a.path.localeCompare(b.path)),
-    ), "utf8")),
+    projectSourceSha256: adapter.family === "android"
+      ? String(request.sourceBundleSha256)
+      : sha256(Buffer.from(JSON.stringify([...files].sort((a, b) => a.path.localeCompare(b.path))), "utf8")),
     buildRecipeSha256: String(value.buildRecipeSha256), toolchainImageDigest: image,
     artifactSha256: String(value.artifactSha256), sizeBytes: bytes.length,
     contentType: contentTypeFor(request.format),
