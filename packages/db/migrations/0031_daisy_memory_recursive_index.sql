@@ -26,6 +26,9 @@ CREATE POLICY daisy_memory_indexes_tenant_isolation
   USING (tenant_id = current_setting('app.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 
-GRANT SELECT, INSERT, UPDATE
+GRANT SELECT, INSERT
+  ON solvex_enterprise.daisy_memory_indexes
+  TO solvex_enterprise_runtime;
+GRANT UPDATE (index_sha256, index_payload, record_count, updated_at)
   ON solvex_enterprise.daisy_memory_indexes
   TO solvex_enterprise_runtime;
