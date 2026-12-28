@@ -63,10 +63,10 @@ export function createGuestRunnerDispatchToken(input: {
   if (!allowedImages.includes(image)) throw new Error("Guest sandbox image is not allowlisted.");
   const policy = required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256").toLowerCase();
   if (!/^[a-f0-9]{64}$/.test(policy)) throw new Error("Guest sandbox policy digest is invalid.");
-  const issuer = process.env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || "solvex-kinetic";
-  const audience = process.env.SOLVEX_GUEST_RUNNER_AUDIENCE?.trim() || "solvex-guest-runner";
+  const issuer = process.env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER");
+  const audience = process.env.SOLVEX_GUEST_RUNNER_AUDIENCE?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE");
   const kid = process.env.SOLVEX_GUEST_RUNNER_KEY_ID?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_KEY_ID");
-  const privateKey = process.env.SOLVEX_GUEST_RUNNER_PRIVATE_KEY?.trim() || required("SOLVEX_DISPATCH_PRIVATE_KEY");
+  const privateKey = process.env.SOLVEX_GUEST_RUNNER_PRIVATE_KEY?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PRIVATE_KEY");
   const now = Math.floor(Date.now() / 1000);
   const claims: GuestRunnerDispatchClaims = {
     v: 1, iss: issuer, aud: audience, scope: "guest:test:execute",
