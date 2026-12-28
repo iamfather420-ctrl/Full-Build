@@ -227,7 +227,7 @@ test("runner cannot administer Daisy memory, images, networks, or exec", () => {
 });
 
 test("other TLS identities are denied and the local operator socket is not a runner credential", () => {
-  assert.equal(decideDockerAuthz(runner({ user: "someone-else" }), options).msg, "TLS_IDENTITY_NOT_GUEST_RUNNER");
+  assert.equal(decideDockerAuthz(runner({ user: "someone-else" }), options).msg, "TLS_IDENTITY_NOT_AUTHORIZED");
   assert.equal(decideDockerAuthz(runner({ user: "", userAuthNMethod: "" , requestMethod: "POST", requestURI: "/images/load" }), options).allow, true);
   assert.equal(decideDockerAuthz(runner({
     phase: "response",
