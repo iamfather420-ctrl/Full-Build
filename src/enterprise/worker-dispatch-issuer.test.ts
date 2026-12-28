@@ -93,7 +93,7 @@ test("artifact-build dispatch is separately scoped to an already completed 21/21
   const publicPem = pair.publicKey.export({ type: "spki", format: "pem" }).toString();
   const keys = {
     SOLVEX_ENTERPRISE_WORKER_ID: "worker-test",
-    SOLVEX_ENTERPRISE_WORKER_PROFILE: \`registry.example/solvex/worker@sha256:\${"a".repeat(64)}\`,
+    SOLVEX_ENTERPRISE_WORKER_PROFILE: `registry.example/solvex/worker@sha256:${"a".repeat(64)}`,
     SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER: "https://kinetic.example/dispatch",
     SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE: "solvex-enterprise-worker",
     SOLVEX_ENTERPRISE_WORKER_DISPATCH_KEY_ID: "test-key",
