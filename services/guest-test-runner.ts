@@ -124,8 +124,8 @@ function parseClaims(token: string): Claims {
 }
 function verifyDispatch(token: string): Claims {
   const claims = parseClaims(token);
-  const issuer = process.env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || "solvex-kinetic";
-  const audience = process.env.SOLVEX_GUEST_RUNNER_AUDIENCE?.trim() || "solvex-guest-runner";
+  const issuer = process.env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER");
+  const audience = process.env.SOLVEX_GUEST_RUNNER_AUDIENCE?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE");
   const policy = (process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim() || required("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256")).toLowerCase();
   const configuredImage = required("SOLVEX_GUEST_SANDBOX_IMAGE");
   const allowedImages = (process.env.SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES ?? configuredImage).split(",").map(x => x.trim()).filter(Boolean);
