@@ -222,15 +222,16 @@ BEGIN
       FROM information_schema.column_privileges
      WHERE grantee = 'solvex_enterprise_worker'
        AND table_schema = 'solvex_enterprise'
-       AND privilege_type = 'UPDATE'
        AND NOT (
-         (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
-         OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
-         OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt','dispatch_nonce_sha256'))
-         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
+         privilege_type = 'UPDATE' AND (
+           (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
+           OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
+           OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt','dispatch_nonce_sha256'))
+           OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
+         )
        )
   ) THEN
-    RAISE EXCEPTION 'Worker role has UPDATE privileges outside the explicit worker column allowlist.';
+    RAISE EXCEPTION 'Worker role has column-level privileges outside the explicit worker column allowlist.';
   END IF;
 
   IF EXISTS (
