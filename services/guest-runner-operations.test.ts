@@ -61,9 +61,28 @@ test("liveness is not execution readiness and readiness stays fail-closed", () =
 test("runner config is not ready without receipt signing material and remote docker mTLS", () => {
   const missing = missingGuestRunnerConfig({});
   assert.ok(missing.includes("SOLVEX_GUEST_RUNNER_DATABASE_URL"));
+  assert.ok(missing.includes("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER"));
+  assert.ok(missing.includes("SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE"));
+  assert.ok(missing.includes("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS"));
+  assert.ok(missing.includes("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256"));
   assert.ok(missing.includes("DOCKER_MTLS_OR_DEDICATED_ENGINE_ID_INVALID"));
   assert.ok(missing.includes("RECEIPT_SIGNING_KEY_REQUIRED"));
   assert.ok(missing.includes("READ_ONLY_ARTIFACT_STORAGE_CREDENTIALS"));
+});
+
+test("runner config accepts guest-specific issuer/audience as fallback for enterprise names", () => {
+  const missing = missingGuestRunnerConfig({
+    SOLVEX_GUEST_SANDBOX_IMAGE: "img@sha256:" + "a".repeat(64),
+    SOLVEX_GUEST_RUNNER_DATABASE_URL: "postgres://local/guest",
+    SOLVEX_GUEST_RUNNER_ISSUER: "solvex-kinetic",
+    SOLVEX_GUEST_RUNNER_AUDIENCE: "solvex-guest-runner",
+    SOLVEX_GUEST_RUNNER_PUBLIC_KEYS: '{\"k1\":\"-----BEGIN PUBLIC KEY-----\\nM\\n-----END PUBLIC KEY-----\"}',
+    SOLVEX_GUEST_SANDBOX_POLICY_SHA256: "a".repeat(64),
+  } as any);
+  assert.ok(!missing.includes("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER"));
+  assert.ok(!missing.includes("SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE"));
+  assert.ok(!missing.includes("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS"));
+  assert.ok(!missing.includes("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256"));
 });
 
 test("worker heartbeat and in-flight gate report process state without claiming readiness", async () => {
