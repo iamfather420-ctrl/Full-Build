@@ -30,7 +30,13 @@ END $$;
 \i packages/db/migrations/0006_enterprise_solution_jobs.sql
 \i packages/db/migrations/0007_enterprise_worker_dispatch_nonces.sql
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
+
+-- Transaction-scoped serialization remains effective with a pooled Neon endpoint.
+BEGIN;
+SELECT pg_advisory_xact_lock(74102026, 1);
 \i packages/db/migrations/0009_enterprise_runtime_least_privilege.sql
+COMMIT;
+
 \i packages/db/migrations/0010_enterprise_worker_least_privilege.sql
 \i packages/db/migrations/0012_guest_pre_purchase_isolation.sql
 \i packages/db/migrations/0013_guest_runner_dispatch_nonce.sql
