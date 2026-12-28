@@ -45,7 +45,7 @@ testCase("requires Motorola Android APK metadata with a verified signature, pass
     packageName: "com.uarefake.solvex",
     minSdkVersion: 26,
     targetSdkVersion: 35,
-    nativeAbis: [],
+    nativeAbis: ["arm64-v8a"],
     signatureVerified: true,
     unitTestsPassed: true,
     unitTestCount: 3,
