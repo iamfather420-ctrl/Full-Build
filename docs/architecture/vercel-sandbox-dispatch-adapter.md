@@ -1,12 +1,13 @@
-# Vercel Sandbox dispatch adapter integration contract
+# Render-owned Docker execution provider contract
 
-Status: design and implementation boundary. This document does not enable guest execution.
+Status: architecture boundary and optional-provider design. This document does not enable guest execution or change production infrastructure.
 
-## Deployment split
+## Production ownership
 
-- Render remains the SOLVEX control plane: intake, constraints, signed dispatch issuance, tenant-scoped queue/run persistence, authorization, independent verification, and marketplace decisions.
-- Vercel Sandbox is an isolated execution provider only. It does not become the authority for tenant identity, authorization, release, payment, or marketplace eligibility.
-- The existing Vercel persistent Docker sandbox is infrastructure, not yet a connected guest-runner transport.
+- Render remains the SOLVEX source of truth and control plane: intake, constraints, signed dispatch issuance, tenant-scoped queue/run persistence, authorization, independent verification, artifact persistence, and marketplace decisions.
+- The production execution path remains SOLVEX-owned Docker Engine access through the existing dedicated mTLS boundary and hardened container policy.
+- No Vercel, DigitalOcean, Kaggle, hosted activity runner, or other external execution provider is a required or permanent production dependency.
+- Any future non-Render execution adapter is optional, isolated behind the same interface, and must not become a new authority for identity, authorization, release, payment, or marketplace eligibility. It requires explicit architecture approval before implementation or enablement.
 
 ## Existing contracts that must remain unchanged
 
@@ -21,38 +22,33 @@ The current `services/guest-test-runner.ts` performs the following before execut
 7. Executes the digest-pinned image with bounded resources.
 8. Persists lifecycle and a signed receipt; independent verification remains a separate downstream operation.
 
-The adapter must not move or weaken these checks.
+The execution adapter must not move or weaken these checks.
 
-## Adapter boundary
+## Render-owned Docker adapter boundary
 
-Implement the provider behind a narrow execution interface called only after the existing dispatch and artifact checks. The provider input must be derived from verified claims and the verified artifact bytes, never from caller-provided identity fields.
+The Docker transport is called only after dispatch and artifact checks. Its input is derived from verified claims and verified artifact bytes, never from caller-provided identity fields.
 
-The provider must return the existing `SandboxResult` semantics: pass/fail, timeout, exit code, bounded output, OOM indication, memory limit, and error. The existing receipt builder and signer remain authoritative.
+The provider returns the existing `SandboxResult` semantics: pass/fail, timeout, exit code, bounded output, OOM indication, memory limit, and error. The existing receipt builder and signer remain authoritative.
 
-### Required Vercel provider behavior
-
-- Authenticate using server-side Vercel credentials only; never pass tokens in command arguments or logs.
-- Retrieve the specifically configured sandbox by stable identifier/name. Do not silently create a different sandbox if lookup fails.
-- Verify the sandbox identity and expected runtime configuration before running commands.
-- On resume, start Docker using the provisioned startup hook and verify Docker Engine identity/version.
-- Verify the exact allowlisted digest-pinned image is present; never pull an arbitrary image or accept a mutable tag.
-- Run the existing hardened Docker invocation inside the sandbox. Preserve network isolation, read-only root, dropped capabilities, non-root UID, pids/CPU/memory/time/output limits, and no-pull behavior.
-- Bound command execution and output collection. Treat provider timeout, sandbox expiration, resume failure, daemon failure, and partial output as blocked/failed execution, never as success.
-- Return only execution observations. The control plane signs and persists receipts.
+The mTLS Docker Engine boundary must preserve:
+- dedicated client certificate identity and server verification;
+- immutable digest-pinned image allowlist;
+- non-root execution, read-only root filesystem, dropped capabilities, and no privileged mode;
+- network isolation, bounded writable paths, CPU/memory/PID/time/output ceilings;
+- lane-specific container naming and authorization, including separation between guest execution and Android artifact builds;
+- fail-closed behavior for missing configuration, certificate mismatch/expiry, engine identity mismatch, or policy denial.
 
 ## Readiness and rollout gates
 
-Readiness must be BLOCKED unless all of these are independently observed:
+Readiness remains BLOCKED unless all are independently observed:
 
-1. Provider credentials and configured sandbox identity are valid.
-2. The configured sandbox is retrievable and its identity matches the pinned resource.
-3. Resume/startup hook succeeds and Docker daemon is healthy.
-4. Docker Engine identity matches the configured expected identity.
-5. The digest-pinned guest image is present and matches its expected digest.
-6. An end-to-end harmless probe runs through the same Docker restrictions and returns the expected structured result.
-7. Tenant-scoped artifact retrieval, dispatch replay rejection, receipt signature verification, persistence, and independent verifier integration tests pass.
+1. Dedicated Docker endpoint and mTLS certificates are configured and valid.
+2. Docker Engine identity matches the configured expected identity.
+3. The exact digest-pinned image is allowlisted and present.
+4. A harmless probe runs under the same restrictions and returns the expected structured result.
+5. Tenant-scoped artifact retrieval, dispatch replay rejection, receipt signature verification, persistence, and independent verifier integration tests pass.
 
-A Vercel SDK adapter unit test with mocks is not proof of live isolation. A Docker smoke test alone is not proof of dispatch-to-receipt integration.
+A unit test or Docker smoke test alone is not proof of dispatch-to-receipt integration. Do not claim live guest execution until the signed dispatch -> isolated execution -> persisted receipt -> independent verifier path has been observed end to end.
 
 ## Explicitly prohibited until all gates pass
 
@@ -60,20 +56,17 @@ A Vercel SDK adapter unit test with mocks is not proof of live isolation. A Dock
 - Do not remove the existing fail-closed readiness gate.
 - Do not accept unsigned dispatches or provider-supplied tenant/role/authority fields.
 - Do not authorize release, marketplace publication, or payments from a runner receipt alone.
+- Do not create paid infrastructure, change production secrets, or migrate production databases as part of this design-only work.
 - Do not claim production guest execution is connected or verified.
 
-## Current blocker
+## Optional provider compatibility
 
-The GitHub source shows the runner still hard-requires dedicated remote Docker mTLS through `validateGuestDockerMtls()` and `IsolatedExecutionSandbox.execute()`. The Vercel SDK package is not currently a dependency. The account/team authorization flow previously returned expired consent links, so live account access and SDK-level resource compatibility have not been verified.
-
-Before replacing the mTLS transport, confirm the exact Vercel SDK API and whether the already-provisioned sandbox can be addressed by that SDK. Do not assume a sandbox created through a separate management API is automatically retrievable through `Sandbox.get({ name })`.
+A future provider may implement the same narrow execution interface only if the Render-owned control plane, database, signing keys, authorization policy, artifact store, and independent verifier remain authoritative. Such an adapter must be explicitly approved, independently threat-modeled, and proven against a pinned provider resource. It is not a production direction or dependency in this PR.
 
 ## Implementation sequence
 
-1. Add a provider interface and mock contract tests without changing the current runner.
-2. Add the pinned `@vercel/sandbox` SDK dependency and SDK-specific implementation after verifying current API and lockfile behavior.
-3. Add focused tests for lookup failure, identity mismatch, resume failure, Docker startup failure, digest mismatch, timeout, output cap, and success mapping.
-4. Integrate as an explicit opt-in provider while keeping current mTLS provider available as rollback.
-5. Add a dedicated readiness probe and run focused guest-runner tests.
-6. Verify against the live named sandbox and complete signed dispatch -> execution -> persisted receipt -> independent verifier flow.
-7. Only after all evidence passes, consider enabling execution through the existing authorization/operations process.
+1. Complete and review the current SOLVEX-owned Docker/mTLS guest runner.
+2. Prove readiness, engine identity, image allowlisting, and harmless execution probe.
+3. Prove signed dispatch -> tenant-scoped artifact retrieval -> execution -> signed receipt -> independent verification.
+4. Preserve fail-closed behavior and leave marketplace/release authorization separate.
+5. Consider an optional external adapter only after explicit approval and without replacing Render as source of truth.
