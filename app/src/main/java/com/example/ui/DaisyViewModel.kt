@@ -90,9 +90,17 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // Preserve user work across launches. Seed default selectors only for a new local database.
         viewModelScope.launch {
-            if (repository.tetherNodes.first().isEmpty()) {
+            val existingNodes = repository.tetherNodes.first()
+            if (existingNodes.isEmpty()) {
                 tetherManager.bindToElement("Google AI Studio (Unverified)", "div.prompt-container", "SOURCE")
                 tetherManager.bindToElement("Meta AI (Unverified)", "textarea[name='chat-prompt']", "MAIN")
+            } else {
+                // Older builds marked placeholder selector records CONNECTED without verifying a live page.
+                existingNodes
+                    .filter { it.status in setOf("CONNECTED", "SYNCING", "HOT_SWAPPING") && it.lastToken.isBlank() }
+                    .forEach { node ->
+                        repository.insertTetherNode(node.copy(status = "UNBOUND"))
+                    }
             }
             repository.log("DAISY Core initialized. Existing local workspace state preserved.", "INFO")
         }
