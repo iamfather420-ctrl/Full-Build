@@ -85,6 +85,27 @@ test("runner config accepts guest-specific issuer/audience as fallback for enter
   assert.ok(!missing.includes("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256"));
 });
 
+test("runner config requires digest-pinned sandbox image when image is set", () => {
+  const missing = missingGuestRunnerConfig({
+    SOLVEX_GUEST_SANDBOX_IMAGE: "ghcr.io/solvex/guest-sandbox:latest",
+    SOLVEX_GUEST_RUNNER_DATABASE_URL: "postgres://local/guest",
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER: "iss",
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE: "aud",
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS: "{}",
+    SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256: "a".repeat(64),
+  } as any);
+  assert.ok(missing.includes("SOLVEX_GUEST_SANDBOX_IMAGE_MUST_BE_DIGEST_PINNED"));
+  const ok = missingGuestRunnerConfig({
+    SOLVEX_GUEST_SANDBOX_IMAGE: "ghcr.io/solvex/guest-sandbox@sha256:" + "b".repeat(64),
+    SOLVEX_GUEST_RUNNER_DATABASE_URL: "postgres://local/guest",
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER: "iss",
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE: "aud",
+    SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS: "{}",
+    SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256: "a".repeat(64),
+  } as any);
+  assert.ok(!ok.includes("SOLVEX_GUEST_SANDBOX_IMAGE_MUST_BE_DIGEST_PINNED"));
+});
+
 test("worker heartbeat and in-flight gate report process state without claiming readiness", async () => {
   const heartbeat = createWorkerHeartbeat("worker-a", () => new Date("2026-12-24T00:00:00.000Z"));
   heartbeat.beat();
