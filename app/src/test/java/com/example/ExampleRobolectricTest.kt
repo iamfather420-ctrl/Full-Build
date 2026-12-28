@@ -47,8 +47,8 @@ class ExampleRobolectricTest {
 
     val nodes = viewModel.tetherNodes.value
     assertEquals(2, nodes.size)
-    assertEquals("Google AI Studio (Active)", nodes[0].name)
-    assertEquals("Meta AI (Backup)", nodes[1].name)
+    assertEquals("Google AI Studio (Unverified)", nodes[0].name)
+    assertEquals("Meta AI (Unverified)", nodes[1].name)
   }
 
   @Test
@@ -195,7 +195,7 @@ class ExampleRobolectricTest {
 
     // Verify initial log events exist
     val logs = viewModel.logEvents.value
-    assertTrue(logs.any { it.message.contains("background intelligence layer successfully started") })
+    assertTrue(logs.any { it.message.contains("Existing local workspace state preserved") })
 
     // Verify clearing logs
     viewModel.clearLogs()
