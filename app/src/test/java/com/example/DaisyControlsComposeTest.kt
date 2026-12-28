@@ -1,6 +1,5 @@
 package com.example
 
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -57,10 +56,10 @@ class DaisyControlsComposeTest {
             )
         }
 
-        composeRule.onNodeWithTag("bind_new_element_btn").assertExists().performClick()
-        composeRule.onNodeWithTag("trip_node_node_test").assertExists().performClick()
-        composeRule.onNodeWithTag("reconnect_node_unbound_test").assertExists().performClick()
-        composeRule.onNodeWithTag("sever_node_node_test").assertExists().performClick()
+        composeRule.onNodeWithTag("bind_new_element_btn").performClick()
+        composeRule.onNodeWithTag("trip_node_node_test").performClick()
+        composeRule.onNodeWithTag("reconnect_node_unbound_test").performClick()
+        composeRule.onNodeWithTag("sever_node_node_test").performClick()
 
         assertEquals(1, bindCount)
         assertEquals("node_test", tripId)
@@ -103,7 +102,7 @@ class DaisyControlsComposeTest {
                 onClearLogs = { clearCount++ }
             )
         }
-        composeRule.onNodeWithTag("clear_logs_btn").assertExists().performClick()
+        composeRule.onNodeWithTag("clear_logs_btn").performClick()
         assertEquals(1, clearCount)
     }
 
@@ -122,9 +121,9 @@ class DaisyControlsComposeTest {
             )
         }
 
-        composeRule.onNodeWithTag("drop_zip_btn").assertExists().performClick()
-        composeRule.onNodeWithTag("add_file_btn").assertExists().performClick()
-        composeRule.onNodeWithTag("ingress_drop_zone").assertExists().performClick()
+        composeRule.onNodeWithTag("drop_zip_btn").performClick()
+        composeRule.onNodeWithTag("add_file_btn").performClick()
+        composeRule.onNodeWithTag("ingress_drop_zone").performClick()
 
         assertEquals(1, zipCount)
         assertEquals(1, addCount)
