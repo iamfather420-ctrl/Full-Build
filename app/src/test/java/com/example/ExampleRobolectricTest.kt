@@ -49,6 +49,22 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `default tether selectors are unverified until a page selector is checked`() = runBlocking {
+    val application = ApplicationProvider.getApplicationContext<Application>()
+    val viewModel = DaisyViewModel(application)
+    awaitCondition { viewModel.tetherNodes.value.size == 2 }
+    assertTrue(viewModel.tetherNodes.value.all { it.status == "UNBOUND" })
+  }
+
+  @Test
+  fun `consensus fails closed without Map Reduce and observed node output`() = runBlocking {
+    val application = ApplicationProvider.getApplicationContext<Application>()
+    val viewModel = DaisyViewModel(application)
+    awaitCondition { viewModel.tetherNodes.value.size == 2 }
+    assertTrue(!viewModel.consensusEngine.validateConsensusAndArbitrate())
+  }
+
+  @Test
   fun `verify custom tether node binding`() = runBlocking {
     val application = ApplicationProvider.getApplicationContext<Application>()
     val viewModel = DaisyViewModel(application)
