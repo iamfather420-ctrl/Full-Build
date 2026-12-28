@@ -283,10 +283,9 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val node = repository.getTetherNodeById(sessionId)
             if (node != null) {
-                val reconnectedNode = node.copy(status = "CONNECTED", errorCount = 0)
-                repository.insertTetherNode(reconnectedNode)
-                repository.log("Reconnected MMTAI anchor session for ${node.name}", "INFO")
-                voiceCoPilot.speak("Reconnected and synchronized ${node.name}.")
+                repository.insertTetherNode(node.copy(status = "UNBOUND", errorCount = 0))
+                repository.log("Reset ${node.name}; selector must be verified again in the Web tab.", "WARNING")
+                voiceCoPilot.speak("${node.name} requires selector verification before reconnecting.")
             }
         }
     }
