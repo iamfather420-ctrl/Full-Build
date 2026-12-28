@@ -1081,6 +1081,7 @@ fun IngressTabContent(
                     RoundedCornerShape(16.dp)
                 )
                 .clickable { onSimulateClick() }
+                .testTag("ingress_drop_zone")
                 .padding(20.dp),
             contentAlignment = Alignment.Center
         ) {
