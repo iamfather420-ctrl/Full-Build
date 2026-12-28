@@ -57,6 +57,8 @@ class MilestoneRepository(private val milestoneDao: MilestoneDao) {
         val account = B2BAccount(
             companyName = companyName,
             ein = ein,
+            email = email,
+            balance = 1000000.00,
             corporateEmail = email,
             isVerified = true,
             operatingCapital = 1000000.00, // $1,000,000.00 operational credit
@@ -90,6 +92,8 @@ class MilestoneRepository(private val milestoneDao: MilestoneDao) {
         val account = B2BAccount(
             companyName = "Sovereign Admin Core",
             ein = "00-0000000",
+            email = "admin@solvex.corp",
+            balance = 999999999.00,
             corporateEmail = "admin@solvex.corp",
             isVerified = true,
             operatingCapital = 999999999.00,
