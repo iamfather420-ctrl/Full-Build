@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 
-export const ENTERPRISE_ARTIFACT_MAX_BYTES = 20 * 1024 * 1024;
+export const ENTERPRISE_ARTIFACT_MAX_BYTES = 40 * 1024 * 1024;
 export type EnterpriseArtifactContentType =
   | "text/plain" | "application/json" | "application/zip" | "application/octet-stream";
 
@@ -118,7 +118,7 @@ export function createS3EnterpriseArtifactStore(envPrefix = "SOLVEX_ENTERPRISE_A
     async put(input) {
       const content = Buffer.from(input.content);
       if (content.length < 1 || content.length > ENTERPRISE_ARTIFACT_MAX_BYTES) {
-        throw new TypeError("Artifact size must be between 1 byte and 20 MiB.");
+        throw new TypeError("Artifact size must be between 1 byte and 40 MiB.");
       }
       if (!["text/plain", "application/json", "application/zip", "application/octet-stream"].includes(input.contentType)) {
         throw new TypeError("Artifact content type is not permitted.");
@@ -147,7 +147,7 @@ export function createS3EnterpriseArtifactStore(envPrefix = "SOLVEX_ENTERPRISE_A
       if (!response.ok) throw new EnterpriseArtifactStoreUnavailable(`Artifact object read failed with HTTP ${response.status}.`);
       const declaredLength = Number(response.headers.get("content-length") ?? "0");
       if (Number.isFinite(declaredLength) && declaredLength > ENTERPRISE_ARTIFACT_MAX_BYTES) {
-        throw new EnterpriseArtifactStoreUnavailable("Artifact response exceeds the 20 MiB limit.");
+        throw new EnterpriseArtifactStoreUnavailable("Artifact response exceeds the 40 MiB limit.");
       }
       const chunks: Buffer[] = [];
       let total = 0;

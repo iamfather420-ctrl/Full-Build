@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { buildSolvexAndroidSoftwareProject } from "../../artifacts/api-server/src/lib/solution-project-generator.js";
 import { loadEnterpriseProblemSupportingDocumentsForWorker } from "./problem-document-persistence.js";
 import { extractEnterpriseProblemDocument } from "./document-extraction.js";
 import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-result.js";
@@ -103,6 +104,11 @@ export async function buildKineticSoftwareProjectCandidate(input: {
         format: value.format,
         displayName: value.displayName,
         version: value.version,
+        targetDevice: value.targetDevice,
+        sourceRepository: value.sourceRepository,
+        sourceCommit: value.sourceCommit,
+        sourceManifestSha256: value.sourceManifestSha256,
+        sourceBundleSha256: value.sourceBundleSha256,
         files: value.files,
         tenantId: input.tenantId,
         jobId: input.jobId,
@@ -497,6 +503,9 @@ export async function dispatchEnterpriseSolutionJob(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   options: { alreadyStarted?: boolean } = {},
 ) {
+  if (dispatch.claims.scope !== "enterprise:job:execute") {
+    throw new EnterpriseSolutionJobConflict("Artifact-build dispatch cannot execute the 21-stage pipeline.");
+  }
   const work = await loadEnterpriseWorkItem({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id);
   if (!work || String(work.job_id) !== dispatch.claims.job_id) {
     throw new EnterpriseSolutionJobConflict("Solution job is not visible for the signed tenant and job.");
@@ -844,7 +853,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     throw new EnterpriseSolutionJobUnavailable("Remote worker could not be reached; execution result is unconfirmed.");
   }
   const raw = await response.text();
-  if (raw.length > 30 * 1024 * 1024) throw new EnterpriseSolutionJobUnavailable("Remote worker response exceeded the 20 MiB artifact transport limit.");
+  if (raw.length > 64 * 1024 * 1024) throw new EnterpriseSolutionJobUnavailable("Remote worker response exceeded the 40 MiB artifact transport limit.");
   let payload: unknown;
   try { payload = JSON.parse(raw); }
   catch { throw new EnterpriseSolutionJobUnavailable("Remote worker returned a non-JSON response."); }
@@ -976,4 +985,120 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     }
   }
   return { ...result, source_artifact_persisted: false, source_artifact_status: "NOT_REQUIRED" };
+}
+
+/** Build the private Android artifact for an already completed job without rerunning any pipeline stage. */
+export async function buildEnterpriseSoftwareArtifactForCompletedJob(dispatch: VerifiedEnterpriseWorkerDispatch) {
+  const claims = dispatch.claims;
+  if (claims.scope !== "enterprise:job:artifact-build") {
+    throw new EnterpriseSolutionJobConflict("A separately scoped artifact-build dispatch is required.");
+  }
+  const work = await loadEnterpriseWorkItem({ tenantId: claims.tenant_id }, claims.job_id);
+  if (!work || String(work.job_id) !== claims.job_id || work.job_status !== "REVIEW_REQUIRED") {
+    throw new EnterpriseSolutionJobConflict("Only the exact completed tenant-scoped job can build its private artifact.");
+  }
+  if (work.source_sha256 !== claims.source_sha256 || !work.jit_candidate_id) {
+    throw new EnterpriseSolutionJobConflict("Completed job source or JIT candidate no longer matches the signed artifact dispatch.");
+  }
+  const stages = Array.isArray(work.stages) ? (work.stages as Array<Record<string, unknown>>).slice().sort((a, b) => Number(a.stage_number) - Number(b.stage_number)) : [];
+  if (stages.length !== 21 || stages.some((stage, index) =>
+      Number(stage.stage_number) !== index + 1 || stage.status !== "PASSED")) {
+    throw new EnterpriseSolutionJobConflict("Artifact build requires all 21 original stage receipts to remain passed.");
+  }
+  const stage1 = stages.find(stage => Number(stage.stage_number) === 1);
+  const evidence = stage1?.customer_evidence && typeof stage1.customer_evidence === "object"
+    ? stage1.customer_evidence as Record<string, unknown> : {};
+  const kineticProblemId = String(evidence.kinetic_problem_id ?? "");
+  const kineticJobId = String(evidence.kinetic_job_id ?? "");
+  const targetText = [work.title, work.description, work.industry].join("\n");
+  if (!/motorola/i.test(targetText) || !/xt2417-1/i.test(targetText) ||
+      !/android/i.test(targetText) || !/arm64/i.test(targetText) ||
+      !/solvex-native android terminal/i.test(targetText)) {
+    throw new EnterpriseSolutionJobConflict("This completed job is not the pinned Motorola SOLVEX Android target.");
+  }
+  const sourceArtifact = serializeEnterpriseSourceArtifact({
+    title: String(work.title), description: String(work.description), industry: String(work.industry),
+    constraints: asConstraints(work.constraints), expected_outcome: work.expected_outcome ?? null,
+    supporting_documents: (work.supporting_documents ?? []) as Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>,
+  });
+  const currentSourceSha256 = createHash("sha256").update(sourceArtifact).digest("hex");
+  if (currentSourceSha256 !== claims.source_sha256) {
+    throw new EnterpriseSolutionJobConflict("Original problem source no longer matches the completed job receipt.");
+  }
+  if (!/^PRB-[a-f0-9]{24}$/.test(kineticProblemId) || !/^JOB-[a-f0-9]{24}$/.test(kineticJobId)) {
+    throw new EnterpriseSolutionJobConflict("Original Kinetic problem and job references are missing from stage-one evidence.");
+  }
+  const project = buildSolvexAndroidSoftwareProject({
+    title: String(work.title), category: String(work.industry),
+    problemId: kineticProblemId, jobId: kineticJobId,
+  });
+  const built = await buildKineticSoftwareProjectCandidate({
+    project, tenantId: claims.tenant_id, jobId: claims.job_id, sourceSha256: claims.source_sha256,
+  });
+  if (built.status !== "BUILT") {
+    return {
+      state: "SOFTWARE_ARTIFACT_BUILD_BLOCKED",
+      reason: "reason" in built ? built.reason : built.status,
+      job_id: claims.job_id, pipelineRerun: false, customerCodeExecuted: false, executionAuthorized: false, published: false,
+    };
+  }
+  return {
+    state: "SOFTWARE_ARTIFACT_BUILD_COMPLETED",
+    job_id: claims.job_id,
+    source_sha256: claims.source_sha256,
+    software_artifact_manifest: built.manifest,
+    software_artifact_sha256: built.manifest.artifactSha256,
+    software_artifact_bytes_base64: built.bytes.toString("base64"),
+    software_artifact_build_receipt: built.manifest.androidBuild,
+    pipelineRerun: false, customerCodeExecuted: false, executionAuthorized: false, published: false,
+  };
+}
+
+
+/** Dispatch only the private artifact build for an existing completed job. */
+export async function dispatchEnterpriseSoftwareArtifactBuildRemote(token: string, jobId: string) {
+  const base = enterpriseWorkerUrl();
+  if (!base) throw new EnterpriseSolutionJobUnavailable("Remote enterprise worker URL is not configured securely.");
+  if (!token || token.length > 16_384 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(jobId)) {
+    throw new EnterpriseRemoteWorkerDispatchError(401, "WORKER_AUTHENTICATION_REQUIRED");
+  }
+  const endpoint = new URL("/build-artifact", base);
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ job_id: jobId }),
+      signal: AbortSignal.timeout(1_200_000),
+      redirect: "error",
+    });
+  } catch {
+    throw new EnterpriseSolutionJobUnavailable("Remote Android builder could not be reached; build result is unconfirmed.");
+  }
+  const raw = await response.text();
+  if (raw.length > 64 * 1024 * 1024) throw new EnterpriseSolutionJobUnavailable("Android builder response exceeded the 64 MiB transport limit.");
+  let payload: unknown;
+  try { payload = JSON.parse(raw); }
+  catch { throw new EnterpriseSolutionJobUnavailable("Android builder returned a non-JSON response."); }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new EnterpriseSolutionJobUnavailable("Android builder response shape is invalid.");
+  }
+  const result = payload as Record<string, unknown>;
+  if (!response.ok) {
+    const state = typeof result.state === "string" ? result.state : "SOFTWARE_ARTIFACT_BUILD_BLOCKED";
+    const failureStage = typeof result.failure_stage === "string" ? result.failure_stage : undefined;
+    throw new EnterpriseRemoteWorkerDispatchError(response.status, state, failureStage);
+  }
+  if (result.job_id !== jobId || result.pipelineRerun !== false ||
+      result.customerCodeExecuted !== false || result.executionAuthorized !== false || result.published !== false) {
+    throw new EnterpriseSolutionJobUnavailable("Android builder response violated the artifact-only execution boundary.");
+  }
+  if (result.state === "SOFTWARE_ARTIFACT_BUILD_BLOCKED") return result;
+  if (result.state !== "SOFTWARE_ARTIFACT_BUILD_COMPLETED" ||
+      typeof result.software_artifact_bytes_base64 !== "string" ||
+      typeof result.software_artifact_sha256 !== "string" ||
+      !result.software_artifact_manifest || typeof result.software_artifact_manifest !== "object") {
+    throw new EnterpriseSolutionJobUnavailable("Android builder response failed the private artifact contract.");
+  }
+  return result;
 }
