@@ -94,6 +94,10 @@ class ExampleRobolectricTest {
     val viewModel = DaisyViewModel(application)
     awaitCondition { viewModel.tetherNodes.value.size == 2 }
     val node = viewModel.tetherNodes.value.first()
+    viewModel.confirmExistingNodeBinding(node.sessionId)
+    awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "CONNECTED" }
+    viewModel.forceTripNode(node.sessionId)
+    awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "RATE_LIMITED" }
     viewModel.reconnectNode(node.sessionId)
     awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "UNBOUND" }
     assertEquals("UNBOUND", viewModel.tetherNodes.value.first { it.sessionId == node.sessionId }.status)
