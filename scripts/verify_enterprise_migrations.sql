@@ -222,6 +222,7 @@ BEGIN
       FROM information_schema.column_privileges
      WHERE grantee = 'solvex_enterprise_worker'
        AND table_schema = 'solvex_enterprise'
+       AND privilege_type = 'UPDATE'
        AND NOT (
          privilege_type = 'UPDATE' AND (
            (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
