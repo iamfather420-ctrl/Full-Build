@@ -88,34 +88,45 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
     val waveAmplitudes: StateFlow<FloatArray> by lazy { voiceCoPilot.waveAmplitudes }
 
     init {
-        // Pre-populate system with initial sandbox tethers for robust and high-fidelity showcase
+        // Preserve user work across launches. Seed default selectors only for a new local database.
         viewModelScope.launch {
-            repository.clearAllTetherNodes()
-            repository.clearAllIngressFiles()
-            repository.clearAllDiscoveryLinks()
-            repository.clearAllConsensusTasks()
-            repository.clearAllLogs()
-
-            // Bind initial default tethers for the user
-            tetherManager.bindToElement("Google AI Studio (Active)", "div.prompt-container", "SOURCE")
-            tetherManager.bindToElement("Meta AI (Backup)", "textarea[name='chat-prompt']", "MAIN")
-            
-            // Log core startup
-            repository.log("DAISY standalone background intelligence layer successfully started. Port 9912.", "INFO")
+            if (repository.tetherNodes.first().isEmpty()) {
+                tetherManager.bindToElement("Google AI Studio (Unverified)", "div.prompt-container", "SOURCE")
+                tetherManager.bindToElement("Meta AI (Unverified)", "textarea[name='chat-prompt']", "MAIN")
+            }
+            repository.log("DAISY Core initialized. Existing local workspace state preserved.", "INFO")
         }
     }
 
     /**
      * Binds a new custom element node using input values.
      */
-    fun performBindElement() {
+    fun performBindElement(verified: Boolean = false) {
         viewModelScope.launch {
-            val name = nodeNameInput.value
-            val element = targetElementInput.value
-            val bucket = targetBucketInput.value
+            val name = nodeNameInput.value.trim()
+            val element = targetElementInput.value.trim()
+            val bucket = targetBucketInput.value.trim().uppercase()
             if (name.isNotEmpty() && element.isNotEmpty()) {
-                tetherManager.bindToElement(name, element, bucket)
+                tetherManager.bindToElement(name, element, bucket, verified)
+            } else {
+                repository.log("Binding rejected: node name and CSS selector are required.", "ERROR")
             }
+        }
+    }
+
+    fun confirmExistingNodeBinding(sessionId: String) {
+        viewModelScope.launch {
+            val node = repository.getTetherNodeById(sessionId) ?: return@launch
+            repository.insertTetherNode(node.copy(status = "CONNECTED", errorCount = 0))
+            repository.log("Verified selector '${node.targetElement}' for ${node.name} on the active Web tab.", "SUCCESS")
+            voiceCoPilot.speak("Selector verified for ${node.name}. Anchor is connected.")
+        }
+    }
+
+    fun reportBindingFailure(message: String) {
+        viewModelScope.launch {
+            repository.log("Binding blocked: $message", "WARNING")
+            voiceCoPilot.speak("Binding blocked. $message")
         }
     }
 
@@ -285,20 +296,7 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun runConsensusValidation() {
         viewModelScope.launch {
-            // First simulate code responses from active nodes
-            val nodes = tetherNodes.value
-            for (node in nodes) {
-                if (node.status == "CONNECTED" || node.status == "SYNCING") {
-                    val codeSim = if (node.targetBucket == "SOURCE") {
-                        "// Generated schemas\ndata class UserEntity(@PrimaryKey val id: Int)\nclass LocalRepo(val id: Int)"
-                    } else {
-                        "// UI Components\nfun UserProfile(user: UserEntity) {\n  val userId: String = user.userId\n}"
-                    }
-                    tetherManager.receiveResponseToken(node.sessionId, codeSim)
-                }
-            }
-
-            // Now run validation and conflict arbitration
+            // Never manufacture node output. Consensus may only inspect real observed node content.
             consensusEngine.validateConsensusAndArbitrate()
         }
     }
