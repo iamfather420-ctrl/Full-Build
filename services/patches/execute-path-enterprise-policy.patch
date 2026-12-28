@@ -1,0 +1,11 @@
+--- a/services/guest-test-runner.ts
++++ b/services/guest-test-runner.ts
+@@ -254,7 +254,7 @@
+   const engineIdentity = await spawnDockerText(["info", "--format", "{{.ID}}"]);
+   if (!engineIdentity) throw new Error("Dedicated Docker engine identity probe failed.");
+   if (engineIdentity !== dockerMtls.engineId) throw new Error("Connected Docker engine does not match the pinned dedicated engine identity.");
+-  const runnerPolicySha256 = required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256").toLowerCase();
++  const runnerPolicySha256 = (process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim() || required("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256")).toLowerCase();
+   if (claims.sandbox_policy_sha256 !== runnerPolicySha256) throw new Error("Guest sandbox policy digest mismatch.");
+   const sourcePrefix = "tenant-" + createHash("sha256").update(claims.source_tenant_id).digest("hex").slice(0, 32) + "/jobs/";
+   if (!claims.artifact_object_key.startsWith(sourcePrefix) || claims.artifact_object_key.length > 1024 || claims.artifact_object_key.includes("..") || claims.artifact_object_key.includes("\\") || !/\/jobs\/[0-9a-f-]{36}\/artifacts\//i.test(claims.artifact_object_key)) throw new Error("Artifact object key is outside the signed source tenant namespace.");

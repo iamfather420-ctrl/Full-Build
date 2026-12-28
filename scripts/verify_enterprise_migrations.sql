@@ -70,6 +70,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0029_mmti_track_queue_rls_policy_repair.sql
 \i packages/db/migrations/0030_repair_business_node_service_role_grants.sql
 \i packages/db/migrations/0031_daisy_memory_recursive_index.sql
+\i packages/db/migrations/0032_reassert_worker_least_privilege.sql
 
 DO $daisy_index_policy$
 BEGIN
@@ -223,13 +224,15 @@ BEGIN
        AND table_schema = 'solvex_enterprise'
        AND privilege_type = 'UPDATE'
        AND NOT (
-         (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
-         OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
-         OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt','dispatch_nonce_sha256'))
-         OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
+         privilege_type = 'UPDATE' AND (
+           (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
+           OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
+           OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt','dispatch_nonce_sha256'))
+           OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
+         )
        )
   ) THEN
-    RAISE EXCEPTION 'Worker role has UPDATE privileges outside the explicit worker column allowlist.';
+    RAISE EXCEPTION 'Worker role has column-level privileges outside the explicit worker column allowlist.';
   END IF;
 
   IF EXISTS (
@@ -350,6 +353,7 @@ BEGIN
          OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
           OR (table_name = 'problem_supporting_documents' AND column_name IN ('solution_job_id'))
          OR (table_name = 'daisy_learning_bubbles' AND column_name IN ('bubble_id','version','content','content_sha256','source_sha256','captured_content_sha256','evidence_refs','verification','license_status','training_eligibility','paradox_ids','node_ids','tether_ids','context','history','captured_at','updated_at'))
+         OR (table_name = 'daisy_memory_indexes' AND column_name IN ('index_sha256','index_payload','record_count','updated_at'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
@@ -395,7 +399,12 @@ BEGIN
      OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.mmti_track_jobs','UPDATE')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','INSERT')
-     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','index_sha256','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','index_payload','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','record_count','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','updated_at','UPDATE')
+     OR has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.daisy_memory_indexes','tenant_id','UPDATE')
      OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.daisy_memory_indexes','SELECT')
      OR has_table_privilege('solvex_enterprise_verifier','solvex_enterprise.daisy_memory_indexes','SELECT')
      OR has_table_privilege('solvex_enterprise_dispatch_control','solvex_enterprise.daisy_memory_indexes','SELECT')
