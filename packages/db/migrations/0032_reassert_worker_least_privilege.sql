@@ -37,6 +37,7 @@ GRANT SELECT ON TABLE
   solvex_enterprise.guest_test_sessions,
   solvex_enterprise.guest_test_runs,
   solvex_enterprise.problem_attachments,
+  solvex_enterprise.problem_supporting_documents,
   solvex_enterprise.solution_job_jit_candidates,
   solvex_enterprise.mmti_track_jobs
 TO solvex_enterprise_worker;
