@@ -237,7 +237,7 @@ test("Kinetic worker blocks Android projects until a native APK recipe is verifi
       jobId: "123e4567-e89b-42d3-a456-426614174000",
       sourceSha256: "a".repeat(64),
     });
-    assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED" });
+    assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "ANDROID_DEVICE_TARGET_REQUIRED" });
   } finally {
     if (previous === undefined) delete process.env[key];
     else process.env[key] = previous;
