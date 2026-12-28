@@ -131,16 +131,25 @@ jobs:
           emulator-boot-timeout: 900
           script: |
             set +e
+            # The hosted API 35 emulator's package verifier intermittently stalls
+            # APK commit with INSTALL_FAILED_VERIFICATION_FAILURE. Disable only
+            # emulator-local ADB install verification for this disposable CI device.
+            adb wait-for-device
+            adb shell settings put global package_verifier_enable 0
+            adb shell settings put global verifier_verify_adb_installs 0
+            adb shell settings put global verifier_timeout 300000
             gradle :app:connectedDebugAndroidTest --no-daemon
             test_status=$?
             mkdir -p android-runtime-evidence
             adb shell am force-stop com.aistudio.daisycore.mmtai99
             adb shell monkey -p com.aistudio.daisycore.mmtai99 -c android.intent.category.LAUNCHER 1
+            launch_status=$?
             adb shell sleep 8
             adb exec-out screencap -p > android-runtime-evidence/solvex-android-launch.png
             adb shell dumpsys activity activities > android-runtime-evidence/activity-state.txt
             adb logcat -d -t 3000 > android-runtime-evidence/logcat.txt
-            exit $test_status
+            if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
+            exit "$launch_status"
       - name: Upload Android runtime evidence
         if: always()
         uses: actions/upload-artifact@v4
