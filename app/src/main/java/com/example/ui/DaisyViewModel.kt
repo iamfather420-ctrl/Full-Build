@@ -165,32 +165,55 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-
     /**
-     * Trigger simulated or real file drag & drop.
+     * Imports a user-selected text/source file without writing it to shared storage.
+     * The size limit prevents accidental ingestion of very large or binary files.
      */
-    fun simulateDragDropFile(name: String, content: String) {
+    fun importTextFile(uri: android.net.Uri) {
         viewModelScope.launch {
-            ingressParser.ingestFile(name, "ingress/$name", content)
-            voiceCoPilot.speak("I've cataloged your uploaded file $name. Reference Graph updated.")
-        }
-    }
+            try {
+                val resolver = getApplication<Application>().contentResolver
+                val displayName = resolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }?.takeIf { it.isNotBlank() }?.substringAfterLast('/')?.substringAfterLast('\\')
+                    ?: "imported-source.txt"
 
-    /**
-     * Simulates downloading/unpacking a multi-directory zip archive.
-     */
-    fun simulateZipDrop() {
-        viewModelScope.launch {
-            repository.log("Processing ZIP archive drop structure...", "INFO")
-            val sampleFiles = listOf(
-                Pair("MainActivity.kt", "package com.example\n\nimport android.os.Bundle\n\nclass MainActivity: Activity() {\n  // MAIN Core initialization entry point\n}"),
-                Pair("LocalCacheManager.kt", "package com.example.db\n\nclass LocalCacheManager {\n  fun saveLocally(data: String) {\n    // SOURCE Core caching logic\n  }\n}"),
-                Pair("AndroidManifest.xml", "<manifest>\n  <!-- METADATA Package contracts -->\n</manifest>")
-            )
-            for (file in sampleFiles) {
-                ingressParser.ingestFile(file.first, "src/main/java/${file.first}", file.second)
+                val output = java.io.ByteArrayOutputStream()
+                val input = resolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Unable to open the selected file.")
+                input.use { stream ->
+                    val buffer = ByteArray(4096)
+                    var totalBytes = 0
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        if (totalBytes > 2 * 1024 * 1024) {
+                            throw IllegalStateException("Selected file exceeds the 2 MB import limit.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+
+                val content = output.toByteArray().toString(Charsets.UTF_8)
+                if (content.isBlank()) throw IllegalStateException("Selected file is empty.")
+                if (content.indexOf('\u0000') >= 0) {
+                    throw IllegalStateException("Selected file appears to be binary; choose a text or source file.")
+                }
+
+                ingressParser.ingestFile(displayName, uri.toString(), content)
+                repository.log("Imported user-selected file $displayName.", "SUCCESS")
+                voiceCoPilot.speak("Imported $displayName.")
+            } catch (error: Exception) {
+                repository.log("File import failed: ${error.localizedMessage ?: "unreadable file"}.", "ERROR")
+                voiceCoPilot.speak("File import failed. The selected file was not imported.")
             }
-            voiceCoPilot.speak("Successfully cataloged and indexed your source zip file under SOURCE and MAIN buckets.")
         }
     }
 

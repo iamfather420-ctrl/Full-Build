@@ -175,12 +175,12 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `manual drag drop helper stores supplied content`() = runBlocking {
+  fun `manual file entry stores user supplied content`() = runBlocking {
     val application = ApplicationProvider.getApplicationContext<Application>()
     val viewModel = DaisyViewModel(application)
     awaitCondition { viewModel.tetherNodes.value.size == 2 }
 
-    viewModel.simulateDragDropFile("DropSample.kt", "class DropSample")
+    viewModel.ingestManualFile("DropSample.kt", "class DropSample")
     awaitCondition { viewModel.ingressFiles.value.any { it.name == "DropSample.kt" } }
     assertEquals("class DropSample", viewModel.ingressFiles.value.first { it.name == "DropSample.kt" }.content)
   }

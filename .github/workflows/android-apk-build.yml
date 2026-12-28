@@ -111,9 +111,33 @@ jobs:
           name: solvex-android-runtime-evidence
           path: android-runtime-evidence/
           if-no-files-found: warn
+      - name: Check patch whitespace
+        run: git diff --check HEAD^ HEAD
+      - name: Package Android source and checksums
+        run: |
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin --no-daemon
+          mkdir -p artifacts/source
+          git archive --format=tar HEAD app build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat gradle index.html style.css app.js | tar -xf - -C artifacts/source
+          install -m 0644 gradle/wrapper/gradle-wrapper.jar artifacts/source/gradle/wrapper/gradle-wrapper.jar
+          cat > artifacts/source/README-ANDROID.md <<'EOF'
+          # SOLVEX Android source
+
+          This archive contains the Android application, required root Gradle configuration,
+          web assets copied into the app at build time, and a generated Gradle 9.3.1 wrapper.
+
+          Build a debug APK with: ./gradlew :app:assembleDebug
+
+          The APK produced by CI is debug-signed and is not a production release.
+          No local .env files, credentials, signing keys, or build caches are included.
+          EOF
+          (cd artifacts/source && zip -qr -X ../SOLVEX-Android-source.zip .)
+          sha256sum app/build/outputs/apk/debug/*.apk artifacts/SOLVEX-Android-source.zip > artifacts/SHA256SUMS.txt
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: solvex-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: solvex-android-deliverables
+                    path: |
+            app/build/outputs/apk/debug/*.apk
+            artifacts/SOLVEX-Android-source.zip
+            artifacts/SHA256SUMS.txt
           if-no-files-found: error

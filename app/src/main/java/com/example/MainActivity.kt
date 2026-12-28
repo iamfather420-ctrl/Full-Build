@@ -275,6 +275,13 @@ fun NativeCyberWorkspace(
             viewModel.importZipFile(uri)
         }
     }
+    val pickSourceFileLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            viewModel.importTextFile(uri)
+        }
+    }
 
     // Dialog form values
     var nodeNameVal by remember { mutableStateOf("Google AI Studio Node Alpha") }
@@ -564,10 +571,9 @@ fun NativeCyberWorkspace(
                             ingressFiles = ingressFiles,
                             onDropZipClick = { pickZipLauncher.launch("application/zip") },
                             onAddFileClick = { showFileDialog = true },
-                            onSimulateClick = {
-                                viewModel.simulateDragDropFile(
-                                    "RemoteController.kt",
-                                    "class RemoteController {\n  fun initNode() {\n    // Dynamically loaded remote controller schema\n  }\n}"
+                            onPickFileClick = {
+                                pickSourceFileLauncher.launch(
+                                    arrayOf("text/*", "application/json", "application/xml", "application/x-yaml")
                                 )
                             }
                         )
@@ -1076,7 +1082,7 @@ fun IngressTabContent(
     ingressFiles: List<com.example.data.IngressFile>,
     onDropZipClick: () -> Unit,
     onAddFileClick: () -> Unit,
-    onSimulateClick: () -> Unit
+    onPickFileClick: () -> Unit
 ) {
     var expandedFileId by remember { mutableStateOf<Long?>(null) }
 
@@ -1133,7 +1139,7 @@ fun IngressTabContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Drag & drop interactive simulate card zone
+        // Device-backed source-file selection surface
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1143,7 +1149,7 @@ fun IngressTabContent(
                     BorderStroke(1.dp, NeonCyan.copy(alpha = 0.3f)),
                     RoundedCornerShape(16.dp)
                 )
-                .clickable { onSimulateClick() }
+                .clickable { onPickFileClick() }
                 .testTag("ingress_drop_zone")
                 .padding(20.dp),
             contentAlignment = Alignment.Center
@@ -1154,14 +1160,14 @@ fun IngressTabContent(
             ) {
                 Text(text = "📂", fontSize = 24.sp)
                 Text(
-                    text = "DRAG & DROP ZIP OR CODE FILES HERE",
+                    text = "SELECT A ZIP OR SOURCE FILE",
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = "Or click to simulate instant drop of \"RemoteController.kt\"",
+                    text = "Tap to browse your device and import a real source file.",
                     color = TextMuted,
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace

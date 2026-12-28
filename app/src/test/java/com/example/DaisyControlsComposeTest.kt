@@ -117,7 +117,7 @@ class DaisyControlsComposeTest {
                 ingressFiles = emptyList(),
                 onDropZipClick = { zipCount++ },
                 onAddFileClick = { addCount++ },
-                onSimulateClick = { dropCount++ }
+                onPickFileClick = { dropCount++ }
             )
         }
 
