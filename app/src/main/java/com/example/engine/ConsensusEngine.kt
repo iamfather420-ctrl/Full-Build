@@ -130,8 +130,18 @@ class ConsensusEngine(
         val tasks = repository.consensusTasks.first().filter { it.parentId != 0L }
         val nodes = repository.tetherNodes.first()
 
-        if (tasks.isEmpty() || nodes.isEmpty()) {
-            return true
+        val evidenceNodes = nodes.filter {
+            (it.status == "CONNECTED" || it.status == "SYNCING") && it.lastToken.isNotBlank()
+        }
+        if (tasks.isEmpty()) {
+            repository.log("Consensus blocked: no Map-Reduce task evidence exists.", "ERROR")
+            voiceCoPilot.speak("Consensus blocked. Run Map Reduce and collect real node output first.")
+            return false
+        }
+        if (evidenceNodes.size < 2) {
+            repository.log("Consensus blocked: at least two connected nodes with observed non-empty output are required.", "ERROR")
+            voiceCoPilot.speak("Consensus blocked. Two connected nodes with observed output are required.")
+            return false
         }
 
         var success = false
@@ -152,7 +162,7 @@ class ConsensusEngine(
 
             val promptForGemini = StringBuilder()
             promptForGemini.append("Analyze these code snippets written by the nodes:\n\n")
-            for (node in nodes) {
+            for (node in evidenceNodes) {
                 if (node.lastToken.isNotEmpty()) {
                     promptForGemini.append("### NODE: ${node.name} (Bucket: ${node.targetBucket})\n")
                     promptForGemini.append(node.lastToken)
@@ -221,7 +231,13 @@ class ConsensusEngine(
 
     private suspend fun runFallbackValidation(): Boolean {
         val tasks = repository.consensusTasks.first().filter { it.parentId != 0L }
-        val nodes = repository.tetherNodes.first()
+        val nodes = repository.tetherNodes.first().filter {
+            (it.status == "CONNECTED" || it.status == "SYNCING") && it.lastToken.isNotBlank()
+        }
+        if (tasks.isEmpty() || nodes.size < 2) {
+            repository.log("Local consensus fallback blocked: insufficient task or observed node evidence.", "ERROR")
+            return false
+        }
 
         val dataNode = nodes.find { it.targetBucket == "SOURCE" || it.name.contains("Data", ignoreCase = true) }
         val uiNode = nodes.find { it.targetBucket == "MAIN" || it.name.contains("UI", ignoreCase = true) }
