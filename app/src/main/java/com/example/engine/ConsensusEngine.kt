@@ -188,37 +188,27 @@ class ConsensusEngine(
 
                 voiceCoPilot.speak("Typing mismatch discovered between node streams. Deploying Conflict Arbitrator Pattern.")
 
-                // Find a candidate node to assign arbitration
-                val dataNode = nodes.find { it.targetBucket == "SOURCE" || it.name.contains("Data", ignoreCase = true) }
-                val uiNode = nodes.find { it.targetBucket == "MAIN" || it.name.contains("UI", ignoreCase = true) }
-                val arbitratorNode = nodes.find { 
-                    it.sessionId != dataNode?.sessionId && it.sessionId != uiNode?.sessionId 
-                } ?: nodes.first()
-
-                repository.log("Deploying Arbitration prompt to ${arbitratorNode.name} to harmonize schema.", "ROUTING")
-
-                // Update tasks with arbitrating state
+                // Preserve the proposed correction, but do not claim it was applied or verified.
                 for (task in tasks) {
-                    repository.insertConsensusTask(task.copy(status = "ARBITRATING"))
+                    repository.insertConsensusTask(
+                        task.copy(
+                            status = "ARBITRATING",
+                            resultCode = arbitrated.ifBlank { task.resultCode }
+                        )
+                    )
                 }
-
-                voiceCoPilot.speak("Synthesizing correction prompt. Injecting reconciliation instructions to ${arbitratorNode.name} now.")
-                repository.log("Injected Arbitration Instructions into ${arbitratorNode.name}'s element tether.", "INFO")
-
-                val resolvedTask = tasks.firstOrNull()?.copy(
-                    status = "COMPLETED",
-                    resultCode = arbitrated
+                repository.log(
+                    if (arbitrated.isBlank()) "Arbitration blocked: no correction proposal was returned."
+                    else "Correction proposal stored as ARBITRATING; application and independent revalidation are still required.",
+                    "WARNING"
                 )
-                if (resolvedTask != null) {
-                    repository.insertConsensusTask(resolvedTask)
-                    repository.log("Arbitration solved. Typing harmonized. Single consolidated local build updated.", "INFO")
-                    voiceCoPilot.speak("Arbitration complete. Multi-agent code unified. Consolidated local build is fully stable.")
-                }
+                voiceCoPilot.speak("A conflict was detected. The proposed correction is pending application and independent revalidation.")
+                return false
             } else {
                 repository.log("Consensus validated successfully via Gemini! Zero typing or signature mismatches.", "INFO")
                 voiceCoPilot.speak("Consensus verification passed. High fidelity code streams fully aligned.")
+                success = true
             }
-            success = true
         } catch (e: Exception) {
             repository.log("Gemini API Consensus check failed or skipped: ${e.message}. Falling back to predictive local checking...", "WARNING")
         }
@@ -241,65 +231,28 @@ class ConsensusEngine(
 
         val dataNode = nodes.find { it.targetBucket == "SOURCE" || it.name.contains("Data", ignoreCase = true) }
         val uiNode = nodes.find { it.targetBucket == "MAIN" || it.name.contains("UI", ignoreCase = true) }
-
-        var conflictDetected = false
-        var conflictReason = ""
-        var originalCodeSnippet = ""
-        var conflictingCodeSnippet = ""
-
-        if (dataNode != null && uiNode != null) {
-            val codeFromA = dataNode.lastToken
-            val codeFromB = uiNode.lastToken
-            
-            if (codeFromA.isNotEmpty() && codeFromB.isNotEmpty()) {
-                if (codeFromA.contains("id: Int") && codeFromB.contains("userId: String")) {
-                    conflictDetected = true
-                    conflictReason = "Type mismatch: Data schema declares 'id: Int' while Compose View references 'userId: String'."
-                    originalCodeSnippet = "data class UserEntity(@PrimaryKey val id: Int)"
-                    conflictingCodeSnippet = "val userId: String = user.userId"
-                } else if (codeFromA.contains("Item") && codeFromB.contains("Task")) {
-                    conflictDetected = true
-                    conflictReason = "Naming mismatch: Model Node references class 'Item' while UI Node refers to item object as 'Task'."
-                    originalCodeSnippet = "data class Item(val id: Long, val name: String)"
-                    conflictingCodeSnippet = "fun TaskRow(task: Task) { Text(task.title) }"
-                }
-            }
+        if (dataNode == null || uiNode == null) {
+            repository.log("Local consensus fallback blocked: distinct SOURCE and MAIN evidence streams are required.", "ERROR")
+            return false
         }
 
-        if (conflictDetected) {
-            repository.log("CONSENSUS FAILURE: $conflictReason", "ERROR")
-            voiceCoPilot.speak("Typing mismatch discovered between node streams. Deploying Conflict Arbitrator Pattern.")
-            
-            val arbitratorNode = nodes.find { 
-                it.sessionId != dataNode?.sessionId && it.sessionId != uiNode?.sessionId 
-            } ?: nodes.first()
+        val codeFromA = dataNode.lastToken
+        val codeFromB = uiNode.lastToken
+        val conflictDetected =
+            (codeFromA.contains("id: Int") && codeFromB.contains("userId: String")) ||
+            (codeFromA.contains("Item") && codeFromB.contains("Task"))
 
-            repository.log("Deploying Arbitration prompt to ${arbitratorNode.name} to harmonize schema.", "ROUTING")
-            
-            // Update tasks with arbitrating state
+        if (conflictDetected) {
+            repository.log("Local fallback detected a possible schema conflict. No synthetic correction will be generated.", "ERROR")
             for (task in tasks) {
                 repository.insertConsensusTask(task.copy(status = "ARBITRATING"))
             }
-
-            voiceCoPilot.speak("Synthesizing correction prompt. Injecting reconciliation instructions to ${arbitratorNode.name} now.")
-            repository.log("Injected Arbitration Instructions into ${arbitratorNode.name}'s element tether.", "INFO")
-            
-            val resolvedTask = tasks.firstOrNull()?.copy(
-                status = "COMPLETED",
-                resultCode = "// Arbitration Applied successfully!\n" + 
-                             "data class UserEntity(@PrimaryKey val id: Int)\n" +
-                             "val userId: Int = user.id"
-            )
-            if (resolvedTask != null) {
-                repository.insertConsensusTask(resolvedTask)
-                repository.log("Arbitration solved. Typing harmonized. Single consolidated local build updated.", "INFO")
-                voiceCoPilot.speak("Arbitration complete. Multi-agent code unified. Consolidated local build is fully stable.")
-            }
+            voiceCoPilot.speak("A possible conflict was detected. It requires a real correction proposal and revalidation.")
             return false
-        } else {
-            repository.log("Consensus validated successfully! Zero typing or signature mismatches.", "INFO")
-            voiceCoPilot.speak("Consensus verification passed. High-fidelity code streams fully aligned.")
-            return true
         }
+
+        repository.log("Local fallback could not prove consensus. No known conflict pattern is not proof of compatibility.", "WARNING")
+        voiceCoPilot.speak("Local fallback cannot certify consensus. An independent verifier is required.")
+        return false
     }
 }
