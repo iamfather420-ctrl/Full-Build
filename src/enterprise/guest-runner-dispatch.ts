@@ -61,7 +61,9 @@ export function createGuestRunnerDispatchToken(input: {
   if (!/^\S+@sha256:[a-f0-9]{64}$/i.test(image)) throw new Error("Guest sandbox image must be immutable and digest-pinned.");
   const allowedImages = (process.env.SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES ?? image).split(",").map(x => x.trim()).filter(Boolean);
   if (!allowedImages.includes(image)) throw new Error("Guest sandbox image is not allowlisted.");
-  const policy = required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256").toLowerCase();
+  const policy = (process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim() || required("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256")).toLowerCase();
+  const enterprisePolicy = process.env.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256?.trim().toLowerCase();
+  if (enterprisePolicy && enterprisePolicy !== policy) throw new Error("Guest and enterprise sandbox policy digests must match.");
   if (!/^[a-f0-9]{64}$/.test(policy)) throw new Error("Guest sandbox policy digest is invalid.");
   const issuer = process.env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER");
   const audience = process.env.SOLVEX_GUEST_RUNNER_AUDIENCE?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE");
