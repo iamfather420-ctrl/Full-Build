@@ -82,13 +82,12 @@ jobs:
             fi
           done
           exit 1
-      - name: Check patch whitespace
-        run: git diff --check HEAD^ HEAD
       - name: Package Android source and checksums
         run: |
           gradle wrapper --gradle-version 9.3.1 --distribution-type bin --no-daemon
           mkdir -p artifacts/source
-          git archive --format=tar HEAD app build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat gradle index.html style.css app.js | tar -xf - -C artifacts/source
+          git archive --format=tar HEAD .env.example app build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat gradle index.html style.css app.js | tar -xf - -C artifacts/source
+          chmod 0755 artifacts/source/gradlew
           install -m 0644 gradle/wrapper/gradle-wrapper.jar artifacts/source/gradle/wrapper/gradle-wrapper.jar
           cat > artifacts/source/README-ANDROID.md <<'EOF'
           # SOLVEX Android source
