@@ -24,19 +24,16 @@ Listening is **not** always-on and **not** marketplace release authorization.
 ```
 PORT
 SOLVEX_GUEST_RUNNER_DATABASE_URL
-SOLVEX_GUEST_RUNNER_ISSUER
-SOLVEX_GUEST_RUNNER_AUDIENCE
-SOLVEX_GUEST_RUNNER_PUBLIC_KEYS          # JSON map kid -> PEM public key
-SOLVEX_GUEST_SANDBOX_IMAGE              # must be digest-pinned name@sha256:…
-SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES     # comma-separated allowlist, digests only preferred
-SOLVEX_GUEST_SANDBOX_POLICY_SHA256      # 64 hex
+SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS # reuse existing dispatcher trust set (JSON kid -> PEM)
+SOLVEX_GUEST_SANDBOX_IMAGE              # must be digest-pinned name@sha256:…; defaults to its own one-image allowlist
+SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256 # reuse existing 64-hex policy digest
 DOCKER_HOST                             # tcp://host:2376  (not unix socket, not loopback)
 DOCKER_TLS_VERIFY=1
 DOCKER_CERT_PATH                        # dir with ca.pem, cert.pem, key.pem (key mode 0400/0600)
 SOLVEX_GUEST_DOCKER_ENGINE_ID           # pinned engine identity
 SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY # Ed25519 PKCS8 PEM
 SOLVEX_GUEST_RUNNER_RECEIPT_KEY_ID
-SOLVEX_GUEST_RUNNER_WORKER_ID
+# Worker ID is generated at process start; no operator-supplied value is required.
 # Artifact store (read path used by runner)
 SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT
 SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET
@@ -45,6 +42,10 @@ SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ACCESS_KEY_ID
 SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY
 SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE
 ```
+
+The guest runner uses the established issuer/audience defaults (`solvex-kinetic` / `solvex-guest-runner`), the existing enterprise dispatch public-key trust set, and the existing enterprise sandbox policy digest. The single digest-pinned sandbox image is its own allowlist entry, so a duplicate allowlist variable is unnecessary. Worker identity is generated at process start unless explicitly overridden. The dispatcher can reuse Kinetic's existing `SOLVEX_DISPATCH_PRIVATE_KEY`; its matching key ID must be configured as `SOLVEX_GUEST_RUNNER_KEY_ID` on the dispatcher.
+
+Artifact storage still requires a **separate read-only S3 credential** for the runner; do not reuse Kinetic's write-capable access key.
 
 ### Secret formats
 
