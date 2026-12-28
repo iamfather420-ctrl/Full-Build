@@ -112,7 +112,7 @@ function androidWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
     sourceManifestSha256: req.sourceManifestSha256,
     sourceBundleSha256: req.sourceBundleSha256,
     unitTestCount: 3,
-    androidBuildReceipt: { packageName: "com.uarefake.solvex", minSdkVersion: 26, targetSdkVersion: 35, nativeAbis: [], signatureVerified: true, unitTestsPassed: true, unitTestCount: 3, buildVariant: "debug", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64", sourceRepository: req.sourceRepository, sourceCommit: req.sourceCommit, sourceManifestSha256: req.sourceManifestSha256, sourceBundleSha256: req.sourceBundleSha256 },
+    androidBuildReceipt: { packageName: "com.uarefake.solvex", minSdkVersion: 26, targetSdkVersion: 35, nativeAbis: ["arm64-v8a"], signatureVerified: true, unitTestsPassed: true, unitTestCount: 3, buildVariant: "debug", targetDevice: "Motorola XT2417-1 fogo / Android 15 / ARM64", sourceRepository: req.sourceRepository, sourceCommit: req.sourceCommit, sourceManifestSha256: req.sourceManifestSha256, sourceBundleSha256: req.sourceBundleSha256 },
     networkAccess: false, dependencyInstallPerformed: false, customerArtifactExecuted: false,
   };
 }
