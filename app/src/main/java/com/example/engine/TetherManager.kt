@@ -51,7 +51,11 @@ class TetherManager(
             return
         }
         
-        if (node.status == "RATE_LIMITED" || node.status == "DISCONNECTED") {
+        if (node.status == "UNBOUND" || node.status == "DISCONNECTED") {
+            repository.log("Write blocked: selector for ${node.name} has not been verified on an active Web page.", "WARNING")
+            return
+        }
+        if (node.status == "RATE_LIMITED") {
             triggerCircuitBreaker(sessionId, "Node in unstable state: ${node.status}")
             return
         }
@@ -70,6 +74,10 @@ class TetherManager(
      */
     suspend fun receiveResponseToken(sessionId: String, token: String) {
         val node = repository.getTetherNodeById(sessionId) ?: return
+        if (node.status != "CONNECTED" && node.status != "SYNCING") {
+            repository.log("Ignored response for unverified or inactive node ${node.name}.", "WARNING")
+            return
+        }
         
         // Check for common rate limiting trigger words or simulated failures
         if (token.contains("429") || token.contains("Too Many Requests") || token.contains("Rate Limit Exceeded")) {
