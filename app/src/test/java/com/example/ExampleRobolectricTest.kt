@@ -85,6 +85,18 @@ class ExampleRobolectricTest {
     assertNotNull(gammaNode)
     assertEquals("input#custom-query", gammaNode?.targetElement)
     assertEquals("METADATA", gammaNode?.targetBucket)
+    assertEquals("UNBOUND", gammaNode?.status)
+  }
+
+  @Test
+  fun `trip and reset never bypass selector verification`() = runBlocking {
+    val application = ApplicationProvider.getApplicationContext<Application>()
+    val viewModel = DaisyViewModel(application)
+    awaitCondition { viewModel.tetherNodes.value.size == 2 }
+    val node = viewModel.tetherNodes.value.first()
+    viewModel.reconnectNode(node.sessionId)
+    awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "UNBOUND" }
+    assertEquals("UNBOUND", viewModel.tetherNodes.value.first { it.sessionId == node.sessionId }.status)
   }
 
   @Test
