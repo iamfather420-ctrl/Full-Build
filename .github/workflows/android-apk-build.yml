@@ -82,6 +82,35 @@ jobs:
             fi
           done
           exit 1
+      - name: Run Android emulator tests and capture launch evidence
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-boot-timeout: 900
+          script: |
+            set +e
+            gradle :app:connectedDebugAndroidTest --no-daemon
+            test_status=$?
+            mkdir -p android-runtime-evidence
+            adb shell am force-stop com.aistudio.daisycore.mmtai99
+            adb shell am start -n com.aistudio.daisycore.mmtai99/com.example.MainActivity
+            adb shell sleep 8
+            adb exec-out screencap -p > android-runtime-evidence/solvex-android-launch.png
+            adb shell dumpsys activity activities > android-runtime-evidence/activity-state.txt
+            adb logcat -d -t 3000 > android-runtime-evidence/logcat.txt
+            exit $test_status
+      - name: Upload Android runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-android-runtime-evidence
+          path: android-runtime-evidence/
+          if-no-files-found: warn
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

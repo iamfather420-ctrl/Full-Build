@@ -12,11 +12,12 @@ val Pink40 = Color(0xFF7D5260)
 
 // Cyberpunk Theme Colors
 val CyberDark = Color(0xFF060A16)
-val CyberCard = Color(0xFF101726)
+val CyberCard = Color(0xD9101726) // translucent holographic glass
 val NeonCyan = Color(0xFF00F0FF)
 val NeonGreen = Color(0xFF00FF66)
 val NeonAmber = Color(0xFFFFB300)
 val NeonPink = Color(0xFFFF0055)
+val NeonViolet = Color(0xFF9B7BFF)
 val TextMuted = Color(0xFF7A8B9E)
 val LightCyan = Color(0xFFE0FBFC)
 

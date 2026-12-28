@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -98,6 +99,71 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HolographicAtmosphere(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "holographic-atmosphere")
+    val scanProgress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "holographic-scan"
+    )
+
+    Canvas(modifier = modifier) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(CyberDark, Color(0xFF0A1024), Color(0xFF050711))
+            )
+        )
+
+        val glowRadius = size.maxDimension * 0.72f
+        val cyanCenter = Offset(size.width * 0.12f, size.height * 0.18f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(NeonCyan.copy(alpha = 0.16f), Color.Transparent),
+                center = cyanCenter,
+                radius = glowRadius
+            ),
+            radius = glowRadius,
+            center = cyanCenter
+        )
+
+        val violetCenter = Offset(size.width * 0.92f, size.height * 0.58f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(NeonViolet.copy(alpha = 0.13f), Color.Transparent),
+                center = violetCenter,
+                radius = glowRadius * 0.82f
+            ),
+            radius = glowRadius * 0.82f,
+            center = violetCenter
+        )
+
+        val gridStep = 56.dp.toPx()
+        var x = 0f
+        while (x < size.width) {
+            drawLine(
+                color = NeonCyan.copy(alpha = 0.035f),
+                start = Offset(x, 0f),
+                end = Offset(x, size.height),
+                strokeWidth = 0.7.dp.toPx()
+            )
+            x += gridStep
+        }
+
+        val scanY = scanProgress * size.height
+        drawLine(
+            color = NeonCyan.copy(alpha = 0.11f),
+            start = Offset(0f, scanY),
+            end = Offset(size.width, scanY),
+            strokeWidth = 1.dp.toPx()
+        )
     }
 }
 
@@ -242,11 +308,8 @@ fun NativeCyberWorkspace(
         label = "pulse_alpha"
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(CyberDark)
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        HolographicAtmosphere(Modifier.matchParentSize())
         // Main vertical content layout
         Column(
             modifier = Modifier
