@@ -174,6 +174,9 @@ class ConsensusEngine(
             val jsonResponse = GeminiClient.getCompletion(promptForGemini.toString(), systemInstruction, jsonOutput = true)
             val cleanJson = cleanJsonResponse(jsonResponse)
             val obj = JSONObject(cleanJson)
+            if (!obj.has("conflictDetected")) {
+                throw IllegalStateException("Consensus provider returned no explicit conflictDetected verdict.")
+            }
 
             val conflictDetected = obj.optBoolean("conflictDetected", false)
             if (conflictDetected) {
