@@ -124,12 +124,13 @@ function parseClaims(token: string): Claims {
 }
 function verifyDispatch(token: string): Claims {
   const claims = parseClaims(token);
-  const issuer = required("SOLVEX_GUEST_RUNNER_ISSUER");
-  const audience = required("SOLVEX_GUEST_RUNNER_AUDIENCE");
-  const policy = required("SOLVEX_GUEST_SANDBOX_POLICY_SHA256").toLowerCase();
-  const allowedImages = required("SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES").split(",").map(x => x.trim()).filter(Boolean);
+  const issuer = process.env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || "solvex-kinetic";
+  const audience = process.env.SOLVEX_GUEST_RUNNER_AUDIENCE?.trim() || "solvex-guest-runner";
+  const policy = (process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim() || required("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256")).toLowerCase();
   const configuredImage = required("SOLVEX_GUEST_SANDBOX_IMAGE");
-  const keys = JSON.parse(required("SOLVEX_GUEST_RUNNER_PUBLIC_KEYS")) as Record<string,string>;
+  const allowedImages = (process.env.SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES ?? configuredImage).split(",").map(x => x.trim()).filter(Boolean);
+  const keysJson = process.env.SOLVEX_GUEST_RUNNER_PUBLIC_KEYS?.trim() || required("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS");
+  const keys = JSON.parse(keysJson) as Record<string,string>;
   if (claims.iss !== issuer || claims.aud !== audience || claims.sandbox_policy_sha256 !== policy) throw new Error("Dispatch issuer, audience, or policy mismatch.");
   if (claims.sandbox_image !== configuredImage || !allowedImages.includes(claims.sandbox_image)) throw new Error("Sandbox image is not the configured allowlisted image.");
   const publicKey = Object.prototype.hasOwnProperty.call(keys, claims.kid) ? keys[claims.kid] : undefined;
