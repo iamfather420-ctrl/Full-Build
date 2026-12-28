@@ -32,10 +32,18 @@ class DaisyControlsComposeTest {
             targetBucket = "SOURCE",
             lastToken = ""
         )
+        val unboundNode = DaisyTetherNode(
+            sessionId = "unbound_test",
+            name = "Unverified anchor",
+            targetElement = "textarea",
+            status = "UNBOUND",
+            targetBucket = "MAIN",
+            lastToken = ""
+        )
 
         composeRule.setContent {
             TethersTabContent(
-                tetherNodes = listOf(node),
+                tetherNodes = listOf(node, unboundNode),
                 onBindClick = { bindCount++ },
                 onTripClick = { tripId = it },
                 onResetClick = { resetId = it },
@@ -45,12 +53,13 @@ class DaisyControlsComposeTest {
 
         composeRule.onNodeWithTag("bind_new_element_btn").assertExists().performClick()
         composeRule.onNodeWithTag("trip_node_node_test").assertExists().performClick()
+        composeRule.onNodeWithTag("reconnect_node_unbound_test").assertExists().performClick()
         composeRule.onNodeWithTag("sever_node_node_test").assertExists().performClick()
 
         assertEquals(1, bindCount)
         assertEquals("node_test", tripId)
+        assertEquals("unbound_test", resetId)
         assertEquals("node_test", severId)
-        assertEquals("", resetId)
     }
 
     @Test
