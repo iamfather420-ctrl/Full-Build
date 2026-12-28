@@ -10,6 +10,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
@@ -141,6 +144,45 @@ class ExampleRobolectricTest {
     
     assertNotNull(ingested)
     assertEquals("class SecureModule { val key = 123 }", ingested?.content)
+  }
+
+  @Test
+  fun `ZIP ingress indexes source files into the local repository`() = runBlocking {
+    val application = ApplicationProvider.getApplicationContext<Application>()
+    val viewModel = DaisyViewModel(application)
+    awaitCondition { viewModel.tetherNodes.value.size == 2 }
+
+    val archive = ByteArrayOutputStream()
+    ZipOutputStream(archive).use { zip ->
+      zip.putNextEntry(ZipEntry("src/main/java/Sample.kt"))
+      zip.write("class Sample".toByteArray(Charsets.UTF_8))
+      zip.closeEntry()
+    }
+    viewModel.ingressParser.ingestZipArchive(archive.toByteArray())
+    awaitCondition { viewModel.ingressFiles.value.any { it.name == "Sample.kt" } }
+    assertEquals("class Sample", viewModel.ingressFiles.value.first { it.name == "Sample.kt" }.content)
+  }
+
+  @Test
+  fun `Map Reduce reports blocked when no selector is verified`() = runBlocking {
+    val application = ApplicationProvider.getApplicationContext<Application>()
+    val viewModel = DaisyViewModel(application)
+    awaitCondition { viewModel.tetherNodes.value.size == 2 }
+
+    viewModel.triggerMapReduce()
+    awaitCondition { viewModel.logEvents.value.any { it.message.contains("No active MMTAI tether nodes") } }
+    assertTrue(viewModel.consensusTasks.value.isEmpty())
+  }
+
+  @Test
+  fun `manual drag drop helper stores supplied content`() = runBlocking {
+    val application = ApplicationProvider.getApplicationContext<Application>()
+    val viewModel = DaisyViewModel(application)
+    awaitCondition { viewModel.tetherNodes.value.size == 2 }
+
+    viewModel.simulateDragDropFile("DropSample.kt", "class DropSample")
+    awaitCondition { viewModel.ingressFiles.value.any { it.name == "DropSample.kt" } }
+    assertEquals("class DropSample", viewModel.ingressFiles.value.first { it.name == "DropSample.kt" }.content)
   }
 
   @Test
