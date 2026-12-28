@@ -210,10 +210,10 @@ export async function buildTypedSoftwareArtifact(input: {
   }
 
   const image = process.env[adapter.imageEnv]?.trim() ?? "";
-  const androidBuild = adapter.family === "android";
-  const dockerHost = (androidBuild ? process.env.SOLVEX_ANDROID_DOCKER_HOST : process.env.DOCKER_HOST)?.trim() ?? "";
-  const dockerTlsVerify = androidBuild ? process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY : process.env.DOCKER_TLS_VERIFY;
-  const dockerCertPath = (androidBuild ? process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH : process.env.DOCKER_CERT_PATH)?.trim() ?? "";
+  const isAndroidBuild = adapter.family === "android";
+  const dockerHost = (isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_HOST : process.env.DOCKER_HOST)?.trim() ?? "";
+  const dockerTlsVerify = isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY : process.env.DOCKER_TLS_VERIFY;
+  const dockerCertPath = (isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH : process.env.DOCKER_CERT_PATH)?.trim() ?? "";
   if (!(/^sha256:[a-f0-9]{64}$/i.test(image) || /@sha256:[a-f0-9]{64}$/i.test(image)) || !dockerHost.startsWith("tcp://") ||
       dockerTlsVerify !== "1" || !dockerCertPath) {
     return { status: "BUILDER_NOT_CONFIGURED", family: adapter.family, requiredImageEnv: adapter.imageEnv };
