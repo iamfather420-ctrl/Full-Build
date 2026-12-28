@@ -60,16 +60,13 @@ export function guestRunnerWorkerId(env: GuestDockerEnvironment = process.env): 
 export function missingGuestRunnerConfig(env: GuestDockerEnvironment = process.env): string[] {
   const missing: string[] = [];
   for (const name of [
-    "SOLVEX_GUEST_RUNNER_ISSUER",
-    "SOLVEX_GUEST_RUNNER_AUDIENCE",
-    "SOLVEX_GUEST_RUNNER_PUBLIC_KEYS",
-    "SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES",
     "SOLVEX_GUEST_SANDBOX_IMAGE",
-    "SOLVEX_GUEST_SANDBOX_POLICY_SHA256",
     "SOLVEX_GUEST_RUNNER_DATABASE_URL",
   ]) {
     if (!env[name]?.trim()) missing.push(name);
   }
+  if (!(env.SOLVEX_GUEST_RUNNER_PUBLIC_KEYS?.trim() || env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS?.trim())) missing.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS");
+  if (!(env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim() || env.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256?.trim())) missing.push("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256");
   const storage = [
     "SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT",
     "SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET",
