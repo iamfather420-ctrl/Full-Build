@@ -43,7 +43,7 @@ SOLVEX_GUEST_RUNNER_ARTIFACT_S3_SECRET_ACCESS_KEY
 SOLVEX_GUEST_RUNNER_ARTIFACT_STORAGE_PROFILE
 ```
 
-The guest runner uses the established issuer/audience defaults (`solvex-kinetic` / `solvex-guest-runner`), the existing enterprise dispatch public-key trust set, and the existing enterprise sandbox policy digest. The single digest-pinned sandbox image is its own allowlist entry, so a duplicate allowlist variable is unnecessary. Worker identity is generated at process start unless explicitly overridden. The dispatcher can reuse Kinetic's existing `SOLVEX_DISPATCH_PRIVATE_KEY`; its matching key ID must be configured as `SOLVEX_GUEST_RUNNER_KEY_ID` on the dispatcher.
+The dispatcher reuses Kinetic's existing enterprise dispatch issuer, audience, key ID, and private key (`SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER`, `SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE`, `SOLVEX_ENTERPRISE_WORKER_DISPATCH_KEY_ID`, `SOLVEX_ENTERPRISE_WORKER_DISPATCH_PRIVATE_KEY`). The runner receives the matching issuer/audience/key ID and public-key map under those same established names, plus the existing enterprise sandbox policy digest. The single digest-pinned sandbox image is its own allowlist entry, so a duplicate allowlist variable is unnecessary. Worker identity is generated at process start unless explicitly overridden.
 
 Artifact storage still requires a **separate read-only S3 credential** for the runner; do not reuse Kinetic's write-capable access key.
 
