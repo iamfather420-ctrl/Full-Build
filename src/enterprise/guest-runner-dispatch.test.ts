@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 import { createGuestRunnerDispatchToken } from "./guest-runner-dispatch.js";
 
@@ -28,7 +28,7 @@ test("guest runner dispatch is Ed25519 signed, tenant/run bound, and short lived
   const artifact = "c".repeat(64);
   const fingerprint = "d".repeat(64);
   const sourceTenant = "tenant:acme";
-  const prefix = "tenant-" + require("node:crypto").createHash("sha256").update(sourceTenant).digest("hex").slice(0, 32);
+  const prefix = "tenant-" + createHash("sha256").update(sourceTenant).digest("hex").slice(0, 32);
   const objectKey = `${prefix}/jobs/11111111-1111-4111-8111-111111111111}/artifacts/solution.js`.replace("}", "");
   withEnv({
     SOLVEX_GUEST_SANDBOX_IMAGE: image,
@@ -88,7 +88,7 @@ test("guest runner dispatch accepts enterprise shared issuer/key env names", () 
   const image = "registry.example/guest@sha256:" + "a".repeat(64);
   const policy = "39c3fca73f6d26e8f5200d45dd67dc517dbc264907292df6fc0a753993c40f40";
   const sourceTenant = "tenant:acme";
-  const prefix = "tenant-" + require("node:crypto").createHash("sha256").update(sourceTenant).digest("hex").slice(0, 32);
+  const prefix = "tenant-" + createHash("sha256").update(sourceTenant).digest("hex").slice(0, 32);
   const objectKey = `${prefix}/jobs/11111111-1111-4111-8111-111111111111/artifacts/solution.js`;
   withEnv({
     SOLVEX_GUEST_SANDBOX_IMAGE: image,
