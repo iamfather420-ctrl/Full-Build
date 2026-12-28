@@ -14,14 +14,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-sealed interface TransactionState {
-    object Idle : TransactionState
-    data class Processing(val phase: String, val progress: Float) : TransactionState
-    data class Success(val productName: String, val revenue: Double) : TransactionState
-    data class Error(val message: String) : TransactionState
+sealed interface MilestoneTransactionState {
+    object Idle : MilestoneTransactionState
+    data class Processing(val phase: String, val progress: Float) : MilestoneTransactionState
+    data class Success(val productName: String, val revenue: Double) : MilestoneTransactionState
+    data class Error(val message: String) : MilestoneTransactionState
 }
 
-data class B2BProduct(
+data class MilestoneB2BProduct(
     val name: String,
     val description: String,
     val price: Double,
@@ -45,42 +45,42 @@ class MilestoneViewModel(private val repository: MilestoneRepository) : ViewMode
             initialValue = null
         )
 
-    private val _transactionState = MutableStateFlow<TransactionState>(TransactionState.Idle)
-    val transactionState: StateFlow<TransactionState> = _transactionState.asStateFlow()
+    private val _transactionState = MutableStateFlow<MilestoneTransactionState>(MilestoneTransactionState.Idle)
+    val transactionState: StateFlow<MilestoneTransactionState> = _transactionState.asStateFlow()
 
     private val _verificationError = MutableStateFlow<String?>(null)
     val verificationError: StateFlow<String?> = _verificationError.asStateFlow()
 
     val b2bProducts = listOf(
-        B2BProduct(
+        MilestoneB2BProduct(
             name = "Sovereign Core Module",
             description = "High-integrity autonomous core for decentralized, off-grid B2B calculations and ledger security.",
             price = 250000.00,
             category = "Sovereignty",
             iconName = "security"
         ),
-        B2BProduct(
+        MilestoneB2BProduct(
             name = "Paradox Resolver Engine",
             description = "Solves multi-layered transactional conflicts and network synchronization issues in sub-millisecond intervals.",
             price = 150000.00,
             category = "Resolution",
             iconName = "extension"
         ),
-        B2BProduct(
+        MilestoneB2BProduct(
             name = "IRS Compliance Wrapper",
             description = "Full integration with the EFTPS gateway, automating real-time 21% Corporate Tax withholding and reserve moves.",
             price = 95000.00,
             category = "Fiscal Compliance",
             iconName = "account_balance"
         ),
-        B2BProduct(
+        MilestoneB2BProduct(
             name = "COPPA Enterprise Firewall",
             description = "Strict B2B edge filtration system that actively checks and blocks minor activity, ensuring 100% legal isolation.",
             price = 120000.00,
             category = "Privacy",
             iconName = "vpn_lock"
         ),
-        B2BProduct(
+        MilestoneB2BProduct(
             name = "Lamport Logical Sync",
             description = "Logical clock synchronizer that timestamps audit trail transactions to establish causal ordering of B2B contracts.",
             price = 80000.00,
@@ -113,45 +113,45 @@ class MilestoneViewModel(private val repository: MilestoneRepository) : ViewMode
         }
     }
 
-    fun purchaseProduct(product: B2BProduct) {
+    fun purchaseProduct(product: MilestoneB2BProduct) {
         viewModelScope.launch {
             if (activeAccount.value == null) {
-                _transactionState.value = TransactionState.Error("No verified enterprise account found.")
+                _transactionState.value = MilestoneTransactionState.Error("No verified enterprise account found.")
                 launch {
                     delay(3000)
-                    _transactionState.value = TransactionState.Idle
+                    _transactionState.value = MilestoneTransactionState.Idle
                 }
                 return@launch
             }
 
-            _transactionState.value = TransactionState.Processing("Initiating Transaction Engine", 0.0f)
+            _transactionState.value = MilestoneTransactionState.Processing("Initiating Transaction Engine", 0.0f)
             try {
                 val success = repository.executeB2BTransaction(
                     productName = product.name,
                     revenue = product.price,
                     onStateUpdate = { phase, progress ->
-                        _transactionState.value = TransactionState.Processing(phase, progress)
+                        _transactionState.value = MilestoneTransactionState.Processing(phase, progress)
                     }
                 )
                 if (success) {
-                    _transactionState.value = TransactionState.Success(product.name, product.price)
+                    _transactionState.value = MilestoneTransactionState.Success(product.name, product.price)
                 } else {
-                    _transactionState.value = TransactionState.Error("Contract closure aborted. Insufficient parameters.")
+                    _transactionState.value = MilestoneTransactionState.Error("Contract closure aborted. Insufficient parameters.")
                 }
             } catch (e: Exception) {
-                _transactionState.value = TransactionState.Error("Sovereign core error: ${e.message}")
+                _transactionState.value = MilestoneTransactionState.Error("Sovereign core error: ${e.message}")
             }
         }
     }
 
     fun clearState() {
-        _transactionState.value = TransactionState.Idle
+        _transactionState.value = MilestoneTransactionState.Idle
     }
 
     fun resetFoundry() {
         viewModelScope.launch {
             repository.clearAllData()
-            _transactionState.value = TransactionState.Idle
+            _transactionState.value = MilestoneTransactionState.Idle
             _verificationError.value = null
         }
     }

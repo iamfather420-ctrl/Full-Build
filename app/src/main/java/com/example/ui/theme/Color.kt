@@ -19,3 +19,16 @@ val NeonAmber = Color(0xFFFFB300)
 val NeonPink = Color(0xFFFF0055)
 val TextMuted = Color(0xFF7A8B9E)
 val LightCyan = Color(0xFFE0FBFC)
+
+// Compatibility palette used by the native Daisy/Corporate Compose screens.
+val CyberPrimary = NeonCyan
+val CyberSecondary = NeonGreen
+val CyberTertiary = NeonAmber
+val CyberAlertRed = NeonPink
+val CyberTextMuted = TextMuted
+val CyberTextBright = LightCyan
+val CyberSurface = CyberCard
+val CyberSurfaceVariant = Color(0xFF182438)
+val CyberDivider = Color(0xFF26364A)
+val CyberOnPrimary = CyberDark
+val CyberBlueAccent = Color(0xFF4D8DFF)
