@@ -1,7 +1,7 @@
 package com.example.engine
 
-import com.example.data.ConsensusTask
-import com.example.data.TetherNode
+import com.example.data.DaisyConsensusTask
+import com.example.data.DaisyTetherNode
 import com.example.data.DaisyRepository
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -16,7 +16,7 @@ class ConsensusEngine(
      * Map-Reduce Loop: Decomposes a major software architecture task into isolated sub-tasks
      * and distributes them across available active tether nodes.
      */
-    suspend fun distributeTask(parentObjective: String, activeNodes: List<TetherNode>) {
+    suspend fun distributeTask(parentObjective: String, activeNodes: List<DaisyTetherNode>) {
         if (activeNodes.isEmpty()) {
             repository.log("Map-Reduce failed: No active MMTAI tether nodes connected.", "ERROR")
             voiceCoPilot.speak("No active tether nodes detected. Please bind at least one external node.")
@@ -29,7 +29,7 @@ class ConsensusEngine(
 
         // Parent task representation
         val parentId = repository.insertConsensusTask(
-            ConsensusTask(
+            DaisyConsensusTask(
                 objective = parentObjective,
                 status = "SPLIT"
             )
@@ -57,7 +57,7 @@ class ConsensusEngine(
                 for (i in 0 until jsonArray.length()) {
                     val assignedNode = activeNodes[i]
                     val subTaskText = jsonArray.getString(i)
-                    val subTask = ConsensusTask(
+                    val subTask = DaisyConsensusTask(
                         objective = subTaskText,
                         status = "SPLIT",
                         parentId = parentId,
@@ -92,7 +92,7 @@ class ConsensusEngine(
         return clean.trim()
     }
 
-    private suspend fun runFallbackDistribution(parentId: Long, activeNodes: List<TetherNode>) {
+    private suspend fun runFallbackDistribution(parentId: Long, activeNodes: List<DaisyTetherNode>) {
         val subTasks = when (activeNodes.size) {
             1 -> listOf(
                 "Full Stack Draft: Design both data entities and UI elements sequentially."
@@ -110,7 +110,7 @@ class ConsensusEngine(
 
         for (i in subTasks.indices) {
             val assignedNode = activeNodes[i % activeNodes.size]
-            val subTask = ConsensusTask(
+            val subTask = DaisyConsensusTask(
                 objective = subTasks[i],
                 status = "SPLIT",
                 parentId = parentId,
