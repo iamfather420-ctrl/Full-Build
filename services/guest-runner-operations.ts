@@ -64,7 +64,6 @@ export function missingGuestRunnerConfig(env: GuestDockerEnvironment = process.e
     "SOLVEX_GUEST_RUNNER_DATABASE_URL",
     "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
     "SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE",
-    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_KEY_ID",
   ]) {
     if (!env[name]?.trim()) missing.push(name);
   }
