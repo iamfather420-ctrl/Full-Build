@@ -13,20 +13,31 @@ class TetherManager(
     /**
      * Binds to a user-authorized element. Assigns a unique session ID.
      */
-    suspend fun bindToElement(name: String, targetElement: String, bucket: String): String {
+    suspend fun bindToElement(
+        name: String,
+        targetElement: String,
+        bucket: String,
+        verified: Boolean = false
+    ): String {
         val sessionId = "node_${UUID.randomUUID().toString().substring(0, 8)}"
         val node = DaisyTetherNode(
             sessionId = sessionId,
             name = name,
             targetElement = targetElement,
-            status = "CONNECTED",
+            status = if (verified) "CONNECTED" else "UNBOUND",
             targetBucket = bucket,
             lastToken = ""
         )
         repository.insertTetherNode(node)
-        repository.log("Bound browser session to element node '$targetElement' as $name. ID: $sessionId", "INFO")
-        
-        voiceCoPilot.speak("Successfully bound new MMTAI node $name to element $targetElement. Ready to stream.")
+        repository.log(
+            if (verified) "Verified selector '$targetElement' for $name. ID: $sessionId"
+            else "Registered unverified selector '$targetElement' for $name. Open the Web tab and verify it before use. ID: $sessionId",
+            if (verified) "SUCCESS" else "WARNING"
+        )
+        voiceCoPilot.speak(
+            if (verified) "Selector verified for $name. Anchor connected."
+            else "$name is registered but not connected. Verify its selector in the Web tab."
+        )
         return sessionId
     }
 
