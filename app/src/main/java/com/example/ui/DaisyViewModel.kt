@@ -192,55 +192,55 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val context = getApplication<Application>()
                 val inputStream = context.contentResolver.openInputStream(uri)
-                if (inputStream == null) {
-                    repository.log("Failed to open stream for selected ZIP.", "ERROR")
-                    voiceCoPilot.speak("Failed to open the selected ZIP file.")
-                    return@launch
-                }
-
-                val zipInputStream = java.util.zip.ZipInputStream(inputStream)
-                var entry = zipInputStream.getNextEntry()
-                var count = 0
-
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val name = entry.name
-                        // Only ingest source or readable files
-                        val isReadable = name.endsWith(".kt") || name.endsWith(".java") ||
-                                name.endsWith(".json") || name.endsWith(".xml") ||
-                                name.endsWith(".txt") || name.endsWith(".md") ||
-                                name.endsWith(".properties") || name.endsWith(".gradle")
-
-                        if (isReadable) {
-                            val byteOut = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(4096)
-                            var bytesRead = zipInputStream.read(buffer)
-                            while (bytesRead != -1) {
-                                byteOut.write(buffer, 0, bytesRead)
-                                bytesRead = zipInputStream.read(buffer)
+                    ?: throw IllegalStateException("Unable to open selected ZIP stream.")
+                var entryCount = 0
+                var importedCount = 0
+                var totalBytes = 0L
+                inputStream.use { source ->
+                    java.util.zip.ZipInputStream(source).use { zip ->
+                        var entry = zip.nextEntry
+                        while (entry != null) {
+                            entryCount += 1
+                            if (entryCount > 500) throw IllegalStateException("ZIP exceeds the 500-entry safety limit.")
+                            val path = entry.name.replace('\\', '/')
+                            val pathSegments = path.split('/')
+                            val safePath = !path.startsWith("/") && pathSegments.none { it == ".." }
+                            val lower = path.lowercase()
+                            val readable = listOf(".kt", ".java", ".json", ".xml", ".txt", ".md", ".properties", ".gradle", ".gradle.kts", ".toml", ".yaml", ".yml")
+                                .any { lower.endsWith(it) }
+                            if (!entry.isDirectory && safePath && readable &&
+                                !path.contains("__MACOSX") && !path.endsWith(".DS_Store")) {
+                                val output = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(4096)
+                                var entryBytes = 0L
+                                while (true) {
+                                    val read = zip.read(buffer)
+                                    if (read < 0) break
+                                    entryBytes += read
+                                    totalBytes += read
+                                    if (entryBytes > 2L * 1024 * 1024) throw IllegalStateException("ZIP entry exceeds the 2 MB safety limit: $path")
+                                    if (totalBytes > 20L * 1024 * 1024) throw IllegalStateException("ZIP exceeds the 20 MB expanded-size safety limit.")
+                                    output.write(buffer, 0, read)
+                                }
+                                val shortName = path.substringAfterLast('/')
+                                ingressParser.ingestFile(shortName, path, output.toString("UTF-8"))
+                                importedCount += 1
                             }
-                            val content = byteOut.toString("UTF-8")
-                            val shortName = name.substringAfterLast('/')
-
-                            ingressParser.ingestFile(shortName, name, content)
-                            count++
+                            zip.closeEntry()
+                            entry = zip.nextEntry
                         }
                     }
-                    zipInputStream.closeEntry()
-                    entry = zipInputStream.getNextEntry()
                 }
-                zipInputStream.close()
-
-                if (count > 0) {
-                    repository.log("Successfully ingested $count code files from ZIP archive.", "SUCCESS")
-                    voiceCoPilot.speak("Successfully parsed and ingested $count files from the ZIP archive.")
+                if (importedCount > 0) {
+                    repository.log("Successfully ingested $importedCount code files from ZIP archive.", "SUCCESS")
+                    voiceCoPilot.speak("Successfully parsed and ingested $importedCount files from the ZIP archive.")
                 } else {
-                    repository.log("No compatible source code files (.kt, .json, .xml, etc.) found in the ZIP.", "WARNING")
-                    voiceCoPilot.speak("I couldn't find any compatible code files in that ZIP archive.")
+                    repository.log("No compatible safe source files found in the ZIP archive.", "WARNING")
+                    voiceCoPilot.speak("I couldn't find any compatible source files in that ZIP archive.")
                 }
             } catch (e: Exception) {
-                repository.log("Error during ZIP ingestion: ${e.localizedMessage}", "ERROR")
-                voiceCoPilot.speak("An error occurred while parsing the ZIP file.")
+                repository.log("ZIP ingestion failed: ${e.localizedMessage ?: "invalid archive"}", "ERROR")
+                voiceCoPilot.speak("ZIP ingestion failed. The archive was not fully accepted.")
             }
         }
     }
