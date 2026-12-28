@@ -41,6 +41,7 @@ import kotlin.math.sin
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewModelScope
 
@@ -479,7 +480,19 @@ fun NativeCyberWorkspace(
                             tetherNodes = tetherNodes,
                             onBindClick = { showBindDialog = true },
                             onTripClick = { id -> viewModel.forceTripNode(id) },
-                            onResetClick = { id -> viewModel.reconnectNode(id) },
+                            onResetClick = { id ->
+                                val node = tetherNodes.firstOrNull { it.sessionId == id }
+                                val webView = activeWebView
+                                if (node == null || webView == null) {
+                                    viewModel.reportBindingFailure("Open the Web tab and load the node's target page before verifying it.")
+                                } else {
+                                    val selector = org.json.JSONObject.quote(node.targetElement)
+                                    webView.evaluateJavascript("document.querySelector($selector) !== null") { result ->
+                                        if (result == "true") viewModel.confirmExistingNodeBinding(id)
+                                        else viewModel.reportBindingFailure("Selector '${node.targetElement}' was not found on the currently loaded page.")
+                                    }
+                                }
+                            },
                             onSeverClick = { id -> viewModel.severTether(id) }
                         )
                     }
@@ -904,7 +917,7 @@ fun TethersTabContent(
                                             shape = RoundedCornerShape(6.dp),
                                             modifier = Modifier.testTag("reconnect_node_${node.sessionId}")
                                         ) {
-                                            Text("RESET", fontSize = 8.sp, color = CyberDark, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                            Text(if (node.status == "UNBOUND") "VERIFY" else "RESET", fontSize = 8.sp, color = CyberDark, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                                         }
                                     }
 
@@ -970,13 +983,17 @@ fun TethersTabContent(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "MUTATIONS COUNT: ${node.errorCount}",
+                                    text = "ERROR COUNT: ${node.errorCount}",
                                     color = TextMuted,
                                     fontSize = 9.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
                                 Text(
-                                    text = "STATE: " + if (active) "MUTATION_WATCH_RUNNING" else "TRIPPED_CIRCUIT_BREAKER",
+                                    text = "STATE: " + when (node.status) {
+                                        "CONNECTED", "SYNCING" -> "SELECTOR_VERIFIED"
+                                        "UNBOUND" -> "SELECTOR_UNVERIFIED"
+                                        else -> node.status
+                                    },
                                     color = if (active) NeonGreen else NeonPink,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
