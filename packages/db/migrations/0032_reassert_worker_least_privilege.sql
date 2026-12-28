@@ -6,19 +6,19 @@ BEGIN;
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA solvex_enterprise
   FROM solvex_enterprise_worker;
 
-DO $revoke_column_updates$
+DO $revoke_column_privileges$
 DECLARE
   grant_row RECORD;
 BEGIN
   FOR grant_row IN
-    SELECT table_name, column_name
+    SELECT table_name, column_name, privilege_type
       FROM information_schema.column_privileges
      WHERE grantee = 'solvex_enterprise_worker'
        AND table_schema = 'solvex_enterprise'
-       AND privilege_type = 'UPDATE'
   LOOP
     EXECUTE format(
-      'REVOKE UPDATE (%I) ON TABLE %I.%I FROM %I',
+      'REVOKE %s (%I) ON TABLE %I.%I FROM %I',
+      grant_row.privilege_type,
       grant_row.column_name,
       'solvex_enterprise',
       grant_row.table_name,
@@ -26,7 +26,7 @@ BEGIN
     );
   END LOOP;
 END
-$revoke_column_updates$;
+$revoke_column_privileges$;
 
 GRANT USAGE ON SCHEMA solvex_enterprise TO solvex_enterprise_worker;
 
