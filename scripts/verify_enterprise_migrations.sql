@@ -70,6 +70,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0029_mmti_track_queue_rls_policy_repair.sql
 \i packages/db/migrations/0030_repair_business_node_service_role_grants.sql
 \i packages/db/migrations/0031_daisy_memory_recursive_index.sql
+\i packages/db/migrations/0032_reassert_worker_least_privilege.sql
 
 DO $daisy_index_policy$
 BEGIN
