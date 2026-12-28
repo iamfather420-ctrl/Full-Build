@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync, verify } from "node:crypto";
 import test from "node:test";
 import { createGuestRunnerDispatchToken } from "./guest-runner-dispatch.js";
 
@@ -29,7 +29,7 @@ test("guest runner dispatch is Ed25519 signed, tenant/run bound, and short lived
   const fingerprint = "d".repeat(64);
   const sourceTenant = "tenant:acme";
   const prefix = "tenant-" + createHash("sha256").update(sourceTenant).digest("hex").slice(0, 32);
-  const objectKey = `${prefix}/jobs/11111111-1111-4111-8111-111111111111}/artifacts/solution.js`.replace("}", "");
+  const objectKey = `${prefix}/jobs/11111111-1111-4111-8111-111111111111/artifacts/solution.js`;
   withEnv({
     SOLVEX_GUEST_SANDBOX_IMAGE: image,
     SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES: image,
@@ -49,10 +49,23 @@ test("guest runner dispatch is Ed25519 signed, tenant/run bound, and short lived
       artifactObjectKey: objectKey,
       inputFingerprintKeySha256: fingerprint,
     });
-    assert.equal(claims.scope, "guest:test:execute");
+    const [payloadPart, signaturePart, extraPart] = token.split(".");
+    assert.ok(payloadPart && signaturePart);
+    assert.equal(extraPart, undefined);
+    const payload = Buffer.from(payloadPart, "base64url");
+    const signature = Buffer.from(signaturePart, "base64url");
+    assert.equal(verify(null, payload, publicKey, signature), true);
+    const decoded = JSON.parse(payload.toString("utf8"));
+    assert.equal(decoded.scope, "guest:test:execute");
+    assert.equal(decoded.tenant_id, "guest:session-1");
+    assert.equal(decoded.session_id, "11111111-1111-4111-8111-111111111111");
+    assert.equal(decoded.run_id, "22222222-2222-4222-8222-222222222222");
+    assert.equal(decoded.artifact_sha256, artifact);
+    assert.equal(decoded.input_fingerprint_key_sha256, fingerprint);
+    assert.equal(decoded.exp - decoded.iat, 120);
     assert.equal(claims.kid, "guest-1");
-    assert.equal(claims.exp - claims.iat, 120);
-    assert.ok(token.includes("."));
+    const altered = Buffer.from(JSON.stringify({ ...decoded, tenant_id: "guest:other" }));
+    assert.equal(verify(null, altered, publicKey, signature), false);
   });
 });
 
