@@ -4,8 +4,14 @@ import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.DaisyTetherNode
+import com.example.data.DaisyLogEvent
+import com.example.ui.DaisyViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +66,45 @@ class DaisyControlsComposeTest {
         assertEquals("node_test", tripId)
         assertEquals("unbound_test", resetId)
         assertEquals("node_test", severId)
+    }
+
+    @Test
+    fun `consensus prompt Map Reduce and consensus buttons reach ViewModel gates`() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = DaisyViewModel(application)
+        composeRule.waitUntil(5000) { viewModel.tetherNodes.value.size == 2 }
+
+        composeRule.setContent {
+            ConsensusTabContent(
+                viewModel = viewModel,
+                discoveryLinks = emptyList(),
+                consensusTasks = emptyList()
+            )
+        }
+
+        composeRule.onNodeWithTag("prompt_input_field").performTextInput("Build a local cache")
+        assertTrue(viewModel.userWrittenPrompt.value.contains("Build a local cache"))
+        composeRule.onNodeWithTag("map_reduce_btn").performClick()
+        composeRule.waitUntil(5000) {
+            viewModel.logEvents.value.any { it.message.contains("No active MMTAI tether nodes") }
+        }
+        composeRule.onNodeWithTag("run_consensus_btn").performClick()
+        composeRule.waitUntil(5000) {
+            viewModel.logEvents.value.any { it.message.contains("Consensus blocked") }
+        }
+    }
+
+    @Test
+    fun `telemetry clear button invokes its callback`() {
+        var clearCount = 0
+        composeRule.setContent {
+            TelemetryTabContent(
+                logEvents = listOf(DaisyLogEvent(message = "test event", type = "INFO")),
+                onClearLogs = { clearCount++ }
+            )
+        }
+        composeRule.onNodeWithTag("clear_logs_btn").assertExists().performClick()
+        assertEquals(1, clearCount)
     }
 
     @Test
