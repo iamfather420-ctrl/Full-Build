@@ -351,6 +351,7 @@ BEGIN
          OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
           OR (table_name = 'problem_supporting_documents' AND column_name IN ('solution_job_id'))
          OR (table_name = 'daisy_learning_bubbles' AND column_name IN ('bubble_id','version','content','content_sha256','source_sha256','captured_content_sha256','evidence_refs','verification','license_status','training_eligibility','paradox_ids','node_ids','tether_ids','context','history','captured_at','updated_at'))
+         OR (table_name = 'daisy_memory_indexes' AND column_name IN ('index_sha256','index_payload','record_count','updated_at'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
