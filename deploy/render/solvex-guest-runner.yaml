@@ -34,17 +34,11 @@ services:
         value: "1"
       - key: SOLVEX_GUEST_RUNNER_DATABASE_URL
         sync: false
-      - key: SOLVEX_GUEST_RUNNER_ISSUER
+      - key: SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS
         sync: false
-      - key: SOLVEX_GUEST_RUNNER_AUDIENCE
-        sync: false
-      - key: SOLVEX_GUEST_RUNNER_PUBLIC_KEYS
-        sync: false
-      - key: SOLVEX_GUEST_SANDBOX_POLICY_SHA256
+      - key: SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256
         sync: false
       - key: SOLVEX_GUEST_SANDBOX_IMAGE
-        sync: false
-      - key: SOLVEX_GUEST_SANDBOX_ALLOWED_IMAGES
         sync: false
       - key: SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT
         sync: false
@@ -67,6 +61,4 @@ services:
       - key: SOLVEX_GUEST_RUNNER_RECEIPT_PRIVATE_KEY
         sync: false
       - key: SOLVEX_GUEST_RUNNER_RECEIPT_KEY_ID
-        sync: false
-      - key: SOLVEX_GUEST_RUNNER_WORKER_ID
         sync: false
