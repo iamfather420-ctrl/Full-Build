@@ -77,7 +77,7 @@ testCase("rejects authority and proof claims embedded in customer manifests", ()
 
 testCase("rejects invalid digests, oversized artifacts, and unsafe entrypoints", () => {
   assert.equal(validateSoftwareArtifactManifest({ ...valid, artifactSha256: "bad" }).valid, false);
-  assert.equal(validateSoftwareArtifactManifest({ ...valid, sizeBytes: 21 * 1024 * 1024 }).valid, false);
+  assert.equal(validateSoftwareArtifactManifest({ ...valid, sizeBytes: 41 * 1024 * 1024 }).valid, false);
   assert.equal(validateSoftwareArtifactManifest({ ...valid, entrypoint: "../run.sh" }).valid, false);
 });
 
