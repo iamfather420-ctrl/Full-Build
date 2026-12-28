@@ -1,4 +1,4 @@
-import { X509Certificate } from "node:crypto";
+import { randomUUID, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { validateGuestDockerMtls, type GuestDockerEnvironment } from "./guest-runner-docker-config.js";
@@ -54,7 +54,8 @@ export function claimDecision(rowsClaimed: number): "claimed" | "duplicate_or_in
 export function guestRunnerWorkerId(env: GuestDockerEnvironment = process.env): string {
   const configured = env.SOLVEX_GUEST_RUNNER_WORKER_ID?.trim() ?? "";
   if (/^[A-Za-z0-9._:-]{1,128}$/.test(configured)) return configured;
-  return "guest-runner-unconfigured";
+  // Stable process identity when operator does not supply one.
+  return `guest-runner-${randomUUID()}`;
 }
 
 export function missingGuestRunnerConfig(env: GuestDockerEnvironment = process.env): string[] {
@@ -62,13 +63,22 @@ export function missingGuestRunnerConfig(env: GuestDockerEnvironment = process.e
   for (const name of [
     "SOLVEX_GUEST_SANDBOX_IMAGE",
     "SOLVEX_GUEST_RUNNER_DATABASE_URL",
-    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER",
-    "SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE",
   ]) {
     if (!env[name]?.trim()) missing.push(name);
   }
-  if (!(env.SOLVEX_GUEST_RUNNER_PUBLIC_KEYS?.trim() || env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS?.trim())) missing.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS");
-  if (!(env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim() || env.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256?.trim())) missing.push("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256");
+  // Accept guest-specific names OR shared enterprise dispatcher names (same as execute path).
+  if (!(env.SOLVEX_GUEST_RUNNER_ISSUER?.trim() || env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER?.trim())) {
+    missing.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER");
+  }
+  if (!(env.SOLVEX_GUEST_RUNNER_AUDIENCE?.trim() || env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE?.trim())) {
+    missing.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE");
+  }
+  if (!(env.SOLVEX_GUEST_RUNNER_PUBLIC_KEYS?.trim() || env.SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS?.trim())) {
+    missing.push("SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS");
+  }
+  if (!(env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim() || env.SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256?.trim())) {
+    missing.push("SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256");
+  }
   const storage = [
     "SOLVEX_GUEST_RUNNER_ARTIFACT_S3_ENDPOINT",
     "SOLVEX_GUEST_RUNNER_ARTIFACT_S3_BUCKET",
