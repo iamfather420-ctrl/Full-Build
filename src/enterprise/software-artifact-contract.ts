@@ -167,7 +167,7 @@ export function validateSoftwareArtifactManifest(
         !Number.isInteger(value.minSdkVersion) || Number(value.minSdkVersion) < 1 || Number(value.minSdkVersion) > 35 ||
         !Number.isInteger(value.targetSdkVersion) || Number(value.targetSdkVersion) < 35 || Number(value.targetSdkVersion) > 36 ||
         !Array.isArray(value.nativeAbis) || value.nativeAbis.some(abi => typeof abi !== "string" || !allowedAbis.includes(abi)) ||
-        (value.nativeAbis.length > 0 && !value.nativeAbis.includes("arm64-v8a")) ||
+        (value.nativeAbis.length === 0 || !value.nativeAbis.includes("arm64-v8a")) ||
         value.signatureVerified !== true || value.unitTestsPassed !== true ||
         !Number.isInteger(value.unitTestCount) || Number(value.unitTestCount) < 1 || Number(value.unitTestCount) > 1000 ||
         !["debug", "release"].includes(String(value.buildVariant)) ||
