@@ -8,11 +8,18 @@ import {
 } from "./software-artifact-contract.js";
 
 /**
- * Capability registry, not an execution grant. "implemented" means a real
- * isolated builder exists in this repository today. "contract_only" means
- * the manifest vocabulary exists but a production builder is not yet wired.
+ * Capability registry, not an execution grant.
+ * - implemented: a complete format-specific build recipe is wired and tested.
+ * - source_packaging_only: safe source packaging exists; no native/runtime build is implied.
+ * - adapter_ready: a typed isolated route exists for the declared tuple; its pinned image
+ *   and real toolchain still must be provisioned and validated.
+ * - contract_only: vocabulary exists, but no matching production adapter route exists.
  */
-export type SoftwareProductionStatus = "implemented" | "adapter_ready" | "contract_only";
+export type SoftwareProductionStatus =
+  | "implemented"
+  | "source_packaging_only"
+  | "adapter_ready"
+  | "contract_only";
 
 export interface SoftwareProductionType {
   kind: SoftwareArtifactKind;
