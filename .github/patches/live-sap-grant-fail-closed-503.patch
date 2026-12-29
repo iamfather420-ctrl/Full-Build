@@ -1,8 +1,6 @@
 --- a/.github/workflows/live-sap-problem-execution.yml
 +++ b/.github/workflows/live-sap-problem-execution.yml
-@@ -319,13 +319,47 @@
-       - name: Run bounded Stage 4 customer test and persist integrity attestation
-         shell: bash
+@@ -319,16 +319,50 @@
          env:
            SOLVEX_API_BASE: https://solvex-kinetic-120-clone.onrender.com
          run: |
@@ -53,3 +51,4 @@
                  x.releaseAuthorized!==false || x.paymentsEnabled!==false) process.exit(1);
              process.stdout.write(x.grantToken);
            ')"
+           echo "::add-mask::$GRANT_TOKEN"
