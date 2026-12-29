@@ -1,6 +1,13 @@
 --- a/.github/workflows/live-sap-problem-execution.yml
 +++ b/.github/workflows/live-sap-problem-execution.yml
-@@ -324,6 +324,42 @@
+@@ -319,13 +319,47 @@
+       - name: Run bounded Stage 4 customer test and persist integrity attestation
+         shell: bash
+         env:
+           SOLVEX_API_BASE: https://solvex-kinetic-120-clone.onrender.com
+         run: |
+           set -euo pipefail
+           grant_code="$(curl -sS --max-time 60 -o guest-test-grant.json -w '%{http_code}' \
              -X POST "$SOLVEX_API_BASE/kinetic/guest-preview/workspace-sessions/$WORKSPACE_SESSION_ID/jobs/$JOB_ID/guest-test-grants" \
              -H "authorization: Bearer $WORKSPACE_SESSION_TOKEN" -H 'accept: application/json')"
            echo "Customer guest-test grant HTTP status: $grant_code"
@@ -41,3 +48,8 @@
            if [ "$grant_code" != "201" ]; then cat guest-test-grant.json; exit 1; fi
            GRANT_TOKEN="$(node -e '
              const x=require("./guest-test-grant.json");
+             if (x.state!=="CUSTOMER_GUEST_TEST_GRANT_CREATED" || !x.grantToken ||
+                 x.purchaseAuthorized!==false || x.publicationAuthorized!==false ||
+                 x.releaseAuthorized!==false || x.paymentsEnabled!==false) process.exit(1);
+             process.stdout.write(x.grantToken);
+           ')"
