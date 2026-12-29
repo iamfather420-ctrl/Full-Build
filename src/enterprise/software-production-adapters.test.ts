@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import JSZip from "jszip";
 import { validateSandboxArgv } from "../security/IsolatedExecutionSandbox.js";
+import { SOFTWARE_PRODUCTION_TYPES } from "./software-production-registry.js";
 import {
   SOFTWARE_PRODUCTION_ADAPTERS,
   buildTypedSoftwareArtifact,
@@ -290,4 +291,18 @@ test("iOS IPA remains contract-only and fails closed without a macOS/Xcode adapt
     status: "BUILD_BLOCKED",
     reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED",
   });
+});
+
+
+test("production registry does not advertise contract vocabulary as a wired builder", () => {
+  const status = (kind: string) => SOFTWARE_PRODUCTION_TYPES.find(item => item.kind === kind)?.status;
+  assert.equal(status("web_app"), "source_packaging_only");
+  assert.equal(status("api_service"), "source_packaging_only");
+  assert.equal(status("cloud_service"), "adapter_ready");
+  assert.equal(status("mobile_app"), "product_specific_only");
+  for (const kind of [
+    "desktop_app", "library", "cli_tool", "automation", "data_pipeline",
+    "firmware", "operating_system", "system_component", "device_driver", "middleware",
+    "compiler", "programming_tool", "container_image",
+  ]) assert.equal(status(kind), "contract_only", kind);
 });

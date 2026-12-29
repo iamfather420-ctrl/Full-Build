@@ -8,17 +8,28 @@ import {
 } from "./software-artifact-contract.js";
 
 /**
- * Capability registry, not an execution grant. "implemented" means a real
- * isolated builder exists in this repository today. "contract_only" means
- * the manifest vocabulary exists but a production builder is not yet wired.
+ * Capability registry, not an execution grant.
+ * - implemented: a complete format-specific build recipe is wired and tested.
+ * - source_packaging_only: safe source packaging exists; no native/runtime build is implied.
+ * - adapter_ready: a typed isolated route exists for the declared tuple; its pinned image
+ *   and real toolchain still must be provisioned and validated.
+ * - product_specific_only: a builder exists only for a pinned first-party product/source snapshot; it is not a general customer-software builder.
+ * - contract_only: vocabulary exists, but no matching production adapter route exists.
  */
-export type SoftwareProductionStatus = "implemented" | "adapter_ready" | "contract_only";
+export type SoftwareProductionStatus =
+  | "implemented"
+  | "source_packaging_only"
+  | "adapter_ready"
+  | "product_specific_only"
+  | "contract_only";
 
 export interface SoftwareProductionType {
   kind: SoftwareArtifactKind;
   label: string;
   targets: readonly SoftwareArtifactTarget[];
   formats: readonly SoftwareArtifactFormat[];
+  /** Explicit supported tuples prevent invalid target/format cross-products. */
+  targetFormatPairs?: readonly { target: SoftwareArtifactTarget; format: SoftwareArtifactFormat }[];
   status: SoftwareProductionStatus;
   builder: string;
   toolchains: readonly string[];
@@ -33,7 +44,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Web application",
     targets: ["browser"],
     formats: ["zip", "source_bundle"],
-    status: "implemented",
+    status: "source_packaging_only",
     builder: "isolated-software-builder",
     toolchains: ["bounded-source-packager"],
     executionEnvironment: "network-disabled Docker build sandbox; customer runtime not implied",
@@ -45,7 +56,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "API / backend service",
     targets: ["server"],
     formats: ["zip", "source_bundle"],
-    status: "implemented",
+    status: "source_packaging_only",
     builder: "isolated-software-builder",
     toolchains: ["bounded-source-packager"],
     executionEnvironment: "network-disabled Docker build sandbox; customer runtime not implied",
@@ -57,7 +68,14 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Mobile application",
     targets: ["android", "ios"],
     formats: ["apk", "aab", "ipa", "source_bundle"],
-    status: "adapter_ready",
+    targetFormatPairs: [
+      { target: "android", format: "apk" },
+      { target: "android", format: "aab" },
+      { target: "android", format: "source_bundle" },
+      { target: "ios", format: "ipa" },
+      { target: "ios", format: "source_bundle" },
+    ],
+    status: "product_specific_only",
     builder: "typed-isolated-adapter; Android toolchain image required",
     toolchains: ["Android SDK", "Gradle", "Xcode for iOS"],
     executionEnvironment: "isolated Android/iOS build workers; device/emulator validation separately required",
@@ -69,7 +87,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Desktop application",
     targets: ["windows", "macos", "linux"],
     formats: ["exe", "msi", "dmg", "deb", "rpm", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; platform toolchain image required",
     toolchains: ["platform-specific compiler and packaging toolchain"],
     executionEnvironment: "isolated OS-specific build workers or reproducible cross-compilers",
@@ -81,7 +99,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Software library / SDK",
     targets: ["linux", "windows", "macos", "wasm"],
     formats: ["wheel", "npm_tarball", "jar", "wasm", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; language toolchain image required",
     toolchains: ["language-specific compiler and package manager"],
     executionEnvironment: "network-disabled language-specific build sandboxes",
@@ -93,7 +111,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Command-line tool",
     targets: ["windows", "macos", "linux"],
     formats: ["exe", "deb", "rpm", "tar_gzip", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; native toolchain image required",
     toolchains: ["language-specific compiler and packager"],
     executionEnvironment: "isolated target-specific build and test workers",
@@ -105,7 +123,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Automation / workflow",
     targets: ["server", "container"],
     formats: ["zip", "tar_gzip", "container_image_digest", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; workflow toolchain image required",
     toolchains: ["workflow runtime and container builder"],
     executionEnvironment: "isolated worker with explicit network and secret policy",
@@ -117,7 +135,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Data pipeline",
     targets: ["server", "container"],
     formats: ["zip", "tar_gzip", "container_image_digest", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; pipeline toolchain image required",
     toolchains: ["language runtime", "pipeline scheduler", "container builder"],
     executionEnvironment: "isolated worker with synthetic fixtures and explicit data-access grants",
@@ -129,7 +147,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Firmware",
     targets: ["embedded"],
     formats: ["tar_gzip", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; cross-compiler image and hardware test required",
     toolchains: ["target-specific cross-compiler", "firmware packager"],
     executionEnvironment: "isolated cross-compilation worker; hardware-in-loop validation separately required",
@@ -141,7 +159,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Operating system",
     targets: ["linux", "windows"],
     formats: ["iso", "img", "tar_gzip", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; OS image toolchain and VM test required",
     toolchains: ["OS build system", "kernel/toolchain", "image packager"],
     executionEnvironment: "dedicated isolated image-build worker and disposable VM test environment",
@@ -153,7 +171,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "System software / component",
     targets: ["linux", "windows", "macos"],
     formats: ["exe", "deb", "rpm", "tar_gzip", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; system toolchain image required",
     toolchains: ["platform SDK", "native compiler", "system package builder"],
     executionEnvironment: "isolated platform-specific build and VM test workers",
@@ -165,7 +183,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Device driver",
     targets: ["windows", "linux", "embedded"],
     formats: ["exe", "msi", "deb", "rpm", "tar_gzip", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; driver toolchain and VM/device test required",
     toolchains: ["WDK or kernel headers", "target-specific compiler and signer"],
     executionEnvironment: "isolated build worker plus disposable VM/device test harness",
@@ -177,7 +195,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Middleware",
     targets: ["server", "container"],
     formats: ["jar", "zip", "container_image_digest", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; service toolchain image required",
     toolchains: ["language runtime", "service packager", "container builder"],
     executionEnvironment: "isolated service build and integration-test workers",
@@ -189,7 +207,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Compiler / interpreter",
     targets: ["windows", "macos", "linux", "wasm"],
     formats: ["exe", "deb", "rpm", "wasm", "tar_gzip", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; compiler toolchain image required",
     toolchains: ["bootstrap compiler", "language toolchain", "reproducible build system"],
     executionEnvironment: "isolated compiler build worker and conformance-test sandbox",
@@ -201,7 +219,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Programming / developer tool",
     targets: ["windows", "macos", "linux", "wasm"],
     formats: ["exe", "msi", "dmg", "deb", "rpm", "wasm", "zip", "source_bundle"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; developer toolchain image required",
     toolchains: ["language runtime", "platform SDK", "application packager"],
     executionEnvironment: "isolated target-specific build and integration-test workers",
@@ -225,7 +243,7 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Container image",
     targets: ["container"],
     formats: ["container_image_digest"],
-    status: "adapter_ready",
+    status: "contract_only",
     builder: "typed-isolated-adapter; OCI toolchain image required",
     toolchains: ["OCI image builder"],
     executionEnvironment: "rootless or hardened isolated OCI build worker",

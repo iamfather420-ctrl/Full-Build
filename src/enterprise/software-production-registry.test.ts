@@ -16,11 +16,13 @@ test("production registry covers every canonical artifact kind exactly once", ()
   );
 });
 
-test("only web and API source-packaging builders are marked implemented", () => {
-  const implemented = SOFTWARE_PRODUCTION_TYPES.filter(item => item.status === "implemented").map(item => item.kind).sort();
-  assert.deepEqual(implemented, ["api_service", "web_app"]);
-  for (const kind of ["mobile_app", "desktop_app", "library", "cli_tool", "automation", "data_pipeline", "firmware", "operating_system", "device_driver", "middleware", "compiler", "programming_tool", "cloud_service", "container_image"] as const) {
-    assert.equal(getSoftwareProductionType(kind).status, "adapter_ready", kind);
+test("registry distinguishes source packaging, product-specific paths and actual adapter routes", () => {
+  const sourcePackaging = SOFTWARE_PRODUCTION_TYPES.filter(item => item.status === "source_packaging_only").map(item => item.kind).sort();
+  assert.deepEqual(sourcePackaging, ["api_service", "web_app"]);
+  assert.equal(getSoftwareProductionType("mobile_app").status, "product_specific_only");
+  assert.equal(getSoftwareProductionType("cloud_service").status, "adapter_ready");
+  for (const kind of ["desktop_app", "library", "cli_tool", "automation", "data_pipeline", "firmware", "operating_system", "device_driver", "middleware", "compiler", "programming_tool", "container_image"] as const) {
+    assert.equal(getSoftwareProductionType(kind).status, "contract_only", kind);
   }
 });
 
@@ -29,7 +31,7 @@ test("native package formats are catalogued while the actual toolchain remains u
   assert.ok(mobile.formats.includes("apk"));
   assert.ok(mobile.formats.includes("aab"));
   assert.ok(mobile.formats.includes("ipa"));
-  assert.equal(mobile.status, "adapter_ready");
+  assert.equal(mobile.status, "product_specific_only");
 });
 
 test("every registry entry declares toolchains, an isolated environment and verification requirements", () => {
