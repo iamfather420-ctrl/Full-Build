@@ -279,3 +279,15 @@ test("sandbox accepts entrypoint-only argv while retaining type and length valid
   assert.doesNotThrow(() => validateSandboxArgv(["--version"]));
   assert.throws(() => validateSandboxArgv([3 as unknown as string]), /Sandbox argv is invalid/);
 });
+
+
+test("iOS IPA remains contract-only and fails closed without a macOS/Xcode adapter", async () => {
+  const result = await buildTypedSoftwareArtifact({
+    request: request({ kind: "mobile_app", target: "ios", format: "ipa" }),
+    runSandbox: async () => { throw new Error("iOS must not dispatch through a non-iOS builder"); },
+  });
+  assert.deepEqual(result, {
+    status: "BUILD_BLOCKED",
+    reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED",
+  });
+});
