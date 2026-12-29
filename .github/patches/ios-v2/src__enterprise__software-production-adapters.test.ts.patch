@@ -1,0 +1,172 @@
+--- a/src/enterprise/software-production-adapters.test.ts
++++ b/src/enterprise/software-production-adapters.test.ts
+@@ -43,17 +43,22 @@
+     toolchainImageDigest: image,
+     networkAccess: false, dependencyInstallPerformed: false, customerArtifactExecuted: false,
+   };
+ }
+ 
+-test("all five toolchain families are catalogued; Android mobile_app routing is enabled", () => {
++test("toolchain families are catalogued; Android and iOS mobile_app routing is enabled", () => {
+   assert.deepEqual(SOFTWARE_PRODUCTION_ADAPTERS.map(adapter => adapter.family),
+-    ["android", "desktop", "libraries", "services", "systems"]);
++    ["android", "ios", "desktop", "libraries", "services", "systems"]);
+   const android = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "android");
+   assert.deepEqual(android?.kinds, ["mobile_app"]);
+   assert.deepEqual(android?.targets, ["android"]);
+-  assert.deepEqual(android?.formats, ["apk"]);
++  assert.deepEqual(android?.formats, ["apk", "aab"]);
++  const ios = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "ios");
++  assert.deepEqual(ios?.kinds, ["mobile_app"]);
++  assert.deepEqual(ios?.targets, ["ios"]);
++  assert.deepEqual(ios?.formats, ["ipa"]);
++  assert.equal(ios?.imageEnv, "SOLVEX_IOS_BUILDER_IMAGE");
+   for (const family of ["desktop", "libraries", "systems"]) {
+     const adapter = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === family);
+     assert.ok(adapter);
+     assert.equal(adapter.kinds.length, 0);
+   }
+@@ -280,19 +285,134 @@
+   assert.doesNotThrow(() => validateSandboxArgv(["--version"]));
+   assert.throws(() => validateSandboxArgv([3 as unknown as string]), /Sandbox argv is invalid/);
+ });
+ 
+ 
+-test("iOS IPA remains contract-only and fails closed without a macOS/Xcode adapter", async () => {
+-  const result = await buildTypedSoftwareArtifact({
+-    request: request({ kind: "mobile_app", target: "ios", format: "ipa" }),
+-    runSandbox: async () => { throw new Error("iOS must not dispatch through a non-iOS builder"); },
+-  });
+-  assert.deepEqual(result, {
+-    status: "BUILD_BLOCKED",
+-    reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED",
+-  });
++test("iOS IPA routes to the ios family and fails closed until a digest-pinned macOS/Xcode image is configured", async () => {
++  const key = "SOLVEX_IOS_BUILDER_IMAGE";
++  const previous = process.env[key];
++  delete process.env[key];
++  try {
++    const result = await buildTypedSoftwareArtifact({
++      request: request({ kind: "mobile_app", target: "ios", format: "ipa", files: [
++        { path: "Package.swift", contentBase64: Buffer.from("// ios fixture").toString("base64") },
++      ]}),
++      runSandbox: async () => { throw new Error("unconfigured iOS image must not start"); },
++    });
++    assert.deepEqual(result, {
++      status: "BUILDER_NOT_CONFIGURED",
++      family: "ios",
++      requiredImageEnv: "SOLVEX_IOS_BUILDER_IMAGE",
++    });
++  } finally {
++    if (previous !== undefined) process.env[key] = previous;
++  }
++});
++
++function setIosImage() {
++  const keys = ["SOLVEX_IOS_BUILDER_IMAGE", "SOLVEX_IOS_DOCKER_HOST", "SOLVEX_IOS_DOCKER_TLS_VERIFY", "SOLVEX_IOS_DOCKER_CERT_PATH"];
++  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
++  process.env.SOLVEX_IOS_BUILDER_IMAGE = "sha256:" + "a".repeat(64);
++  process.env.SOLVEX_IOS_DOCKER_HOST = "tcp://macos-xcode-builder.invalid:2376";
++  process.env.SOLVEX_IOS_DOCKER_TLS_VERIFY = "1";
++  process.env.SOLVEX_IOS_DOCKER_CERT_PATH = "/tmp/test-ios-builder-certs";
++  return () => keys.forEach(key => previous[key] === undefined ? delete process.env[key] : (process.env[key] = previous[key]));
++}
++
++function iosWorkerOutput(req: TypedSoftwareBuildRequest, bytes: Buffer) {
++  return {
++    state: "SOFTWARE_ARTIFACT_BUILT", family: "ios", kind: req.kind, target: req.target, format: req.format,
++    contentType: "application/octet-stream", entrypoint: "Payload/App.app",
++    artifactBase64: bytes.toString("base64"), artifactSha256: digest(bytes),
++    buildRecipeSha256: "b".repeat(64), sizeBytes: bytes.length,
++    toolchainImageDigest: process.env.SOLVEX_IOS_BUILDER_IMAGE,
++    iosBuildReceipt: {
++      bundleId: "com.uarefake.solvex",
++      deploymentTarget: "17.0",
++      buildConfiguration: "Debug",
++      signingStyle: "development",
++      simulatorInstallVerified: true,
++      physicalDeviceVerified: false,
++      xcodeVersion: "16.0",
++    },
++    networkAccess: false, dependencyInstallPerformed: false, customerArtifactExecuted: false,
++  };
++}
++
++test("iOS IPA accepts a valid Payload/*.app archive and keeps physicalDeviceVerified false", async () => {
++  const restore = setIosImage();
++  try {
++    const req = request({
++      kind: "mobile_app", target: "ios", format: "ipa",
++      files: [{ path: "Sources/App/App.swift", contentBase64: Buffer.from("import SwiftUI").toString("base64") }],
++    });
++    const zip = new JSZip();
++    zip.file("Payload/App.app/Info.plist", "plist-fixture");
++    zip.file("Payload/App.app/App", "binary-fixture");
++    const bytes = await zip.generateAsync({ type: "nodebuffer" });
++    const result = await buildTypedSoftwareArtifact({
++      request: req,
++      runSandbox: async (usedImage, argv, input, limits) => {
++        assert.equal(usedImage, process.env.SOLVEX_IOS_BUILDER_IMAGE);
++        const payload = JSON.parse(input);
++        assert.equal(payload.family, "ios");
++        assert.equal(payload.target, "ios");
++        assert.equal(payload.format, "ipa");
++        assert.equal(limits?.dockerProfile, "ios");
++        return {
++          passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
++          memoryLimitBytes: 1, output: JSON.stringify(iosWorkerOutput(req, bytes)),
++        };
++      },
++    });
++    assert.equal(result.status, "BUILT");
++    if (result.status === "BUILT") {
++      assert.equal(result.family, "ios");
++      assert.equal(result.manifest.iosBuild?.physicalDeviceVerified, false);
++      assert.equal(result.manifest.iosBuild?.simulatorInstallVerified, true);
++    }
++  } finally { restore(); }
++});
++
++test("iOS IPA rejects a worker that claims physical-device verification without evidence", async () => {
++  const restore = setIosImage();
++  try {
++    const req = request({
++      kind: "mobile_app", target: "ios", format: "ipa",
++      files: [{ path: "Sources/App/App.swift", contentBase64: Buffer.from("import SwiftUI").toString("base64") }],
++    });
++    const zip = new JSZip();
++    zip.file("Payload/App.app/Info.plist", "plist-fixture");
++    const bytes = await zip.generateAsync({ type: "nodebuffer" });
++    const forged = iosWorkerOutput(req, bytes) as any;
++    forged.iosBuildReceipt.physicalDeviceVerified = true;
++    const result = await buildTypedSoftwareArtifact({
++      request: req,
++      runSandbox: async () => ({
++        passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
++        memoryLimitBytes: 1, output: JSON.stringify(forged),
++      }),
++    });
++    assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "IOS_BUILD_RECEIPT_REJECTED" });
++  } finally { restore(); }
++});
++
++test("iOS never routes through the Android family", async () => {
++  const restore = setAndroidImage();
++  try {
++    const result = await buildTypedSoftwareArtifact({
++      request: request({ kind: "mobile_app", target: "ios", format: "ipa", files: [
++        { path: "App.swift", contentBase64: Buffer.from("import SwiftUI").toString("base64") },
++      ]}),
++      runSandbox: async () => { throw new Error("must not use Android sandbox for iOS"); },
++    });
++    assert.equal(result.status, "BUILDER_NOT_CONFIGURED");
++    if (result.status === "BUILDER_NOT_CONFIGURED") {
++      assert.equal(result.family, "ios");
++      assert.equal(result.requiredImageEnv, "SOLVEX_IOS_BUILDER_IMAGE");
++    }
++  } finally { restore(); }
+ });
+ 
+ 
+ test("production registry does not advertise contract vocabulary as a wired builder", () => {
+   const status = (kind: string) => SOFTWARE_PRODUCTION_TYPES.find(item => item.kind === kind)?.status;

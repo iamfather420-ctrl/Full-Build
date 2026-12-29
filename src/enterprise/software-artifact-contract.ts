@@ -37,6 +37,26 @@ export interface AndroidArtifactBuildMetadata {
   sourceBundleSha256: string;
 }
 
+
+export interface IosArtifactBuildMetadata {
+  bundleId: string;
+  deploymentTarget: string;
+  buildConfiguration: "Debug" | "Release";
+  signingStyle: "automatic" | "manual" | "ad_hoc" | "development";
+  /** True only when the worker installed and launched the IPA on an iOS Simulator. */
+  simulatorInstallVerified: boolean;
+  /**
+   * Must remain false until independent physical-device install/launch evidence exists.
+   * Simulator success never implies physical-device verification.
+   */
+  physicalDeviceVerified: false;
+  xcodeVersion: string;
+  sourceRepository?: string;
+  sourceCommit?: string;
+  sourceManifestSha256?: string;
+  sourceBundleSha256?: string;
+}
+
 export interface SoftwareArtifactManifest {
   schemaVersion: 1;
   artifactId: string;
@@ -56,6 +76,7 @@ export interface SoftwareArtifactManifest {
   contentType: "application/zip" | "application/octet-stream" | "application/json";
   entrypoint?: string;
   androidBuild?: AndroidArtifactBuildMetadata;
+  iosBuild?: IosArtifactBuildMetadata;
   createdAt: string;
 }
 
@@ -200,6 +221,41 @@ export function validateSoftwareArtifactManifest(
     errors.push("android_source_bundle_binding_mismatch");
   }
 
+  let iosBuild: IosArtifactBuildMetadata | undefined;
+  if (input.iosBuild !== undefined) {
+    const value = input.iosBuild;
+    if (!isRecord(value) ||
+        typeof value.bundleId !== "string" || !/^[a-zA-Z][A-Za-z0-9-]*(\.[a-zA-Z][A-Za-z0-9-]*)+$/.test(value.bundleId) ||
+        typeof value.deploymentTarget !== "string" || !/^\d+(?:\.\d+){0,2}$/.test(value.deploymentTarget) ||
+        !["Debug", "Release"].includes(String(value.buildConfiguration)) ||
+        !["automatic", "manual", "ad_hoc", "development"].includes(String(value.signingStyle)) ||
+        typeof value.simulatorInstallVerified !== "boolean" ||
+        value.physicalDeviceVerified !== false ||
+        typeof value.xcodeVersion !== "string" || !/^\d+(?:\.\d+){0,2}/.test(value.xcodeVersion) ||
+        value.xcodeVersion.length > 32) {
+      errors.push("invalid_iosBuild");
+    } else {
+      iosBuild = {
+        bundleId: value.bundleId,
+        deploymentTarget: value.deploymentTarget,
+        buildConfiguration: value.buildConfiguration as "Debug" | "Release",
+        signingStyle: value.signingStyle as IosArtifactBuildMetadata["signingStyle"],
+        simulatorInstallVerified: value.simulatorInstallVerified === true,
+        physicalDeviceVerified: false,
+        xcodeVersion: value.xcodeVersion,
+        ...(typeof value.sourceRepository === "string" ? { sourceRepository: value.sourceRepository } : {}),
+        ...(typeof value.sourceCommit === "string" ? { sourceCommit: value.sourceCommit } : {}),
+        ...(typeof value.sourceManifestSha256 === "string" && SHA256.test(value.sourceManifestSha256)
+          ? { sourceManifestSha256: value.sourceManifestSha256 } : {}),
+        ...(typeof value.sourceBundleSha256 === "string" && SHA256.test(value.sourceBundleSha256)
+          ? { sourceBundleSha256: value.sourceBundleSha256 } : {}),
+      };
+    }
+  }
+  if (kind === "mobile_app" && target === "ios" && format === "ipa" && !iosBuild) {
+    errors.push("ios_build_metadata_required");
+  }
+
   if (errors.length) return { valid: false, errors: [...new Set(errors)] };
   return {
     valid: true,
@@ -213,6 +269,7 @@ export function validateSoftwareArtifactManifest(
       contentType: contentType as SoftwareArtifactManifest["contentType"],
       ...(entrypoint ? { entrypoint } : {}),
       ...(androidBuild ? { androidBuild } : {}),
+      ...(iosBuild ? { iosBuild } : {}),
       createdAt,
     },
   };

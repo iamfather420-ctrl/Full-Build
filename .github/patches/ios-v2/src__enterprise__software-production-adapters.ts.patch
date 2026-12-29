@@ -1,0 +1,147 @@
+--- a/src/enterprise/software-production-adapters.ts
++++ b/src/enterprise/software-production-adapters.ts
+@@ -17,10 +17,11 @@
+ const MAX_SOURCE_BYTES = 16 * 1024 * 1024;
+ const MAX_ARTIFACT_BYTES = 40 * 1024 * 1024;
+ 
+ export type SoftwareAdapterFamily =
+   | "android"
++  | "ios"
+   | "desktop"
+   | "libraries"
+   | "services"
+   | "systems";
+ 
+@@ -40,12 +41,20 @@
+   {
+     family: "android",
+     imageEnv: "SOLVEX_ANDROID_BUILDER_IMAGE",
+     kinds: ["mobile_app"],
+     targets: ["android"],
+-    formats: ["apk"],
++    formats: ["apk", "aab"],
+     timeoutMs: 1_200_000, memoryBytes: 8 * 1024 ** 3, cpuCount: 4, pidsLimit: 256,
++  },
++  {
++    family: "ios",
++    imageEnv: "SOLVEX_IOS_BUILDER_IMAGE",
++    kinds: ["mobile_app"],
++    targets: ["ios"],
++    formats: ["ipa"],
++    timeoutMs: 1_800_000, memoryBytes: 8 * 1024 ** 3, cpuCount: 4, pidsLimit: 256,
+   },
+   {
+     family: "desktop",
+     imageEnv: "SOLVEX_DESKTOP_BUILDER_IMAGE",
+     kinds: [],
+@@ -209,13 +218,24 @@
+     }
+   }
+ 
+   const image = process.env[adapter.imageEnv]?.trim() ?? "";
+   const isAndroidBuild = adapter.family === "android";
+-  const dockerHost = (isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_HOST : process.env.DOCKER_HOST)?.trim() ?? "";
+-  const dockerTlsVerify = isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY : process.env.DOCKER_TLS_VERIFY;
+-  const dockerCertPath = (isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH : process.env.DOCKER_CERT_PATH)?.trim() ?? "";
++  const isIosBuild = adapter.family === "ios";
++  const dockerHost = (
++    isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_HOST :
++    isIosBuild ? process.env.SOLVEX_IOS_DOCKER_HOST :
++    process.env.DOCKER_HOST
++  )?.trim() ?? "";
++  const dockerTlsVerify = isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY
++    : isIosBuild ? process.env.SOLVEX_IOS_DOCKER_TLS_VERIFY
++    : process.env.DOCKER_TLS_VERIFY;
++  const dockerCertPath = (
++    isAndroidBuild ? process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH :
++    isIosBuild ? process.env.SOLVEX_IOS_DOCKER_CERT_PATH :
++    process.env.DOCKER_CERT_PATH
++  )?.trim() ?? "";
+   if (!(/^sha256:[a-f0-9]{64}$/i.test(image) || /@sha256:[a-f0-9]{64}$/i.test(image)) || !dockerHost.startsWith("tcp://") ||
+       dockerTlsVerify !== "1" || !dockerCertPath) {
+     return { status: "BUILDER_NOT_CONFIGURED", family: adapter.family, requiredImageEnv: adapter.imageEnv };
+   }
+   const payload = JSON.stringify({
+@@ -237,12 +257,13 @@
+   }
+   const runSandbox = input.runSandbox ?? IsolatedExecutionSandbox.execute;
+   const result = await runSandbox(image, [], payload, {
+     timeoutMs: adapter.timeoutMs, memoryBytes: adapter.memoryBytes,
+     cpuCount: adapter.cpuCount, pidsLimit: adapter.pidsLimit,
+-    maxOutputBytes: adapter.family === "android" ? 64 * 1024 * 1024 : 32 * 1024 * 1024,
++    maxOutputBytes: (adapter.family === "android" || adapter.family === "ios") ? 64 * 1024 * 1024 : 32 * 1024 * 1024,
+     ...(adapter.family === "android" ? { workspaceBytes: 4 * 1024 ** 3, fileSizeBytes: 256 * 1024 ** 2, openFilesLimit: 1024, dockerProfile: "android" as const } : {}),
++    ...(adapter.family === "ios" ? { workspaceBytes: 4 * 1024 ** 3, fileSizeBytes: 256 * 1024 ** 2, openFilesLimit: 1024, dockerProfile: "ios" as const } : {}),
+   });
+   if (!result.passed) return { status: "BUILD_BLOCKED", reason: result.error ?? "TYPED_BUILDER_FAILED" };
+   let output: unknown;
+   try { output = JSON.parse(result.output); }
+   catch { return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_INVALID_JSON" }; }
+@@ -330,10 +351,55 @@
+       sourceCommit: String(metadata.sourceCommit),
+       sourceManifestSha256: String(metadata.sourceManifestSha256),
+       sourceBundleSha256: String(metadata.sourceBundleSha256),
+     };
+   }
++
++  let iosBuild: SoftwareArtifactManifest["iosBuild"];
++  if (adapter.family === "ios") {
++    if (request.format !== "ipa" || bytes.length < 8 ||
++        bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
++      return { status: "BUILD_BLOCKED", reason: "IOS_IPA_ARCHIVE_INVALID" };
++    }
++    let zip: JSZip;
++    try { zip = await JSZip.loadAsync(bytes, { checkCRC32: true }); }
++    catch { return { status: "BUILD_BLOCKED", reason: "IOS_IPA_ARCHIVE_INVALID" }; }
++    const hasPayloadApp = Object.keys(zip.files).some(name => /^Payload\/[^/]+\.app\//.test(name));
++    if (!hasPayloadApp) {
++      return { status: "BUILD_BLOCKED", reason: "IOS_IPA_PAYLOAD_APP_MISSING" };
++    }
++    const receipt = value.iosBuildReceipt;
++    if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
++      return { status: "BUILD_BLOCKED", reason: "IOS_BUILD_RECEIPT_MISSING" };
++    }
++    const metadata = receipt as Record<string, unknown>;
++    if (typeof metadata.bundleId !== "string" ||
++        !/^[a-zA-Z][A-Za-z0-9-]*(?:\.[a-zA-Z][A-Za-z0-9-]*)+$/.test(metadata.bundleId) ||
++        typeof metadata.deploymentTarget !== "string" ||
++        !["Debug", "Release"].includes(String(metadata.buildConfiguration)) ||
++        !["automatic", "manual", "ad_hoc", "development"].includes(String(metadata.signingStyle)) ||
++        typeof metadata.simulatorInstallVerified !== "boolean" ||
++        metadata.physicalDeviceVerified !== false ||
++        typeof metadata.xcodeVersion !== "string" ||
++        metadata.xcodeVersion.length < 1 || metadata.xcodeVersion.length > 32) {
++      return { status: "BUILD_BLOCKED", reason: "IOS_BUILD_RECEIPT_REJECTED" };
++    }
++    iosBuild = {
++      bundleId: metadata.bundleId,
++      deploymentTarget: String(metadata.deploymentTarget),
++      buildConfiguration: metadata.buildConfiguration as "Debug" | "Release",
++      signingStyle: metadata.signingStyle as "automatic" | "manual" | "ad_hoc" | "development",
++      simulatorInstallVerified: metadata.simulatorInstallVerified === true,
++      physicalDeviceVerified: false,
++      xcodeVersion: String(metadata.xcodeVersion),
++      ...(typeof metadata.sourceRepository === "string" ? { sourceRepository: String(metadata.sourceRepository) } : {}),
++      ...(typeof metadata.sourceCommit === "string" ? { sourceCommit: String(metadata.sourceCommit) } : {}),
++      ...(typeof metadata.sourceManifestSha256 === "string" ? { sourceManifestSha256: String(metadata.sourceManifestSha256) } : {}),
++      ...(typeof metadata.sourceBundleSha256 === "string" ? { sourceBundleSha256: String(metadata.sourceBundleSha256) } : {}),
++    };
++  }
++
+   const manifest: SoftwareArtifactManifest = {
+     schemaVersion: 1, artifactId: randomUUID(), tenantId: request.tenantId,
+     solutionJobId: request.jobId, kind: request.kind, target: request.target,
+     format: request.format, displayName: request.displayName, version: request.version,
+     sourceSha256: request.sourceSha256,
+@@ -343,10 +409,11 @@
+     buildRecipeSha256: String(value.buildRecipeSha256), toolchainImageDigest: image,
+     artifactSha256: String(value.artifactSha256), sizeBytes: bytes.length,
+     contentType: contentTypeFor(request.format),
+     ...(typeof value.entrypoint === "string" ? { entrypoint: value.entrypoint } : {}),
+     ...(androidBuild ? { androidBuild } : {}),
++    ...(iosBuild ? { iosBuild } : {}),
+     createdAt: new Date().toISOString(),
+   };
+   const checked = validateSoftwareArtifactManifest(manifest, { maxBytes: MAX_ARTIFACT_BYTES });
+   if (!checked.valid || !checked.manifest) return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_MANIFEST_REJECTED" };
+   return { status: "BUILT", family: adapter.family, manifest: checked.manifest, bytes };

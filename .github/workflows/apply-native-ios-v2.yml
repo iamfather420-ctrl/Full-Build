@@ -1,0 +1,39 @@
+name: Apply native iOS adapter v2
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/native-ios-production-adapter-v2]
+    paths:
+      - ".github/patches/ios-v2/**"
+      - ".github/workflows/apply-native-ios-v2.yml"
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/native-ios-production-adapter-v2
+          fetch-depth: 0
+      - name: Restore adapters from main and apply patches
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git show origin/main:src/enterprise/software-production-adapters.ts > src/enterprise/software-production-adapters.ts
+          git show origin/main:src/enterprise/software-production-adapters.test.ts > src/enterprise/software-production-adapters.test.ts
+          patch -p1 < .github/patches/ios-v2/src__enterprise__software-production-adapters.ts.patch
+          patch -p1 < .github/patches/ios-v2/src__enterprise__software-production-adapters.test.ts.patch
+          grep -q SOLVEX_IOS_BUILDER_IMAGE src/enterprise/software-production-adapters.ts
+          grep -q 'family: "ios"' src/enterprise/software-production-adapters.ts || grep -q "family: \"ios\"" src/enterprise/software-production-adapters.ts
+          test "$(wc -c < src/enterprise/software-production-adapters.ts)" -gt 20000
+          test "$(wc -c < src/enterprise/software-production-adapters.test.ts)" -gt 20000
+      - name: Commit complete source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/enterprise/software-production-adapters.ts src/enterprise/software-production-adapters.test.ts
+          if git diff --cached --quiet; then echo no-op; exit 0; fi
+          git commit -m "feat(production): native iOS IPA adapter route (complete source)"
+          git push origin HEAD:feat/native-ios-production-adapter-v2
