@@ -1,0 +1,103 @@
+#!/bin/bash
+# SOLVEX pre-commit — blocks PLACEHOLDER corruption, empty critical sources, and obvious secrets.
+set -eu
+
+fail() { printf 'pre-commit: %s\n' "$*" >&2; exit 1; }
+
+# Staged paths (Added / Copied / Modified / Renamed). Empty staging is fine.
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
+if [ -z "$STAGED" ]; then
+  exit 0
+fi
+
+errors=0
+
+while IFS= read -r path; do
+  [ -z "$path" ] && continue
+
+  # Blob from the index (what would be committed)
+  if ! git cat-file -e ":$path" 2>/dev/null; then
+    continue
+  fi
+
+  size=$(git cat-file -s ":$path" 2>/dev/null || echo 0)
+  head64=$(git show ":$path" 2>/dev/null | head -c 64 || true)
+
+  # 1) Exact PLACEHOLDER (connector / size-limit artifact)
+  if [ "$size" -le 32 ]; then
+    full_if_small=$(git show ":$path" 2>/dev/null || true)
+    case "$full_if_small" in
+      PLACEHOLDER|PLACEHOLDER$'\n')
+        printf 'pre-commit: refused %s — content is exactly PLACEHOLDER\n' "$path" >&2
+        errors=1
+        continue
+        ;;
+    esac
+  fi
+
+  # 2) Empty source / critical paths
+  case "$path" in
+    *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.json|*.yml|*.yaml|*.md)
+      is_src=1 ;;
+    src/enterprise/*|src/security/*|src/server/*|.github/workflows/*)
+      is_src=1 ;;
+    *) is_src=0 ;;
+  esac
+  if [ "$size" -eq 0 ] && [ "$is_src" -eq 1 ]; then
+    printf 'pre-commit: refused %s — empty file\n' "$path" >&2
+    errors=1
+    continue
+  fi
+
+  # 3) Critical TypeScript must not be trivially tiny
+  case "$path" in
+    src/enterprise/*.ts|src/security/*.ts)
+      if [ "$size" -lt 50 ]; then
+        printf 'pre-commit: refused %s — critical source is only %s bytes\n' "$path" "$size" >&2
+        errors=1
+        continue
+      fi
+      ;;
+  esac
+
+  # 4) Short files starting with PLACEHOLDER
+  case "$head64" in
+    PLACEHOLDER*)
+      if [ "$size" -lt 200 ]; then
+        printf 'pre-commit: refused %s — starts with PLACEHOLDER\n' "$path" >&2
+        errors=1
+        continue
+      fi
+      ;;
+  esac
+
+  # 5–6) Secrets: only scan files under 2 MiB
+  if [ "$size" -gt 0 ] && [ "$size" -lt 2097152 ]; then
+    body=$(git show ":$path" 2>/dev/null || true)
+    if printf '%s' "$body" | grep -qE 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY'; then
+      printf 'pre-commit: refused %s — private key material detected\n' "$path" >&2
+      errors=1
+      continue
+    fi
+    if printf '%s' "$body" | grep -qE 'AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|sk_live_[A-Za-z0-9]{20,}'; then
+      printf 'pre-commit: refused %s — possible live credential pattern\n' "$path" >&2
+      errors=1
+      continue
+    fi
+  fi
+
+  # 7) Unsafe paths
+  case "$path" in
+    node_modules/*|.env|.env.local|.env.production|*.pem|*.p12|*.key)
+      printf 'pre-commit: refused %s — path is not commit-safe\n' "$path" >&2
+      errors=1
+      ;;
+  esac
+done <<EOF
+$STAGED
+EOF
+
+if [ "$errors" -ne 0 ]; then
+  fail "commit blocked. Fix the files above and retry."
+fi
+exit 0
