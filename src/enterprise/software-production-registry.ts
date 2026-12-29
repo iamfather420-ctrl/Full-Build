@@ -19,6 +19,7 @@ export type SoftwareProductionStatus =
   | "implemented"
   | "source_packaging_only"
   | "adapter_ready"
+  | "product_specific_only"
   | "contract_only";
 
 export interface SoftwareProductionType {
