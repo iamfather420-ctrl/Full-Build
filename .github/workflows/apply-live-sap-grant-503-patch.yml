@@ -1,0 +1,58 @@
+name: Apply live-sap grant 503 patch
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/live-sap-grant-503-v2]
+    paths:
+      - ".github/patches/live-sap-grant-fail-closed-503.patch"
+      - ".github/workflows/apply-live-sap-grant-503-patch.yml"
+permissions:
+  contents: write
+concurrency:
+  group: apply-live-sap-grant-503-v2
+  cancel-in-progress: true
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/live-sap-grant-503-v2
+          fetch-depth: 0
+      - name: Apply patch and update via Contents API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git show origin/main:.github/workflows/live-sap-problem-execution.yml > .github/workflows/live-sap-problem-execution.yml
+          if grep -q 'GUEST_TEST_GRANT_FAIL_CLOSED' .github/workflows/live-sap-problem-execution.yml; then
+            echo "already patched on main base copy"
+            exit 0
+          fi
+          patch -p1 < .github/patches/live-sap-grant-fail-closed-503.patch
+          grep -q 'GUEST_TEST_GRANT_FAIL_CLOSED' .github/workflows/live-sap-problem-execution.yml
+          BYTES=$(wc -c < .github/workflows/live-sap-problem-execution.yml)
+          test "$BYTES" -gt 20000
+          # Get current blob SHA on branch
+          META=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/.github/workflows/live-sap-problem-execution.yml?ref=fix/live-sap-grant-503-v2")
+          SHA=$(printf '%s' "$META" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{process.stdout.write(JSON.parse(s).sha||"")})')
+          test -n "$SHA"
+          CONTENT_B64=$(base64 -w0 .github/workflows/live-sap-problem-execution.yml)
+          curl -fsS -X PUT -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/.github/workflows/live-sap-problem-execution.yml" \
+            -d "$(node -e '
+              const fs=require("fs");
+              const content=fs.readFileSync(".github/workflows/live-sap-problem-execution.yml");
+              const sha=process.env.SHA;
+              process.stdout.write(JSON.stringify({
+                message: "fix(ci): accept fail-closed HTTP 503 on guest-test-grant when not EXECUTION_VERIFIED",
+                content: content.toString("base64"),
+                branch: "fix/live-sap-grant-503-v2",
+                sha
+              }));
+            ')" 
+          echo "contents_api_update_ok"
+        env:
+          SHA: ""
