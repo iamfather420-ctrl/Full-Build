@@ -1,0 +1,46 @@
+--- a/src/security/IsolatedExecutionSandbox.ts
++++ b/src/security/IsolatedExecutionSandbox.ts
+@@ -10,7 +10,7 @@
+   workspaceBytes?: number;
+   fileSizeBytes?: number;
+   openFilesLimit?: number;
+-  dockerProfile?: "default" | "android";
++  dockerProfile?: "default" | "android" | "ios";
+ }
+ 
+ export function validateSandboxArgv(argv: string[]): void {
+@@ -44,18 +44,28 @@
+     const workspaceBytes = Math.min(Math.max(limits.workspaceBytes ?? 0, 0), 4 * 1024 * 1024 * 1024);
+     const fileSizeBytes = Math.min(Math.max(limits.fileSizeBytes ?? 1024 * 1024, 1024 * 1024), 256 * 1024 * 1024);
+     const openFilesLimit = Math.min(Math.max(Math.floor(limits.openFilesLimit ?? 64), 64), 4096);
+     const androidProfile = limits.dockerProfile === "android";
+-    const dockerHost = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_HOST : process.env.DOCKER_HOST;
+-    const dockerTlsVerify = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY : process.env.DOCKER_TLS_VERIFY;
+-    const dockerCertPath = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH : process.env.DOCKER_CERT_PATH;
+-    const name = (androidProfile ? 'solvex-android-builder-' : 'solvex-sandbox-') + randomUUID();
++    const iosProfile = limits.dockerProfile === "ios";
++    const dockerHost = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_HOST
++      : iosProfile ? process.env.SOLVEX_IOS_DOCKER_HOST
++      : process.env.DOCKER_HOST;
++    const dockerTlsVerify = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_TLS_VERIFY
++      : iosProfile ? process.env.SOLVEX_IOS_DOCKER_TLS_VERIFY
++      : process.env.DOCKER_TLS_VERIFY;
++    const dockerCertPath = androidProfile ? process.env.SOLVEX_ANDROID_DOCKER_CERT_PATH
++      : iosProfile ? process.env.SOLVEX_IOS_DOCKER_CERT_PATH
++      : process.env.DOCKER_CERT_PATH;
++    const name = (androidProfile ? 'solvex-android-builder-'
++      : iosProfile ? 'solvex-ios-builder-'
++      : 'solvex-sandbox-') + randomUUID();
+     const script = [
+       'set -euo pipefail',
+       'INPUT=$(cat)',
+       'printf "%s" "$INPUT" | /usr/local/bin/solvex-builder',
+     ].join('\n');
+-    if (androidProfile && (!dockerHost?.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
++    if ((androidProfile || iosProfile) && (!dockerHost?.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
+       return { passed: false, containerId: '', exitCode: 1, timedOut: false, oomKilled: false, memoryLimitBytes: memoryBytes, output: '', error: 'DOCKER_MTLS_NOT_CONFIGURED' };
+     }
+-    if (androidProfile && workspaceBytes < 1) {
++    if ((androidProfile || iosProfile) && workspaceBytes < 1) {
+       return { passed: false, containerId: '', exitCode: 1, timedOut: false, oomKilled: false, memoryLimitBytes: memoryBytes, output: '', error: 'WORKSPACE_BYTES_REQUIRED' };
+     }
