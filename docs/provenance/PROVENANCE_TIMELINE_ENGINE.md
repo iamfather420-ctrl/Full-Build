@@ -64,3 +64,7 @@ A symbolic $0.25 offer may be drafted only for assets or rights SOLVEX is verifi
 4. Add explainable overlap analysis with source-level citations and disconfirming evidence.
 5. Add a human rights-review queue; keep all external actions disabled by default.
 6. Add scheduled execution, alerting, retention, and operator reporting after infrastructure readiness review.
+
+## Safe acquisition primitive
+
+The first bounded fetch primitive is implemented in `src/provenance/source-acquisition.ts`. It requires an explicit hostname allowlist, HTTPS, no URL credentials, public DNS answers, manually validated redirects, bounded response bytes, bounded timeout, and a fixed User-Agent. It returns the captured bytes and SHA-256 digest. This is a safety primitive, not a crawler or scheduler. Production deployments must also enforce outbound egress restrictions and must not pass arbitrary user-supplied hosts as the allowlist.
