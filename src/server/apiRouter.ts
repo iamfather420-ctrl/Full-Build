@@ -10,6 +10,7 @@ import daisyVercelProxyRouter from '../api/DaisyVercelProxyRouter';
 import daisyInternalProxyRouter from '../api/DaisyInternalProxyRouter';
 import { executeRouter, scanRouter } from '../readiness/http';
 import { enterpriseRouter } from '../enterprise/http';
+import { createUniversalOperatorRouter } from '../enterprise/universal-operator-router';
 
 const router = express.Router();
 const authBoundary: express.RequestHandler = (req, res, next) => {
@@ -32,6 +33,9 @@ router.use('/daisy-internal', daisyInternalProxyRouter);
 router.use('/', pinoHttp({ logger }), cookieParser(), authBoundary, authRouter);
 router.use('/daisy', daisyVercelProxyRouter);
 router.use('/readiness', executeRouter);
+
+// Mount the tenant-session-gated operator catalog before exposing enterprise routes.
+enterpriseRouter.use(createUniversalOperatorRouter());
 router.use('/enterprise', enterpriseRouter);
 
 router.get('/registry', async (_req, res, next) => {
