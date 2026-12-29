@@ -12,6 +12,7 @@ tenant/job-bound solution package. Registry membership is not build capability o
   the only status that may describe a finished artifact-producing recipe.
 - `source_packaging_only`: bounded source packaging is available. It does not compile,
   package, sign, install, or validate a runnable customer application.
+- `product_specific_only`: a builder exists only for a pinned first-party product/source snapshot; it is not a general customer-software builder.
 - `adapter_ready`: an exact kind/target/format tuple has a typed isolated adapter route.
   A digest-pinned worker image, real toolchain recipe, and worker validation are still
   required before production builds are available.
@@ -24,7 +25,7 @@ tenant/job-bound solution package. Registry membership is not build capability o
 |---|---|---|
 | Web application | source_packaging_only | Bounded ZIP/source packaging; not a compiled or deployed web application |
 | API service | source_packaging_only | Bounded ZIP/source packaging; not a running API service |
-| Mobile application | contract_only | Native request vocabulary exists. A pinned SOLVEX Android APK snapshot is a separate product-specific path, not a universal customer-app builder. iOS IPA is not built. |
+| Mobile application | product_specific_only | Native request vocabulary exists. A pinned SOLVEX Android APK snapshot is a separate product-specific path, not a universal customer-app builder. iOS IPA is not built. |
 | Cloud service | adapter_ready | Typed server/ZIP route through the services family; requires a digest-pinned image and a real reviewed worker recipe |
 | Desktop app | contract_only | No matching desktop adapter route |
 | Library / SDK | contract_only | No matching library adapter route |
