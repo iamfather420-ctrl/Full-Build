@@ -5,6 +5,7 @@ import { logger } from "./lib/logger";
 import { authMiddleware } from "./middlewares/authMiddleware";
 import authRouter from "./routes/auth_native";
 import { enterpriseRouter } from "../../../src/enterprise/http.js";
+import { createUniversalOperatorRouter } from "../../../src/enterprise/universal-operator-router.js";
 import kineticRouter from "./routes/kinetic_native";
 import guestPreviewRouter from "./routes/guest-preview";
 import publicInquiriesRouter from "./routes/public-inquiries";
@@ -77,6 +78,9 @@ app.use("/api", authRouter);
 // AI_OFF clients never call this route; the production SOLVEX pipeline does not depend on it.
 app.use("/api/daisy", daisyVercelProxyRouter);
 app.use("/api/admin", adminInquiriesRouter);
+// Universal Operator catalog — shared by .space and unified APK.
+// Tenant-session gated inside createUniversalOperatorRouter; catalog-only (no grants).
+enterpriseRouter.use(createUniversalOperatorRouter());
 app.use("/api/enterprise", enterpriseRouter);
 
 const port = Number(process.env.PORT ?? 8080);
