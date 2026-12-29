@@ -1,0 +1,40 @@
+--- a/docs/software-production-type-registry.md
++++ b/docs/software-production-type-registry.md
+@@ -25,7 +25,7 @@
+ |---|---|---|
+ | Web application | source_packaging_only | Bounded ZIP/source packaging; not a compiled or deployed web application |
+ | API service | source_packaging_only | Bounded ZIP/source packaging; not a running API service |
+-| Mobile application | product_specific_only | Native request vocabulary exists. A pinned SOLVEX Android APK snapshot is a separate product-specific path, not a universal customer-app builder. iOS IPA is not built. |
++| Mobile application | product_specific_only | Android APK/AAB routes exist (product-specific pinned snapshot for APK). Native iOS IPA has a typed `ios` adapter route (`SOLVEX_IOS_BUILDER_IMAGE`) that fails closed until a digest-pinned macOS/Xcode worker is provisioned. PWA is never labeled as native IPA. |
+ | Cloud service | adapter_ready | Typed server/ZIP route through the services family; requires a digest-pinned image and a real reviewed worker recipe |
+ | Desktop app | contract_only | No matching desktop adapter route |
+ | Library / SDK | contract_only | No matching library adapter route |
+@@ -43,10 +43,10 @@
+ | Programming / developer tool | contract_only | No matching developer-tool adapter route |
+ | Container image | contract_only | No matching OCI adapter route |
+ 
+-The dispatcher currently has five named families, but only the Android and services families
+-have non-empty kind lists. The Android family accepts only the pinned Android APK request
+-contract; the services family accepts only cloud-service/server/ZIP. Empty family mappings
+-are intentionally not treated as support. Do not enable a kind by merely adding it to a list:
++The dispatcher has six named families (`android`, `ios`, `desktop`, `libraries`, `services`, `systems`).
++Android accepts mobile_app/android/apk|aab (APK remains product-specific pinned snapshot).
++iOS accepts mobile_app/ios/ipa and requires `SOLVEX_IOS_BUILDER_IMAGE` plus macOS/Xcode mTLS Docker host.
++Services accepts cloud-service/server/ZIP. Empty family mappings remain unsupported. Do not enable a kind by merely adding it to a list:
+ a reviewed format-specific recipe, worker image, output inspection, provenance receipt, and
+ positive/negative fixtures must exist first.
+ 
+@@ -62,9 +62,10 @@
+ - Android APK/AAB: a general customer-app builder needs a reviewed Android project recipe,
+   Gradle/SDK image, signing policy, package inspection, and install/launch tests. The existing
+   pinned SOLVEX APK path must not be mistaken for arbitrary customer software.
+-- iOS IPA: requires a separate macOS/Xcode worker, controlled signing/provisioning custody,
+-  entitlement and package inspection, and simulator/device install-and-launch evidence.
+-  Never route IPA through Android/Linux.
++- iOS IPA: typed adapter route is wired. A real build still requires a separate macOS/Xcode
++  worker image, controlled signing/provisioning custody, entitlement and package inspection,
++  and simulator install evidence. `physicalDeviceVerified` stays false until independent
++  physical-device evidence exists. Never route IPA through Android/Linux. Never label a PWA as IPA.
+ - Desktop and system software: require target-specific compilers/packagers and disposable
+   VM validation; drivers, firmware, and OS images require additional isolated device or
+   hardware-in-the-loop validation.
