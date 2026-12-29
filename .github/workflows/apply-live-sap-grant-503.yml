@@ -1,6 +1,11 @@
 name: Apply live-sap grant 503 patch
 on:
   workflow_dispatch:
+  push:
+    branches: [fix/live-sap-grant-503-clean]
+    paths:
+      - ".github/patches/live-sap-grant-fail-closed-503.patch"
+      - ".github/workflows/apply-live-sap-grant-503.yml"
 permissions:
   contents: write
 jobs:
@@ -31,5 +36,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .github/workflows/live-sap-problem-execution.yml
+          git status
           git commit -m "fix(ci): accept fail-closed HTTP 503 on guest-test-grant when not EXECUTION_VERIFIED"
           git push origin HEAD:fix/live-sap-grant-503-clean
