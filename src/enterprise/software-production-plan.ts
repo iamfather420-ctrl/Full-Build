@@ -35,7 +35,10 @@ export function planSoftwareProduction(
   const outputs = requests.map((request): SoftwareProductionOutputPlan => {
     const type = SOFTWARE_PRODUCTION_TYPES.find(item => item.kind === request.kind);
     if (!type) return { ...request, status: "BLOCKED", reason: "UNKNOWN_SOFTWARE_TYPE" };
-    if (!type.targets.includes(request.target) || !type.formats.includes(request.format)) {
+    const tupleDeclared = type.targetFormatPairs
+      ? type.targetFormatPairs.some(pair => pair.target === request.target && pair.format === request.format)
+      : type.targets.includes(request.target) && type.formats.includes(request.format);
+    if (!tupleDeclared) {
       return { ...request, status: "BLOCKED", reason: "TARGET_FORMAT_NOT_DECLARED" };
     }
     if (type.status === "source_packaging_only") {
