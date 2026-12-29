@@ -1,22 +1,26 @@
 # Guest runner + MMTI Docker Engine activation
 
-## Layers (keep separate)
+## Milestone status labels (do not collapse)
 
-| Layer | What it means |
-|-------|----------------|
-| **Code readiness** | Diagnostics module + grant HTTP helper + tests on this branch |
-| **Host Docker Engine** | `deploy/mmti/engine` systemd unit on the SOLVEX machine |
-| **Engine identity + mTLS** | Live engine ID + runner client certs on private `:2376` |
-| **Digest-pinned sandbox** | Image preloaded via operator socket |
-| **Runner execution probe** | `/healthz` returns `EXECUTION_VERIFIED` / `PASS` / `missing: []` |
-| **Grant issuance** | Kinetic `POST .../guest-test-grants` returns 201 only after the above |
-| **Signed execution receipt** | Independent verification of a real sandbox run |
+| Label | Meaning |
+|-------|---------|
+| **CODE COMPLETE** | Diagnostics module, grant HTTP helper, solution-jobs wiring, tests on branch |
+| **TESTS PASSING** | Unit tests green locally / in CI |
+| **PR OPEN** | Pull request against main exists |
+| **MERGED** | Merge commit on main |
+| **DEPLOYED** | Render (or equivalent) serves the merge commit |
+| **LIVE VERIFIED** | Live grant endpoint returns expected 503 diagnostics when runner is not verified |
+| **HOST VERIFIED** | Dedicated MMTI Docker Engine live on private :2376 with mTLS + authz |
+| **EXECUTION VERIFIED** | Runner `/healthz` reports EXECUTION_VERIFIED / PASS / empty missing |
 
-## Why guest-test-grant returns 503
+Later milestones are **not** proven by earlier ones.
 
-1. `SOLVEX_GUEST_EXECUTION_ENABLED` must be `true`.
-2. `SOLVEX_GUEST_RUNNER_URL` must be set.
-3. `GET {URL}/healthz` must return HTTP 200 with `status=execution_verified`, `readiness=EXECUTION_VERIFIED`, `executionProbe=PASS`, `missing=[]`.
+## A. Code integration
+
+- `src/enterprise/guest-runner-readiness.ts` — structured non-secret reason codes
+- `src/enterprise/guest-test-grant-http.ts` — probe-before-grant HTTP helper
+- `src/enterprise/solution-jobs.ts` — wired via `scripts/apply-solution-jobs-readiness.sh` (surgical patch; no wholesale rewrite)
+- Tests: `guest-runner-readiness.test.ts`, `guest-test-grant-http.test.ts`
 
 Diagnostic reason codes (no secrets):
 
@@ -31,23 +35,22 @@ Diagnostic reason codes (no secrets):
 - `GUEST_RUNNER_EXECUTION_PROBE_NOT_PASS`
 - `GUEST_RUNNER_REPORTS_MISSING_CONFIG`
 
-## Apply solution-jobs wiring (required before merge of full integration)
+Unverified runner → HTTP **503**, structured reason, no grant token, no execution identity, no sandbox start.
 
-```bash
-bash scripts/apply-solution-jobs-readiness.sh
-# or: git apply src/enterprise/patches/solution-jobs-readiness.patch
-npx tsx --test src/enterprise/guest-runner-readiness.test.ts src/enterprise/guest-test-grant-http.test.ts
-```
+## B. Render deployment
 
-Optional HTTP helper: `issueCustomerGuestTestGrantHttp` in `src/enterprise/guest-test-grant-http.ts` returns the same diagnostic 503 shape without issuing tokens when readiness fails.
+After merge to `main`, confirm Render tracks `main` and the merge commit. Smoke the grant route with execution **disabled** and expect 503 + safe reason. Do **not** set `SOLVEX_GUEST_EXECUTION_ENABLED=true` only to force 201.
 
-## Host engine (owner)
+## C–F. Host / runner / grant / receipt
 
-1. `sudo sh deploy/mmti/engine/install-on-host.sh`
-2. Record live engine ID; set `SOLVEX_GUEST_DOCKER_ENGINE_ID` on the runner
-3. Preload digest-pinned sandbox via **operator** socket
-4. Configure runner mTLS + private network route to `:2376`
-5. Confirm `/healthz` EXECUTION_VERIFIED
-6. Only then set `SOLVEX_GUEST_EXECUTION_ENABLED=true`
+Require independent proof on the SOLVEX host:
 
-Render private services cannot host `dockerd`. Do not invent engine IDs or claim live execution from unit tests alone.
+1. MMTI engine running (`deploy/mmti/engine`)
+2. Private **:2376** mTLS + `solvex-mmti-authz`
+3. Live engine ID on the runner
+4. Digest-pinned sandbox preloaded (operator socket)
+5. Runner health: `execution_verified` / `EXECUTION_VERIFIED` / `PASS` / `missing: []`
+6. Then configure `SOLVEX_GUEST_RUNNER_URL` and only then `SOLVEX_GUEST_EXECUTION_ENABLED=true`
+7. Real grant 201, isolated sandbox run, signed receipt verification
+
+Render private services cannot host `dockerd`.
