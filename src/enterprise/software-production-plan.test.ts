@@ -8,11 +8,13 @@ test("one solution can plan independent Android and iOS outputs without cross-pl
     { outputId: "ios", kind: "mobile_app", target: "ios", format: "ipa" },
   ]);
   assert.equal(plan.requestedCount, 2);
-  assert.equal(plan.routeAvailableCount, 1);
-  assert.equal(plan.blockedCount, 1);
-  assert.equal(plan.allOutputsRoutable, false);
-  assert.deepEqual(plan.outputs.map(item => item.status), ["ROUTE_AVAILABLE", "BLOCKED"]);
-  assert.equal(plan.outputs[1].reason, "NO_MATCHING_BUILDER_ROUTE");
+  assert.equal(plan.routeAvailableCount, 2);
+  assert.equal(plan.blockedCount, 0);
+  assert.equal(plan.allOutputsRoutable, true);
+  assert.deepEqual(plan.outputs.map(item => item.status), ["ROUTE_AVAILABLE", "ROUTE_AVAILABLE"]);
+  assert.equal(plan.outputs[0].status === "ROUTE_AVAILABLE" && plan.outputs[0].family, "android");
+  assert.equal(plan.outputs[1].status === "ROUTE_AVAILABLE" && plan.outputs[1].family, "ios");
+  assert.equal(plan.outputs[1].status === "ROUTE_AVAILABLE" && plan.outputs[1].imageEnv, "SOLVEX_IOS_BUILDER_IMAGE");
 });
 
 test("source packaging is never represented as a runnable web or API build", () => {
@@ -43,4 +45,14 @@ test("invalid target-format pairs are blocked before adapter selection", () => {
   ]);
   assert.equal(plan.outputs[0].status, "BLOCKED");
   assert.equal(plan.outputs[0].reason, "TARGET_FORMAT_NOT_DECLARED");
+});
+
+test("Android AAB is independently routable without implying IPA success", () => {
+  const plan = planSoftwareProduction([
+    { outputId: "aab", kind: "mobile_app", target: "android", format: "aab" },
+    { outputId: "ipa", kind: "mobile_app", target: "ios", format: "ipa" },
+  ]);
+  assert.equal(plan.routeAvailableCount, 2);
+  assert.equal(plan.outputs[0].status === "ROUTE_AVAILABLE" && plan.outputs[0].family, "android");
+  assert.equal(plan.outputs[1].status === "ROUTE_AVAILABLE" && plan.outputs[1].family, "ios");
 });
