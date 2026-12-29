@@ -299,8 +299,9 @@ test("production registry does not advertise contract vocabulary as a wired buil
   assert.equal(status("web_app"), "source_packaging_only");
   assert.equal(status("api_service"), "source_packaging_only");
   assert.equal(status("cloud_service"), "adapter_ready");
+  assert.equal(status("mobile_app"), "product_specific_only");
   for (const kind of [
-    "mobile_app", "desktop_app", "library", "cli_tool", "automation", "data_pipeline",
+    "desktop_app", "library", "cli_tool", "automation", "data_pipeline",
     "firmware", "operating_system", "system_component", "device_driver", "middleware",
     "compiler", "programming_tool", "container_image",
   ]) assert.equal(status(kind), "contract_only", kind);
