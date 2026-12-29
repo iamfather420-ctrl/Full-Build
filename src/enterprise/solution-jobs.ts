@@ -5,6 +5,7 @@ import { createS3EnterpriseArtifactStore, type EnterpriseArtifactContentType } f
 import { persistEnterpriseJobArtifact, type EnterpriseArtifactMetadata } from "./artifact-persistence.js";
 import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
 import { issueGuestTestGrantToken } from "./guest-test-grants.js";
+import { probeGuestRunnerExecutionReadiness } from "./guest-runner-readiness.js";
 import { ensureMarketplaceCandidateFromVerifiedJob } from "./marketplace-catalog.js";
 import {
   attachEnterpriseProblemSupportingDocumentsToJob,
@@ -51,22 +52,7 @@ export class EnterpriseSolutionJobUnavailable extends Error {
 }
 
 async function guestRunnerExecutionVerified(): Promise<boolean> {
-  if (process.env.SOLVEX_GUEST_EXECUTION_ENABLED !== "true") return false;
-  const configuredUrl = process.env.SOLVEX_GUEST_RUNNER_URL?.trim() ?? "";
-  if (!configuredUrl) return false;
-  try {
-    const base = new URL(configuredUrl);
-    const response = await fetch(new URL("/healthz", base), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(5_000),
-    });
-    const health = await response.json().catch(() => null) as Record<string, unknown> | null;
-    return response.status === 200 && health?.status === "execution_verified" &&
-      health.readiness === "EXECUTION_VERIFIED" && health.executionProbe === "PASS" &&
-      Array.isArray(health.missing) && health.missing.length === 0;
-  } catch {
-    return false;
-  }
+  return (await probeGuestRunnerExecutionReadiness()).verified;
 }
 
 async function database(scope: "runtime" | "worker" = "runtime") {
@@ -532,8 +518,12 @@ export async function createEnterpriseCustomerGuestTestGrant(
   principal: { tenantId: string; userId: string },
   jobId: string,
 ) {
-  if (!await guestRunnerExecutionVerified()) {
-    throw new EnterpriseSolutionJobUnavailable("Guest runner is not EXECUTION_VERIFIED with executionProbe PASS; no customer test grant will be issued.");
+  const runnerProbe = await probeGuestRunnerExecutionReadiness();
+  if (!runnerProbe.verified) {
+    const missing = runnerProbe.missing.length ? `; missing=${runnerProbe.missing.join(",")}` : "";
+    throw new EnterpriseSolutionJobUnavailable(
+      `Guest runner is not EXECUTION_VERIFIED (${runnerProbe.reason})${missing}; no customer test grant will be issued.`,
+    );
   }
   const policySha256 = process.env.SOLVEX_GUEST_SANDBOX_POLICY_SHA256?.trim().toLowerCase() ?? "";
   if (!/^[a-f0-9]{64}$/.test(policySha256)) {
