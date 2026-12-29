@@ -28,6 +28,8 @@ export interface SoftwareProductionType {
   label: string;
   targets: readonly SoftwareArtifactTarget[];
   formats: readonly SoftwareArtifactFormat[];
+  /** Explicit supported tuples prevent invalid target/format cross-products. */
+  targetFormatPairs?: readonly { target: SoftwareArtifactTarget; format: SoftwareArtifactFormat }[];
   status: SoftwareProductionStatus;
   builder: string;
   toolchains: readonly string[];
@@ -66,6 +68,13 @@ export const SOFTWARE_PRODUCTION_TYPES: readonly SoftwareProductionType[] = [
     label: "Mobile application",
     targets: ["android", "ios"],
     formats: ["apk", "aab", "ipa", "source_bundle"],
+    targetFormatPairs: [
+      { target: "android", format: "apk" },
+      { target: "android", format: "aab" },
+      { target: "android", format: "source_bundle" },
+      { target: "ios", format: "ipa" },
+      { target: "ios", format: "source_bundle" },
+    ],
     status: "product_specific_only",
     builder: "typed-isolated-adapter; Android toolchain image required",
     toolchains: ["Android SDK", "Gradle", "Xcode for iOS"],
