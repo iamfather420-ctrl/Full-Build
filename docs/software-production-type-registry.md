@@ -91,3 +91,10 @@ npm run test:software-production-adapters
 The tests exercise all five routing families using injected sandbox fixtures, confirm missing
 images fail closed, and reject forged worker claims and artifact digest mismatches. They do not
 prove a real native toolchain image has been built or deployed.
+
+
+## iOS target status (explicit boundary)
+
+The mobile-app registry lists both `android` and `ios` as vocabulary-level targets and lists `ipa` as a possible format. That shared contract does **not** mean both targets have build adapters. The current typed dispatcher has an Android-only mobile adapter (`target: android`, `format: apk`). An iOS IPA request is rejected with `BUILD_BLOCKED / SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED` before any sandbox is started.
+
+The iOS path therefore exists at the request/contract level, but native iOS generation and delivery are not yet runnable. To enable it, add a separate macOS worker with Xcode, a reviewed IPA build recipe, controlled Apple signing identity and provisioning-profile custody, entitlement and package inspection, source/recipe/output provenance, and simulator/device install-and-launch validation. Do not route IPA builds through the Android container or treat a PWA as an IPA. Until those pieces and positive/negative fixtures exist, keep iOS fail-closed.
