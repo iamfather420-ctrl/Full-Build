@@ -1,100 +1,91 @@
 # SOLVEX Software Production Type Registry
 
-The canonical type registry is `src/enterprise/software-production-registry.ts`.
-The typed isolated dispatcher is `src/enterprise/software-production-adapters.ts`.
-Together they map artifact kinds to target platforms, formats, builder family, immutable
-toolchain image configuration, sandbox resource limits, and verification/delivery requirements.
+The canonical software-type vocabulary is `src/enterprise/software-production-registry.ts`.
+Typed artifact dispatch is implemented in `src/enterprise/software-production-adapters.ts`.
+The universal problem-to-solution workflow remains upstream and unchanged: this registry
+describes what the production layer can actually build after it receives a verified,
+tenant/job-bound solution package. Registry membership is not build capability or authority.
 
-## Status semantics
+## Capability status semantics
 
-- `implemented`: a real builder currently exists and is wired to the bounded isolated
-  software-builder path. At this revision, `web_app` and `api_service` are implemented
-  for ZIP source packaging only.
-- `adapter_ready`: typed request validation, family routing, isolated Docker dispatch,
-  worker-output validation, manifest generation, and integrity binding are implemented.
-  The family-specific immutable toolchain image is not yet provisioned and tested, so
-  production builds are not yet available.
-- `contract_only`: only the artifact vocabulary/contract exists; no family adapter is ready.
+- `implemented`: a complete, format-specific build recipe is wired and tested. This is
+  the only status that may describe a finished artifact-producing recipe.
+- `source_packaging_only`: bounded source packaging is available. It does not compile,
+  package, sign, install, or validate a runnable customer application.
+- `adapter_ready`: an exact kind/target/format tuple has a typed isolated adapter route.
+  A digest-pinned worker image, real toolchain recipe, and worker validation are still
+  required before production builds are available.
+- `contract_only`: the type/target/format vocabulary exists, but no matching production
+  adapter route is wired. Requests must fail closed.
 
-An adapter-ready status is not a claim that the corresponding native compiler, SDK, signing
-system, or package builder is installed. The adapter returns `BUILDER_NOT_CONFIGURED` until
-its family-specific image variable contains an immutable `@sha256:` digest.
+## Current truthful capability map
 
-## Five production adapter families
+| Software type | Current status | What is actually available |
+|---|---|---|
+| Web application | source_packaging_only | Bounded ZIP/source packaging; not a compiled or deployed web application |
+| API service | source_packaging_only | Bounded ZIP/source packaging; not a running API service |
+| Mobile application | contract_only | Native request vocabulary exists. A pinned SOLVEX Android APK snapshot is a separate product-specific path, not a universal customer-app builder. iOS IPA is not built. |
+| Cloud service | adapter_ready | Typed server/ZIP route through the services family; requires a digest-pinned image and a real reviewed worker recipe |
+| Desktop app | contract_only | No matching desktop adapter route |
+| Library / SDK | contract_only | No matching library adapter route |
+| CLI tool | contract_only | No matching CLI adapter route |
+| Automation / workflow | contract_only | No matching automation adapter route |
+| Data pipeline | contract_only | No matching data-pipeline adapter route |
+| Firmware | contract_only | No matching firmware adapter route |
+| Operating system | contract_only | No matching OS-image adapter route |
+| System component | contract_only | No matching system-component adapter route |
+| Device driver | contract_only | No matching driver adapter route |
+| Middleware | contract_only | No matching middleware adapter route |
+| Compiler / interpreter | contract_only | No matching compiler adapter route |
+| Programming / developer tool | contract_only | No matching developer-tool adapter route |
+| Container image | contract_only | No matching OCI adapter route |
 
-| Priority | Family | Covered kinds | Formats / targets | Image variable | Status |
-|---|---|---|---|---|---|
-| 1 | Android | Mobile application | APK/AAB on Android | `SOLVEX_ANDROID_BUILDER_IMAGE` | Adapter ready; image pending |
-| 2 | Desktop | Desktop app, CLI, programming tool | EXE/MSI, DMG, DEB/RPM, tar.gz on Windows/macOS/Linux | `SOLVEX_DESKTOP_BUILDER_IMAGE` | Adapter ready; image pending |
-| 3 | Libraries | Library/SDK, compiler | wheel, npm tarball, JAR, WASM, native packages | `SOLVEX_LIBRARY_BUILDER_IMAGE` | Adapter ready; image pending |
-| 4 | Services | Middleware, cloud service, container image, automation, data pipeline | JAR, ZIP, tar.gz, OCI digest | `SOLVEX_SERVICE_BUILDER_IMAGE` | Adapter ready; image pending |
-| 5 | Systems | Firmware, OS, system component, device driver | ISO/IMG, native packages, tar.gz | `SOLVEX_SYSTEMS_BUILDER_IMAGE` | Adapter ready; image pending |
+The dispatcher currently has five named families, but only the Android and services families
+have non-empty kind lists. The Android family accepts only the pinned Android APK request
+contract; the services family accepts only cloud-service/server/ZIP. Empty family mappings
+are intentionally not treated as support. Do not enable a kind by merely adding it to a list:
+a reviewed format-specific recipe, worker image, output inspection, provenance receipt, and
+positive/negative fixtures must exist first.
 
-iOS IPA is intentionally not routed through the Android worker. It requires a separate macOS
-worker with Xcode, signing identities, and entitlement verification. It remains contract-only
-until that platform-specific path is implemented.
+## Dispatch and evidence boundary
 
-## Worker protocol and sandbox boundary
+The typed dispatcher selects an exact kind/target/format tuple. Unsupported tuples return
+`BUILD_BLOCKED / SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED` before a sandbox is started.
+A supported tuple without a digest-pinned worker image returns `BUILDER_NOT_CONFIGURED`.
+No generic ZIP, source bundle, or review workspace may be relabeled as a native binary.
 
-`buildTypedSoftwareArtifact` accepts a tenant/job/source-bound request and bounded source files.
-It selects exactly one adapter family, validates kind/target/format, and requires that family's
-image variable to be pinned by immutable SHA-256 digest. It then invokes the existing
-`IsolatedExecutionSandbox` with:
-- network disabled, read-only root filesystem, unprivileged UID, dropped capabilities,
-  no-new-privileges, CPU/memory/PID/output/time limits;
-- no dependency installation and no customer artifact execution;
-- prebuilt toolchains only (dependencies must already be present in the reviewed image).
+The worker protocol binds tenant, job, source digest, build recipe digest, output digest,
+and immutable toolchain image digest. Worker output is rejected if it claims network access,
+dependency installation, or customer-artifact execution. Build, independent verification,
+installation, runtime execution, deployment, publication, and marketplace admission remain
+separate lifecycle transitions with separate evidence and authorization.
 
-The worker returns one JSON object with `SOFTWARE_ARTIFACT_BUILT`, exact kind/target/format,
-content type, artifact base64 and SHA-256, recipe SHA-256, byte size, immutable toolchain
-image digest, and explicit false values for network access, dependency installation, and
-customer artifact execution. The adapter rejects mismatches and digest/size failures, then
-creates a tenant/job/source-bound manifest. It does not sign, install, execute, deploy, publish,
-or authorize payment.
+## Platform-specific requirements
 
-## Required image implementation work
+- Android APK/AAB: a general customer-app builder needs a reviewed Android project recipe,
+  Gradle/SDK image, signing policy, package inspection, and install/launch tests. The existing
+  pinned SOLVEX APK path must not be mistaken for arbitrary customer software.
+- iOS IPA: requires a separate macOS/Xcode worker, controlled signing/provisioning custody,
+  entitlement and package inspection, and simulator/device install-and-launch evidence.
+  Never route IPA through Android/Linux.
+- Desktop and system software: require target-specific compilers/packagers and disposable
+  VM validation; drivers, firmware, and OS images require additional isolated device or
+  hardware-in-the-loop validation.
+- Containers and services: require OCI/image provenance, SBOM, vulnerability policy,
+  tenant-isolation and runtime contract tests. Deployment remains separately authorized.
 
-Each image must be built from reviewed, digest-pinned base images and contain its required
-toolchain before runtime. No build job may download dependencies or run package-manager install
-commands because the sandbox has no network. The five images need:
-1. a reviewed entrypoint implementing the worker JSON protocol;
-2. per-format build commands and allowlisted project recipes;
-3. output signature/structure validation (APK/AAB signing, desktop package checks, library
-   metadata, OCI manifest/digest, firmware/driver/OS image validation);
-4. SBOM and provenance generation, reproducibility checks, and positive/negative fixtures;
-5. VM, emulator, device, or hardware-in-loop validation as applicable.
+## Invariants preserved
 
-In particular, iOS IPA needs a distinct macOS/Xcode worker and signing controls. Firmware,
-drivers, and OS images must not be flashed, installed, or booted on production hardware as
-part of the build step; validation uses disposable VM/device test fixtures.
-
-## Production invariants
-
-1. Registry metadata and adapter routing do not grant execution authority.
-2. The existing 21-stage workflow, gates, nodes, verifier boundary, and marketplace admission
-   controls remain unchanged.
-3. A candidate manifest is not proof of a successful build. Receipts must bind source, recipe,
-   output digest, tenant, job, and toolchain image digest.
-4. Unsupported family/target/format combinations fail closed. No ZIP fallback may be
-   mislabeled as an APK, executable, firmware image, OS image, or container.
-5. Build success is not authorization to install, execute, deploy, publish, or charge.
-   Each lifecycle transition remains separately authorized and auditable.
+1. The existing 21-stage pipeline, 46 gates, 54 nodes, paradox workflow, and verifier boundary
+   are not replaced or renumbered by this production-layer evolution.
+2. Capability, authority, authorization, and execution remain distinct.
+3. A completed reasoning pipeline is not proof that a requested software artifact was built.
+4. Unsupported types never fall back to a generic candidate or mismatched builder.
+5. Build success never authorizes installation, execution, deployment, publication, or payment.
 
 ## Validation
 
-Run the focused test suite:
-
-```sh
-npm run test:software-production-adapters
-```
-
-The tests exercise all five routing families using injected sandbox fixtures, confirm missing
-images fail closed, and reject forged worker claims and artifact digest mismatches. They do not
-prove a real native toolchain image has been built or deployed.
-
-
-## iOS target status (explicit boundary)
-
-The mobile-app registry lists both `android` and `ios` as vocabulary-level targets and lists `ipa` as a possible format. That shared contract does **not** mean both targets have build adapters. The current typed dispatcher has an Android-only mobile adapter (`target: android`, `format: apk`). An iOS IPA request is rejected with `BUILD_BLOCKED / SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED` before any sandbox is started.
-
-The iOS path therefore exists at the request/contract level, but native iOS generation and delivery are not yet runnable. To enable it, add a separate macOS worker with Xcode, a reviewed IPA build recipe, controlled Apple signing identity and provisioning-profile custody, entitlement and package inspection, source/recipe/output provenance, and simulator/device install-and-launch validation. Do not route IPA builds through the Android container or treat a PWA as an IPA. Until those pieces and positive/negative fixtures exist, keep iOS fail-closed.
+Run `npm run test:software-production-adapters`. The tests validate the currently wired
+Android snapshot and services routes, missing-image behavior, unsupported-family fail-closed
+behavior, worker claims, and artifact integrity. They do not prove external builder images,
+Apple signing, native device testing, or production deployment are configured.
