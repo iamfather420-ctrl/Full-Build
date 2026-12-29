@@ -97,57 +97,56 @@ export async function fetchPublicSource(
     const url = await validatePublicSourceUrl(current, policy, dependencies.resolve);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    let response: Response;
     try {
-      response = await fetcher(url.toString(), {
+      const response = await fetcher(url.toString(), {
         method: "GET",
         redirect: "manual",
         signal: controller.signal,
         headers: { "user-agent": policy.userAgent, accept: "text/html,application/json,text/plain,application/xml" },
       });
+
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        if (redirects >= maxRedirects) throw new Error("SOURCE_REDIRECT_LIMIT_EXCEEDED");
+        const location = response.headers.get("location");
+        if (!location) throw new Error("SOURCE_REDIRECT_LOCATION_MISSING");
+        current = new URL(location, url).toString();
+        continue;
+      }
+      if (!response.ok) throw new Error(`SOURCE_HTTP_STATUS_${response.status}`);
+      const length = Number(response.headers.get("content-length") ?? 0);
+      if (length > maxBytes) throw new Error("SOURCE_RESPONSE_TOO_LARGE");
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("SOURCE_RESPONSE_BODY_MISSING");
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel();
+            throw new Error("SOURCE_RESPONSE_TOO_LARGE");
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const body = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
+      const { createHash } = await import("node:crypto");
+      return {
+        finalUrl: url.toString(),
+        status: response.status,
+        contentType: response.headers.get("content-type"),
+        retrievedAt: new Date().toISOString(),
+        body,
+        sha256: createHash("sha256").update(body).digest("hex"),
+      };
     } finally {
       clearTimeout(timeout);
     }
-
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      if (redirects >= maxRedirects) throw new Error("SOURCE_REDIRECT_LIMIT_EXCEEDED");
-      const location = response.headers.get("location");
-      if (!location) throw new Error("SOURCE_REDIRECT_LOCATION_MISSING");
-      current = new URL(location, url).toString();
-      continue;
-    }
-    if (!response.ok) throw new Error(`SOURCE_HTTP_STATUS_${response.status}`);
-    const length = Number(response.headers.get("content-length") ?? 0);
-    if (length > maxBytes) throw new Error("SOURCE_RESPONSE_TOO_LARGE");
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("SOURCE_RESPONSE_BODY_MISSING");
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > maxBytes) {
-          await reader.cancel();
-          throw new Error("SOURCE_RESPONSE_TOO_LARGE");
-        }
-        chunks.push(value);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-    const body = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
-    const { createHash } = await import("node:crypto");
-    return {
-      finalUrl: url.toString(),
-      status: response.status,
-      contentType: response.headers.get("content-type"),
-      retrievedAt: new Date().toISOString(),
-      body,
-      sha256: createHash("sha256").update(body).digest("hex"),
-    };
   }
 }
