@@ -1,0 +1,41 @@
+name: Apply live-sap grant 503 patch
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/live-sap-grant-503-clean]
+    paths:
+      - ".github/patches/live-sap-grant-fail-closed-503.patch"
+      - ".github/workflows/apply-live-sap-grant-503.yml"
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/live-sap-grant-503-clean
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch
+        id: apply
+        run: |
+          set -euo pipefail
+          if grep -q 'GUEST_TEST_GRANT_FAIL_CLOSED' .github/workflows/live-sap-problem-execution.yml; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          patch -p1 < .github/patches/live-sap-grant-fail-closed-503.patch
+          grep -q 'GUEST_TEST_GRANT_FAIL_CLOSED' .github/workflows/live-sap-problem-execution.yml
+          test "$(wc -c < .github/workflows/live-sap-problem-execution.yml)" -gt 20000
+          echo "already=false" >> "$GITHUB_OUTPUT"
+      - name: Commit and push
+        if: steps.apply.outputs.already != 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/workflows/live-sap-problem-execution.yml
+          git status
+          git commit -m "fix(ci): accept fail-closed HTTP 503 on guest-test-grant when not EXECUTION_VERIFIED"
+          git push origin HEAD:fix/live-sap-grant-503-clean
