@@ -8,7 +8,7 @@
 +  dockerProfile?: "default" | "android" | "ios";
  }
  
- export function validateSandboxArgv(argv: string[]): void {
+ export interface SandboxResult {
 @@ -44,18 +44,28 @@
      const workspaceBytes = Math.min(Math.max(limits.workspaceBytes ?? 0, 0), 4 * 1024 * 1024 * 1024);
      const fileSizeBytes = Math.min(Math.max(limits.fileSizeBytes ?? 1024 * 1024, 1024 * 1024), 256 * 1024 * 1024);
@@ -31,16 +31,20 @@
 +    const name = (androidProfile ? 'solvex-android-builder-'
 +      : iosProfile ? 'solvex-ios-builder-'
 +      : 'solvex-sandbox-') + randomUUID();
-     const script = [
-       'set -euo pipefail',
-       'INPUT=$(cat)',
-       'printf "%s" "$INPUT" | /usr/local/bin/solvex-builder',
-     ].join('\n');
+     const dockerEnv = {
+       PATH: process.env.PATH ?? '/usr/bin:/bin',
+       ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}),
+       ...(dockerTlsVerify ? { DOCKER_TLS_VERIFY: dockerTlsVerify } : {}),
+       ...(dockerCertPath ? { DOCKER_CERT_PATH: dockerCertPath } : {}),
+     };
 -    if (androidProfile && (!dockerHost?.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
 +    if ((androidProfile || iosProfile) && (!dockerHost?.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
-       return { passed: false, containerId: '', exitCode: 1, timedOut: false, oomKilled: false, memoryLimitBytes: memoryBytes, output: '', error: 'DOCKER_MTLS_NOT_CONFIGURED' };
+       throw new Error('Android builder requires its own tcp:// Docker endpoint and dedicated mutual-TLS certificate directory.');
+     }
+     if (dockerHost && (!dockerHost.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
+       throw new Error('Remote Docker requires tcp:// with mutual TLS verification and a certificate directory.');
      }
 -    if (androidProfile && workspaceBytes < 1) {
 +    if ((androidProfile || iosProfile) && workspaceBytes < 1) {
-       return { passed: false, containerId: '', exitCode: 1, timedOut: false, oomKilled: false, memoryLimitBytes: memoryBytes, output: '', error: 'WORKSPACE_BYTES_REQUIRED' };
+       throw new Error('Android builder requires a bounded writable workspace.');
      }
