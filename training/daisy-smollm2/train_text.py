@@ -8,7 +8,9 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from training_gate import bind_training_optimizer, block_reason_for_gate, fresh_step_authorization, install_trainer_step_boundary
+from verify_model_weights import verify_smollm2_snapshot
 
 DEFAULT_MODEL = "HuggingFaceTB/SmolLM2-135M-Instruct"
 DEFAULT_REVISION = "eba0825ddc7730d24a88685a6c0a078cf919b383"
@@ -145,6 +147,8 @@ def main() -> int:
     train_ds = Dataset.from_dict({"text": train_texts}).map(tokenize, batched=True, remove_columns=["text"])
     val_ds = Dataset.from_dict({"text": val_texts}).map(tokenize, batched=True, remove_columns=["text"])
     model = AutoModelForCausalLM.from_pretrained(model_id, revision=revision)
+    from huggingface_hub import snapshot_download
+    verify_smollm2_snapshot(Path(snapshot_download(repo_id=model_id, revision=revision, local_files_only=True)))
     model.config.use_cache = False
     args = TrainingArguments(
         output_dir=str(output_dir / "trainer-state"), num_train_epochs=epochs,

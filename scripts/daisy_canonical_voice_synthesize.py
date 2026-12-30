@@ -7,9 +7,13 @@ Never substitutes another voice or provider.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verify_model_weights import verify_supertonic_weights
 
 
 def fail(message: str, code: int = 2) -> None:
@@ -40,12 +44,14 @@ def main() -> None:
         fail("INVALID_TOTAL_STEPS")
 
     try:
+        os.environ.setdefault("SUPERTONIC_MODEL_REVISION", "724fb5abbf5502583fb520898d45929e62f02c0b")
         from supertonic import TTS
     except Exception as exc:
         fail(f"SUPERTONIC_IMPORT_FAILED:{exc}")
 
     try:
         tts = TTS(auto_download=True)
+        verify_supertonic_weights()
         style = tts.get_voice_style(voice_name="F4")
         wav, _duration = tts.synthesize(
             text.strip(),
