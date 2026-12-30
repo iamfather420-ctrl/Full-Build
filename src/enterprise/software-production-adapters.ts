@@ -57,7 +57,7 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
   {
     family: "desktop",
     imageEnv: "SOLVEX_DESKTOP_BUILDER_IMAGE",
-    kinds: [],
+    kinds: ["desktop_app", "cli_tool"],
     targets: ["windows", "macos", "linux", "wasm"],
     formats: ["exe", "msi", "dmg", "deb", "rpm", "tar_gzip", "wasm", "zip"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
@@ -65,7 +65,7 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
   {
     family: "libraries",
     imageEnv: "SOLVEX_LIBRARY_BUILDER_IMAGE",
-    kinds: [],
+    kinds: ["library"],
     targets: ["windows", "macos", "linux", "wasm"],
     formats: ["wheel", "npm_tarball", "jar", "wasm", "exe", "deb", "rpm", "tar_gzip"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
@@ -73,15 +73,15 @@ export const SOFTWARE_PRODUCTION_ADAPTERS: readonly SoftwareAdapterDefinition[] 
   {
     family: "services",
     imageEnv: "SOLVEX_SERVICE_BUILDER_IMAGE",
-    kinds: ["cloud_service"],
-    targets: ["server"],
-    formats: ["zip"],
+    kinds: ["cloud_service", "web_app", "api_service", "container_image"],
+    targets: ["server", "browser", "container"],
+    formats: ["zip", "container_image_digest"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,
   },
   {
     family: "systems",
     imageEnv: "SOLVEX_SYSTEMS_BUILDER_IMAGE",
-    kinds: [],
+    kinds: ["firmware", "operating_system"],
     targets: ["embedded", "linux", "windows", "macos"],
     formats: ["tar_gzip", "iso", "img", "exe", "msi", "deb", "rpm"],
     timeoutMs: 120_000, memoryBytes: 2 * 1024 ** 3, cpuCount: 2, pidsLimit: 128,

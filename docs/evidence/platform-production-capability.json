@@ -1,0 +1,24 @@
+{
+  "schema": "SOLVEX_PLATFORM_PRODUCTION_CAPABILITY_V1",
+  "note": "DEMONSTRATED requires a recorded real CI build checksum plus build and independent-verification run IDs. Interface or recipe presence is not evidence.",
+  "records": [
+    { "targetId": "web_app", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "api_service", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "library_sdk", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "cli_linux", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "linux_deb", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "linux_rpm", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "oci_container", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "wasm", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "jar", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "android_apk", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "android_aab", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "windows_exe", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "windows_msi", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "macos_dmg", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "ios_ipa", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet. Device-signed IPA also needs an Apple developer certificate." },
+    { "targetId": "firmware", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet. Hardware-in-loop flash remains a separate gate." },
+    { "targetId": "iso", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." },
+    { "targetId": "img", "status": "NOT_DEMONSTRATED", "gap": "No recorded real CI build and independent-verification run ID yet." }
+  ]
+}

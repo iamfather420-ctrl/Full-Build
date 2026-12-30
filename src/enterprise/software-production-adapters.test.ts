@@ -57,15 +57,16 @@ test("toolchain families are catalogued; Android and iOS mobile_app routing is e
   assert.deepEqual(ios?.targets, ["ios"]);
   assert.deepEqual(ios?.formats, ["ipa"]);
   assert.equal(ios?.imageEnv, "SOLVEX_IOS_BUILDER_IMAGE");
-  for (const family of ["desktop", "libraries", "systems"]) {
-    const adapter = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === family);
-    assert.ok(adapter);
-    assert.equal(adapter.kinds.length, 0);
-  }
+  const desktop = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "desktop");
+  assert.deepEqual(desktop?.kinds, ["desktop_app", "cli_tool"]);
+  const libraries = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "libraries");
+  assert.deepEqual(libraries?.kinds, ["library"]);
+  const systems = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "systems");
+  assert.deepEqual(systems?.kinds, ["firmware", "operating_system"]);
   const services = SOFTWARE_PRODUCTION_ADAPTERS.find(item => item.family === "services");
-  assert.deepEqual(services?.kinds, ["cloud_service"]);
-  assert.deepEqual(services?.targets, ["server"]);
-  assert.deepEqual(services?.formats, ["zip"]);
+  assert.deepEqual(services?.kinds, ["cloud_service", "web_app", "api_service", "container_image"]);
+  assert.deepEqual(services?.targets, ["server", "browser", "container"]);
+  assert.deepEqual(services?.formats, ["zip", "container_image_digest"]);
 });
 
 
@@ -216,19 +217,25 @@ test("dependency-free cloud service source package dispatches to pinned services
   } finally { restore(); }
 });
 
-test("Android, desktop, library and systems requests stay blocked until their recipes pass", async () => {
+test("desktop, library, firmware and container routes fail closed until their digest-pinned images are configured", async () => {
   const restore = setImage();
   try {
-    const unsupported = [
-      request({ kind: "desktop_app", target: "linux", format: "deb" }),
-      request({ kind: "library", target: "wasm", format: "wasm" }),
-      request({ kind: "firmware", target: "embedded", format: "tar_gzip" }),
-      request({ kind: "container_image", target: "container", format: "container_image_digest" }),
-    ];
-    for (const req of unsupported) {
-      const result = await buildTypedSoftwareArtifact({ request: req,
-        runSandbox: async () => { throw new Error("unsupported family must not start a sandbox"); } });
-      assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "SOFTWARE_KIND_TARGET_FORMAT_NOT_SUPPORTED" });
+    const cases = [
+      { req: request({ kind: "desktop_app", target: "linux", format: "deb" }), family: "desktop", env: "SOLVEX_DESKTOP_BUILDER_IMAGE" },
+      { req: request({ kind: "library", target: "wasm", format: "wasm" }), family: "libraries", env: "SOLVEX_LIBRARY_BUILDER_IMAGE" },
+      { req: request({ kind: "firmware", target: "embedded", format: "tar_gzip" }), family: "systems", env: "SOLVEX_SYSTEMS_BUILDER_IMAGE" },
+      { req: request({ kind: "container_image", target: "container", format: "container_image_digest" }), family: "services", env: "SOLVEX_SERVICE_BUILDER_IMAGE" },
+    ] as const;
+    for (const item of cases) {
+      const previous = process.env[item.env];
+      delete process.env[item.env];
+      try {
+        const result = await buildTypedSoftwareArtifact({ request: item.req,
+          runSandbox: async () => { throw new Error("unconfigured family must not start a sandbox"); } });
+        assert.deepEqual(result, { status: "BUILDER_NOT_CONFIGURED", family: item.family, requiredImageEnv: item.env });
+      } finally {
+        if (previous !== undefined) process.env[item.env] = previous;
+      }
     }
   } finally { restore(); }
 });
@@ -416,13 +423,15 @@ test("iOS never routes through the Android family", async () => {
 
 test("production registry does not advertise contract vocabulary as a wired builder", () => {
   const status = (kind: string) => SOFTWARE_PRODUCTION_TYPES.find(item => item.kind === kind)?.status;
-  assert.equal(status("web_app"), "source_packaging_only");
-  assert.equal(status("api_service"), "source_packaging_only");
+  assert.equal(status("web_app"), "adapter_ready");
+  assert.equal(status("api_service"), "adapter_ready");
   assert.equal(status("cloud_service"), "adapter_ready");
   assert.equal(status("mobile_app"), "product_specific_only");
+  for (const kind of ["desktop_app", "library", "cli_tool", "firmware", "operating_system", "container_image"]) {
+    assert.equal(status(kind), "adapter_ready", kind);
+  }
   for (const kind of [
-    "desktop_app", "library", "cli_tool", "automation", "data_pipeline",
-    "firmware", "operating_system", "system_component", "device_driver", "middleware",
-    "compiler", "programming_tool", "container_image",
+    "automation", "data_pipeline", "system_component", "device_driver", "middleware",
+    "compiler", "programming_tool",
   ]) assert.equal(status(kind), "contract_only", kind);
 });
