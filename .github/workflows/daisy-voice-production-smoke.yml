@@ -26,6 +26,10 @@ jobs:
         env:
           KINETIC_URL: https://solvex-kinetic-120-clone.onrender.com
         run: node scripts/verify-daisy-voice-assets.mjs
+      - name: Report first-party Daisy OS readiness (diagnostic only)
+        env:
+          DAISY_OS_BASE_URL: https://daisy-haminja-staging.onrender.com
+        run: node scripts/check-daisy-os-readiness.mjs
       - name: Install Playwright and Chromium for real browser synthesis
         run: |
           npm install --prefix /tmp/daisy-playwright --no-save --no-package-lock playwright@1.57.0
