@@ -15,6 +15,10 @@ on:
     paths:
       - 'scripts/verify-daisy-voice-assets.mjs'
       - 'scripts/verify-daisy-voice-browser.mjs'
+      - 'scripts/check-daisy-os-readiness.mjs'
+      - 'server.ts'
+      - 'src/api/daisyReadiness.ts'
+      - 'src/api/daisyMemoryGate.ts'
       - '.github/workflows/daisy-voice-production-smoke.yml'
 
 permissions:
