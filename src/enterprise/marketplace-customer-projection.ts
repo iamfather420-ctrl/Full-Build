@@ -1,5 +1,6 @@
 import { productPageUrl, verificationPageUrl } from "./marketplace-customer-surface.js";
 import type { MarketplaceLifecycleRecord } from "./marketplace-lifecycle-store.js";
+import { chargeForTenant } from "./nonprofit-applications.js";
 
 export function projectPublicMarketplaceProduct(record: MarketplaceLifecycleRecord) {
   return {
@@ -56,6 +57,7 @@ export function projectTerminalVerification(record: MarketplaceLifecycleRecord) 
       rationaleSha256: record.price.rationaleSha256,
     } : null,
     publicationBlockedReasons: record.publicationBlockedReasons,
+    charge: record.listedPriceCents === null ? null : chargeForTenant(record.tenantId, record.listedPriceCents),
     productPageUrl: productPageUrl(record.slug),
     verificationPageUrl: verificationPageUrl(record.jobId),
     executionAuthorized: false,
