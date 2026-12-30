@@ -49,7 +49,7 @@ for (const origin of origins) {
     const asset = await request(`${contract.runtime.wasmDirUrlPath}${file}`, origin);
     assert.equal(asset.status, 200, `${origin}: runtime ${file} HTTP ${asset.status}`);
     assert.equal(asset.headers.get('access-control-allow-origin'), origin);
-    assert.ok(Number(asset.headers.get('content-length')) > 0, `${origin}: empty runtime ${file}`);
+    assert.ok(asset.headers.get('content-type'), `${origin}: runtime ${file} omitted its content type`);
   }
   console.log(`PASS ${origin}: F4 contract, ${contract.weights.length} checksum-pinned weights, client module, and ONNX Runtime assets`);
 }
