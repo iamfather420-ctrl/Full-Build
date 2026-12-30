@@ -17,7 +17,17 @@ try {
       const response = await page.goto(item.url, { waitUntil: 'domcontentloaded', timeout: 90000 });
       assert.ok(response && response.status() < 400, `${item.name}: page did not load`);
       const headers = response.headers();
-      const cspHeader = headers['content-security-policy'] || '';\n      const cspMeta = await page.locator('meta[http-equiv="Content-Security-Policy" i]').getAttribute('content').catch(() => '');\n      const csp = cspHeader || cspMeta || '';
+      const cspHeader = headers['content-security-policy'] || '';
+      const cspMetaLocator = page.locator('meta[http-equiv="Content-Security-Policy" i]');
+      const cspMeta = (await cspMetaLocator.count()) ? (await cspMetaLocator.first().getAttribute('content')) || '' : '';
+      const policies = [cspHeader, cspMeta].filter(Boolean);
+      assert.ok(policies.length > 0, `${item.name}: no effective CSP was found`);
+      for (const [index, csp] of policies.entries()) {
+        assert.ok(csp.includes('wasm-unsafe-eval'), `${item.name}: CSP policy ${index + 1} does not allow WebAssembly compilation`);
+        assert.ok(csp.includes('https://solvex-kinetic-120-clone.onrender.com'), `${item.name}: CSP policy ${index + 1} does not allow first-party Kinetic module`);
+        const scriptSrc = csp.split(';').find((part) => part.trim().startsWith('script-src')) || '';
+        assert.ok(!scriptSrc.split(/\s+/).includes("'unsafe-eval'"), `${item.name}: broad unsafe-eval must remain disabled`);
+      }
       assert.ok(csp.includes('wasm-unsafe-eval'), `${item.name}: CSP does not allow WebAssembly compilation`);
       assert.ok(csp.includes('https://solvex-kinetic-120-clone.onrender.com'), `${item.name}: CSP does not allow first-party Kinetic module`);
       const scriptSrc = csp.split(';').find((part) => part.trim().startsWith('script-src')) || '';
