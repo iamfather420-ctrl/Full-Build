@@ -27,6 +27,15 @@ test("enterprise migrations refuse the public Neon Auth endpoint even when its p
   assert.equal(output.includes("psql:"), false);
 });
 
+test("enterprise migrations use the direct Neon host so the session advisory lock stays held", () => {
+  assert.match(scriptSource, /direct_url="\$\{SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL\/-pooler\.\/\.\}"/);
+  assert.match(scriptSource, /psql "\$direct_url"/);
+  assert.doesNotMatch(scriptSource, /psql "\$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL"/);
+  const sql = readFileSync("scripts/verify_enterprise_migrations.sql", "utf8");
+  assert.match(sql, /SELECT pg_advisory_lock\(74102026, 1\);/);
+  assert.match(sql, /SELECT pg_advisory_unlock\(74102026, 1\);/);
+});
+
 test("endpoint attestation reports only the parsed endpoint and never connects", () => {
   assert.ok(authEndpoint);
   const result = spawnSync("bash", ["scripts/verify_enterprise_migrations.sh", "--attest-endpoint-only"], {

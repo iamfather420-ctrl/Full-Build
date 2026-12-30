@@ -66,6 +66,15 @@ if [[ "$neon_host" != yes || "$pin_match" != yes ]]; then
 fi
 command -v psql >/dev/null || { echo "psql is required." >&2; exit 2; }
 
+# Session advisory locks do not survive Neon transaction pooling. Strip the
+# optional -pooler hostname label so the migration session keeps its lock for
+# the whole script and concurrent CI runs cannot apply the same DDL together.
+direct_url="${SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL/-pooler./.}"
+if [[ "$direct_url" == "$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL" && "$host" == *-pooler.* ]]; then
+  echo "BLOCKED: failed to normalize the Neon pooler hostname." >&2
+  exit 2
+fi
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -75,7 +84,7 @@ attempt=1
 max_attempts=5
 while true; do
   log="$(mktemp)"
-  if psql "$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL" \
+  if psql "$direct_url" \
     --no-psqlrc --set=ON_ERROR_STOP=1 \
     --file=scripts/verify_enterprise_migrations.sql >"$log" 2>&1; then
     cat "$log"
