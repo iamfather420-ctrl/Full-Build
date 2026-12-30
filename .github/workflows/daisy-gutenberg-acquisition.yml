@@ -12,15 +12,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.11"
       - name: Acquire owner-approved books and verify catalog rights
         run: python training/daisy-corpus/acquire_gutenberg.py artifacts/daisy-gutenberg-batch
       - name: Upload raw texts, cleaned training text, and provenance manifest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: daisy-gutenberg-grammar-books-001
           path: artifacts/daisy-gutenberg-batch/

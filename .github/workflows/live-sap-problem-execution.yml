@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout main history for deployment ancestry verification
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
       - name: Wait for this commit or a later main descendant to reach Render
@@ -307,7 +307,7 @@ jobs:
           test "$completed" -eq 1
       - name: Preserve live 21-stage execution receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: live-enterprise-21-stage-acceptance
           path: enterprise-21-stage-acceptance.json
@@ -435,7 +435,7 @@ jobs:
           echo "execution=verified" >> "$GITHUB_OUTPUT"
       - name: Preserve Stage 4 customer test and signed integrity attestation
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: live-enterprise-stage4-integrity-handoff
           path: |

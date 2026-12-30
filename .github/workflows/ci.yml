@@ -35,9 +35,9 @@ jobs:
       # Stage 14 uses short-lived GitHub OIDC for Fly evaluation and Railway signing.
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
       - name: Install exact dependencies from the committed Bun lockfile
@@ -196,7 +196,11 @@ jobs:
       - name: Install Lean 4 and execute the checked-in proof
         run: |
           set -euo pipefail
-          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.24.0
+          ELAN_COMMIT=36ddaff586712bd1b667caf5ee2a55137eb5a89a
+          ELAN_INIT_SHA256=a620ff1641616222c8d37c54845492004bb84d6877cdbc944dd65c1aa685bf53
+          curl -fsSL "https://raw.githubusercontent.com/leanprover/elan/${ELAN_COMMIT}/elan-init.sh" -o /tmp/elan-init.sh
+          echo "${ELAN_INIT_SHA256}  /tmp/elan-init.sh" | sha256sum -c -
+          sh /tmp/elan-init.sh -y --default-toolchain leanprover/lean4:v4.24.0
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.elan/bin:$PATH"
           bunx tsx -e 'import { verifyLeanProof } from "./src/proofs/ExternalProver.ts"; const evidence = verifyLeanProof(); if (!evidence.prover_execution_verified || evidence.exit_code !== 0 || evidence.binary_basename !== "lean") { console.error(JSON.stringify(evidence)); process.exit(1); } console.log(JSON.stringify({ prover: evidence.prover, exit_code: evidence.exit_code, source_sha256: evidence.source_sha256, binary_basename: evidence.binary_basename }));'
@@ -371,7 +375,7 @@ jobs:
         id: upload_evidence
         if: ${{ always() && steps.package_evidence.outcome == 'success' && steps.package_evidence.outputs.available == 'true' }}
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: solvex-gate-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: ci-evidence-bundle/gates/

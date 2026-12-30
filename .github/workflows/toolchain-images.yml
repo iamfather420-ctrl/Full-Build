@@ -51,7 +51,7 @@ jobs:
             file: Dockerfile.toolchain-systems
             checks: "arm-none-eabi-gcc --version && riscv64-unknown-elf-gcc --version && dtc --version"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build family toolchain image
         run: docker build --pull=false -f ${{ matrix.file }} -t solvex-toolchain-${{ matrix.family }}:ci .
       - name: Verify required toolchain and non-root identity
@@ -97,16 +97,16 @@ jobs:
           - family: systems
             file: Dockerfile.toolchain-systems
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and publish immutable image
         id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           file: ./${{ matrix.file }}
@@ -119,7 +119,7 @@ jobs:
             org.opencontainers.image.title=SOLVEX ${{ matrix.family }} toolchain
           provenance: mode=max
           sbom: true
-      - uses: actions/attest-build-provenance@v4
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-name: ghcr.io/${{ github.repository_owner }}/solvex-toolchain-${{ matrix.family }}
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -135,7 +135,7 @@ jobs:
           mkdir -p image-references
           printf 'ghcr.io/%s/solvex-toolchain-%s@%s\n' "${GITHUB_REPOSITORY_OWNER,,}" "$FAMILY" "$DIGEST" > "image-references/$FAMILY.txt"
           echo "- $FAMILY: ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/solvex-toolchain-$FAMILY@$DIGEST (source $SOURCE_SHA)" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: solvex-toolchain-${{ matrix.family }}-image-reference
           path: image-references/${{ matrix.family }}.txt
