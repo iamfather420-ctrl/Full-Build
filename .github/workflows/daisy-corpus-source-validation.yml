@@ -29,3 +29,5 @@ jobs:
           python-version: "3.11"
       - name: Validate source registry
         run: python training/daisy-corpus/validate_sources.py
+      - name: Run corpus registry, rights, stripping, and admission tests
+        run: python training/daisy-corpus/test_corpus.py

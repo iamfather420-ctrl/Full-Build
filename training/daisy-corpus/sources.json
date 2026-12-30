@@ -1,32 +1,104 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.1.0",
   "corpus": "DAISY_OPEN_LANGUAGE_CORPUS",
   "purpose": "Language foundations and educational text for Daisy Haminja",
+  "ownerApprovalRecord": "owner-approval.json",
+  "provenanceManifest": "provenance.json",
   "policy": {
     "defaultDecision": "HOLD_FOR_DOCUMENT_LEVEL_REVIEW",
     "commercialTrainingRequired": true,
     "requireExplicitLicenseEvidence": true,
     "requireDocumentLevelProvenance": true,
+    "requireExplicitOwnerApprovalRecord": true,
+    "unknownSourcesFailClosed": true,
     "excludeUnclearRights": true,
     "excludeNonCommercial": true,
     "excludeNoDerivatives": true,
     "excludeThirdPartyEmbeddedContentUnlessSeparatelyCleared": true,
     "rawTextIsNotSftConversation": true,
-    "derivedExamplesRequireHumanReview": true
+    "derivedExamplesRequireHumanReview": true,
+    "gutenbergRightsVerifiedFromCatalogPage": true,
+    "keepRawOriginalSeparateFromCleanedTrainingText": true,
+    "firstPartyOnly": true,
+    "noVendoredOpenSourceTrainingCode": true
   },
+  "approvedTrainingSet": [
+    "PG-14006",
+    "PG-11615",
+    "PG-14070",
+    "PG-7188",
+    "PG-15097",
+    "PG-30036",
+    "PG-22577",
+    "VOA-LE-3111026",
+    "VOA-LE-7165568",
+    "LOC-24000690",
+    "LOC-10033634",
+    "LOC-tmp96027691",
+    "LOC-11018039",
+    "LOC-40017591",
+    "LOC-31022301",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-FIRST-PARTY-AUTH-AND-TYPED-PERSISTENCE-STAGING-PLAN-MD",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-NEON-SCHEMA-RECONCILIATION-2026-11-09-MD",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-RECURSIVE-CAPABILITY-EVOLUTION-MD",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-SOLVEX-ADVERSARIAL-EVOLUTION-ENGINE-MD",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-VERCEL-SANDBOX-DISPATCH-ADAPTER-MD",
+    "SOLVEX-DOC-DOCS-MMTAI-DUAL-RAIL-ARCHITECTURE-MD",
+    "SOLVEX-DOC-DOCS-MMTI-SHARED-DOCKER-ARCHITECTURE-MD",
+    "SOLVEX-DOC-DOCS-SOFTWARE-PRODUCTION-TYPE-REGISTRY-MD",
+    "SOLVEX-DOC-DOCS-UNIVERSAL-OPERATOR-SYSTEM-MD",
+    "SOLVEX-DOC-DOCS-VERIFIED-COMPLETION-STATUS-MD",
+    "SOLVEX-DOC-DOCS-AUDITS-VERIFICATION-INVENTORY-AND-PRODUCTION-CLOSURE-2026-11-17-MD",
+    "SOLVEX-DOC-DOCS-EVIDENCE-PRODUCTION-MIGRATION-0033-ACL-REPAIR-MD",
+    "SOLVEX-DOC-DOCS-EVIDENCE-MMTI-LOCAL-POSTGRES-2026-12-27-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-INTAKE-IMPLEMENTATION-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-RUNTIME-ROLLOUT-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-SOLUTION-JOBS-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-GENERAL-SOFTWARE-ARTIFACT-PIPELINE-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-ISOLATED-SOFTWARE-BUILDER-WEB-V1-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-VERIFIED-MARKETPLACE-HANDOFF-MD",
+    "SOLVEX-DOC-DOCS-AUTH-AUTHENTICATION-BOUNDARY-RECONCILIATION-2026-11-18-MD",
+    "SOLVEX-DOC-DOCS-AUTH-FIRST-PARTY-AUTH-STAGING-MD",
+    "SOLVEX-DOC-DOCS-AUTH-GATE11-AUTH-SESSIONS-ISOLATION-2026-11-21-MD",
+    "SOLVEX-DOC-DOCS-SECURITY-AGATE-NODE-IDENTITY-INTEGRATION-MD",
+    "SOLVEX-DOC-DOCS-SECURITY-NEON-TENANT-ISOLATION-TEST-MD",
+    "SOLVEX-DOC-DOCS-SECURITY-SECURITY-CONTROL-CONFIGURATION-MD",
+    "SOLVEX-DOC-DOCS-GUEST-RUNNER-ALWAYS-ON-PRODUCTION-MD",
+    "SOLVEX-DOC-DOCS-SOLVEX-TOOLCHAIN-IMAGES-MD",
+    "SOLVEX-DOC-DOCS-SOLVEX-TOOLCHAIN-IMAGE-RECIPE-GATE-MD",
+    "SOLVEX-DOC-DOCS-PROVENANCE-PROVENANCE-TIMELINE-ENGINE-MD"
+  ],
   "sources": [
+    {
+      "id": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "name": "SOLVEX owned architecture and verified documentation",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build",
+      "category": "first_party_verified_docs",
+      "status": "APPROVED_DOCUMENTS_ONLY",
+      "licenseBasis": "Owner-authored SOLVEX architecture and verified documentation in this repository. First-party only.",
+      "allowCommercialUse": true,
+      "attributionRequired": false,
+      "includeOnly": "Owner-authored, verified SOLVEX architecture and documentation recorded with path, git SHA, and checksum.",
+      "exclude": "Daisy-specific docs, third-party vendored files, lockfiles, secrets, generated logs, and Cursor- or unification-authored files.",
+      "skills": [
+        "solvex-architecture",
+        "verification",
+        "operations"
+      ]
+    },
     {
       "id": "VOA_LEARNING_ENGLISH",
       "name": "Voice of America Learning English",
       "url": "https://learningenglish.voanews.com/",
       "rightsPolicyUrl": "https://learningenglish.voanews.com/p/6861.html",
       "category": "government_language_instruction",
-      "status": "PRIORITY_CANDIDATE",
-      "licenseBasis": "VOA states its own Learning English texts, audio, photos and videos are public domain; attribution requested.",
+      "status": "APPROVED_DOCUMENTS_ONLY",
+      "licenseBasis": "VOA Learning English states that its Learning English texts, MP3s, photos and videos are in the public domain and may be reused for educational and commercial purposes with credit to learningenglish.voanews.com.",
       "allowCommercialUse": true,
       "attributionRequired": true,
-      "includeOnly": "Original VOA Learning English-produced lessons, transcripts, Everyday Grammar, and Let’s Learn English materials.",
-      "exclude": "AP, Reuters, AFP and all other third-party text, images, audio, video, graphics, and embedded assets.",
+      "requiredAttribution": "learningenglish.voanews.com",
+      "includeOnly": "The owner-approved VOA Learning English documents VOA-LE-3111026, VOA-LE-3966541, and VOA-LE-7165568.",
+      "exclude": "AP, Reuters, AFP and all other third-party text, images, audio, video, graphics, linked third-party PDFs, and embedded assets.",
       "skills": [
         "vocabulary",
         "grammar",
@@ -38,37 +110,17 @@
       ]
     },
     {
-      "id": "US_FSI_LANGUAGE_COURSES",
-      "name": "U.S. Foreign Service Institute language courses",
-      "url": "https://www.livelingua.com/project/fsi",
-      "category": "government_language_instruction",
-      "status": "DOCUMENT_LEVEL_REVIEW_REQUIRED",
-      "licenseBasis": "Government-origin course materials may be public domain where created by federal employees; verify provenance and third-party components per file.",
-      "allowCommercialUse": null,
-      "attributionRequired": "VERIFY_PER_FILE",
-      "includeOnly": "Files with verifiable U.S. government authorship and no uncleared third-party components.",
-      "exclude": "Unverified scans, publisher-added annotations, third-party recordings, and materials with unclear ownership.",
-      "skills": [
-        "phonetics",
-        "vocabulary",
-        "grammar",
-        "dialogue",
-        "multilingual-comparison",
-        "translation"
-      ]
-    },
-    {
       "id": "PROJECT_GUTENBERG",
       "name": "Project Gutenberg",
       "url": "https://www.gutenberg.org/",
       "rightsPolicyUrl": "https://www.gutenberg.org/policy/permission.html",
       "category": "public_domain_books",
-      "status": "DOCUMENT_LEVEL_REVIEW_REQUIRED",
-      "licenseBasis": "Many works are public domain in the United States; rights status must be checked for each title and jurisdiction.",
-      "allowCommercialUse": "VERIFY_PER_TITLE",
-      "attributionRequired": "VERIFY_PER_TITLE",
-      "includeOnly": "U.S. public-domain works with clear title-level metadata, prioritizing grammar, rhetoric, composition, dictionaries, readers, and language instruction.",
-      "exclude": "Works not verified as public domain for intended use and any third-party additions.",
+      "status": "APPROVED_DOCUMENTS_ONLY",
+      "licenseBasis": "Owner-approved titles are admitted only when the catalog page Copyright field says Public domain in the USA.",
+      "allowCommercialUse": true,
+      "attributionRequired": false,
+      "includeOnly": "PG-14006, PG-11615, PG-14070, PG-7188, PG-15097, PG-30036, and PG-22577.",
+      "exclude": "PG-37134 and any Gutenberg title that is not on the owner-approved list.",
       "skills": [
         "grammar",
         "syntax",
@@ -80,16 +132,86 @@
       ]
     },
     {
+      "id": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "name": "Library of Congress English grammar six-book collection",
+      "url": "https://www.loc.gov/",
+      "category": "public_domain_books",
+      "status": "APPROVED_DOCUMENTS_ONLY",
+      "licenseBasis": "The books in this collection are in the public domain and are free to use and reuse. Credit Line: Library of Congress More about Copyright and other Restrictions . For guidance about compiling full citations consult Citing Primary Sources .",
+      "allowCommercialUse": true,
+      "attributionRequired": true,
+      "includeOnly": "The six owner-approved LOC grammar books, with documented quality caveats retained as flags.",
+      "exclude": "Silent repair of incomplete extracts, proof-edition text, London co-edition issues, or preservation notices.",
+      "skills": [
+        "grammar",
+        "syntax",
+        "composition"
+      ],
+      "requiredAttribution": "Library of Congress"
+    },
+    {
+      "id": "US_FSI_LANGUAGE_COURSES",
+      "name": "U.S. Foreign Service Institute language courses acquired through Live Lingua",
+      "url": "https://www.livelingua.com/project/fsi",
+      "category": "government_language_instruction",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed as a document-level review candidate. The owner excluded FSI materials acquired through Live Lingua on 2026-12-30.",
+      "allowCommercialUse": false,
+      "attributionRequired": "VERIFY_PER_FILE",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All FSI materials acquired through Live Lingua.",
+      "exclusion": {
+        "reason": "Owner excluded FSI materials acquired through Live Lingua.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
+      "skills": [
+        "phonetics",
+        "vocabulary",
+        "grammar",
+        "dialogue",
+        "multilingual-comparison",
+        "translation"
+      ]
+    },
+    {
+      "id": "AMERICANENGLISH_STATE_GOV",
+      "name": "American English (americanenglish.state.gov)",
+      "url": "https://americanenglish.state.gov/",
+      "category": "government_language_instruction",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "The owner excluded americanenglish.state.gov on 2026-12-30. Government hosting is not automatic rights clearance.",
+      "allowCommercialUse": false,
+      "attributionRequired": "VERIFY_PER_FILE",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All americanenglish.state.gov materials.",
+      "exclusion": {
+        "reason": "Owner excluded americanenglish.state.gov.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
+      "skills": [
+        "grammar",
+        "vocabulary",
+        "language-teaching"
+      ]
+    },
+    {
       "id": "OPENSTAX",
       "name": "OpenStax",
       "url": "https://openstax.org/subjects",
       "category": "open_educational_textbooks",
-      "status": "DOCUMENT_LEVEL_REVIEW_REQUIRED",
-      "licenseBasis": "OpenStax books use book-specific open licenses; verify the license displayed for each book and its included components.",
-      "allowCommercialUse": "VERIFY_PER_BOOK",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed for book-level license review. The owner excluded OpenStax on 2026-12-30.",
+      "allowCommercialUse": false,
       "attributionRequired": "VERIFY_PER_BOOK",
-      "includeOnly": "Books or sections under licenses permitting commercial adaptation, with required attribution and share-alike terms honored.",
-      "exclude": "Non-commercial, no-derivatives, excluded third-party figures/media, and unclear components.",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All OpenStax books and components.",
+      "exclusion": {
+        "reason": "Owner excluded OpenStax.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
       "skills": [
         "writing",
         "composition",
@@ -103,12 +225,17 @@
       "name": "LibreTexts",
       "url": "https://libretexts.org/",
       "category": "open_educational_textbooks",
-      "status": "DOCUMENT_LEVEL_REVIEW_REQUIRED",
-      "licenseBasis": "Individual pages carry varying licenses; admit only page-level public domain, CC BY, CC BY-SA, or another explicitly approved commercial-use license.",
-      "allowCommercialUse": "VERIFY_PER_PAGE",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed for page-level license review. The owner excluded LibreTexts on 2026-12-30.",
+      "allowCommercialUse": false,
       "attributionRequired": "VERIFY_PER_PAGE",
-      "includeOnly": "Language, linguistics, ESL, grammar, writing, and communication pages with page-level rights metadata.",
-      "exclude": "CC BY-NC, CC BY-ND, unclear license pages, and embedded third-party content.",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All LibreTexts pages and embedded third-party content.",
+      "exclusion": {
+        "reason": "Owner excluded LibreTexts.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
       "skills": [
         "grammar",
         "linguistics",
@@ -124,12 +251,17 @@
       "name": "PleIAs Common Corpus",
       "url": "https://huggingface.co/datasets/PleIAs/common_corpus",
       "category": "document_level_provenance_dataset",
-      "status": "DISCOVERY_ONLY",
-      "licenseBasis": "Dataset describes document-level license and provenance metadata; inspect each record and source conditions before use.",
-      "allowCommercialUse": "VERIFY_PER_RECORD",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed as a discovery-only pool. The owner excluded PleIAs on 2026-12-30.",
+      "allowCommercialUse": false,
       "attributionRequired": "VERIFY_PER_RECORD",
-      "includeOnly": "Records with accessible source provenance and rights metadata affirmatively permitting commercial model training.",
-      "exclude": "Records with absent, ambiguous, incompatible, or non-commercial rights metadata.",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All PleIAs Common Corpus records.",
+      "exclusion": {
+        "reason": "Owner excluded PleIAs.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
       "skills": [
         "multilingual",
         "reading-comprehension",
@@ -143,12 +275,17 @@
       "name": "PleIAs English Public Domain Books",
       "url": "https://huggingface.co/datasets/PleIAs/English-PD",
       "category": "public_domain_books",
-      "status": "DISCOVERY_ONLY",
-      "licenseBasis": "Dataset describes a conservative title selection methodology; verify the original title and source rights before use.",
-      "allowCommercialUse": "VERIFY_PER_TITLE",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed as a discovery-only PleIAs pool. The owner excluded PleIAs on 2026-12-30.",
+      "allowCommercialUse": false,
       "attributionRequired": "VERIFY_PER_TITLE",
-      "includeOnly": "Individual titles with independently verifiable U.S. public-domain status and traceable original metadata.",
-      "exclude": "Untraceable titles, uncertain author/death/publication data, or conflicting rights evidence.",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All PleIAs English Public Domain Books records.",
+      "exclusion": {
+        "reason": "Owner excluded PleIAs.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
       "skills": [
         "grammar",
         "vocabulary",
@@ -169,12 +306,16 @@
         "James Witt Sewell"
       ],
       "url": "https://www.gutenberg.org/ebooks/14006",
+      "textUrl": "https://www.gutenberg.org/cache/epub/14006/pg14006.txt",
+      "edition": "Project Gutenberg eBook #14006, released November 10, 2004, catalog last update November 10, 2026",
       "language": "en",
       "subjects": [
         "English grammar"
       ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
@@ -185,12 +326,16 @@
         "Goold Brown"
       ],
       "url": "https://www.gutenberg.org/ebooks/11615",
+      "textUrl": "https://www.gutenberg.org/cache/epub/11615/pg11615.txt",
+      "edition": "Project Gutenberg eBook #11615, released March 1, 2004, catalog last update October 28, 2024",
       "language": "en",
       "subjects": [
         "English grammar"
       ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
@@ -201,6 +346,8 @@
         "Samuel Kirkham"
       ],
       "url": "https://www.gutenberg.org/ebooks/14070",
+      "textUrl": "https://www.gutenberg.org/cache/epub/14070/pg14070.txt",
+      "edition": "Project Gutenberg eBook #14070, released November 17, 2004, catalog last update October 28, 2024",
       "language": "en",
       "subjects": [
         "English grammar",
@@ -208,26 +355,10 @@
         "parsing",
         "exercises"
       ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
-    },
-    {
-      "id": "PG-22577",
-      "sourceId": "PROJECT_GUTENBERG",
-      "title": "Practical Grammar and Composition",
-      "authors": [
-        "Thomas Wood"
-      ],
-      "url": "https://www.gutenberg.org/ebooks/22577",
-      "language": "en",
-      "subjects": [
-        "English grammar",
-        "composition",
-        "writing"
-      ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
@@ -239,13 +370,17 @@
         "Brainerd Kellogg"
       ],
       "url": "https://www.gutenberg.org/ebooks/7188",
+      "textUrl": "https://www.gutenberg.org/cache/epub/7188/pg7188.txt",
+      "edition": "Project Gutenberg eBook #7188, released December 1, 2004, catalog last update December 30, 2020",
       "language": "en",
       "subjects": [
         "English grammar",
         "composition"
       ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
@@ -256,6 +391,8 @@
         "Samuel Johnson"
       ],
       "url": "https://www.gutenberg.org/ebooks/15097",
+      "textUrl": "https://www.gutenberg.org/cache/epub/15097/pg15097.txt",
+      "edition": "Project Gutenberg eBook #15097, released February 18, 2005, catalog last update December 14, 2020",
       "language": "en",
       "subjects": [
         "English grammar",
@@ -264,8 +401,10 @@
         "syntax",
         "prosody"
       ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
@@ -276,14 +415,40 @@
         "Frederick W. Hamilton"
       ],
       "url": "https://www.gutenberg.org/ebooks/30036",
+      "textUrl": "https://www.gutenberg.org/cache/epub/30036/pg30036.txt",
+      "edition": "Project Gutenberg eBook #30036, released September 19, 2009, catalog last update October 24, 2024",
       "language": "en",
       "subjects": [
         "word study",
         "grammar",
         "word relations"
       ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "priority": "HIGH"
+    },
+    {
+      "id": "PG-22577",
+      "sourceId": "PROJECT_GUTENBERG",
+      "title": "Practical Grammar and Composition",
+      "authors": [
+        "Thomas Wood"
+      ],
+      "url": "https://www.gutenberg.org/ebooks/22577",
+      "textUrl": "https://www.gutenberg.org/cache/epub/22577/pg22577.txt",
+      "edition": "Project Gutenberg eBook #22577, released September 11, 2007",
+      "language": "en",
+      "subjects": [
+        "English grammar",
+        "composition",
+        "writing"
+      ],
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
@@ -303,8 +468,888 @@
         "report writing"
       ],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
+      "status": "EXCLUDED_BY_OWNER",
       "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "priority": "HIGH",
+      "exclusion": {
+        "reason": "Owner excluded The Elements of Style (PG-37134).",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "VOA-LE-3111026",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Let's Learn English - Level 1 - Lesson 1: Welcome!",
+      "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",
+      "edition": "VOA Learning English page published 2019-09-10; original lesson media dated 2016-02-05",
+      "language": "en",
+      "rightsStatus": "VOA_LEARNING_ENGLISH_PUBLIC_DOMAIN_WITH_ATTRIBUTION",
+      "requiredAttribution": "learningenglish.voanews.com",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
+    },
+    {
+      "id": "VOA-LE-3966541",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Introducing Let's Teach English",
+      "url": "https://learningenglish.voanews.com/a/lets-teach-english-introduction/3966541.html",
+      "edition": "VOA Learning English page published 2017-08-28",
+      "language": "en",
+      "rightsStatus": "VOA_LEARNING_ENGLISH_PUBLIC_DOMAIN_WITH_ATTRIBUTION",
+      "requiredAttribution": "learningenglish.voanews.com",
+      "status": "APPROVED_PENDING_THIRD_PARTY_RIGHTS_CHECK",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "thirdPartyNote": "Based on the Women Teaching Women English text from a collaboration between the University of Oregon American English Institute and the U.S. Department of State. Linked teaching-material PDFs are excluded pending a third-party rights check.",
+      "excludedLinkedDocuments": [
+        "https://docs.voanews.eu/en-US-LEARN/2017/08/25/675b1102-f4d9-4638-a5fc-8418c61d7750.pdf"
+      ],
+      "priority": "HIGH"
+    },
+    {
+      "id": "VOA-LE-7165568",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Early Literacy: Instructional Classroom Language",
+      "url": "https://learningenglish.voanews.com/a/early-literacy-instructional-classroom-language/7165568.html",
+      "edition": "VOA Learning English page published 2023-07-11",
+      "language": "en",
+      "rightsStatus": "VOA_LEARNING_ENGLISH_PUBLIC_DOMAIN_WITH_ATTRIBUTION",
+      "requiredAttribution": "learningenglish.voanews.com",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "excludedLinkedDocuments": [
+        "https://lincs.ed.gov/publications/pdf/PRFbooklet.pdf",
+        "https://www.readingrockets.org/sites/default/files/teachingouryoungest.pdf",
+        "https://www.aft.org/sites/default/files/periodicals/Rosenshine.pdf",
+        "https://files.eric.ed.gov/fulltext/EJ1156495.pdf"
+      ],
+      "thirdPartyNote": "Linked third-party PDFs are excluded from the training text. Only the VOA Learning English page text is in scope.",
+      "priority": "HIGH"
+    },
+    {
+      "id": "LOC-24000690",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "English Grammar",
+      "authors": [
+        "L. E. Marks"
+      ],
+      "url": "https://www.loc.gov/item/24000690/",
+      "edition": "1923",
+      "language": "en",
+      "rightsStatement": "The books in this collection are in the public domain and are free to use and reuse. Credit Line: Library of Congress More about Copyright and other Restrictions . For guidance about compiling full citations consult Citing Primary Sources .",
+      "rightsStatus": "LOC_COLLECTION_PUBLIC_DOMAIN_FREE_TO_USE_AND_REUSE",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "pdfSha256": "dff9fdb24a67f0e148ef5c5c9feae6fbb1d91c943d861f33accf94ef3f361b50",
+      "textSha256": "638e9038cd91136d11b2bf7f46a6f8086a751d976f36bf234fd13afef99f3a61",
+      "qualityFlags": [],
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "Add the six LOC books to the approved list",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "LOC-10033634",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "An Elementary Grammar of the English Language",
+      "authors": [
+        "John S. Hart"
+      ],
+      "url": "https://www.loc.gov/item/10033634/",
+      "edition": "1878",
+      "language": "en",
+      "rightsStatement": "The books in this collection are in the public domain and are free to use and reuse. Credit Line: Library of Congress More about Copyright and other Restrictions . For guidance about compiling full citations consult Citing Primary Sources .",
+      "rightsStatus": "LOC_COLLECTION_PUBLIC_DOMAIN_FREE_TO_USE_AND_REUSE",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "pdfSha256": "38d2066595d11cbf05084e5977de2069d66273000b761e8e44bb923072909839",
+      "textSha256": "a84800227b7b1db35c17c6ade9fbad35f97fefab4971201578a81850b6eb2104",
+      "qualityFlags": [],
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "Add the six LOC books to the approved list",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "LOC-tmp96027691",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "A Text-Book of Applied English Grammar",
+      "authors": [
+        "Edwin Herbert Lewis"
+      ],
+      "url": "https://www.loc.gov/item/tmp96027691/",
+      "edition": "1902 New York; London Macmillan co-edition",
+      "language": "en",
+      "rightsStatement": "The books in this collection are in the public domain and are free to use and reuse. Credit Line: Library of Congress More about Copyright and other Restrictions . For guidance about compiling full citations consult Citing Primary Sources .",
+      "rightsStatus": "LOC_COLLECTION_PUBLIC_DOMAIN_FREE_TO_USE_AND_REUSE",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "pdfSha256": "6b7d2fcb175edadd20cddb02333a6517da8e998984e80834e2c7aaab2e8746c9",
+      "textSha256": "bb0fd67980beb6c8b7f7f4c91789822f839175ab9ac78298c81232248965bca5",
+      "qualityFlags": [
+        "London co-edition is named on the title page and was not given a separate rights review.",
+        "The extracted text contains a 2006 preservation notice: Deacidified using the Bookkeeper process, Treatment Date Oct. 2006."
+      ],
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "Add the six LOC books to the approved list",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "LOC-11018039",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "An Introduction to the Study of English Grammar, for Beginners",
+      "authors": [
+        "Thomas Rhys Vickroy"
+      ],
+      "url": "https://www.loc.gov/item/11018039/",
+      "edition": "1870 proof edition",
+      "language": "en",
+      "rightsStatement": "The books in this collection are in the public domain and are free to use and reuse. Credit Line: Library of Congress More about Copyright and other Restrictions . For guidance about compiling full citations consult Citing Primary Sources .",
+      "rightsStatus": "LOC_COLLECTION_PUBLIC_DOMAIN_FREE_TO_USE_AND_REUSE",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "pdfSha256": "d1273d026f54061850c600dc42353efabf3fcab4cc801353cda17441f6589b7b",
+      "textSha256": "523ed9d3f2b2f0f3333196a56ccede922cccc67991194172f66769768f8f65dc",
+      "qualityFlags": [
+        "The extract begins with PROOF EDITION; this copy is not shown to be the settled published text."
+      ],
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "Add the six LOC books to the approved list",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "LOC-40017591",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "Harvey's English Grammar",
+      "authors": [
+        "Thomas W. Harvey"
+      ],
+      "url": "https://www.loc.gov/item/40017591/",
+      "edition": "1870",
+      "language": "en",
+      "rightsStatement": "The books in this collection are in the public domain and are free to use and reuse. Credit Line: Library of Congress More about Copyright and other Restrictions . For guidance about compiling full citations consult Citing Primary Sources .",
+      "rightsStatus": "LOC_COLLECTION_PUBLIC_DOMAIN_FREE_TO_USE_AND_REUSE",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "pdfSha256": "5c674a15b2bb7083016a7cb5e01e42f5684d48920d5491dff05de8bd256750ac",
+      "textSha256": "eff8a209e8539a0c593770be148da1d1160e5192064cee0f161ef0fc4659cc6c",
+      "qualityFlags": [],
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "Add the six LOC books to the approved list",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "LOC-31022301",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "The Principles of English Grammar",
+      "authors": [
+        "Peter Bullions"
+      ],
+      "url": "https://www.loc.gov/item/31022301/",
+      "edition": "1862",
+      "language": "en",
+      "rightsStatement": "The books in this collection are in the public domain and are free to use and reuse. Credit Line: Library of Congress More about Copyright and other Restrictions . For guidance about compiling full citations consult Citing Primary Sources .",
+      "rightsStatus": "LOC_COLLECTION_PUBLIC_DOMAIN_FREE_TO_USE_AND_REUSE",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "pdfSha256": "c836b1a4f719c235fb8d88e8e13a508794b3b19271f26c7bebdb57e8aa64cf51",
+      "textSha256": "3a466bbe1e6df1c3dbb16ec1c222ffb16e9d799253069702b863b795c15b36d6",
+      "qualityFlags": [
+        "The stored extract is incomplete relative to the PDF text layer and the catalog page count."
+      ],
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "Add the six LOC books to the approved list",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ARCHITECTURE-FIRST-PARTY-AUTH-AND-TYPED-PERSISTENCE-STAGING-PLAN-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "FIRST PARTY AUTH AND TYPED PERSISTENCE STAGING PLAN",
+      "path": "docs/architecture/FIRST_PARTY_AUTH_AND_TYPED_PERSISTENCE_STAGING_PLAN.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/88435c679b875b703d5650d78d3c62d2d3699d01/docs/architecture/FIRST_PARTY_AUTH_AND_TYPED_PERSISTENCE_STAGING_PLAN.md",
+      "edition": "88435c679b875b703d5650d78d3c62d2d3699d01",
+      "gitSha": "88435c679b875b703d5650d78d3c62d2d3699d01",
+      "gitBlob": "6d3b404f691017f225cebeb46e3f7ccc8010e31d",
+      "sha256": "e58d6f3a304b4cc8739582a94605986516fa4ef4d03410cf2e1120cf6f2906d0",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ARCHITECTURE-NEON-SCHEMA-RECONCILIATION-2026-11-09-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "NEON SCHEMA RECONCILIATION 2026-11-09",
+      "path": "docs/architecture/NEON_SCHEMA_RECONCILIATION_2026-11-09.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/5d20638a418b55437b3b392c54966f5ba3dc05a1/docs/architecture/NEON_SCHEMA_RECONCILIATION_2026-11-09.md",
+      "edition": "5d20638a418b55437b3b392c54966f5ba3dc05a1",
+      "gitSha": "5d20638a418b55437b3b392c54966f5ba3dc05a1",
+      "gitBlob": "11f23de6f53f3eeaa6fadc8e462c5e564215646c",
+      "sha256": "b60705c51cb5be9414a670eb6c333b934386b71a52bd35b50ec25750ed08342d",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ARCHITECTURE-RECURSIVE-CAPABILITY-EVOLUTION-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "RECURSIVE CAPABILITY EVOLUTION",
+      "path": "docs/architecture/RECURSIVE_CAPABILITY_EVOLUTION.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/0b47db47f11a13c2380c98bd8ffc63cbb6b6f169/docs/architecture/RECURSIVE_CAPABILITY_EVOLUTION.md",
+      "edition": "0b47db47f11a13c2380c98bd8ffc63cbb6b6f169",
+      "gitSha": "0b47db47f11a13c2380c98bd8ffc63cbb6b6f169",
+      "gitBlob": "12580202c2b347aa9d3e2e434896951470aa97ae",
+      "sha256": "aa454808b81bb39689b22ef965d08fa023beb8e720849123c74335a86eb485e6",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ARCHITECTURE-SOLVEX-ADVERSARIAL-EVOLUTION-ENGINE-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "SOLVEX ADVERSARIAL EVOLUTION ENGINE",
+      "path": "docs/architecture/SOLVEX_ADVERSARIAL_EVOLUTION_ENGINE.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/d536d5edeead355e60ef1a64b0b81625c65c7375/docs/architecture/SOLVEX_ADVERSARIAL_EVOLUTION_ENGINE.md",
+      "edition": "d536d5edeead355e60ef1a64b0b81625c65c7375",
+      "gitSha": "d536d5edeead355e60ef1a64b0b81625c65c7375",
+      "gitBlob": "779caadd0036b65c83136f3201072dc98ade4a83",
+      "sha256": "6d4b20c2e607c78dfd48164db6a6518afe38336d8422ca2267130eb422a712be",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ARCHITECTURE-VERCEL-SANDBOX-DISPATCH-ADAPTER-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "vercel-sandbox-dispatch-adapter",
+      "path": "docs/architecture/vercel-sandbox-dispatch-adapter.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/34f1c826efd738ade328eafc4da8b891fe37afaf/docs/architecture/vercel-sandbox-dispatch-adapter.md",
+      "edition": "34f1c826efd738ade328eafc4da8b891fe37afaf",
+      "gitSha": "34f1c826efd738ade328eafc4da8b891fe37afaf",
+      "gitBlob": "06e418d16a71681f1788dc24b796d69b5c7ed0ec",
+      "sha256": "f5caa1c6c800febf7a4077e393818efca142970f75cd932e7cd4666053b74d06",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-MMTAI-DUAL-RAIL-ARCHITECTURE-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "MMTAI DUAL RAIL ARCHITECTURE",
+      "path": "docs/MMTAI_DUAL_RAIL_ARCHITECTURE.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/60f43c3a3e1b8ccd8c2d63ddaec3d9c7ffda2e97/docs/MMTAI_DUAL_RAIL_ARCHITECTURE.md",
+      "edition": "60f43c3a3e1b8ccd8c2d63ddaec3d9c7ffda2e97",
+      "gitSha": "60f43c3a3e1b8ccd8c2d63ddaec3d9c7ffda2e97",
+      "gitBlob": "4906162e984ad5faad57879a59fb4a402c5b4d0e",
+      "sha256": "443b73fd1f96db02020cf1265a19342ea9960bddf7374b7ffc6149995d74e439",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-MMTI-SHARED-DOCKER-ARCHITECTURE-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "MMTI SHARED DOCKER ARCHITECTURE",
+      "path": "docs/MMTI_SHARED_DOCKER_ARCHITECTURE.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/018b2c234a3b875b7237ecd173c0a096f26a764c/docs/MMTI_SHARED_DOCKER_ARCHITECTURE.md",
+      "edition": "018b2c234a3b875b7237ecd173c0a096f26a764c",
+      "gitSha": "018b2c234a3b875b7237ecd173c0a096f26a764c",
+      "gitBlob": "eb5291a4332df6ea6bc8286d14b3392f7ef70152",
+      "sha256": "de493ce185e76c5f419032f7699d7ec22fcde42236c6f7ddcede7d4886d47abc",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-SOFTWARE-PRODUCTION-TYPE-REGISTRY-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "software-production-type-registry",
+      "path": "docs/software-production-type-registry.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/38f41986c844325d5b1b456d973cb33b4d4d1203/docs/software-production-type-registry.md",
+      "edition": "38f41986c844325d5b1b456d973cb33b4d4d1203",
+      "gitSha": "38f41986c844325d5b1b456d973cb33b4d4d1203",
+      "gitBlob": "fb1b235b0c3bf540d77db0ad85e0eaf13a81d9f1",
+      "sha256": "7275d262263e13290d55090231e72769b79d585a54ec308fee2332c053a47719",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-UNIVERSAL-OPERATOR-SYSTEM-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "universal-operator-system",
+      "path": "docs/universal-operator-system.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/2f03dbb434149f6160e5594a7a44cb00a55549ab/docs/universal-operator-system.md",
+      "edition": "2f03dbb434149f6160e5594a7a44cb00a55549ab",
+      "gitSha": "2f03dbb434149f6160e5594a7a44cb00a55549ab",
+      "gitBlob": "97cafff7492617aadc9ad898247fe0116c3cbac4",
+      "sha256": "f78301cc1b79ae895cffd941f18d3e67f61b705d7f3337e4018e22e7f938ed0c",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-VERIFIED-COMPLETION-STATUS-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "VERIFIED COMPLETION STATUS",
+      "path": "docs/VERIFIED_COMPLETION_STATUS.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/a67017fbfe2ac795dfdc635a434ef50b19852ec8/docs/VERIFIED_COMPLETION_STATUS.md",
+      "edition": "a67017fbfe2ac795dfdc635a434ef50b19852ec8",
+      "gitSha": "a67017fbfe2ac795dfdc635a434ef50b19852ec8",
+      "gitBlob": "6df4477900d8059520af458e54bf6d466c9975a7",
+      "sha256": "1333da845ffaef512d4e8c56a9bdfd1a02f911656dfe7f0b3f92418eb336b07d",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-AUDITS-VERIFICATION-INVENTORY-AND-PRODUCTION-CLOSURE-2026-11-17-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "VERIFICATION INVENTORY AND PRODUCTION CLOSURE 2026-11-17",
+      "path": "docs/audits/VERIFICATION_INVENTORY_AND_PRODUCTION_CLOSURE_2026-11-17.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/bbca48a61cc673b0de0a4e48063dad0d60a7a60c/docs/audits/VERIFICATION_INVENTORY_AND_PRODUCTION_CLOSURE_2026-11-17.md",
+      "edition": "bbca48a61cc673b0de0a4e48063dad0d60a7a60c",
+      "gitSha": "bbca48a61cc673b0de0a4e48063dad0d60a7a60c",
+      "gitBlob": "15bf6917d12aae26a25f9cda6edccae75a6d94a6",
+      "sha256": "0f9157044690f4e9504a1b5b0d3d265283a947ed3a3d5efd7e3f98eba39f3cbb",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-EVIDENCE-PRODUCTION-MIGRATION-0033-ACL-REPAIR-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "PRODUCTION MIGRATION 0033 ACL REPAIR",
+      "path": "docs/evidence/PRODUCTION_MIGRATION_0033_ACL_REPAIR.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/64cacc8c45c07f3234a1e9eaae982bed10019a96/docs/evidence/PRODUCTION_MIGRATION_0033_ACL_REPAIR.md",
+      "edition": "64cacc8c45c07f3234a1e9eaae982bed10019a96",
+      "gitSha": "64cacc8c45c07f3234a1e9eaae982bed10019a96",
+      "gitBlob": "056db4eade420b2aa55530c18fb07727b812d416",
+      "sha256": "8e0dca64f868404d4f214b95b50396f03412ff3d4182f7ce59ffee7bf508ac68",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-EVIDENCE-MMTI-LOCAL-POSTGRES-2026-12-27-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "mmti-local-postgres-2026-12-27",
+      "path": "docs/evidence/mmti-local-postgres-2026-12-27.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/c3168e86696e2656b38a575c91ffe97e552c2940/docs/evidence/mmti-local-postgres-2026-12-27.md",
+      "edition": "c3168e86696e2656b38a575c91ffe97e552c2940",
+      "gitSha": "c3168e86696e2656b38a575c91ffe97e552c2940",
+      "gitBlob": "50065a03cfa5ba78c6cc1ce7abea6ab8cb4082dc",
+      "sha256": "802034d8fe204b8635175a28bc28190461a17ece5a13273faac9c55e4cf1b96f",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-INTAKE-IMPLEMENTATION-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "ENTERPRISE INTAKE IMPLEMENTATION",
+      "path": "docs/enterprise/ENTERPRISE_INTAKE_IMPLEMENTATION.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/18897191ea5141415ae9667b8a84fa25c0c7ddc2/docs/enterprise/ENTERPRISE_INTAKE_IMPLEMENTATION.md",
+      "edition": "18897191ea5141415ae9667b8a84fa25c0c7ddc2",
+      "gitSha": "18897191ea5141415ae9667b8a84fa25c0c7ddc2",
+      "gitBlob": "c2532473f11c26ed6705de9605a84bd16f96bd58",
+      "sha256": "b3dd11a41e0587d6bc1c44d6c9009182d62abd7b9b262ee28285d2ae2bab8db6",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-RUNTIME-ROLLOUT-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "ENTERPRISE RUNTIME ROLLOUT",
+      "path": "docs/enterprise/ENTERPRISE_RUNTIME_ROLLOUT.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/9def7b7159f41e98ac9f289dcc9f791008a68600/docs/enterprise/ENTERPRISE_RUNTIME_ROLLOUT.md",
+      "edition": "9def7b7159f41e98ac9f289dcc9f791008a68600",
+      "gitSha": "9def7b7159f41e98ac9f289dcc9f791008a68600",
+      "gitBlob": "0e147c0e3e049097e42f18d0f6d95f0544c39dae",
+      "sha256": "7cf1c3c13639aae343ef4e22b7a8b24a09b31e3c82122623aff4105ad1c24f3e",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-SOLUTION-JOBS-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "ENTERPRISE SOLUTION JOBS",
+      "path": "docs/enterprise/ENTERPRISE_SOLUTION_JOBS.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/18897191ea5141415ae9667b8a84fa25c0c7ddc2/docs/enterprise/ENTERPRISE_SOLUTION_JOBS.md",
+      "edition": "18897191ea5141415ae9667b8a84fa25c0c7ddc2",
+      "gitSha": "18897191ea5141415ae9667b8a84fa25c0c7ddc2",
+      "gitBlob": "e05acd98ac16201f148e7201acaa4e2a126e8d42",
+      "sha256": "12e85f4180b28a6ef362822777aa8f5d4037e65975b25b66b2d4a5a713a17057",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ENTERPRISE-GENERAL-SOFTWARE-ARTIFACT-PIPELINE-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "GENERAL SOFTWARE ARTIFACT PIPELINE",
+      "path": "docs/enterprise/GENERAL_SOFTWARE_ARTIFACT_PIPELINE.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/31748f51b3f6e5d6d9934c68a5aa7cbf616874b0/docs/enterprise/GENERAL_SOFTWARE_ARTIFACT_PIPELINE.md",
+      "edition": "31748f51b3f6e5d6d9934c68a5aa7cbf616874b0",
+      "gitSha": "31748f51b3f6e5d6d9934c68a5aa7cbf616874b0",
+      "gitBlob": "5b86a18373f218e02fa331381176889eead4539d",
+      "sha256": "1f24b8952175ec42a116fc2383c4ae30412ad597aa351e3014d7fc116d03ee19",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ENTERPRISE-ISOLATED-SOFTWARE-BUILDER-WEB-V1-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "ISOLATED SOFTWARE BUILDER WEB V1",
+      "path": "docs/enterprise/ISOLATED_SOFTWARE_BUILDER_WEB_V1.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/17bbea25370c4946bc0a8dcf08563b0d0f89b444/docs/enterprise/ISOLATED_SOFTWARE_BUILDER_WEB_V1.md",
+      "edition": "17bbea25370c4946bc0a8dcf08563b0d0f89b444",
+      "gitSha": "17bbea25370c4946bc0a8dcf08563b0d0f89b444",
+      "gitBlob": "153b3dc9856c652d461efcb65a9a7c2874e7f587",
+      "sha256": "3095f5f48904d75fafb9d632f2512293760e25fe094e675e4e731ef4414a8b56",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-ENTERPRISE-VERIFIED-MARKETPLACE-HANDOFF-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "VERIFIED MARKETPLACE HANDOFF",
+      "path": "docs/enterprise/VERIFIED_MARKETPLACE_HANDOFF.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/bfd491e9b6816faa8b54eaee82dd725efc9c73f9/docs/enterprise/VERIFIED_MARKETPLACE_HANDOFF.md",
+      "edition": "bfd491e9b6816faa8b54eaee82dd725efc9c73f9",
+      "gitSha": "bfd491e9b6816faa8b54eaee82dd725efc9c73f9",
+      "gitBlob": "05064770203d14e84bb1a3187036095b3775c423",
+      "sha256": "ec48f6de87e1791dcb31973ec48509a7848334956d24976ac26287b3803c3a3f",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-AUTH-AUTHENTICATION-BOUNDARY-RECONCILIATION-2026-11-18-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "AUTHENTICATION BOUNDARY RECONCILIATION 2026-11-18",
+      "path": "docs/auth/AUTHENTICATION_BOUNDARY_RECONCILIATION_2026-11-18.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/595f117b7e5cc9a5f060c24ce9107a9ac0b94188/docs/auth/AUTHENTICATION_BOUNDARY_RECONCILIATION_2026-11-18.md",
+      "edition": "595f117b7e5cc9a5f060c24ce9107a9ac0b94188",
+      "gitSha": "595f117b7e5cc9a5f060c24ce9107a9ac0b94188",
+      "gitBlob": "d82e07ebcb95e70930b23aba34a821f693cec96b",
+      "sha256": "4dded5a1aeb1c33506c83af4e232522ac4939a31691f785227a3733bd05a26a8",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-AUTH-FIRST-PARTY-AUTH-STAGING-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "FIRST PARTY AUTH STAGING",
+      "path": "docs/auth/FIRST_PARTY_AUTH_STAGING.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/f8c130fcb4c5286638b7a59583a27a4acf746a2d/docs/auth/FIRST_PARTY_AUTH_STAGING.md",
+      "edition": "f8c130fcb4c5286638b7a59583a27a4acf746a2d",
+      "gitSha": "f8c130fcb4c5286638b7a59583a27a4acf746a2d",
+      "gitBlob": "5b5702605b1b91efb70237f1ca595cc40155e576",
+      "sha256": "6cd2d1016587cd36daaf487389cfd44197393cfcf5e605396138b03175d875dc",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-AUTH-GATE11-AUTH-SESSIONS-ISOLATION-2026-11-21-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "GATE11 AUTH SESSIONS ISOLATION 2026-11-21",
+      "path": "docs/auth/GATE11_AUTH_SESSIONS_ISOLATION_2026-11-21.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/c228f4a57d2aef9ec8479297929951602fb97822/docs/auth/GATE11_AUTH_SESSIONS_ISOLATION_2026-11-21.md",
+      "edition": "c228f4a57d2aef9ec8479297929951602fb97822",
+      "gitSha": "c228f4a57d2aef9ec8479297929951602fb97822",
+      "gitBlob": "6c66cde5dea6dd608b9c6f5fcef9362e8a546447",
+      "sha256": "6ea3b4d2c366997fdf4e135f0edeacf34439e90c759f386809e782c9ea89342f",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-SECURITY-AGATE-NODE-IDENTITY-INTEGRATION-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "AGATE NODE IDENTITY INTEGRATION",
+      "path": "docs/security/AGATE_NODE_IDENTITY_INTEGRATION.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/199f68769b0a229173206c0b0f94c854f07b50e3/docs/security/AGATE_NODE_IDENTITY_INTEGRATION.md",
+      "edition": "199f68769b0a229173206c0b0f94c854f07b50e3",
+      "gitSha": "199f68769b0a229173206c0b0f94c854f07b50e3",
+      "gitBlob": "a2bd7b4adc5f0e3a3414e8c26289aa33e6e38635",
+      "sha256": "90e0468798dc492a8a16ee983544854e78c69375130a9bb9c6268c202f8ba847",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-SECURITY-NEON-TENANT-ISOLATION-TEST-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "NEON TENANT ISOLATION TEST",
+      "path": "docs/security/NEON_TENANT_ISOLATION_TEST.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/e90c1a5e32e9af6230449bcf25fb4bae81d19a64/docs/security/NEON_TENANT_ISOLATION_TEST.md",
+      "edition": "e90c1a5e32e9af6230449bcf25fb4bae81d19a64",
+      "gitSha": "e90c1a5e32e9af6230449bcf25fb4bae81d19a64",
+      "gitBlob": "48ddc0a5611dbc6cc83982a20d067912dda8b26b",
+      "sha256": "a91b79d0de2773755eb11a09e5a8fdd94e7dee0886b4b4538e9cab86c138af70",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-SECURITY-SECURITY-CONTROL-CONFIGURATION-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "SECURITY CONTROL CONFIGURATION",
+      "path": "docs/security/SECURITY_CONTROL_CONFIGURATION.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/e90c1a5e32e9af6230449bcf25fb4bae81d19a64/docs/security/SECURITY_CONTROL_CONFIGURATION.md",
+      "edition": "e90c1a5e32e9af6230449bcf25fb4bae81d19a64",
+      "gitSha": "e90c1a5e32e9af6230449bcf25fb4bae81d19a64",
+      "gitBlob": "1af17681353edcd52e1fe6c392614f17e250a7f7",
+      "sha256": "bf0f4143b6ee2b9660f5d79d9898a0548e05e0666a572be280e066fe838b4348",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-GUEST-RUNNER-ALWAYS-ON-PRODUCTION-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "ALWAYS ON PRODUCTION",
+      "path": "docs/guest-runner/ALWAYS_ON_PRODUCTION.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/389a9c20f7cc49e0dd69318caafae0997401fe03/docs/guest-runner/ALWAYS_ON_PRODUCTION.md",
+      "edition": "389a9c20f7cc49e0dd69318caafae0997401fe03",
+      "gitSha": "389a9c20f7cc49e0dd69318caafae0997401fe03",
+      "gitBlob": "330afc364cd13702cc1b02208dd22842f2c2e5ef",
+      "sha256": "782df0b2209cab90c6ca08ca3549f3d65fea2554b445e38109c8451aa5f77e98",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-SOLVEX-TOOLCHAIN-IMAGES-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "SOLVEX TOOLCHAIN IMAGES",
+      "path": "docs/SOLVEX_TOOLCHAIN_IMAGES.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/0bde59b70feee696af4c0661582abf5029f227c2/docs/SOLVEX_TOOLCHAIN_IMAGES.md",
+      "edition": "0bde59b70feee696af4c0661582abf5029f227c2",
+      "gitSha": "0bde59b70feee696af4c0661582abf5029f227c2",
+      "gitBlob": "3318c63999fb0432bc20c6d75fb81b8154ead34d",
+      "sha256": "c3bbf5c07895f25fd1ed100f2384f9cbd72afb33c3732854aa27ab19673eb9c6",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-SOLVEX-TOOLCHAIN-IMAGE-RECIPE-GATE-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "SOLVEX TOOLCHAIN IMAGE RECIPE GATE",
+      "path": "docs/SOLVEX_TOOLCHAIN_IMAGE_RECIPE_GATE.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/96898798ef08c8a455c797f2da9954edce2461ce/docs/SOLVEX_TOOLCHAIN_IMAGE_RECIPE_GATE.md",
+      "edition": "96898798ef08c8a455c797f2da9954edce2461ce",
+      "gitSha": "96898798ef08c8a455c797f2da9954edce2461ce",
+      "gitBlob": "d3564f3c7aaa151b9afb6a47f6dbbe8766168e34",
+      "sha256": "5ad9ce39b9b829f45e4984810db302816fbe1dc2e790114b07e6b3010b6eba27",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "SOLVEX-DOC-DOCS-PROVENANCE-PROVENANCE-TIMELINE-ENGINE-MD",
+      "sourceId": "SOLVEX_OWNED_VERIFIED_DOCS",
+      "title": "PROVENANCE TIMELINE ENGINE",
+      "path": "docs/provenance/PROVENANCE_TIMELINE_ENGINE.md",
+      "url": "https://github.com/iamfather420-ctrl/Full-Build/blob/b5dfad482ed0450e7378ff229231c8d54f179e7a/docs/provenance/PROVENANCE_TIMELINE_ENGINE.md",
+      "edition": "b5dfad482ed0450e7378ff229231c8d54f179e7a",
+      "gitSha": "b5dfad482ed0450e7378ff229231c8d54f179e7a",
+      "gitBlob": "1c0a03072ca1e0c64ae72253bb2b31a58c4ec951",
+      "sha256": "d215f821f0679af446810ed96a3ecdf24b37cac5b591ffa0546431a3178da22f",
+      "language": "en",
+      "rightsStatement": "Owner-authored SOLVEX architecture or verified documentation from iamfather420-ctrl/Full-Build. First-party only.",
+      "rightsStatus": "OWNER_AUTHORED_FIRST_PARTY",
+      "status": "OWNER_APPROVED",
+      "trainingEligible": false,
+      "trainingAuthorization": "BLOCKED_OWNER_SIGNING_KEY_REQUIRED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "ownerApproval": {
+        "approvedOn": "2026-12-30",
+        "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+        "authority": "owner"
+      }
     }
   ]
 }
