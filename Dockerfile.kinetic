@@ -14,6 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
   && python3 scripts/verify_model_weights.py supertonic \
   && chmod -R a+rX /opt/supertonic
 COPY --chown=node:node . .
+# WORKDIR creates /app as root. The non-root runtime user must own the
+# directory itself so the frozen Bun install can create node_modules.
+RUN chown node:node /app
 USER node
 RUN bun install --frozen-lockfile
 # Run the bounded Kinetic smoke/integration suite during image build, not
