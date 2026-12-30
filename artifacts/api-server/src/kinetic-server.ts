@@ -9,6 +9,7 @@ import { createUniversalOperatorRouter } from "../../../src/enterprise/universal
 import kineticRouter from "./routes/kinetic_native";
 import guestPreviewRouter from "./routes/guest-preview";
 import publicInquiriesRouter from "./routes/public-inquiries";
+import { nonprofitPublicRouter } from "../../../src/enterprise/nonprofit-http.js";
 import adminInquiriesRouter from "./routes/admin-inquiries";
 import daisyVercelProxyRouter from "../../../src/api/DaisyVercelProxyRouter.js";
 import daisyVoiceRouter from "./routes/daisy-voice";
@@ -50,6 +51,7 @@ app.get("/readyz", (_req, res) => {
 app.use(kineticRouter);
 app.use(guestPreviewRouter);
 app.use(publicInquiriesRouter);
+app.use(nonprofitPublicRouter);
 
 // Reuse the existing OIDC authorization-code/PKCE and session lifecycle on
 // Render. The same middleware resolves the signed tenant principal before
