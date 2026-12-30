@@ -1,4 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DaisyCanonicalVoiceProfile } from "./daisy-canonical-voice.js";
@@ -8,6 +10,10 @@ const DEFAULT_IDLE_MS = 45_000;
 const FREE_PLAN_IDLE_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const FREE_PLAN_MEMORY_BYTES = 512 * 1024 * 1024;
+/** Measured Supertonic 3 RSS after F4 load with one ONNX thread. */
+export const DAISY_VOICE_WORKER_LOAD_BUDGET_BYTES = 500 * 1024 * 1024;
+export const DAISY_VOICE_SERVER_HEADROOM_BYTES = 32 * 1024 * 1024;
+export const DAISY_CANONICAL_VOICE_MEMORY_INSUFFICIENT = "DAISY_CANONICAL_VOICE_MEMORY_INSUFFICIENT";
 
 type QueueItem = {
   payload: Record<string, unknown>;
@@ -60,6 +66,58 @@ function idleMs(): number {
 function timeoutMs(): number {
   const value = Number(process.env.DAISY_VOICE_SYNTH_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS);
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_TIMEOUT_MS;
+}
+
+function parsePositiveInt(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.floor(value);
+}
+
+function readCgroupLimitBytes(): number | null {
+  for (const file of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
+    try {
+      const raw = readFileSync(file, "utf8").trim();
+      if (!raw || raw === "max") continue;
+      const value = Number(raw);
+      if (Number.isFinite(value) && value > 0 && value < 1 << 50) return Math.floor(value);
+    } catch {
+      // Continue to the next source.
+    }
+  }
+  return null;
+}
+
+export function readDaisyVoiceMemoryLimitBytes(env: NodeJS.ProcessEnv = process.env): number {
+  const forced = parsePositiveInt(env.DAISY_FORCE_MEMORY_LIMIT_BYTES);
+  if (forced) return forced;
+  const configured = parsePositiveInt(env.SOLVEX_MEMORY_LIMIT_BYTES);
+  if (configured) return configured;
+  const cgroup = readCgroupLimitBytes();
+  if (cgroup) return cgroup;
+  // Render sets RENDER=true. The owner kept the free 512 MB plan.
+  if (env.RENDER === "true" || env.RENDER_SERVICE_ID) return FREE_PLAN_MEMORY_BYTES;
+  return os.totalmem();
+}
+
+export function assessCanonicalVoiceMemoryFit(
+  env: NodeJS.ProcessEnv = process.env,
+  rssBytes: number = process.memoryUsage().rss,
+): { fits: boolean; limitBytes: number; availableBytes: number; requiredBytes: number } {
+  const limitBytes = readDaisyVoiceMemoryLimitBytes(env);
+  const requiredBytes = DAISY_VOICE_WORKER_LOAD_BUDGET_BYTES + DAISY_VOICE_SERVER_HEADROOM_BYTES;
+  const availableBytes = Math.max(0, limitBytes - rssBytes);
+  const fits = availableBytes >= requiredBytes && limitBytes >= requiredBytes + rssBytes;
+  return { fits, limitBytes, availableBytes, requiredBytes };
+}
+
+export function canonicalVoiceMemoryBlock(): Error | null {
+  const assessment = assessCanonicalVoiceMemoryFit();
+  if (assessment.fits) return null;
+  return new Error(
+    `${DAISY_CANONICAL_VOICE_MEMORY_INSUFFICIENT}: Supertonic 3 F4 needs about ${Math.round(DAISY_VOICE_WORKER_LOAD_BUDGET_BYTES / (1024 * 1024))} MB beside the Kinetic process, and this ${Math.round(assessment.limitBytes / (1024 * 1024))} MB limit cannot spare it.`,
+  );
 }
 
 function clearIdleTimer(): void {
@@ -259,6 +317,8 @@ export async function synthesizeWithWarmWorker(
   text: string,
   profile: DaisyCanonicalVoiceProfile,
 ): Promise<Buffer> {
+  const memoryBlock = canonicalVoiceMemoryBlock();
+  if (memoryBlock) throw memoryBlock;
   if (state.queue.length + (state.active ? 1 : 0) >= MAX_QUEUE) {
     throw new Error("DAISY_CANONICAL_VOICE_QUEUE_FULL");
   }

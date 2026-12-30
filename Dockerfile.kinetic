@@ -3,10 +3,16 @@ COPY --from=oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
+ENV SUPERTONIC_CACHE_DIR=/opt/supertonic
 COPY requirements-voice.txt ./
+COPY config/model-weight-manifest.json ./config/model-weight-manifest.json
+COPY scripts/verify_model_weights.py ./scripts/verify_model_weights.py
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip python3-venv \
   && rm -rf /var/lib/apt/lists/* \
-  && python3 -m pip install --break-system-packages --no-cache-dir --require-hashes --only-binary=:all: -r requirements-voice.txt
+  && python3 -m pip install --break-system-packages --no-cache-dir --require-hashes --only-binary=:all: -r requirements-voice.txt \
+  && python3 -c "from supertonic import TTS; TTS(auto_download=True, intra_op_num_threads=1, inter_op_num_threads=1)" \
+  && python3 scripts/verify_model_weights.py supertonic \
+  && chmod -R a+rX /opt/supertonic
 COPY --chown=node:node . .
 USER node
 RUN bun install --frozen-lockfile

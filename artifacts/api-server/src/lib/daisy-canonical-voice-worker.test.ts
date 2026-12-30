@@ -7,6 +7,7 @@ test.after(() => {
   shutdownDaisyVoiceWorker();
 });
 import {
+  assessCanonicalVoiceMemoryFit,
   daisyVoiceWorkerSnapshot,
   shutdownDaisyVoiceWorker,
   splitDaisySpeechSentences,
@@ -85,6 +86,24 @@ test("worker crash fails closed and the next request restarts the worker", async
     assert.equal(recovered.subarray(0, 4).toString("ascii"), "RIFF");
     assert.equal(daisyVoiceWorkerSnapshot().ready, true);
   }, { DAISY_VOICE_WORKER_CRASH_AFTER: "1" });
+});
+
+test("512 MB free-plan memory refuses Supertonic load before the worker starts", async () => {
+  const previous = process.env.DAISY_FORCE_MEMORY_LIMIT_BYTES;
+  process.env.DAISY_FORCE_MEMORY_LIMIT_BYTES = String(512 * 1024 * 1024);
+  try {
+    const assessment = assessCanonicalVoiceMemoryFit();
+    assert.equal(assessment.fits, false);
+    const profile = loadDaisyCanonicalVoiceProfile();
+    await assert.rejects(
+      () => synthesizeWithWarmWorker("Hello.", profile),
+      /DAISY_CANONICAL_VOICE_MEMORY_INSUFFICIENT/,
+    );
+    assert.equal(daisyVoiceWorkerSnapshot().running, false);
+  } finally {
+    if (previous === undefined) delete process.env.DAISY_FORCE_MEMORY_LIMIT_BYTES;
+    else process.env.DAISY_FORCE_MEMORY_LIMIT_BYTES = previous;
+  }
 });
 
 test("canonical synthesis failure stays fail-closed without a substitute voice", async () => {
