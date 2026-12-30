@@ -170,6 +170,97 @@ test("provider failure returns an explicit error and no alternate voice", async 
   }
 });
 
+test("client contract and checksum-pinned weights stay on the first-party origin", async () => {
+  resetDaisyVoiceStateForTests();
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createHash } = await import("node:crypto");
+  const root = mkdtempSync(join(tmpdir(), "daisy-voice-weights-"));
+  mkdirSync(join(root, "onnx"));
+  mkdirSync(join(root, "voice_styles"));
+  const files = {
+    "onnx/duration_predictor.onnx": Buffer.from("duration"),
+    "onnx/text_encoder.onnx": Buffer.from("encoder"),
+    "onnx/vector_estimator.onnx": Buffer.from("estimator"),
+    "onnx/vocoder.onnx": Buffer.from("vocoder"),
+    "onnx/tts.json": Buffer.from('{"ae":{"sample_rate":44100}}'),
+    "onnx/unicode_indexer.json": Buffer.from("[0]"),
+    "voice_styles/F4.json": Buffer.from('{"style_ttl":{"dims":[1,50,256],"data":[]},"style_dp":{"dims":[1,8,16],"data":[]}}'),
+  };
+  const manifestFiles: Record<string, string> = {};
+  for (const [relative, body] of Object.entries(files)) {
+    writeFileSync(join(root, relative), body);
+    manifestFiles[relative] = createHash("sha256").update(body).digest("hex");
+  }
+  const manifestPath = join(root, "manifest.json");
+  writeFileSync(manifestPath, JSON.stringify({
+    schema: "solvex-interim-model-weight-manifest/v1",
+    supertonic: {
+      modelId: "Supertone/supertonic-3",
+      revision: "test",
+      cacheDirName: "supertonic3",
+      files: manifestFiles,
+    },
+  }));
+  const previousCache = process.env.SUPERTONIC_CACHE_DIR;
+  const previousManifest = process.env.SOLVEX_MODEL_WEIGHT_MANIFEST;
+  process.env.SUPERTONIC_CACHE_DIR = root;
+  process.env.SOLVEX_MODEL_WEIGHT_MANIFEST = manifestPath;
+  try {
+    await withServer(async (baseUrl) => {
+      const denied = await fetch(`${baseUrl}/api/daisy/voice/client`, {
+        headers: { origin: "https://attacker.example" },
+      });
+      assert.equal(denied.status, 401);
+
+      const contract = await fetch(`${baseUrl}/api/daisy/voice/client`, {
+        headers: { origin: "https://uarefake.com" },
+      });
+      const body = await contract.json() as Record<string, unknown>;
+      assert.equal(contract.status, 200);
+      assert.equal(body.ok, true);
+      assert.equal(body.voiceId, "F4");
+      assert.equal(body.speed, 0.9);
+      assert.equal(body.synthesis, "client-onnxruntime-web-wasm");
+      assert.equal(body.browserNativeTts, false);
+      assert.equal(body.weightsReady, true);
+      assert.equal(body.fallbackVoice, null);
+
+      const weight = await fetch(`${baseUrl}/api/daisy/voice/weights/voice_styles/F4.json`, {
+        headers: { origin: "capacitor://localhost" },
+      });
+      assert.equal(weight.status, 200);
+      assert.equal(weight.headers.get("x-checksum-sha256"), manifestFiles["voice_styles/F4.json"]);
+      assert.equal(await weight.text(), files["voice_styles/F4.json"].toString());
+
+      const blocked = await fetch(`${baseUrl}/api/daisy/voice/weights/onnx/not-a-model.onnx`, {
+        headers: { origin: "https://uarefake.space" },
+      });
+      assert.equal(blocked.status, 404);
+
+      const runtime = await fetch(`${baseUrl}/api/daisy/voice/runtime/ort.wasm.min.mjs`, {
+        headers: { origin: "https://www.uarefake.space" },
+      });
+      assert.equal(runtime.status, 200);
+      assert.match(await runtime.text(), /ONNX Runtime Web/);
+
+      const moduleResponse = await fetch(`${baseUrl}/api/daisy/voice/client.mjs`, {
+        headers: { origin: "https://uarefake.com" },
+      });
+      assert.equal(moduleResponse.status, 200);
+      assert.match(await moduleResponse.text(), /loadDaisyCanonicalVoiceClient/);
+    });
+  } finally {
+    if (previousCache === undefined) delete process.env.SUPERTONIC_CACHE_DIR;
+    else process.env.SUPERTONIC_CACHE_DIR = previousCache;
+    if (previousManifest === undefined) delete process.env.SOLVEX_MODEL_WEIGHT_MANIFEST;
+    else process.env.SOLVEX_MODEL_WEIGHT_MANIFEST = previousManifest;
+    rmSync(root, { recursive: true, force: true });
+    resetDaisyVoiceStateForTests();
+  }
+});
+
 test("unauthenticated requests from unknown origins are rejected", async () => {
   resetDaisyVoiceStateForTests();
   setDaisyVoiceSynthesizerForTests(async () => wavFixture());

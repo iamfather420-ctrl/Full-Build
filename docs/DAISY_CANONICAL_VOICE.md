@@ -34,6 +34,7 @@ Mounted on the Kinetic Render service `solvex-kinetic-120-clone`.
 
 - `GET /api/daisy/voice/profile`
 - `POST /api/daisy/voice/speak`
+- `GET /api/daisy/voice/client` and checksum-pinned `/weights/*` plus `/runtime/*` for client-side Supertonic 3 F4. See `docs/contracts/DAISY_CLIENT_VOICE.md`.
 
 `POST` body:
 
