@@ -157,3 +157,60 @@ jobs:
           name: solvex-android-runtime-evidence
           path: android-runtime-evidence/
           if-no-files-found: warn
+
+      - name: Write durable Android CI diagnostics
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set +e
+          mkdir -p android-ci-diagnostics
+          {
+            echo "# Android CI diagnostics"
+            echo
+            echo "- Workflow: ${GITHUB_WORKFLOW}"
+            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Attempt: ${GITHUB_RUN_ATTEMPT}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Ref: ${GITHUB_REF}"
+            echo "- Job status at diagnostics step: ${JOB_STATUS}"
+            echo "- Runner: ${RUNNER_OS} / ${RUNNER_ARCH}"
+            echo "- Captured: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            echo "## Toolchain"
+            java -version 2>&1
+            gradle --version 2>&1 | head -n 12
+            sdkmanager --version 2>&1
+            adb version 2>&1
+            echo
+            echo "## Disk"
+            df -h /
+            echo
+            echo "## Emulator devices"
+            adb devices -l
+            echo
+            echo "## APK outputs"
+            find app/build/outputs/apk -type f -maxdepth 5 -printf '%p (%s bytes)\\n' 2>/dev/null
+            echo
+            echo "## Test result files"
+            find app/build/test-results -type f -name '*.xml' -maxdepth 5 -print 2>/dev/null
+            echo
+            echo "## Runtime evidence files"
+            find android-runtime-evidence -type f -maxdepth 3 -printf '%p (%s bytes)\\n' 2>/dev/null
+          } > android-ci-diagnostics/summary.txt
+          {
+            echo "## Android CI diagnostics"
+            echo
+            cat android-ci-diagnostics/summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          find app/build/test-results -type f -name '*.xml' -exec cp --parents '{}' android-ci-diagnostics/ \\; 2>/dev/null
+          find app/build/reports -maxdepth 5 -type f -exec cp --parents '{}' android-ci-diagnostics/ \\; 2>/dev/null
+          exit 0
+      - name: Upload durable Android CI diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-android-ci-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: android-ci-diagnostics/
+          retention-days: 30
+          if-no-files-found: error
