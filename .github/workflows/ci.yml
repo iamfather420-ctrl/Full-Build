@@ -297,6 +297,8 @@ jobs:
         run: bun run test:production-consensus
       - name: Enterprise tenant intake and solution-job boundary tests
         run: bun run test:enterprise-solution-jobs
+      - name: Marketplace lifecycle, catalog contract, and publication-gate tests
+        run: bun run test:marketplace-lifecycle
       - name: IRS-First revenue ledger sequestration and true-up tests
         run: bun run test:irs-first-ledger
       - name: Paradox candidate intake refuses DH identity collisions and corpus mutation

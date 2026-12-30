@@ -66,7 +66,15 @@ export interface MarketplaceLifecycleRecord {
   currency: string | null;
   licenseClass: string | null;
   publicationBlockedReasons: string[];
-  versionHistory: Array<{ version: number; artifactSha256: string; state: MarketplaceLifecycleState; recordedAt: string }>;
+  versionHistory: Array<{
+    version: number;
+    artifactSha256: string;
+    sourceSha256: string;
+    state: MarketplaceLifecycleState;
+    verified: boolean;
+    recordedAt: string;
+  }>;
+  versionArtifacts: Record<string, MarketplaceArtifactRecord>;
   updatedAt: string;
 }
 
@@ -80,6 +88,28 @@ function key(tenantId: string, jobId: string): string {
 export function resetMarketplaceLifecycleStore(): void {
   records.clear();
   learning.length = 0;
+}
+
+export function replaceMarketplaceLifecycleStore(
+  nextRecords: MarketplaceLifecycleRecord[],
+  nextLearning: MarketplaceLearningRecord[],
+): void {
+  records.clear();
+  learning.length = 0;
+  for (const record of nextRecords) {
+    records.set(key(record.tenantId, record.jobId), record);
+  }
+  learning.push(...nextLearning);
+}
+
+export function snapshotMarketplaceLifecycleStore(): {
+  records: MarketplaceLifecycleRecord[];
+  learning: MarketplaceLearningRecord[];
+} {
+  return {
+    records: [...records.values()],
+    learning: [...learning],
+  };
 }
 
 export function putLifecycleRecord(record: MarketplaceLifecycleRecord): MarketplaceLifecycleRecord {

@@ -6,7 +6,7 @@ Customers never call Full-Build by product name. The hidden backend exposes two 
 - Problem submission and verification: `https://uarefake.space`
 - Android app: same backend records, CORS origins `https://localhost`, `capacitor://localhost`, `ionic://localhost`
 
-CORS allows only those origins. Responses omit internal service names, tenant identifiers, object keys, and infrastructure details. Product descriptions come from the stored problem title/description. Execution remains unauthorized in every customer response.
+This contract is the single catalog source for `.com`, `.space`, and Android. CORS allows only those origins. Responses omit internal service names, tenant identifiers, object keys, and infrastructure details. Product descriptions come from the stored problem title/description. Execution remains unauthorized in every customer response.
 
 ## uarefake.com marketplace
 
@@ -18,7 +18,15 @@ CORS allows only those origins. Responses omit internal service names, tenant id
 
 Public product fields: `id`, `slug`, `name`, `description`, `category`, `platform`, `priceCents`, `currency`, `artifactSha256`, `evidenceSha256`, `verified`, `availability`, `productPageUrl` (`.com`), `verificationPageUrl` (`.space`), `executionAuthorized: false`.
 
-A product appears only after independent verification, terminal-verifiable status, an owner-approved pricing-policy version, and a configured license. Until the proposed pricing policy is approved, verified products stay unpublished.
+`GET /catalog` and `GET /products` read the same canonical published records. A product appears only after a passing independent verdict, terminal-verifiable status, an owner-approved pricing-policy version, and a configured license. Until the proposed pricing policy is approved, verified products stay unpublished with `PRICING_POLICY_NOT_APPROVED`. Until the owner configures a license, publication stays blocked with `LICENSE_POLICY_NOT_APPROVED`.
+
+Prices come only from `config/marketplace/pricing-policy.proposed-2026-12-30.json`. The backend never invents a price. An approved nonprofit entitlement sets the tenant charge to 0; the listed price stays the policy-derived amount.
+
+## Persistence
+
+Verified artifacts and canonical product records persist source job, version, checksum, and provenance. Migration `packages/db/migrations/0035_marketplace_canonical_lifecycle.sql` is additive and is never auto-applied. Applying it to production requires owner approval.
+
+Lifecycle writes are idempotent for the same tenant, job, and artifact digest. Duplicate product rows for one job are rejected. Version history is append-only. A verified update cannot overwrite a published product until the new artifact independently verifies. Withdrawal removes a product from the public catalog. Rollback restores a previously verified persisted version.
 
 ## uarefake.space verification
 
@@ -35,6 +43,6 @@ The terminal UI is a separate `solvex-terminal-ui` change. This backend contract
 
 ## Lifecycle order
 
-generate → independent verify → terminal-verifiable → priced → marketplace
+generate → persist artifact → independent verify → terminal-verifiable → priced → eligibility → marketplace
 
-Publication remains blocked while the pricing policy is `PENDING_OWNER_APPROVAL` or the license policy is unset.
+Publication remains blocked while the pricing policy is `PENDING_OWNER_APPROVAL` or the license policy is unset. Automatic publication occurs only when admission passes.

@@ -14,6 +14,7 @@ import { projectKineticResultForCustomer } from './daisyKineticCustomerReceipt';
 import { DAISY_LOC_GRAMMAR_EVIDENCE } from '../inference/daisyLocGrammarEvidence';
 import { DAISY_CUSTOMER_CHAT_INSTRUCTION } from '../brain/DaisyCustomerChatInstruction';
 import { UnifiedDaisyAIOS } from '../../daisy-ai-os/src/native-os/UnifiedDaisyAIOS.ts';
+import { assessLocalModelMemoryFit, DAISY_LOCAL_MODEL_MEMORY_INSUFFICIENT } from './daisyMemoryGate';
 
 const router = Router();
 const inference = new InferenceRouter(getLocalInferenceRuntime());
@@ -111,6 +112,15 @@ function blocked(res: Response, status: number, code: string, message: string) {
   res.status(status).json({ success: false, status: 'BLOCKED', code, message });
 }
 
+export function localModelMemoryBlock(): { code: string; message: string } | null {
+  const assessment = assessLocalModelMemoryFit();
+  if (assessment.fits) return null;
+  return {
+    code: DAISY_LOCAL_MODEL_MEMORY_INSUFFICIENT,
+    message: 'The first-party local Daisy model cannot load within this process memory limit. No external LLM was used and no simulated reply was generated.',
+  };
+}
+
 router.get('/status', async (req, res) => {
   const tenant = tenantId(req);
   if (!tenant) return blocked(res, 401, 'AUTHENTICATED_TENANT_REQUIRED', 'An authenticated SolveX tenant session is required.');
@@ -188,6 +198,10 @@ router.post('/chat', async (req, res) => {
   const customerInstruction = DAISY_CUSTOMER_CHAT_INSTRUCTION.trim();
   if (!customerInstruction) return blocked(res, 503, 'CUSTOMER_CHAT_POLICY_UNAVAILABLE', 'The customer-safe Daisy chat policy is unavailable. No response was generated.');
   const customerInstructionSha256 = createHash('sha256').update(customerInstruction, 'utf8').digest('hex');
+  const memoryBlock = localModelMemoryBlock();
+  if (memoryBlock) {
+    return blocked(res, 503, memoryBlock.code, memoryBlock.message);
+  }
 
   let messages: InferenceMessage[];
   try {
@@ -333,6 +347,10 @@ router.post('/os/ask', async (req, res) => {
   if (!parsed.success) return blocked(res, 400, 'INVALID_DAISY_OS_REQUEST', 'The Daisy OS request is invalid or too large.');
   // Keep assistant traffic in its own tenant bucket; it must not consume the canonical problem-submission quota.
   if (!allowRequest('os:' + tenant)) return blocked(res, 429, 'TENANT_RATE_LIMITED', 'The Daisy OS request limit has been reached.');
+  const memoryBlock = localModelMemoryBlock();
+  if (memoryBlock) {
+    return blocked(res, 503, memoryBlock.code, memoryBlock.message);
+  }
   try {
     const result = await daisyOs.askForTenant(parsed.data.prompt, tenant);
     if (result.status !== 'OK' || typeof result.text !== 'string' || !result.text.trim()) {

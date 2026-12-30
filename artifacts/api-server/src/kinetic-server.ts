@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import express from "express";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
@@ -11,7 +12,8 @@ import guestPreviewRouter from "./routes/guest-preview";
 import publicInquiriesRouter from "./routes/public-inquiries";
 import { nonprofitPublicRouter } from "../../../src/enterprise/nonprofit-http.js";
 import adminInquiriesRouter from "./routes/admin-inquiries";
-import daisyVercelProxyRouter from "../../../src/api/DaisyVercelProxyRouter.js";
+import daisyKineticRouter from "../../../src/api/DaisyKineticRouter.js";
+import { attachDaisySessionServer } from "../../../src/api/daisySessionServer.js";
 import daisyVoiceRouter from "./routes/daisy-voice";
 import { initializeWorkerPool } from "./lib/workers";
 
@@ -98,9 +100,11 @@ app.use("/api", authRouter);
 // Public .com/.space origins are rate-limited inside the voice router. Failure never
 // substitutes OpenAI nova, Android TTS, or any other voice.
 app.use("/api/daisy/voice", daisyVoiceRouter);
-// Daisy AI is exposed only behind the same verified OIDC tenant middleware.
-// AI_OFF clients never call this route; the production SOLVEX pipeline does not depend on it.
-app.use("/api/daisy", daisyVercelProxyRouter);
+// Daisy AI is served in-process by DaisyBackendRouter. Cross-origin .com/.space/Android
+// callers use the explicit origin allowlist. Unauthenticated visitors receive only the
+// rate-limited public guide scope. Tenant session is required for status, OS, discovery,
+// and problem submission. This is an auth-surface change and needs owner review.
+app.use("/api/daisy", daisyKineticRouter);
 app.use("/api/admin", adminInquiriesRouter);
 // Universal Operator catalog — shared by .space and unified APK.
 // Tenant-session gated inside createUniversalOperatorRouter; catalog-only (no grants).
@@ -113,7 +117,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 if (process.env.KINETIC_TEST_MODE !== "true") {
-  app.listen(port, "0.0.0.0", () => {
+  const server = createServer(app);
+  attachDaisySessionServer(server);
+  server.listen(port, "0.0.0.0", () => {
     if (shouldInitializeTetherNodes()) initializeWorkerPool();
     console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; Tether node grid ${shouldInitializeTetherNodes() ? "explicitly enabled" : "disabled"}`);
     if (shouldRunB2bBootExecution()) {
