@@ -5,11 +5,13 @@ on:
     paths:
       - 'scripts/verify-daisy-voice-assets.mjs'
       - 'scripts/verify-daisy-voice-browser.mjs'
+      - 'scripts/verify-daisy-voice-browser.mjs'
       - '.github/workflows/daisy-voice-production-smoke.yml'
   push:
     branches: [main]
     paths:
       - 'scripts/verify-daisy-voice-assets.mjs'
+      - 'scripts/verify-daisy-voice-browser.mjs'
       - '.github/workflows/daisy-voice-production-smoke.yml'
 
 permissions:
