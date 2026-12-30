@@ -31,7 +31,10 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
                 application,
                 DaisyDatabase::class.java,
                 "daisy_core_db"
-            ).fallbackToDestructiveMigration().build()
+            )
+                // Never erase user data to recover from an unknown schema version.
+                // Add an explicit Room Migration before increasing DaisyDatabase.version.
+                .build()
         }
     }
 
@@ -88,34 +91,53 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
     val waveAmplitudes: StateFlow<FloatArray> by lazy { voiceCoPilot.waveAmplitudes }
 
     init {
-        // Pre-populate system with initial sandbox tethers for robust and high-fidelity showcase
+        // Preserve user work across launches. Seed default selectors only for a new local database.
         viewModelScope.launch {
-            repository.clearAllTetherNodes()
-            repository.clearAllIngressFiles()
-            repository.clearAllDiscoveryLinks()
-            repository.clearAllConsensusTasks()
-            repository.clearAllLogs()
-
-            // Bind initial default tethers for the user
-            tetherManager.bindToElement("Google AI Studio (Active)", "div.prompt-container", "SOURCE")
-            tetherManager.bindToElement("Meta AI (Backup)", "textarea[name='chat-prompt']", "MAIN")
-            
-            // Log core startup
-            repository.log("DAISY standalone background intelligence layer successfully started. Port 9912.", "INFO")
+            val existingNodes = repository.tetherNodes.first()
+            if (existingNodes.isEmpty()) {
+                tetherManager.bindToElement("Google AI Studio (Unverified)", "div.prompt-container", "SOURCE")
+                tetherManager.bindToElement("Meta AI (Unverified)", "textarea[name='chat-prompt']", "MAIN")
+            } else {
+                // Older builds marked placeholder selector records CONNECTED without verifying a live page.
+                existingNodes
+                    .filter { it.status in setOf("CONNECTED", "SYNCING", "HOT_SWAPPING") && it.lastToken.isBlank() }
+                    .forEach { node ->
+                        repository.insertTetherNode(node.copy(status = "UNBOUND"))
+                    }
+            }
+            repository.log("DAISY Core initialized. Existing local workspace state preserved.", "INFO")
         }
     }
 
     /**
      * Binds a new custom element node using input values.
      */
-    fun performBindElement() {
+    fun performBindElement(verified: Boolean = false) {
         viewModelScope.launch {
-            val name = nodeNameInput.value
-            val element = targetElementInput.value
-            val bucket = targetBucketInput.value
+            val name = nodeNameInput.value.trim()
+            val element = targetElementInput.value.trim()
+            val bucket = targetBucketInput.value.trim().uppercase()
             if (name.isNotEmpty() && element.isNotEmpty()) {
-                tetherManager.bindToElement(name, element, bucket)
+                tetherManager.bindToElement(name, element, bucket, verified)
+            } else {
+                repository.log("Binding rejected: node name and CSS selector are required.", "ERROR")
             }
+        }
+    }
+
+    fun confirmExistingNodeBinding(sessionId: String) {
+        viewModelScope.launch {
+            val node = repository.getTetherNodeById(sessionId) ?: return@launch
+            repository.insertTetherNode(node.copy(status = "CONNECTED", errorCount = 0))
+            repository.log("Verified selector '${node.targetElement}' for ${node.name} on the active Web tab.", "SUCCESS")
+            voiceCoPilot.speak("Selector verified for ${node.name}. Anchor is connected.")
+        }
+    }
+
+    fun reportBindingFailure(message: String) {
+        viewModelScope.launch {
+            repository.log("Binding blocked: $message", "WARNING")
+            voiceCoPilot.speak("Binding blocked. $message")
         }
     }
 
@@ -143,32 +165,55 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-
     /**
-     * Trigger simulated or real file drag & drop.
+     * Imports a user-selected text/source file without writing it to shared storage.
+     * The size limit prevents accidental ingestion of very large or binary files.
      */
-    fun simulateDragDropFile(name: String, content: String) {
+    fun importTextFile(uri: android.net.Uri) {
         viewModelScope.launch {
-            ingressParser.ingestFile(name, "ingress/$name", content)
-            voiceCoPilot.speak("I've cataloged your uploaded file $name. Reference Graph updated.")
-        }
-    }
+            try {
+                val resolver = getApplication<Application>().contentResolver
+                val displayName = resolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }?.takeIf { it.isNotBlank() }?.substringAfterLast('/')?.substringAfterLast('\\')
+                    ?: "imported-source.txt"
 
-    /**
-     * Simulates downloading/unpacking a multi-directory zip archive.
-     */
-    fun simulateZipDrop() {
-        viewModelScope.launch {
-            repository.log("Processing ZIP archive drop structure...", "INFO")
-            val sampleFiles = listOf(
-                Pair("MainActivity.kt", "package com.example\n\nimport android.os.Bundle\n\nclass MainActivity: Activity() {\n  // MAIN Core initialization entry point\n}"),
-                Pair("LocalCacheManager.kt", "package com.example.db\n\nclass LocalCacheManager {\n  fun saveLocally(data: String) {\n    // SOURCE Core caching logic\n  }\n}"),
-                Pair("AndroidManifest.xml", "<manifest>\n  <!-- METADATA Package contracts -->\n</manifest>")
-            )
-            for (file in sampleFiles) {
-                ingressParser.ingestFile(file.first, "src/main/java/${file.first}", file.second)
+                val output = java.io.ByteArrayOutputStream()
+                val input = resolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Unable to open the selected file.")
+                input.use { stream ->
+                    val buffer = ByteArray(4096)
+                    var totalBytes = 0
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        if (totalBytes > 2 * 1024 * 1024) {
+                            throw IllegalStateException("Selected file exceeds the 2 MB import limit.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+
+                val content = output.toByteArray().toString(Charsets.UTF_8)
+                if (content.isBlank()) throw IllegalStateException("Selected file is empty.")
+                if (content.indexOf('\u0000') >= 0) {
+                    throw IllegalStateException("Selected file appears to be binary; choose a text or source file.")
+                }
+
+                ingressParser.ingestFile(displayName, uri.toString(), content)
+                repository.log("Imported user-selected file $displayName.", "SUCCESS")
+                voiceCoPilot.speak("Imported $displayName.")
+            } catch (error: Exception) {
+                repository.log("File import failed: ${error.localizedMessage ?: "unreadable file"}.", "ERROR")
+                voiceCoPilot.speak("File import failed. The selected file was not imported.")
             }
-            voiceCoPilot.speak("Successfully cataloged and indexed your source zip file under SOURCE and MAIN buckets.")
         }
     }
 
@@ -181,55 +226,55 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val context = getApplication<Application>()
                 val inputStream = context.contentResolver.openInputStream(uri)
-                if (inputStream == null) {
-                    repository.log("Failed to open stream for selected ZIP.", "ERROR")
-                    voiceCoPilot.speak("Failed to open the selected ZIP file.")
-                    return@launch
-                }
-
-                val zipInputStream = java.util.zip.ZipInputStream(inputStream)
-                var entry = zipInputStream.getNextEntry()
-                var count = 0
-
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val name = entry.name
-                        // Only ingest source or readable files
-                        val isReadable = name.endsWith(".kt") || name.endsWith(".java") ||
-                                name.endsWith(".json") || name.endsWith(".xml") ||
-                                name.endsWith(".txt") || name.endsWith(".md") ||
-                                name.endsWith(".properties") || name.endsWith(".gradle")
-
-                        if (isReadable) {
-                            val byteOut = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(4096)
-                            var bytesRead = zipInputStream.read(buffer)
-                            while (bytesRead != -1) {
-                                byteOut.write(buffer, 0, bytesRead)
-                                bytesRead = zipInputStream.read(buffer)
+                    ?: throw IllegalStateException("Unable to open selected ZIP stream.")
+                var entryCount = 0
+                var importedCount = 0
+                var totalBytes = 0L
+                inputStream.use { source ->
+                    java.util.zip.ZipInputStream(source).use { zip ->
+                        var entry = zip.nextEntry
+                        while (entry != null) {
+                            entryCount += 1
+                            if (entryCount > 500) throw IllegalStateException("ZIP exceeds the 500-entry safety limit.")
+                            val path = entry.name.replace('\\', '/')
+                            val pathSegments = path.split('/')
+                            val safePath = !path.startsWith("/") && pathSegments.none { it == ".." }
+                            val lower = path.lowercase()
+                            val readable = listOf(".kt", ".java", ".json", ".xml", ".txt", ".md", ".properties", ".gradle", ".gradle.kts", ".toml", ".yaml", ".yml")
+                                .any { lower.endsWith(it) }
+                            if (!entry.isDirectory && safePath && readable &&
+                                !path.contains("__MACOSX") && !path.endsWith(".DS_Store")) {
+                                val output = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(4096)
+                                var entryBytes = 0L
+                                while (true) {
+                                    val read = zip.read(buffer)
+                                    if (read < 0) break
+                                    entryBytes += read
+                                    totalBytes += read
+                                    if (entryBytes > 2L * 1024 * 1024) throw IllegalStateException("ZIP entry exceeds the 2 MB safety limit: $path")
+                                    if (totalBytes > 20L * 1024 * 1024) throw IllegalStateException("ZIP exceeds the 20 MB expanded-size safety limit.")
+                                    output.write(buffer, 0, read)
+                                }
+                                val shortName = path.substringAfterLast('/')
+                                ingressParser.ingestFile(shortName, path, output.toString("UTF-8"))
+                                importedCount += 1
                             }
-                            val content = byteOut.toString("UTF-8")
-                            val shortName = name.substringAfterLast('/')
-
-                            ingressParser.ingestFile(shortName, name, content)
-                            count++
+                            zip.closeEntry()
+                            entry = zip.nextEntry
                         }
                     }
-                    zipInputStream.closeEntry()
-                    entry = zipInputStream.getNextEntry()
                 }
-                zipInputStream.close()
-
-                if (count > 0) {
-                    repository.log("Successfully ingested $count code files from ZIP archive.", "SUCCESS")
-                    voiceCoPilot.speak("Successfully parsed and ingested $count files from the ZIP archive.")
+                if (importedCount > 0) {
+                    repository.log("Successfully ingested $importedCount code files from ZIP archive.", "SUCCESS")
+                    voiceCoPilot.speak("Successfully parsed and ingested $importedCount files from the ZIP archive.")
                 } else {
-                    repository.log("No compatible source code files (.kt, .json, .xml, etc.) found in the ZIP.", "WARNING")
-                    voiceCoPilot.speak("I couldn't find any compatible code files in that ZIP archive.")
+                    repository.log("No compatible safe source files found in the ZIP archive.", "WARNING")
+                    voiceCoPilot.speak("I couldn't find any compatible source files in that ZIP archive.")
                 }
             } catch (e: Exception) {
-                repository.log("Error during ZIP ingestion: ${e.localizedMessage}", "ERROR")
-                voiceCoPilot.speak("An error occurred while parsing the ZIP file.")
+                repository.log("ZIP ingestion failed: ${e.localizedMessage ?: "invalid archive"}", "ERROR")
+                voiceCoPilot.speak("ZIP ingestion failed. The archive was not fully accepted.")
             }
         }
     }
@@ -272,10 +317,9 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val node = repository.getTetherNodeById(sessionId)
             if (node != null) {
-                val reconnectedNode = node.copy(status = "CONNECTED", errorCount = 0)
-                repository.insertTetherNode(reconnectedNode)
-                repository.log("Reconnected MMTAI anchor session for ${node.name}", "INFO")
-                voiceCoPilot.speak("Reconnected and synchronized ${node.name}.")
+                repository.insertTetherNode(node.copy(status = "UNBOUND", errorCount = 0))
+                repository.log("Reset ${node.name}; selector must be verified again in the Web tab.", "WARNING")
+                voiceCoPilot.speak("${node.name} requires selector verification before reconnecting.")
             }
         }
     }
@@ -285,20 +329,7 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun runConsensusValidation() {
         viewModelScope.launch {
-            // First simulate code responses from active nodes
-            val nodes = tetherNodes.value
-            for (node in nodes) {
-                if (node.status == "CONNECTED" || node.status == "SYNCING") {
-                    val codeSim = if (node.targetBucket == "SOURCE") {
-                        "// Generated schemas\ndata class UserEntity(@PrimaryKey val id: Int)\nclass LocalRepo(val id: Int)"
-                    } else {
-                        "// UI Components\nfun UserProfile(user: UserEntity) {\n  val userId: String = user.userId\n}"
-                    }
-                    tetherManager.receiveResponseToken(node.sessionId, codeSim)
-                }
-            }
-
-            // Now run validation and conflict arbitration
+            // Never manufacture node output. Consensus may only inspect real observed node content.
             consensusEngine.validateConsensusAndArbitrate()
         }
     }

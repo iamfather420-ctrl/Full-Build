@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -41,7 +42,7 @@ import kotlin.math.sin
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewModelScope
 
@@ -98,6 +99,71 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HolographicAtmosphere(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "holographic-atmosphere")
+    val scanProgress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "holographic-scan"
+    )
+
+    Canvas(modifier = modifier) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(CyberDark, Color(0xFF0A1024), Color(0xFF050711))
+            )
+        )
+
+        val glowRadius = size.maxDimension * 0.72f
+        val cyanCenter = Offset(size.width * 0.12f, size.height * 0.18f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(NeonCyan.copy(alpha = 0.16f), Color.Transparent),
+                center = cyanCenter,
+                radius = glowRadius
+            ),
+            radius = glowRadius,
+            center = cyanCenter
+        )
+
+        val violetCenter = Offset(size.width * 0.92f, size.height * 0.58f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(NeonViolet.copy(alpha = 0.13f), Color.Transparent),
+                center = violetCenter,
+                radius = glowRadius * 0.82f
+            ),
+            radius = glowRadius * 0.82f,
+            center = violetCenter
+        )
+
+        val gridStep = 56.dp.toPx()
+        var x = 0f
+        while (x < size.width) {
+            drawLine(
+                color = NeonCyan.copy(alpha = 0.035f),
+                start = Offset(x, 0f),
+                end = Offset(x, size.height),
+                strokeWidth = 0.7.dp.toPx()
+            )
+            x += gridStep
+        }
+
+        val scanY = scanProgress * size.height
+        drawLine(
+            color = NeonCyan.copy(alpha = 0.11f),
+            start = Offset(0f, scanY),
+            end = Offset(size.width, scanY),
+            strokeWidth = 1.dp.toPx()
+        )
     }
 }
 
@@ -209,6 +275,13 @@ fun NativeCyberWorkspace(
             viewModel.importZipFile(uri)
         }
     }
+    val pickSourceFileLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            viewModel.importTextFile(uri)
+        }
+    }
 
     // Dialog form values
     var nodeNameVal by remember { mutableStateOf("Google AI Studio Node Alpha") }
@@ -242,11 +315,8 @@ fun NativeCyberWorkspace(
         label = "pulse_alpha"
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(CyberDark)
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        HolographicAtmosphere(Modifier.matchParentSize())
         // Main vertical content layout
         Column(
             modifier = Modifier
@@ -480,7 +550,19 @@ fun NativeCyberWorkspace(
                             tetherNodes = tetherNodes,
                             onBindClick = { showBindDialog = true },
                             onTripClick = { id -> viewModel.forceTripNode(id) },
-                            onResetClick = { id -> viewModel.reconnectNode(id) },
+                            onResetClick = { id ->
+                                val node = tetherNodes.firstOrNull { it.sessionId == id }
+                                val webView = activeWebView
+                                if (node == null || webView == null) {
+                                    viewModel.reportBindingFailure("Open the Web tab and load the node's target page before verifying it.")
+                                } else {
+                                    val selector = org.json.JSONObject.quote(node.targetElement)
+                                    webView.evaluateJavascript("document.querySelector($selector) !== null") { result ->
+                                        if (result == "true") viewModel.confirmExistingNodeBinding(id)
+                                        else viewModel.reportBindingFailure("Selector '${node.targetElement}' was not found on the currently loaded page.")
+                                    }
+                                }
+                            },
                             onSeverClick = { id -> viewModel.severTether(id) }
                         )
                     }
@@ -489,10 +571,9 @@ fun NativeCyberWorkspace(
                             ingressFiles = ingressFiles,
                             onDropZipClick = { pickZipLauncher.launch("application/zip") },
                             onAddFileClick = { showFileDialog = true },
-                            onSimulateClick = {
-                                viewModel.simulateDragDropFile(
-                                    "RemoteController.kt",
-                                    "class RemoteController {\n  fun initNode() {\n    // Dynamically loaded remote controller schema\n  }\n}"
+                            onPickFileClick = {
+                                pickSourceFileLauncher.launch(
+                                    arrayOf("text/*", "application/json", "application/xml", "application/x-yaml")
                                 )
                             }
                         )
@@ -511,9 +592,9 @@ fun NativeCyberWorkspace(
                         )
                     }
                     "WEB" -> {
-                        HybridWebView(
-                            viewModel = viewModel,
-                            onWebViewCreated = { activeWebView = it }
+                        DaisyBrowserTab(
+                            onWebViewCreated = { activeWebView = it },
+                            onBindSelector = { showBindDialog = true }
                         )
                     }
                 }
@@ -671,11 +752,24 @@ fun NativeCyberWorkspace(
 
                         Button(
                             onClick = {
-                                viewModel.nodeNameInput.value = nodeNameVal
-                                viewModel.targetElementInput.value = nodeElementVal
-                                viewModel.targetBucketInput.value = nodeBucketVal
-                                viewModel.performBindElement()
-                                showBindDialog = false
+                                val webView = activeWebView
+                                if (webView == null) {
+                                    viewModel.reportBindingFailure("Open the Web tab and load the target site before binding a selector.")
+                                    showBindDialog = false
+                                } else {
+                                    val selector = org.json.JSONObject.quote(nodeElementVal)
+                                    webView.evaluateJavascript("document.querySelector($selector) !== null") { result ->
+                                        if (result == "true") {
+                                            viewModel.nodeNameInput.value = nodeNameVal
+                                            viewModel.targetElementInput.value = nodeElementVal
+                                            viewModel.targetBucketInput.value = nodeBucketVal
+                                            viewModel.performBindElement(verified = true)
+                                        } else {
+                                            viewModel.reportBindingFailure("Selector '$nodeElementVal' was not found on the currently loaded page.")
+                                        }
+                                    }
+                                    showBindDialog = false
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = CyberDark)
                         ) {
@@ -892,7 +986,7 @@ fun TethersTabContent(
                                             shape = RoundedCornerShape(6.dp),
                                             modifier = Modifier.testTag("reconnect_node_${node.sessionId}")
                                         ) {
-                                            Text("RESET", fontSize = 8.sp, color = CyberDark, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                            Text(if (node.status == "UNBOUND") "VERIFY" else "RESET", fontSize = 8.sp, color = CyberDark, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                                         }
                                     }
 
@@ -958,13 +1052,17 @@ fun TethersTabContent(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "MUTATIONS COUNT: ${node.errorCount}",
+                                    text = "ERROR COUNT: ${node.errorCount}",
                                     color = TextMuted,
                                     fontSize = 9.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
                                 Text(
-                                    text = "STATE: " + if (active) "MUTATION_WATCH_RUNNING" else "TRIPPED_CIRCUIT_BREAKER",
+                                    text = "STATE: " + when (node.status) {
+                                        "CONNECTED", "SYNCING" -> "SELECTOR_VERIFIED"
+                                        "UNBOUND" -> "SELECTOR_UNVERIFIED"
+                                        else -> node.status
+                                    },
                                     color = if (active) NeonGreen else NeonPink,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
@@ -984,7 +1082,7 @@ fun IngressTabContent(
     ingressFiles: List<com.example.data.IngressFile>,
     onDropZipClick: () -> Unit,
     onAddFileClick: () -> Unit,
-    onSimulateClick: () -> Unit
+    onPickFileClick: () -> Unit
 ) {
     var expandedFileId by remember { mutableStateOf<Long?>(null) }
 
@@ -1041,7 +1139,7 @@ fun IngressTabContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Drag & drop interactive simulate card zone
+        // Device-backed source-file selection surface
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1051,7 +1149,8 @@ fun IngressTabContent(
                     BorderStroke(1.dp, NeonCyan.copy(alpha = 0.3f)),
                     RoundedCornerShape(16.dp)
                 )
-                .clickable { onSimulateClick() }
+                .clickable { onPickFileClick() }
+                .testTag("ingress_drop_zone")
                 .padding(20.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -1061,14 +1160,14 @@ fun IngressTabContent(
             ) {
                 Text(text = "📂", fontSize = 24.sp)
                 Text(
-                    text = "DRAG & DROP ZIP OR CODE FILES HERE",
+                    text = "SELECT A ZIP OR SOURCE FILE",
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = "Or click to simulate instant drop of \"RemoteController.kt\"",
+                    text = "Tap to browse your device and import a real source file.",
                     color = TextMuted,
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace
@@ -1606,84 +1705,78 @@ fun AudioWaveform(
 }
 
 @Composable
-fun HybridWebView(
-    viewModel: DaisyViewModel,
+fun DaisyBrowserTab(
     modifier: Modifier = Modifier,
-    onWebViewCreated: (WebView) -> Unit
+    onWebViewCreated: (WebView?) -> Unit,
+    onBindSelector: () -> Unit
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    AndroidView(
-        factory = { context ->
-            WebView(context).apply {
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    allowFileAccess = true
-                    allowContentAccess = true
+    var address by remember { mutableStateOf("https://aistudio.google.com/") }
+    var pageStatus by remember { mutableStateOf("Enter a site or choose an anchor target.") }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+
+    Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("HTTPS website address") }
+            )
+            Button(onClick = {
+                val safeUrl = com.example.browser.DaisyBrowserUrl.normalize(address)
+                if (safeUrl == null) {
+                    pageStatus = "Blocked: enter a valid HTTP or HTTPS website address."
+                } else {
+                    address = safeUrl
+                    pageStatus = "Loading $safeUrl"
+                    webView?.loadUrl(safeUrl)
                 }
-                webViewClient = WebViewClient()
-                addJavascriptInterface(object {
-                    @JavascriptInterface
-                    fun performBindElement(name: String, element: String, bucket: String) {
-                        coroutineScope.launch {
-                            viewModel.tetherManager.bindToElement(name, element, bucket)
+            }) { Text("GO") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { webView?.loadUrl("https://aistudio.google.com/") }) { Text("AI STUDIO") }
+            OutlinedButton(onClick = { webView?.loadUrl("https://www.meta.ai/") }) { Text("META AI") }
+            OutlinedButton(onClick = onBindSelector) { Text("BIND SELECTOR") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { if (webView?.canGoBack() == true) webView?.goBack() }) { Text("BACK") }
+            OutlinedButton(onClick = { if (webView?.canGoForward() == true) webView?.goForward() }) { Text("FORWARD") }
+            OutlinedButton(onClick = { webView?.reload() }) { Text("REFRESH") }
+        }
+        Text(pageStatus, color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        AndroidView(
+            factory = { context ->
+                WebView(context).apply {
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        javaScriptCanOpenWindowsAutomatically = false
+                        setSupportMultipleWindows(false)
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            return com.example.browser.DaisyBrowserUrl.normalize(request?.url?.toString().orEmpty()) == null
+                        }
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            if (!url.isNullOrBlank()) {
+                                address = url
+                                pageStatus = "Loaded: $url"
+                            }
                         }
                     }
-
-                    @JavascriptInterface
-                    fun ingestManualFile(name: String, content: String) {
-                        viewModel.ingestManualFile(name, content)
-                    }
-
-                    @JavascriptInterface
-                    fun simulateDragDropFile(name: String, content: String) {
-                        viewModel.simulateDragDropFile(name, content)
-                    }
-
-                    @JavascriptInterface
-                    fun analyzeCodebaseGaps() {
-                        viewModel.analyzeCodebaseGaps()
-                    }
-
-                    @JavascriptInterface
-                    fun triggerMapReduce(prompt: String) {
-                        coroutineScope.launch {
-                            viewModel.userWrittenPrompt.value = prompt
-                            viewModel.triggerMapReduce()
-                        }
-                    }
-
-                    @JavascriptInterface
-                    fun runConsensusValidation() {
-                        viewModel.runConsensusValidation()
-                    }
-
-                    @JavascriptInterface
-                    fun forceTripNode(sessionId: String) {
-                        viewModel.forceTripNode(sessionId)
-                    }
-
-                    @JavascriptInterface
-                    fun reconnectNode(sessionId: String) {
-                        viewModel.reconnectNode(sessionId)
-                    }
-
-                    @JavascriptInterface
-                    fun severTether(sessionId: String) {
-                        viewModel.severTether(sessionId)
-                    }
-
-                    @JavascriptInterface
-                    fun clearLogs() {
-                        viewModel.clearLogs()
-                    }
-                }, "DaisyBridge")
-
-                loadUrl("file:///android_asset/index.html")
-                onWebViewCreated(this)
-            }
-        },
-        modifier = modifier.fillMaxSize()
-    )
+                    webView = this
+                    onWebViewCreated(this)
+                    loadUrl(address)
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            update = { webView = it }
+        )
+    }
 }
 
