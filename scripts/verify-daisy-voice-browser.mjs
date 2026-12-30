@@ -42,6 +42,58 @@ try {
         const clientModule = await import(moduleUrl);
         const client = await clientModule.loadDaisyCanonicalVoiceClient({ apiBase });
         const spoken = await client.speak('SOLVEX Daisy F4 production browser acceptance.');
+        const session = await new Promise((resolve, reject) => {
+          const wsUrl = apiBase.replace(/^https:/, 'wss:') + '/api/daisy/session';
+          const socket = new WebSocket(wsUrl);
+          const timer = setTimeout(() => {
+            socket.close();
+            reject(new Error('DAISY_SESSION_HANDSHAKE_TIMEOUT'));
+          }, 45000);
+          let sessionFrame;
+          let diagnosticsFrame;
+          let presenceFrame;
+          socket.onmessage = (event) => {
+            let frame;
+            try { frame = JSON.parse(event.data); } catch { return; }
+            if (frame.type === 'session') {
+              sessionFrame = frame;
+              socket.send(JSON.stringify({ protocol: 'daisy-session/v1', type: 'diagnostics' }));
+            } else if (frame.type === 'diagnostics') {
+              diagnosticsFrame = frame;
+              socket.send(JSON.stringify({ protocol: 'daisy-session/v1', type: 'presence', present: true, trackCount: 1, confidence: 0.9 }));
+            } else if (frame.type === 'presence_ack') {
+              presenceFrame = frame;
+              socket.send(JSON.stringify({ protocol: 'daisy-session/v1', type: 'action', action: 'marketplace_lookup' }));
+            } else if (frame.type === 'error' && frame.code === 'AUTHENTICATED_TENANT_REQUIRED') {
+              clearTimeout(timer);
+              socket.close();
+              resolve({ sessionFrame, diagnosticsFrame, presenceFrame, blockedAction: frame });
+            } else if (frame.type === 'error') {
+              clearTimeout(timer);
+              socket.close();
+              reject(new Error('DAISY_SESSION_ERROR_' + frame.code));
+            }
+          };
+          socket.onerror = () => {
+            clearTimeout(timer);
+            reject(new Error('DAISY_SESSION_WEBSOCKET_ERROR'));
+          };
+          socket.onclose = () => {
+            if (!sessionFrame || !diagnosticsFrame || !presenceFrame) {
+              clearTimeout(timer);
+              reject(new Error('DAISY_SESSION_CLOSED_EARLY'));
+            }
+          };
+        });
+        if (session.sessionFrame?.protocol !== 'daisy-session/v1' || session.sessionFrame?.scope !== 'PUBLIC_GUIDE' || session.sessionFrame?.presenceAuthorizes !== false) {
+          throw new Error('DAISY_SESSION_HELLO_CONTRACT_INVALID');
+        }
+        if (session.diagnosticsFrame?.scope !== 'PUBLIC_GUIDE' || session.diagnosticsFrame?.presenceAuthorizes !== false) {
+          throw new Error('DAISY_SESSION_DIAGNOSTICS_AUTHORITY_INVALID');
+        }
+        if (session.presenceFrame?.authorizationChanged !== false || session.blockedAction?.code !== 'AUTHENTICATED_TENANT_REQUIRED') {
+          throw new Error('DAISY_SESSION_PUBLIC_SCOPE_AUTHORIZATION_BYPASS');
+        }
         const bytes = spoken.wavBytes instanceof ArrayBuffer ? new Uint8Array(spoken.wavBytes) : new Uint8Array();
         return {
           ok: spoken.ok,
@@ -65,6 +117,7 @@ try {
       assert.equal(result.riff, 'RIFF');
       assert.equal(result.wave, 'WAVE');
       console.log(`PASS ${item.name}: actual browser ONNX synthesis produced ${result.byteLength} bytes of canonical F4 WAV audio`);
+      console.log(`PASS ${item.name}: daisy-session/v1 WebSocket, non-authorizing presence, and public-scope action denial`);
     } catch (error) {
       failures.push(`${item.name}: ${error instanceof Error ? error.message : String(error)}`);
       console.error(`FAIL ${item.name}:`, error);
