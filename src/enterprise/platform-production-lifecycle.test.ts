@@ -39,15 +39,31 @@ test("catalog covers every Mission 6 platform target", () => {
 });
 
 test("capability stays NOT_DEMONSTRATED without a recorded run ID and checksum", async () => {
-  const raw = JSON.parse(await readFile(new URL("../../docs/evidence/platform-production-capability.json", import.meta.url), "utf8"));
-  const records = evaluatePlatformCapabilities(loadPlatformCapabilityEvidence(raw));
-  assert.equal(records.length, PLATFORM_PRODUCTION_TARGETS.length);
-  assert.ok(records.every(item => item.status === "NOT_DEMONSTRATED"));
   const forged = evaluatePlatformCapabilities([{
     targetId: "cli_linux", status: "DEMONSTRATED", artifactName: "cli.tar.gz",
     artifactSha256: "b".repeat(64),
   }]);
   assert.equal(forged.find(item => item.targetId === "cli_linux")?.status, "NOT_DEMONSTRATED");
+  const empty = evaluatePlatformCapabilities([]);
+  assert.equal(empty.length, PLATFORM_PRODUCTION_TARGETS.length);
+  assert.ok(empty.every(item => item.status === "NOT_DEMONSTRATED"));
+});
+
+test("recorded CI evidence can mark a platform DEMONSTRATED only with checksum and run IDs", async () => {
+  const raw = JSON.parse(await readFile(new URL("../../docs/evidence/platform-production-capability.json", import.meta.url), "utf8"));
+  const records = evaluatePlatformCapabilities(loadPlatformCapabilityEvidence(raw));
+  assert.equal(records.length, PLATFORM_PRODUCTION_TARGETS.length);
+  for (const record of records) {
+    if (record.status === "DEMONSTRATED") {
+      assert.match(String(record.artifactSha256), /^[a-f0-9]{64}$/);
+      assert.match(String(record.runId), /^[0-9]{5,20}$/);
+      assert.match(String(record.testRunId), /^[0-9]{5,20}$/);
+      assert.ok(record.artifactName);
+    } else {
+      assert.equal(record.status, "NOT_DEMONSTRATED");
+      assert.ok(record.gap);
+    }
+  }
 });
 
 test("lifecycle fails closed without PROBLEM_SOLUTION_VARIABLES verification", async () => {
