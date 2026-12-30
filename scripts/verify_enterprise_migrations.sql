@@ -685,6 +685,23 @@ BEGIN
     RAISE EXCEPTION 'Verifier/control roles must not retain guest session/run table or column privileges.';
   END IF;
 
+  -- Direct ACL checks above are not sufficient: PostgreSQL role memberships can
+  -- confer effective privileges without appearing as grants to the grantee.
+  IF EXISTS (
+    SELECT 1
+      FROM pg_roles root_role
+      JOIN pg_roles inherited_role
+        ON inherited_role.oid <> root_role.oid
+     WHERE root_role.rolname IN (
+       'solvex_enterprise_verifier',
+       'solvex_enterprise_verifier_control',
+       'solvex_enterprise_dispatch_control'
+     )
+       AND pg_has_role(root_role.oid, inherited_role.oid, 'USAGE')
+  ) THEN
+    RAISE EXCEPTION 'Verifier/control roles must not inherit privileges through PostgreSQL role membership.';
+  END IF;
+
   IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_sessions','SELECT')
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_sessions','INSERT')
      OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_sessions','runs_used','UPDATE')
