@@ -38,7 +38,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Fail closed unless the repository is private
         env:
@@ -92,7 +92,7 @@ jobs:
           echo "RECEIPT_FILE=$RECEIPT_FILE" >> "$GITHUB_ENV"
 
       - name: Upload encrypted backup and receipt
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: solvex-neon-backup-encrypted-${{ github.run_id }}
           path: |
