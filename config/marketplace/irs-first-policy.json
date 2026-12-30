@@ -1,0 +1,15 @@
+{
+  "schema": "SOLVEX_IRS_FIRST_POLICY_V1",
+  "version": "irs-first-2026-12-30",
+  "reserveName": "IRS_FIRST_GOVERNMENT_FUNDING_RESERVE",
+  "irsFirstRate": 0.21,
+  "estimatedTaxRate": null,
+  "estimatedTaxRateStatus": "UNSET",
+  "rounding": "HALF_UP_INTEGER_CENTS",
+  "taxDestination": "EFTPS",
+  "giftDestination": "TREASURY_GIFTS_TO_REDUCE_PUBLIC_DEBT",
+  "giftDestinationDetail": "U.S. Treasury Gifts to Reduce the Public Debt via Pay.gov",
+  "remittanceStatus": "PENDING_OWNER_REMITTANCE",
+  "automaticPayments": false,
+  "notes": "The 21% reserve funds government first. While estimatedTaxRate is UNSET, the whole reserve is held as RESERVED_SPLIT_PENDING_TAX_RATE. No remittance is paid automatically."
+}

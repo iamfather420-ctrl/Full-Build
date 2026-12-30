@@ -71,6 +71,7 @@
     "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts",
     "test:marketplace-lifecycle": "tsx --test --test-concurrency=1 src/enterprise/marketplace-lifecycle.test.ts src/enterprise/marketplace-lifecycle-http.test.ts src/enterprise/marketplace-catalog.test.ts",
     "test:nonprofit-applications": "tsx --test --test-concurrency=1 src/enterprise/nonprofit-applications.test.ts",
+    "test:irs-first-ledger": "tsx --test --test-concurrency=1 src/enterprise/irs-first-ledger.test.ts src/enterprise/irs-first-http.test.ts",
     "test:software-artifact-contract": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-contract.test.ts",
     "test:software-production-registry": "tsx --test --test-concurrency=1 src/enterprise/software-production-registry.test.ts src/enterprise/software-production-plan.test.ts src/enterprise/software-artifact-contract.test.ts",
     "test:software-production-adapters": "tsx --test --test-concurrency=1 src/enterprise/software-production-adapters.test.ts src/enterprise/software-production-plan.test.ts src/enterprise/software-production-registry.test.ts src/enterprise/software-artifact-contract.test.ts src/enterprise/worker.test.ts",
