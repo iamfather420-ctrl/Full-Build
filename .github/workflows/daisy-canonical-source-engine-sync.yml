@@ -22,12 +22,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout Full-Build engine configuration
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
 
       - name: Checkout SolveX Paradox Box canonical language repository at immutable commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Solvex-Paradox-Box/loc-english-grammar-source-collection
           ref: f05574caa02c9962f5ad14491fc0459116e733c2
@@ -74,7 +74,7 @@ jobs:
           cat artifacts-source-validation.json
 
       - name: Upload source verification evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: daisy-canonical-source-verification
           path: |

@@ -60,7 +60,9 @@ async function main() {
     assert.equal(containerPolicy.status, 0);
     const weightPolicy = spawnSync('python3', ['scripts/test_model_weight_checksums.py'], { stdio: 'inherit' });
     assert.equal(weightPolicy.status, 0);
-    console.log('Security controls tests passed: tenant AAD isolation, proof integrity/tamper detection, memory telemetry, Ed25519 oracle signature validation, sandbox digest pinning, Kinetic container policy, and interim model weight checksums.');
+    const supplyChain = spawnSync(process.execPath, ['--test', 'scripts/test_github_actions_supply_chain.mjs'], { stdio: 'inherit' });
+    assert.equal(supplyChain.status, 0);
+    console.log('Security controls tests passed: tenant AAD isolation, proof integrity/tamper detection, memory telemetry, Ed25519 oracle signature validation, sandbox digest pinning, Kinetic container policy, interim model weight checksums, and GitHub Actions supply-chain policy.');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

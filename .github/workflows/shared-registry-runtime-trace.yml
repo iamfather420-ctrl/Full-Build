@@ -30,7 +30,7 @@ jobs:
       DAISY_MODEL_VERSION: ${{ vars.DAISY_MODEL_VERSION }}
     steps:
       - name: Checkout selected revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Verify runtime prerequisites without exposing secrets
         shell: bash
@@ -62,7 +62,7 @@ jobs:
           echo "Required credentials are present; model file and executable engine are accessible."
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.5
 
@@ -89,7 +89,7 @@ jobs:
 
       - name: Upload trace evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: shared-registry-runtime-trace-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/runtime-trace/

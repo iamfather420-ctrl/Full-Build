@@ -25,7 +25,7 @@ jobs:
       LLAMA_CPP_COMMIT: c74c71a6f7a0b06df30f979520e5d9a86a4d60ad
     steps:
       - name: Checkout this bridge commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Verify source training run identity
         id: source
@@ -57,7 +57,7 @@ jobs:
           PY
 
       - name: Download the exact successful training artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: daisy-loc-grammar-cpu-checkpoint
           path: artifacts/daisy-hf
@@ -126,7 +126,7 @@ jobs:
           PY
 
       - name: Checkout pinned llama.cpp converter and runtime
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: ggml-org/llama.cpp
           ref: ${{ env.LLAMA_CPP_COMMIT }}

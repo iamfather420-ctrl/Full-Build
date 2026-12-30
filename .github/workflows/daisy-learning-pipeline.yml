@@ -32,16 +32,16 @@ jobs:
       pipeline_status: ${{ steps.pipeline.outputs.status }}
     steps:
       - name: Checkout Full-Build
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
 
       - name: Checkout SolveX Paradox Box canonical language repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Solvex-Paradox-Box/loc-english-grammar-source-collection
-          ref: f05574caa02c9962f5ad14491fc0459116e733c2
+          ref: b17b18bdf9366f0e245fe1f870bc05889d344dcf
           path: .sources/loc-english-grammar-source-collection
           fetch-depth: 1
           persist-credentials: false
@@ -100,14 +100,14 @@ jobs:
           set -euo pipefail
           python3 scripts/daisy_learning_pipeline.py \
             --source-root .sources/loc-english-grammar-source-collection \
-            --expected-commit f05574caa02c9962f5ad14491fc0459116e733c2 \
+            --expected-commit b17b18bdf9366f0e245fe1f870bc05889d344dcf \
             --audio-manifest artifacts/daisy-learning-pipeline/audio-manifest.json \
             --output artifacts/daisy-learning-pipeline/preflight.json
           status="$(python3 -c 'import json; print(json.load(open("artifacts/daisy-learning-pipeline/preflight.json"))["status"])')"
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
       - name: Upload source-to-learning pipeline evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: daisy-learning-pipeline-preflight
           path: artifacts/daisy-learning-pipeline/preflight.json

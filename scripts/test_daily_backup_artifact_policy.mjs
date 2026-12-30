@@ -64,7 +64,7 @@ test("plaintext dump files are never passed to upload-artifact in any workflow",
 });
 
 test("daily backup workflow uploads only age ciphertext and a receipt", () => {
-  assert.match(backupWorkflow, /actions\/upload-artifact@v4/);
+  assert.match(backupWorkflow, /actions\/upload-artifact@(?:v4|[0-9a-f]{40})/);
   assert.match(backupWorkflow, /\.dump\.age/);
   assert.match(backupWorkflow, /receipt\.json/);
   assert.doesNotMatch(backupWorkflow, /path:\s*neon-dump-\*\.dump\s*$/m);
