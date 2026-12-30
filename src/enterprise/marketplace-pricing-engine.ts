@@ -256,7 +256,7 @@ export function computeMarketplacePrice(
   const blockedReason = inputs.verificationDepth === "INTEGRITY_ONLY"
     ? "INTEGRITY_ONLY_CANNOT_PRICE_FOR_PUBLICATION"
     : policy.status !== "APPROVED"
-      ? "PRICING_POLICY_PENDING_OWNER_APPROVAL"
+      ? "PRICING_POLICY_NOT_APPROVED"
       : null;
 
   const result: MarketplaceComputedPrice = {

@@ -40,10 +40,8 @@ import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, 
 import { createEnterpriseWorkerDispatchToken } from "./worker-dispatch-issuer.js";
 import {
   approveMarketplaceCandidatePublication,
-  listPublishedMarketplaceCatalog,
   listTenantMarketplaceCandidates,
   MarketplaceCatalogConflict,
-  MarketplaceCatalogUnavailable,
   setMarketplaceCandidatePrice,
 } from "./marketplace-catalog.js";
 import { marketplaceLifecycleRouter } from "./marketplace-lifecycle-http.js";
@@ -1281,39 +1279,38 @@ enterpriseRouter.get("/solution-jobs/:jobId/evidence", async (req, res) => {
 });
 
 
-/** Public catalog projection: only separately approved, product-verified listings are visible. */
+/** Public catalog projection: canonical published lifecycle records only. */
 enterpriseRouter.get("/marketplace/catalog", async (_req, res) => {
   res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
   try {
-    const products = await listPublishedMarketplaceCatalog();
+    const { hydrateMarketplaceLifecycleStore } = await import("./marketplace-lifecycle.js");
+    const { listPublishedLifecycleRecords } = await import("./marketplace-lifecycle-store.js");
+    const { projectPublicMarketplaceProduct } = await import("./marketplace-customer-projection.js");
+    await hydrateMarketplaceLifecycleStore();
+    const products = listPublishedLifecycleRecords()
+      .filter(record => record.verdict?.verdict === "VERIFIED")
+      .map(record => {
+        const product = projectPublicMarketplaceProduct(record);
+        return {
+          ...product,
+          shortDescription: product.description.slice(0, 240),
+          evidenceBundleSha256: product.evidenceSha256,
+          approvedForCommercialRelease: true,
+          purpose: product.description,
+          problemAddressed: product.description,
+          capabilities: [],
+          features: [],
+          compatibility: [],
+        };
+      });
     res.status(200).json({
       state: "AUTHORITATIVE_PUBLISHED_CATALOG",
-      products: products.map((product: Record<string, unknown>) => ({
-        id: String(product.id),
-        slug: String(product.slug),
-        name: String(product.name),
-        category: String(product.category),
-        shortDescription: String(product.short_description),
-        description: String(product.description),
-        priceCents: Number(product.price_cents),
-        currency: String(product.currency),
-        artifactSha256: String(product.artifact_sha256),
-        evidenceBundleSha256: String(product.evidence_bundle_sha256),
-        availability: "available",
-        approvedForCommercialRelease: true,
-        purpose: "Purpose-built software generated from a tenant-submitted problem.",
-        problemAddressed: String(product.description),
-        capabilities: [],
-        features: [],
-        compatibility: [],
-        publishedAt: product.published_at,
-        solutionJobId: String(product.solution_job_id),
-      })),
+      products,
       execution_authorized: false,
     });
-  } catch (error) {
+  } catch {
     res.setHeader("Cache-Control", "no-store");
-    res.status(error instanceof MarketplaceCatalogUnavailable ? 503 : 503).json({
+    res.status(503).json({
       state: "AUTHORITATIVE_CATALOG_UNAVAILABLE",
       products: [],
       execution_authorized: false,

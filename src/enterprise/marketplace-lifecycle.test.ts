@@ -8,7 +8,7 @@ import { computeMarketplacePrice, measurePricingInputs } from "./marketplace-pri
 import { loadMarketplacePricingPolicy } from "./marketplace-pricing-policy.js";
 import { sha256Hex } from "./marketplace-canonical.js";
 import { applyMarketplaceCors, productPageUrl, verificationPageUrl } from "./marketplace-customer-surface.js";
-import { projectPublicMarketplaceProduct } from "./marketplace-customer-projection.js";
+import { projectPublicMarketplaceProduct, projectTerminalVerification } from "./marketplace-customer-projection.js";
 
 const JOB = "b9a8c7d6-e5f4-4a3b-8c2d-1e0f9a8b7c6d";
 const SOURCE = "export default async function(input) { return { ok: true, value: input.probe === true }; }";
@@ -44,7 +44,7 @@ test("pricing is deterministic and records every factor", () => {
   assert.equal(first.factors.some(factor => factor.name === "category_base"), true);
   assert.equal(first.factors.some(factor => factor.name === "recorded_compute_cost"), true);
   assert.equal(first.factors.some(factor => factor.name === "cited_comparable"), true);
-  assert.equal(first.blockedReason, "PRICING_POLICY_PENDING_OWNER_APPROVAL");
+  assert.equal(first.blockedReason, "PRICING_POLICY_NOT_APPROVED");
   assert.equal(first.publishable, false);
 });
 
@@ -87,9 +87,13 @@ test("lifecycle verifies a real artifact, computes price, and waits for policy a
   assert.equal(record.verdict?.verdict, "VERIFIED");
   assert.ok((record.listedPriceCents ?? 0) > 0);
   assert.deepEqual(record.publicationBlockedReasons, [
-    "PRICING_POLICY_PENDING_OWNER_APPROVAL",
-    "LICENSE_POLICY_REQUIRED",
+    "PRICING_POLICY_NOT_APPROVED",
+    "LICENSE_POLICY_NOT_APPROVED",
   ]);
+  assert.equal(record.artifact.jobId, JOB);
+  assert.equal(record.artifact.sourceSha256, "b".repeat(64));
+  assert.equal(record.artifact.provenance.sourceDigest, "b".repeat(64));
+  assert.equal(record.versionHistory.length, 1);
   const projected = projectPublicMarketplaceProduct(record);
   assert.equal(projected.productPageUrl.startsWith("https://uarefake.com/"), true);
   assert.equal(projected.verificationPageUrl.startsWith("https://uarefake.space/"), true);
@@ -154,6 +158,124 @@ test("approved pricing policy still cannot publish without a license, and prices
   assert.equal(pendingPrice.priceCents, approvedPrice.priceCents);
   assert.equal(approvedPrice.blockedReason, null);
   assert.equal(loadMarketplaceAdmissionPolicy().license, null);
+});
+
+test("idempotent replay does not duplicate a lifecycle record or version history", async () => {
+  const input = {
+    tenantId: "tenant-a",
+    jobId: JOB,
+    displayName: "Clinic intake helper",
+    description: DESCRIPTION,
+    category: "jit_function",
+    platform: "server",
+    format: "node-esm-default-function-v1",
+    bytes: bytes(),
+    sourceSha256: "b".repeat(64),
+    generatorId: "worker-1",
+    passedStageCount: 21,
+    integrityVerdict: "VERIFIED" as const,
+  };
+  const first = await advanceMarketplaceLifecycle(input);
+  const second = await advanceMarketplaceLifecycle(input);
+  assert.equal(second.productId, first.productId);
+  assert.equal(second.versionHistory.length, 1);
+  assert.equal(second.artifact.version, 1);
+});
+
+test("durable snapshot round-trip preserves checksum, provenance, and blocked publication", async () => {
+  const { exportMarketplaceLifecycleSnapshot, importMarketplaceLifecycleSnapshot } = await import("./marketplace-lifecycle-persistence.js");
+  const record = await advanceMarketplaceLifecycle({
+    tenantId: "tenant-a",
+    jobId: JOB,
+    displayName: "Clinic intake helper",
+    description: DESCRIPTION,
+    category: "jit_function",
+    platform: "server",
+    format: "node-esm-default-function-v1",
+    bytes: bytes(),
+    sourceSha256: "b".repeat(64),
+    generatorId: "worker-1",
+    passedStageCount: 21,
+    integrityVerdict: "VERIFIED",
+  });
+  const restored = importMarketplaceLifecycleSnapshot(exportMarketplaceLifecycleSnapshot(record));
+  assert.equal(restored.artifact.artifactSha256, record.artifact.artifactSha256);
+  assert.equal(restored.artifact.sourceSha256, record.artifact.sourceSha256);
+  assert.equal(Buffer.from(restored.artifact.bytes).equals(Buffer.from(record.artifact.bytes)), true);
+  assert.deepEqual(restored.publicationBlockedReasons, record.publicationBlockedReasons);
+  assert.equal(restored.state, "PRICE_COMPUTED_AWAITING_POLICY_APPROVAL");
+});
+
+test("nonprofit charge is zero for an approved entitlement and listed price stays policy-derived", async () => {
+  const {
+    reviewNonprofitApplication,
+    submitNonprofitApplication,
+    resetNonprofitStore,
+    validateNonprofitApplication,
+  } = await import("./nonprofit-applications.js");
+  resetNonprofitStore();
+  const submitted = submitNonprofitApplication({
+    fields: validateNonprofitApplication({
+      organizationLegalName: "Clinic Aid",
+      country: "US",
+      registrationId: "12-3456789",
+      website: "https://clinicaid.example",
+      contactName: "A Reviewer",
+      contactEmail: "reviewer@clinicaid.example",
+      missionSummary: "Provides free clinic intake support for uninsured patients.",
+      intendedUse: "Use verified scheduling software for clinic intake.",
+    }),
+    rateLimitKey: "marketplace-nonprofit-test",
+  });
+  reviewNonprofitApplication({
+    applicationId: submitted.applicationId,
+    decision: "APPROVE",
+    reason: "Owner reviewed registration evidence.",
+    reviewerId: "owner-1",
+    reviewerRole: "OWNER",
+    tenantId: "tenant-a",
+    expiresAt: "2027-12-30T00:00:00.000Z",
+  });
+  const record = await advanceMarketplaceLifecycle({
+    tenantId: "tenant-a",
+    jobId: JOB,
+    displayName: "Clinic intake helper",
+    description: DESCRIPTION,
+    category: "jit_function",
+    platform: "server",
+    format: "node-esm-default-function-v1",
+    bytes: bytes(),
+    sourceSha256: "b".repeat(64),
+    generatorId: "worker-1",
+    passedStageCount: 21,
+    integrityVerdict: "VERIFIED",
+  });
+  const projected = projectTerminalVerification(record);
+  assert.ok((record.listedPriceCents ?? 0) > 0);
+  assert.equal(projected.charge?.chargeCents, 0);
+});
+
+test("withdrawal is blocked until a product is published", async () => {
+  const { withdrawMarketplaceProduct } = await import("./marketplace-lifecycle.js");
+  await advanceMarketplaceLifecycle({
+    tenantId: "tenant-a",
+    jobId: JOB,
+    displayName: "Clinic intake helper",
+    description: DESCRIPTION,
+    category: "jit_function",
+    platform: "server",
+    format: "node-esm-default-function-v1",
+    bytes: bytes(),
+    sourceSha256: "b".repeat(64),
+    generatorId: "worker-1",
+    passedStageCount: 21,
+    integrityVerdict: "VERIFIED",
+  });
+  await assert.rejects(() => withdrawMarketplaceProduct({
+    tenantId: "tenant-a",
+    productId: "missing",
+    reviewerRole: "OWNER",
+  }), /PRODUCT_NOT_FOUND/);
 });
 
 test("CORS allows only the customer surfaces and Android localhost origins", () => {

@@ -80,6 +80,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0032_reassert_worker_least_privilege.sql
 \i packages/db/migrations/0033_repair_guest_runner_control_role_acl.sql
 \i packages/db/migrations/0034_irs_first_revenue_ledger.sql
+\i packages/db/migrations/0035_marketplace_canonical_lifecycle.sql
 
 DO $daisy_index_policy$
 BEGIN
@@ -363,6 +364,7 @@ BEGIN
           OR (table_name = 'problem_supporting_documents' AND column_name IN ('solution_job_id'))
          OR (table_name = 'daisy_learning_bubbles' AND column_name IN ('bubble_id','version','content','content_sha256','source_sha256','captured_content_sha256','evidence_refs','verification','license_status','training_eligibility','paradox_ids','node_ids','tether_ids','context','history','captured_at','updated_at'))
          OR (table_name = 'daisy_memory_indexes' AND column_name IN ('index_sha256','index_payload','record_count','updated_at'))
+         OR (table_name = 'marketplace_canonical_products' AND column_name IN ('state','current_version','artifact_sha256','source_sha256','listed_price_cents','currency','license_class','publication_blocked_reasons','record_json','updated_at','candidate_id'))
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
@@ -716,6 +718,34 @@ BEGIN
   END IF;
 END
 $guest_runner_control_acl$;
+
+DO $marketplace_canonical_lifecycle$
+BEGIN
+  IF to_regclass('solvex_enterprise.marketplace_canonical_products') IS NULL
+     OR to_regclass('solvex_enterprise.marketplace_canonical_product_versions') IS NULL
+     OR to_regclass('solvex_enterprise.marketplace_lifecycle_events') IS NULL
+     OR to_regclass('solvex_enterprise.marketplace_learning_records') IS NULL THEN
+    RAISE EXCEPTION 'Canonical marketplace lifecycle tables are missing.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'solvex_enterprise'
+      AND c.relname = 'marketplace_canonical_products'
+      AND c.relrowsecurity
+      AND c.relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION 'Canonical marketplace products must force tenant row-level security.';
+  END IF;
+  IF has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.marketplace_canonical_product_versions','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.marketplace_canonical_product_versions','DELETE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.marketplace_canonical_products','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.marketplace_canonical_products','INSERT')
+  THEN
+    RAISE EXCEPTION 'Canonical marketplace lifecycle grants must stay least-privilege and append-only for versions.';
+  END IF;
+END
+$marketplace_canonical_lifecycle$;
 
 DO $irs_first_ledger$
 BEGIN
