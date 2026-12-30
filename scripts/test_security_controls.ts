@@ -56,9 +56,15 @@ async function main() {
       () => IsolatedExecutionSandbox.execute('node:latest', ['/bin/true'], ''),
       /pinned by immutable sha256 digest/
     );
+    await assert.rejects(
+      () => IsolatedExecutionSandbox.execute('node:latest', ['/bin/true'], ''),
+      /pinned by immutable sha256 digest/
+    );
     const containerPolicy = spawnSync(process.execPath, ['--test', 'scripts/test_kinetic_container_policy.mjs'], { stdio: 'inherit' });
     assert.equal(containerPolicy.status, 0);
-    console.log('Security controls tests passed: tenant AAD isolation, proof integrity/tamper detection, memory telemetry, Ed25519 oracle signature validation, sandbox digest pinning, and Kinetic container policy.');
+    const weightPolicy = spawnSync('python3', ['scripts/test_model_weight_checksums.py'], { stdio: 'inherit' });
+    assert.equal(weightPolicy.status, 0);
+    console.log('Security controls tests passed: tenant AAD isolation, proof integrity/tamper detection, memory telemetry, Ed25519 oracle signature validation, sandbox digest pinning, Kinetic container policy, and interim model weight checksums.');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

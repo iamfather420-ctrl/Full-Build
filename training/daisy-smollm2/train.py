@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from training_gate import bind_training_optimizer, block_reason_for_gate, fresh_step_authorization, install_trainer_step_boundary
+from verify_model_weights import verify_smollm2_snapshot
 
 DEFAULT_MODEL = "HuggingFaceTB/SmolLM2-135M-Instruct"
 DEFAULT_MODEL_REVISION = "eba0825ddc7730d24a88685a6c0a078cf919b383"
@@ -159,6 +161,8 @@ def main() -> int:
     train_ds = Dataset.from_list(train_rows).map(tokenize_batch, batched=True, remove_columns=["text", "split"])
     validation_ds = Dataset.from_list(validation_rows).map(tokenize_batch, batched=True, remove_columns=["text", "split"])
     model = AutoModelForCausalLM.from_pretrained(model_id, revision=model_revision)
+    from huggingface_hub import snapshot_download
+    verify_smollm2_snapshot(Path(snapshot_download(repo_id=model_id, revision=model_revision, local_files_only=True)))
     model.config.use_cache = False
 
     args = TrainingArguments(
