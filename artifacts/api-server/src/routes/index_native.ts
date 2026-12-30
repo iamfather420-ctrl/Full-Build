@@ -13,7 +13,6 @@ import notificationsRouter from "./notifications";
 import earningsRouter from "./earnings";
 import offersRouter from "./offers";
 import ownerRouter from "./owner";
-import brainRouter from "./brain";
 import telemetryRouter from "./telemetry_native";
 import signerRouter from "./signer";
 import cryptoRouter from "./crypto";
@@ -28,7 +27,7 @@ const router: IRouter = Router();
 router.use(
   healthRouter, authRouter, productsRouter, ordersRouter, vaultRouter,
   libraryRouter, problemsRouter, solutionsRouter, escrowRouter, crawlerRouter,
-  notificationsRouter, earningsRouter, offersRouter, ownerRouter, brainRouter,
+  notificationsRouter, earningsRouter, offersRouter, ownerRouter,
   telemetryRouter, signerRouter, cryptoRouter, kineticRouter, deliveryRouter,
   challengesRouter, quantumRouter, openaiRouter, outreachRouter,
 );

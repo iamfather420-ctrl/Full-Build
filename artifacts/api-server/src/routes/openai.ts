@@ -2,7 +2,6 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { conversations, messages } from "@workspace/db";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { textToSpeech } from "@workspace/integrations-openai-ai-server/audio";
 import { eq, asc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireOwner";
 
@@ -129,28 +128,14 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
   res.end();
 });
 
-// NON-CANONICAL: OpenAI voice "nova". Daisy's canonical voice is served by
-// POST /api/daisy/voice/speak from config/daisy-canonical-voice.json.
-// Keep this route until clients migrate; do not treat nova as Daisy's voice.
-router.post("/openai/conversations/:id/tts", async (req, res) => {
-  const { text } = req.body as { text: string };
-  if (!text) { res.status(400).json({ error: "text required" }); return; }
-
-  try {
-    // textToSpeechStream yields base64 PCM16 text (not decodable by browsers);
-    // use non-streaming textToSpeech which returns a complete, playable WAV buffer.
-    const audio = await textToSpeech(text.slice(0, 4000), "nova", "wav");
-    if (!audio || audio.length === 0) {
-      res.status(502).json({ error: "Voice synthesis returned no audio" });
-      return;
-    }
-    res.setHeader("Content-Type", "audio/wav");
-    res.setHeader("Cache-Control", "no-cache");
-    res.send(audio);
-  } catch (err) {
-    req.log.error({ err }, "TTS failed");
-    res.status(502).json({ error: "Voice synthesis failed" });
-  }
+router.post("/openai/conversations/:id/tts", (_req, res) => {
+  res.status(410).json({
+    ok: false,
+    code: "NON_CANONICAL_NOVA_TTS_REMOVED",
+    fallbackVoice: null,
+    audioBase64: null,
+    message: "OpenAI nova is not Daisy's voice. Use POST /api/daisy/voice/speak.",
+  });
 });
 
 export default router;
