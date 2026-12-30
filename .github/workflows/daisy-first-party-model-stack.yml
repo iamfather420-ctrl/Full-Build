@@ -1,0 +1,42 @@
+name: Daisy First-Party Model Stack
+
+on:
+  pull_request:
+    paths:
+      - "training/daisy-first-party/**"
+      - "training/daisy-corpus/**"
+      - "docs/training/DAISY_FIRST_PARTY_TRAINING_SIGNING.md"
+      - ".github/workflows/daisy-first-party-model-stack.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "training/daisy-first-party/**"
+      - "training/daisy-corpus/**"
+      - "docs/training/DAISY_FIRST_PARTY_TRAINING_SIGNING.md"
+      - ".github/workflows/daisy-first-party-model-stack.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-first-party-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run first-party stack tests
+        run: python training/daisy-first-party/test_stack.py
+      - name: Run synthetic smoke training
+        run: python training/daisy-first-party/train.py
+      - name: Confirm proprietary from-scratch manifest
+        run: python -c "import json; m=json.load(open('training/daisy-first-party/manifest.json')); assert m['proprietary_from_scratch_daisy'] is True"

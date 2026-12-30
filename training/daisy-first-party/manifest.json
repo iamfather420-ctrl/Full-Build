@@ -1,0 +1,10 @@
+{
+  "training_line": "daisy-first-party-from-scratch",
+  "proprietary_from_scratch_daisy": true,
+  "third_party_training_code": false,
+  "status": "STACK_SCAFFOLDED_TRAINING_BLOCKED",
+  "trust_root": "training/daisy-smollm2/trust-root",
+  "documentId": "daisy-first-party-language-model",
+  "corpus_training": "BLOCKED",
+  "vocab_training": "BLOCKED"
+}
