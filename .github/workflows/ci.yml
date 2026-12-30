@@ -46,6 +46,13 @@ jobs:
         run: bun run test:actions-evidence
       - name: Refuse public plaintext database and code backup artifacts
         run: bun run test:backup-artifact-policy
+      - name: Encrypted backup fail-closed and fixture restore tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age postgresql postgresql-client
+          sudo pg_ctlcluster 16 main start || sudo service postgresql start
+          sudo -u postgres psql --command "ALTER USER postgres PASSWORD 'fixture-local-only';"
+          FIXTURE_PGUSER=postgres FIXTURE_PGPASSWORD=fixture-local-only bash scripts/test_encrypted_backup_runtime.sh
       - name: Refuse enterprise migrations on the public Neon Auth endpoint
         run: bun run test:migration-endpoint-guard
       - name: MMTI durable queue isolation and bounds

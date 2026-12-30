@@ -1,0 +1,55 @@
+name: Encrypted backup security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: encrypted-backup-security-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  encrypted-backup-security:
+    name: encrypted-backup-security
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture-only-${{ github.run_id }}
+          POSTGRES_DB: solvex_fixture_source
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d solvex_fixture_source"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install age and PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y age postgresql-client
+
+      - name: Static backup publication policy
+        run: node --test scripts/test_daily_backup_artifact_policy.mjs
+
+      - name: Fail-closed and restore fixture tests
+        env:
+          FIXTURE_PGUSER: fixture
+          FIXTURE_PGPASSWORD: fixture-only-${{ github.run_id }}
+          FIXTURE_PGHOST: 127.0.0.1
+          FIXTURE_PGPORT: "5432"
+        run: bash scripts/test_encrypted_backup_runtime.sh
