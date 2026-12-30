@@ -144,8 +144,7 @@ jobs:
             adb shell am force-stop com.aistudio.daisycore.mmtai99
             # Resolve the launcher from the installed APK manifest instead of
             # hard-coding namespace/package assumptions into the CI workflow.
-            adb shell am start -W -a android.intent.action.MAIN \
-              -c android.intent.category.LAUNCHER -p com.aistudio.daisycore.mmtai99
+            adb shell monkey -p com.aistudio.daisycore.mmtai99 -c android.intent.category.LAUNCHER 1
             launch_status=$?
             adb shell sleep 8
             adb exec-out screencap -p > android-runtime-evidence/solvex-android-launch.png
@@ -206,8 +205,8 @@ jobs:
             echo
             cat android-ci-diagnostics/summary.txt
           } >> "$GITHUB_STEP_SUMMARY"
-          find app/build/test-results -type f -name '*.xml' -exec cp --parents '{}' android-ci-diagnostics/ \\; 2>/dev/null
-          find app/build/reports -maxdepth 5 -type f -exec cp --parents '{}' android-ci-diagnostics/ \\; 2>/dev/null
+          find app/build/test-results -type f -name '*.xml' -exec cp --parents '{}' android-ci-diagnostics/ \; 2>/dev/null
+          find app/build/reports -maxdepth 5 -type f -exec cp --parents '{}' android-ci-diagnostics/ \; 2>/dev/null
           exit 0
       - name: Upload durable Android CI diagnostics
         if: always()
