@@ -2,7 +2,7 @@
 
 This directory holds the source-controlled registry, owner-approval record, and provenance for Daisy's language-model training sources. It does **not** claim that a model has been trained.
 
-## Owner decision — 2026-12-30
+## Owner decisions — 2026-12-30
 
 The owner's approved source list is recorded in [owner-approval.json](./owner-approval.json). A source enters the approved training set only when that record names it, provenance is complete, and the work status is `OWNER_APPROVED`.
 
@@ -16,6 +16,14 @@ Approved VOA Learning English pages, with required attribution to `learningengli
 - VOA-LE-7165568 (linked third-party PDFs excluded)
 - VOA-LE-3966541 is owner-approved but held as `APPROVED_PENDING_THIRD_PARTY_RIGHTS_CHECK` because it is based on a State Department / University of Oregon text
 
+The six Library of Congress grammar books are owner-approved. Each book has an explicit approval record dated 2026-12-30 with the decision text `Add the six LOC books to the approved list`. Rights statements and checksums are preserved. Documented quality caveats stay as flags:
+
+- Bullions (`LOC-31022301`): incomplete extract
+- Vickroy (`LOC-11018039`): proof edition
+- Lewis (`LOC-tmp96027691`): London co-edition and 2006 preservation notice
+
+`SOLVEX_OWNED_VERIFIED_DOCS` records owner-authored SOLVEX architecture and verified documentation from this repository. Each document has a path, git SHA, and SHA-256. Daisy-specific docs, third-party vendored files, lockfiles, secrets, and generated logs are excluded.
+
 Excluded by the owner, with the historical records kept:
 
 - PG-37134, The Elements of Style
@@ -25,7 +33,9 @@ Excluded by the owner, with the historical records kept:
 - LibreTexts
 - PleIAs
 
-The six Library of Congress grammar books remain `PENDING_REVIEW`. The owner has not approved them.
+No third party means first-party only. This corpus does not add or reference vendored open-source training code.
+
+Training authorization still needs the owner's signing key. This directory does not install a trust-root key or sign a training authorization. `trainingEligible` remains false.
 
 ## Acquisition principles
 

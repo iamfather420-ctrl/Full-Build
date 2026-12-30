@@ -240,6 +240,26 @@ def admit_source(
     excluded_ids = owner_approval.get("excludedSourceIds") or []
     if source_id in excluded_ids:
         raise AdmissionBlocked(f"{source_id}: owner exclusion record is present")
+    if source_id.startswith("LOC-"):
+        loc_approvals = owner_approval.get("locBookApprovals") or []
+        matches = [
+            row for row in loc_approvals
+            if isinstance(row, dict) and row.get("sourceId") == source_id
+        ]
+        if len(matches) != 1:
+            raise AdmissionBlocked(f"{source_id}: explicit LOC owner-approval record is missing")
+        approval = matches[0]
+        if approval.get("decision") != "Add the six LOC books to the approved list":
+            raise AdmissionBlocked(f"{source_id}: LOC owner-approval decision text mismatch")
+        if approval.get("approvedOn") != "2026-12-30" or approval.get("authority") != "owner":
+            raise AdmissionBlocked(f"{source_id}: LOC owner-approval record is incomplete")
+    if source_id.startswith("SOLVEX-DOC-"):
+        solvex = owner_approval.get("solvexOwnedVerifiedDocsApproval") or {}
+        solvex_ids = solvex.get("approvedSourceIds") or []
+        if source_id not in solvex_ids:
+            raise AdmissionBlocked(f"{source_id}: SOLVEX owned-docs owner-approval record is missing")
+        if not work.get("path") or not work.get("gitSha") or not work.get("sha256"):
+            raise AdmissionBlocked(f"{source_id}: path, git SHA, and checksum are required")
 
     records = provenance.get("records")
     if not isinstance(records, list):
@@ -251,6 +271,12 @@ def admit_source(
         raise AdmissionBlocked(f"{source_id}: {problem}")
     if record.get("sourceId") != source_id:
         raise AdmissionBlocked(f"{source_id}: provenance source ID mismatch")
+    if source_id.startswith("SOLVEX-DOC-"):
+        for field in ("path", "gitSha"):
+            if not isinstance(record.get(field), str) or not str(record.get(field)).strip():
+                raise AdmissionBlocked(f"{source_id}: provenance {field} is missing")
+        if record.get("rawSha256") != work.get("sha256"):
+            raise AdmissionBlocked(f"{source_id}: provenance checksum does not match the registry")
     return work
 
 

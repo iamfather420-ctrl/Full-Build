@@ -3,7 +3,7 @@
   "recordId": "daisy-owner-training-source-approval-2026-12-30",
   "approvedOn": "2026-12-30",
   "authority": "owner",
-  "sourceDocument": "DAISY — APPROVED LANGUAGE-MODEL TRAINING SOURCES",
+  "sourceDocument": "DAISY \u2014 APPROVED LANGUAGE-MODEL TRAINING SOURCES",
   "purpose": "Explicit owner approval record for Daisy language-model training sources. Absence of a source ID from approvedSourceIds fails closed.",
   "approvedSourceIds": [
     "PG-14006",
@@ -15,7 +15,42 @@
     "PG-22577",
     "VOA-LE-3111026",
     "VOA-LE-3966541",
-    "VOA-LE-7165568"
+    "VOA-LE-7165568",
+    "LOC-24000690",
+    "LOC-10033634",
+    "LOC-tmp96027691",
+    "LOC-11018039",
+    "LOC-40017591",
+    "LOC-31022301",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-FIRST-PARTY-AUTH-AND-TYPED-PERSISTENCE-STAGING-PLAN-MD",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-NEON-SCHEMA-RECONCILIATION-2026-11-09-MD",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-RECURSIVE-CAPABILITY-EVOLUTION-MD",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-SOLVEX-ADVERSARIAL-EVOLUTION-ENGINE-MD",
+    "SOLVEX-DOC-DOCS-ARCHITECTURE-VERCEL-SANDBOX-DISPATCH-ADAPTER-MD",
+    "SOLVEX-DOC-DOCS-MMTAI-DUAL-RAIL-ARCHITECTURE-MD",
+    "SOLVEX-DOC-DOCS-MMTI-SHARED-DOCKER-ARCHITECTURE-MD",
+    "SOLVEX-DOC-DOCS-SOFTWARE-PRODUCTION-TYPE-REGISTRY-MD",
+    "SOLVEX-DOC-DOCS-UNIVERSAL-OPERATOR-SYSTEM-MD",
+    "SOLVEX-DOC-DOCS-VERIFIED-COMPLETION-STATUS-MD",
+    "SOLVEX-DOC-DOCS-AUDITS-VERIFICATION-INVENTORY-AND-PRODUCTION-CLOSURE-2026-11-17-MD",
+    "SOLVEX-DOC-DOCS-EVIDENCE-PRODUCTION-MIGRATION-0033-ACL-REPAIR-MD",
+    "SOLVEX-DOC-DOCS-EVIDENCE-MMTI-LOCAL-POSTGRES-2026-12-27-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-INTAKE-IMPLEMENTATION-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-RUNTIME-ROLLOUT-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-SOLUTION-JOBS-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-GENERAL-SOFTWARE-ARTIFACT-PIPELINE-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-ISOLATED-SOFTWARE-BUILDER-WEB-V1-MD",
+    "SOLVEX-DOC-DOCS-ENTERPRISE-VERIFIED-MARKETPLACE-HANDOFF-MD",
+    "SOLVEX-DOC-DOCS-AUTH-AUTHENTICATION-BOUNDARY-RECONCILIATION-2026-11-18-MD",
+    "SOLVEX-DOC-DOCS-AUTH-FIRST-PARTY-AUTH-STAGING-MD",
+    "SOLVEX-DOC-DOCS-AUTH-GATE11-AUTH-SESSIONS-ISOLATION-2026-11-21-MD",
+    "SOLVEX-DOC-DOCS-SECURITY-AGATE-NODE-IDENTITY-INTEGRATION-MD",
+    "SOLVEX-DOC-DOCS-SECURITY-NEON-TENANT-ISOLATION-TEST-MD",
+    "SOLVEX-DOC-DOCS-SECURITY-SECURITY-CONTROL-CONFIGURATION-MD",
+    "SOLVEX-DOC-DOCS-GUEST-RUNNER-ALWAYS-ON-PRODUCTION-MD",
+    "SOLVEX-DOC-DOCS-SOLVEX-TOOLCHAIN-IMAGES-MD",
+    "SOLVEX-DOC-DOCS-SOLVEX-TOOLCHAIN-IMAGE-RECIPE-GATE-MD",
+    "SOLVEX-DOC-DOCS-PROVENANCE-PROVENANCE-TIMELINE-ENGINE-MD"
   ],
   "approvedPendingThirdPartyRightsCheck": [
     "VOA-LE-3966541"
@@ -29,18 +64,89 @@
     "PLEIAS_COMMON_CORPUS",
     "ENGLISH_PUBLIC_DOMAIN_BOOKS"
   ],
-  "pendingReviewSourceIds": [
-    "LOC-24000690",
-    "LOC-10033634",
-    "LOC-tmp96027691",
-    "LOC-11018039",
-    "LOC-40017591",
-    "LOC-31022301"
-  ],
+  "pendingReviewSourceIds": [],
   "requirements": {
     "gutenberg": "Accept only editions whose catalog rights field is exactly \"Public domain in the USA.\"",
     "voa": "Preserve original source attribution to learningenglish.voanews.com and verify applicable usage rights.",
     "usGovernment": "Review rights and provenance at the individual document level. Hosting on a government website is not automatic rights clearance.",
-    "thirdParty": "Unverified third-party copyrighted material is excluded. Linked third-party PDFs from VOA-LE-7165568 are excluded."
-  }
+    "thirdParty": "Unverified third-party copyrighted material is excluded. Linked third-party PDFs from VOA-LE-7165568 are excluded.",
+    "loc": "Add the six LOC books to the approved list",
+    "firstParty": "No third party means first-party only: no vendored open-source training code."
+  },
+  "locBookApprovals": [
+    {
+      "sourceId": "LOC-24000690",
+      "approvedOn": "2026-12-30",
+      "decision": "Add the six LOC books to the approved list",
+      "authority": "owner"
+    },
+    {
+      "sourceId": "LOC-10033634",
+      "approvedOn": "2026-12-30",
+      "decision": "Add the six LOC books to the approved list",
+      "authority": "owner"
+    },
+    {
+      "sourceId": "LOC-tmp96027691",
+      "approvedOn": "2026-12-30",
+      "decision": "Add the six LOC books to the approved list",
+      "authority": "owner"
+    },
+    {
+      "sourceId": "LOC-11018039",
+      "approvedOn": "2026-12-30",
+      "decision": "Add the six LOC books to the approved list",
+      "authority": "owner"
+    },
+    {
+      "sourceId": "LOC-40017591",
+      "approvedOn": "2026-12-30",
+      "decision": "Add the six LOC books to the approved list",
+      "authority": "owner"
+    },
+    {
+      "sourceId": "LOC-31022301",
+      "approvedOn": "2026-12-30",
+      "decision": "Add the six LOC books to the approved list",
+      "authority": "owner"
+    }
+  ],
+  "solvexOwnedVerifiedDocsApproval": {
+    "approvedOn": "2026-12-30",
+    "decision": "SOLVEX's own architecture and verified docs from this repo are approved as training data.",
+    "authority": "owner",
+    "sourceClass": "SOLVEX_OWNED_VERIFIED_DOCS",
+    "approvedSourceIds": [
+      "SOLVEX-DOC-DOCS-ARCHITECTURE-FIRST-PARTY-AUTH-AND-TYPED-PERSISTENCE-STAGING-PLAN-MD",
+      "SOLVEX-DOC-DOCS-ARCHITECTURE-NEON-SCHEMA-RECONCILIATION-2026-11-09-MD",
+      "SOLVEX-DOC-DOCS-ARCHITECTURE-RECURSIVE-CAPABILITY-EVOLUTION-MD",
+      "SOLVEX-DOC-DOCS-ARCHITECTURE-SOLVEX-ADVERSARIAL-EVOLUTION-ENGINE-MD",
+      "SOLVEX-DOC-DOCS-ARCHITECTURE-VERCEL-SANDBOX-DISPATCH-ADAPTER-MD",
+      "SOLVEX-DOC-DOCS-MMTAI-DUAL-RAIL-ARCHITECTURE-MD",
+      "SOLVEX-DOC-DOCS-MMTI-SHARED-DOCKER-ARCHITECTURE-MD",
+      "SOLVEX-DOC-DOCS-SOFTWARE-PRODUCTION-TYPE-REGISTRY-MD",
+      "SOLVEX-DOC-DOCS-UNIVERSAL-OPERATOR-SYSTEM-MD",
+      "SOLVEX-DOC-DOCS-VERIFIED-COMPLETION-STATUS-MD",
+      "SOLVEX-DOC-DOCS-AUDITS-VERIFICATION-INVENTORY-AND-PRODUCTION-CLOSURE-2026-11-17-MD",
+      "SOLVEX-DOC-DOCS-EVIDENCE-PRODUCTION-MIGRATION-0033-ACL-REPAIR-MD",
+      "SOLVEX-DOC-DOCS-EVIDENCE-MMTI-LOCAL-POSTGRES-2026-12-27-MD",
+      "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-INTAKE-IMPLEMENTATION-MD",
+      "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-RUNTIME-ROLLOUT-MD",
+      "SOLVEX-DOC-DOCS-ENTERPRISE-ENTERPRISE-SOLUTION-JOBS-MD",
+      "SOLVEX-DOC-DOCS-ENTERPRISE-GENERAL-SOFTWARE-ARTIFACT-PIPELINE-MD",
+      "SOLVEX-DOC-DOCS-ENTERPRISE-ISOLATED-SOFTWARE-BUILDER-WEB-V1-MD",
+      "SOLVEX-DOC-DOCS-ENTERPRISE-VERIFIED-MARKETPLACE-HANDOFF-MD",
+      "SOLVEX-DOC-DOCS-AUTH-AUTHENTICATION-BOUNDARY-RECONCILIATION-2026-11-18-MD",
+      "SOLVEX-DOC-DOCS-AUTH-FIRST-PARTY-AUTH-STAGING-MD",
+      "SOLVEX-DOC-DOCS-AUTH-GATE11-AUTH-SESSIONS-ISOLATION-2026-11-21-MD",
+      "SOLVEX-DOC-DOCS-SECURITY-AGATE-NODE-IDENTITY-INTEGRATION-MD",
+      "SOLVEX-DOC-DOCS-SECURITY-NEON-TENANT-ISOLATION-TEST-MD",
+      "SOLVEX-DOC-DOCS-SECURITY-SECURITY-CONTROL-CONFIGURATION-MD",
+      "SOLVEX-DOC-DOCS-GUEST-RUNNER-ALWAYS-ON-PRODUCTION-MD",
+      "SOLVEX-DOC-DOCS-SOLVEX-TOOLCHAIN-IMAGES-MD",
+      "SOLVEX-DOC-DOCS-SOLVEX-TOOLCHAIN-IMAGE-RECIPE-GATE-MD",
+      "SOLVEX-DOC-DOCS-PROVENANCE-PROVENANCE-TIMELINE-ENGINE-MD"
+    ]
+  },
+  "remainingBlocker": "Training authorization still needs the owner's signing key. This record does not install a trust-root key or sign a training authorization."
 }

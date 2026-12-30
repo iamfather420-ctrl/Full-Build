@@ -39,7 +39,7 @@ EXCLUDED_SOURCE_IDS = {
     "ENGLISH_PUBLIC_DOMAIN_BOOKS",
 }
 EXCLUDED_WORK_IDS = {"PG-37134"}
-APPROVED_WORK_IDS = {
+BASE_APPROVED_WORK_IDS = {
     "PG-14006",
     "PG-11615",
     "PG-14070",
@@ -60,17 +60,18 @@ LOC_WORK_IDS = {
     "LOC-40017591",
     "LOC-31022301",
 }
-TRAINING_SET_IDS = [
-    "PG-14006",
-    "PG-11615",
-    "PG-14070",
-    "PG-7188",
-    "PG-15097",
-    "PG-30036",
-    "PG-22577",
-    "VOA-LE-3111026",
-    "VOA-LE-7165568",
-]
+LOC_QUALITY_FLAGS = {
+    "LOC-31022301": "incomplete",
+    "LOC-11018039": "PROOF EDITION",
+    "LOC-tmp96027691": "London",
+}
+LOC_RIGHTS = (
+    "The books in this collection are in the public domain and are free to use and reuse. "
+    "Credit Line: Library of Congress More about Copyright and other Restrictions . "
+    "For guidance about compiling full citations consult Citing Primary Sources ."
+)
+FORBIDDEN_TRAINING_CODE = ("nanochat", "llm.c", "nanogpt")
+REPO_ROOT = ROOT.parents[1]
 
 
 def fail(message: str) -> None:
@@ -121,6 +122,8 @@ def main() -> int:
         "derivedExamplesRequireHumanReview",
         "gutenbergRightsVerifiedFromCatalogPage",
         "keepRawOriginalSeparateFromCleanedTrainingText",
+        "firstPartyOnly",
+        "noVendoredOpenSourceTrainingCode",
     ):
         if policy.get(key) is not True:
             fail(f"mandatory policy disabled: {key}")
@@ -164,8 +167,10 @@ def main() -> int:
     missing_excluded = EXCLUDED_SOURCE_IDS - seen
     if missing_excluded:
         fail(f"excluded collections missing from registry: {sorted(missing_excluded)}")
-    if source_by_id.get("LOC_ENGLISH_GRAMMAR_SIX_BOOKS", {}).get("status") != "PENDING_REVIEW":
-        fail("LOC six-book collection must remain PENDING_REVIEW")
+    if source_by_id.get("LOC_ENGLISH_GRAMMAR_SIX_BOOKS", {}).get("status") != "APPROVED_DOCUMENTS_ONLY":
+        fail("LOC six-book collection must be APPROVED_DOCUMENTS_ONLY")
+    if source_by_id.get("SOLVEX_OWNED_VERIFIED_DOCS", {}).get("status") != "APPROVED_DOCUMENTS_ONLY":
+        fail("SOLVEX_OWNED_VERIFIED_DOCS must be APPROVED_DOCUMENTS_ONLY")
 
     works = data.get("works")
     if not isinstance(works, list) or not works:
@@ -187,7 +192,14 @@ def main() -> int:
             fail(f"{work_id}: expected EXCLUDED_BY_OWNER")
         require_exclusion(work, work_id)
 
-    for work_id in APPROVED_WORK_IDS:
+    solvex_ids = {
+        work_id for work_id in work_by_id if work_id.startswith("SOLVEX-DOC-")
+    }
+    if not solvex_ids:
+        fail("SOLVEX_OWNED_VERIFIED_DOCS has no recorded documents")
+    approved_work_ids = BASE_APPROVED_WORK_IDS | LOC_WORK_IDS | solvex_ids
+
+    for work_id in BASE_APPROVED_WORK_IDS:
         work = work_by_id.get(work_id)
         if work is None:
             fail(f"{work_id}: approved work is missing")
@@ -209,23 +221,67 @@ def main() -> int:
         if host not in joined:
             fail(f"VOA-LE-7165568: linked third-party PDF from {host} is not excluded")
 
+    loc_approvals = {
+        row.get("sourceId"): row
+        for row in (owner_approval.get("locBookApprovals") or [])
+        if isinstance(row, dict)
+    }
     for work_id in LOC_WORK_IDS:
         work = work_by_id.get(work_id)
         if work is None:
             fail(f"{work_id}: LOC book is missing from the registry")
-        if work.get("status") != "PENDING_REVIEW" or work.get("rightsStatus") != "PENDING_REVIEW":
-            fail(f"{work_id}: LOC books must remain PENDING_REVIEW")
+        if work.get("status") != "OWNER_APPROVED":
+            fail(f"{work_id}: LOC books must be OWNER_APPROVED")
+        if work.get("rightsStatement") != LOC_RIGHTS:
+            fail(f"{work_id}: LOC rights statement was not preserved")
+        if not work.get("pdfSha256") or not work.get("textSha256"):
+            fail(f"{work_id}: LOC checksums are missing")
         if work.get("trainingEligible") is not False:
-            fail(f"{work_id}: LOC books must remain trainingEligible false")
+            fail(f"{work_id}: trainingEligible stays false until the owner signing key is used")
+        approval = loc_approvals.get(work_id)
+        if not approval or approval.get("decision") != "Add the six LOC books to the approved list":
+            fail(f"{work_id}: explicit owner-approval record is missing")
+        if work_id in LOC_QUALITY_FLAGS:
+            flags = " ".join(work.get("qualityFlags") or [])
+            if LOC_QUALITY_FLAGS[work_id] not in flags:
+                fail(f"{work_id}: documented quality caveat is missing")
+        elif work.get("qualityFlags") not in ([], None):
+            pass
+
+    if "2006" not in " ".join(work_by_id["LOC-tmp96027691"].get("qualityFlags") or []):
+        fail("LOC-tmp96027691: 2006 preservation notice flag is missing")
+
+    for work_id in sorted(solvex_ids):
+        work = work_by_id[work_id]
+        if work.get("sourceId") != "SOLVEX_OWNED_VERIFIED_DOCS":
+            fail(f"{work_id}: unexpected source class")
+        if work.get("status") != "OWNER_APPROVED":
+            fail(f"{work_id}: expected OWNER_APPROVED")
+        path = work.get("path")
+        if not isinstance(path, str) or not path.startswith("docs/"):
+            fail(f"{work_id}: path must be a first-party docs/ file")
+        lowered = path.lower()
+        if any(marker in lowered for marker in ("daisy", "lock", "secret", ".log")):
+            fail(f"{work_id}: excluded path class")
+        file_path = REPO_ROOT / path
+        if not file_path.is_file():
+            fail(f"{work_id}: recorded path is missing from the repository")
+        digest = __import__("hashlib").sha256(file_path.read_bytes()).hexdigest()
+        if digest != work.get("sha256"):
+            fail(f"{work_id}: checksum does not match the current file")
+        if not isinstance(work.get("gitSha"), str) or len(work.get("gitSha") or "") != 40:
+            fail(f"{work_id}: git SHA is missing")
 
     if owner_approval.get("recordId") != "daisy-owner-training-source-approval-2026-12-30":
         fail("owner approval record id mismatch")
-    if set(owner_approval.get("approvedSourceIds") or []) != APPROVED_WORK_IDS:
+    if set(owner_approval.get("approvedSourceIds") or []) != approved_work_ids:
         fail("owner approval record does not match the approved source list")
     if set(owner_approval.get("excludedSourceIds") or []) != (EXCLUDED_SOURCE_IDS | EXCLUDED_WORK_IDS):
         fail("owner exclusion record does not match the excluded source list")
-    if set(owner_approval.get("pendingReviewSourceIds") or []) != LOC_WORK_IDS:
-        fail("owner pending-review record does not match the six LOC books")
+    if owner_approval.get("pendingReviewSourceIds") not in ([], None):
+        fail("pendingReviewSourceIds must be empty after the LOC owner approval")
+    if set(loc_approvals) != LOC_WORK_IDS:
+        fail("LOC owner-approval records must cover each of the six books")
 
     records = provenance.get("records")
     if not isinstance(records, list):
@@ -236,7 +292,7 @@ def main() -> int:
         if problem:
             fail(f"{record.get('sourceId')}: {problem}")
         provenance_ids.add(record["sourceId"])
-    required_provenance = APPROVED_WORK_IDS
+    required_provenance = approved_work_ids
     if provenance_ids != required_provenance:
         fail(
             "provenance must cover every owner-approved work and no others: "
@@ -250,12 +306,27 @@ def main() -> int:
         )
     except AdmissionBlocked as exc:
         fail(str(exc))
-    if admitted != TRAINING_SET_IDS:
+    expected_training = [
+        work["id"] for work in works
+        if work.get("status") == "OWNER_APPROVED"
+    ]
+    if admitted != expected_training:
         fail(f"approved training set mismatch: {admitted}")
-    if data.get("approvedTrainingSet") != TRAINING_SET_IDS:
+    if data.get("approvedTrainingSet") != expected_training:
         fail("registry approvedTrainingSet does not match the fail-closed set")
 
-    for blocked_id in sorted(EXCLUDED_WORK_IDS | LOC_WORK_IDS | PENDING_VOA | {"UNKNOWN-SOURCE"}):
+    corpus_text = " ".join(
+        path.read_text(encoding="utf-8", errors="ignore").lower()
+        for path in ROOT.rglob("*")
+        if path.is_file()
+        and path.name not in {"test_corpus.py", "validate_sources.py"}
+        and path.suffix in {".py", ".json", ".md", ".txt", ".html"}
+    )
+    for marker in FORBIDDEN_TRAINING_CODE:
+        if marker in corpus_text:
+            fail(f"first-party corpus must not reference {marker}")
+
+    for blocked_id in sorted(EXCLUDED_WORK_IDS | PENDING_VOA | {"UNKNOWN-SOURCE"}):
         try:
             admit_source(
                 blocked_id,

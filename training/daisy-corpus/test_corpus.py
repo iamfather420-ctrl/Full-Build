@@ -84,13 +84,41 @@ class RegistryStateTests(unittest.TestCase):
         for host in ("lincs.ed.gov", "readingrockets.org", "aft.org", "eric.ed.gov"):
             self.assertIn(host, excluded)
 
-    def test_loc_books_remain_pending_review(self) -> None:
-        self.assertEqual(self.sources["LOC_ENGLISH_GRAMMAR_SIX_BOOKS"]["status"], "PENDING_REVIEW")
-        for work_id in self.owner["pendingReviewSourceIds"]:
+    def test_loc_books_are_owner_approved_with_preserved_caveats(self) -> None:
+        self.assertEqual(self.sources["LOC_ENGLISH_GRAMMAR_SIX_BOOKS"]["status"], "APPROVED_DOCUMENTS_ONLY")
+        approvals = {row["sourceId"]: row for row in self.owner["locBookApprovals"]}
+        for work_id in (
+            "LOC-24000690",
+            "LOC-10033634",
+            "LOC-tmp96027691",
+            "LOC-11018039",
+            "LOC-40017591",
+            "LOC-31022301",
+        ):
             work = self.works[work_id]
-            self.assertEqual(work["status"], "PENDING_REVIEW")
-            self.assertEqual(work["rightsStatus"], "PENDING_REVIEW")
+            self.assertEqual(work["status"], "OWNER_APPROVED")
+            self.assertTrue(work["rightsStatement"].startswith("The books in this collection are in the public domain"))
+            self.assertEqual(len(work["pdfSha256"]), 64)
+            self.assertEqual(len(work["textSha256"]), 64)
             self.assertIs(work["trainingEligible"], False)
+            self.assertEqual(approvals[work_id]["decision"], "Add the six LOC books to the approved list")
+            self.assertEqual(approvals[work_id]["approvedOn"], "2026-12-30")
+        self.assertTrue(any("incomplete" in flag for flag in self.works["LOC-31022301"]["qualityFlags"]))
+        self.assertTrue(any("PROOF EDITION" in flag for flag in self.works["LOC-11018039"]["qualityFlags"]))
+        lewis_flags = " ".join(self.works["LOC-tmp96027691"]["qualityFlags"])
+        self.assertIn("London", lewis_flags)
+        self.assertIn("2006", lewis_flags)
+
+    def test_solvex_owned_verified_docs_are_recorded(self) -> None:
+        self.assertEqual(self.sources["SOLVEX_OWNED_VERIFIED_DOCS"]["status"], "APPROVED_DOCUMENTS_ONLY")
+        solvex_works = [work for work in self.works.values() if work["id"].startswith("SOLVEX-DOC-")]
+        self.assertGreaterEqual(len(solvex_works), 1)
+        for work in solvex_works:
+            self.assertEqual(work["status"], "OWNER_APPROVED")
+            self.assertTrue(work["path"].startswith("docs/"))
+            self.assertEqual(len(work["gitSha"]), 40)
+            self.assertEqual(len(work["sha256"]), 64)
+            self.assertNotIn("daisy", work["path"].lower())
 
     def test_approved_training_set_excludes_pending_and_excluded(self) -> None:
         admitted = approved_training_set(
@@ -101,7 +129,8 @@ class RegistryStateTests(unittest.TestCase):
         self.assertEqual(admitted, self.registry["approvedTrainingSet"])
         self.assertNotIn("VOA-LE-3966541", admitted)
         self.assertNotIn("PG-37134", admitted)
-        self.assertNotIn("LOC-24000690", admitted)
+        self.assertIn("LOC-24000690", admitted)
+        self.assertTrue(any(item.startswith("SOLVEX-DOC-") for item in admitted))
 
 
 class RightsCheckTests(unittest.TestCase):
@@ -158,13 +187,15 @@ class FailClosedAdmissionTests(unittest.TestCase):
             admit_source("")
 
     def test_excluded_pending_and_third_party_hold_fail_closed(self) -> None:
-        for source_id in ("PG-37134", "LOC-24000690", "VOA-LE-3966541"):
+        for source_id in ("PG-37134", "VOA-LE-3966541"):
             with self.assertRaises(AdmissionBlocked):
                 admit_source(source_id)
 
     def test_owner_approved_source_with_provenance_is_admitted(self) -> None:
         work = admit_source("PG-14006")
         self.assertEqual(work["id"], "PG-14006")
+        loc = admit_source("LOC-24000690")
+        self.assertEqual(loc["status"], "OWNER_APPROVED")
 
     def test_missing_owner_approval_fails_closed(self) -> None:
         registry = load_registry()
@@ -182,6 +213,19 @@ class FailClosedAdmissionTests(unittest.TestCase):
                 owner_approval=owner,
             )
         self.assertIn("owner-approval", str(raised.exception))
+
+
+class FirstPartyBoundaryTests(unittest.TestCase):
+    def test_pr_corpus_files_do_not_reference_vendored_training_code(self) -> None:
+        forbidden = ("nanochat", "llm.c", "nanogpt")
+        for path in ROOT.rglob("*"):
+            if not path.is_file() or path.name in {"test_corpus.py", "validate_sources.py"}:
+                continue
+            if path.suffix not in {".py", ".json", ".md", ".txt", ".html"}:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore").lower()
+            for marker in forbidden:
+                self.assertNotIn(marker, text, f"{path} references {marker}")
 
 
 class AcquisitionHelperTests(unittest.TestCase):
