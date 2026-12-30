@@ -135,7 +135,7 @@ jobs:
             adb wait-for-device
             boot_ready=0
             for attempt in $(seq 1 120); do
-              boot_state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+              boot_state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
               if [ "$boot_state" = "1" ]; then boot_ready=1; break; fi
               sleep 2
             done
@@ -169,8 +169,8 @@ jobs:
             force_stop_status=$?
             launch_output="$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE_NAME" 2>&1)"
             launch_status=$?
-            printf '%s\\n' "$launch_output" | tee android-runtime-evidence/launcher-start.txt
-            if [ "$launch_status" -eq 0 ] && ! printf '%s\\n' "$launch_output" | grep -q 'Status: ok'; then
+            printf '%s\n' "$launch_output" | tee android-runtime-evidence/launcher-start.txt
+            if [ "$launch_status" -eq 0 ] && ! printf '%s\n' "$launch_output" | grep -q 'Status: ok'; then
               echo "Launcher intent returned without Status: ok."
               launch_status=1
             fi
