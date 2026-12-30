@@ -56,10 +56,6 @@ async function main() {
       () => IsolatedExecutionSandbox.execute('node:latest', ['/bin/true'], ''),
       /pinned by immutable sha256 digest/
     );
-    await assert.rejects(
-      () => IsolatedExecutionSandbox.execute('node:latest', ['/bin/true'], ''),
-      /pinned by immutable sha256 digest/
-    );
     const containerPolicy = spawnSync(process.execPath, ['--test', 'scripts/test_kinetic_container_policy.mjs'], { stdio: 'inherit' });
     assert.equal(containerPolicy.status, 0);
     const weightPolicy = spawnSync('python3', ['scripts/test_model_weight_checksums.py'], { stdio: 'inherit' });
