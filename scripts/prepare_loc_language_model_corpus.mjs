@@ -20,6 +20,18 @@ const validationSources = new Set(["24000690", "31022301"]);
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (message) => { throw new Error(message); };
 
+function resolveActualSourceCommit(sourceRoot) {
+  const resolvedRoot = path.resolve(sourceRoot);
+  const top = spawnSync("git", ["-C", resolvedRoot, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  const head = spawnSync("git", ["-C", resolvedRoot, "rev-parse", "HEAD"], { encoding: "utf8" });
+  const toplevel = (top.stdout || "").trim();
+  const commit = (head.stdout || "").trim();
+  if (top.status === 0 && head.status === 0 && path.resolve(toplevel) === resolvedRoot && /^[a-f0-9]{40}$/.test(commit)) {
+    return commit;
+  }
+  fail("Canonical source commit cannot be recorded: the source collection is not an independent git checkout.");
+}
+
 function safeSourcePath(relativePath) {
   if (typeof relativePath !== "string" || !relativePath.trim()) fail("Source manifest contains an empty path.");
   const resolved = path.resolve(collectionRoot, relativePath);
@@ -54,17 +66,18 @@ function chunkText(value) {
 
 async function main() {
   const gatePath = path.join(root, "sources/loc-english-grammar-source-collection/manifests/learning-engine-gate-2026-11-27.json");
+  const inventoryPath = path.join(collectionRoot, "manifests/source-inventory.json");
+  const learningGatePath = gatePath;
   const checked = spawnSync("python3", ["training/daisy-smollm2/training_gate.py", gatePath], { cwd: root, encoding: "utf8" });
   if (checked.status !== 0) fail((checked.stderr || checked.stdout || "Learning-engine gate is blocked.").trim());
-  const gate = JSON.parse(await readFile(gatePath, "utf8"));
-  const inventory = JSON.parse(await readFile(path.join(collectionRoot, "manifests/source-inventory.json"), "utf8"));
+  const rawInventory = await readFile(inventoryPath, "utf8");
+  const inventory = JSON.parse(rawInventory);
   const inventoryBooks = (inventory.preserved_collections ?? []).flatMap((collection) => collection.sources ?? []);
   const rawManifest = await readFile(manifestPath, "utf8");
   const manifest = JSON.parse(rawManifest);
-  const rawInventory = await readFile(inventoryPath, "utf8");
-  const inventory = JSON.parse(rawInventory);
   const rawLearningGate = await readFile(learningGatePath, "utf8");
   const learningGate = JSON.parse(rawLearningGate);
+  const gate = learningGate;
   const gateStatus = learningGate.status ?? {};
   if (inventory.policy?.no_automatic_training !== true) fail("Canonical source inventory is missing its no-automatic-training policy.");
   if (gateStatus.model_training_authorized_by_this_manifest !== true || gateStatus.training_pipeline_enabled !== true) {
@@ -144,6 +157,7 @@ async function main() {
   const validationCount = records.filter(r => r.split === "validation").length;
   if (!trainCount || !validationCount) fail("Both source-disjoint train and validation splits are required.");
   const jsonl = records.map(r => JSON.stringify(r)).join("\n") + "\n";
+  const actualSourceCommit = resolveActualSourceCommit(collectionRoot);
   await mkdir(outputDir, { recursive: true });
   await writeFile(path.join(outputDir, "language-model-corpus.jsonl"), jsonl, "utf8");
   const audit = {
