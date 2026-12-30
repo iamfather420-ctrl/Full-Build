@@ -13,6 +13,9 @@ const ALLOWED_ORIGINS = new Set([
   "https://www.uarefake.com",
   "https://uarefake.space",
   "https://www.uarefake.space",
+  "https://localhost",
+  "capacitor://localhost",
+  "ionic://localhost",
 ]);
 
 const PUBLIC_WINDOW_MS = 10 * 60 * 1000;

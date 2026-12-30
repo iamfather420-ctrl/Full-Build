@@ -11,7 +11,7 @@ import guestPreviewRouter from "./routes/guest-preview";
 import publicInquiriesRouter from "./routes/public-inquiries";
 import { nonprofitPublicRouter } from "../../../src/enterprise/nonprofit-http.js";
 import adminInquiriesRouter from "./routes/admin-inquiries";
-import daisyVercelProxyRouter from "../../../src/api/DaisyVercelProxyRouter.js";
+import daisyKineticRouter from "../../../src/api/DaisyKineticRouter.js";
 import daisyVoiceRouter from "./routes/daisy-voice";
 import { initializeWorkerPool } from "./lib/workers";
 
@@ -98,9 +98,11 @@ app.use("/api", authRouter);
 // Public .com/.space origins are rate-limited inside the voice router. Failure never
 // substitutes OpenAI nova, Android TTS, or any other voice.
 app.use("/api/daisy/voice", daisyVoiceRouter);
-// Daisy AI is exposed only behind the same verified OIDC tenant middleware.
-// AI_OFF clients never call this route; the production SOLVEX pipeline does not depend on it.
-app.use("/api/daisy", daisyVercelProxyRouter);
+// Daisy AI is served in-process by DaisyBackendRouter. Cross-origin .com/.space/Android
+// callers use the explicit origin allowlist. Unauthenticated visitors receive only the
+// rate-limited public guide scope. Tenant session is required for status, OS, discovery,
+// and problem submission. This is an auth-surface change and needs owner review.
+app.use("/api/daisy", daisyKineticRouter);
 app.use("/api/admin", adminInquiriesRouter);
 // Universal Operator catalog — shared by .space and unified APK.
 // Tenant-session gated inside createUniversalOperatorRouter; catalog-only (no grants).
