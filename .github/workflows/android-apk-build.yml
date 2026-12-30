@@ -9,6 +9,7 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android-apk-build.yml"
+      - ".github/scripts/android-emulator-launch-evidence.sh"
   push:
     branches: [main]
     paths:
@@ -18,6 +19,7 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android-apk-build.yml"
+      - ".github/scripts/android-emulator-launch-evidence.sh"
   workflow_dispatch:
 
 permissions:
@@ -26,7 +28,7 @@ permissions:
 jobs:
   assemble:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 17
@@ -68,7 +70,7 @@ jobs:
           mkdir -p app
           write_ci_env app/.env
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
       - name: Run Android unit tests
         run: |
           for attempt in 1 2 3; do
@@ -82,9 +84,229 @@ jobs:
             fi
           done
           exit 1
+      - name: Package Android source and checksums
+        run: |
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin --no-daemon
+          mkdir -p artifacts/source
+          mapfile -t source_paths < <(git ls-tree --name-only HEAD -- .env.example app build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat gradle index.html app.js)
+          test ${#source_paths[@]} -gt 0
+          git archive --format=tar HEAD "${source_paths[@]}" | tar -xf - -C artifacts/source
+          chmod 0755 artifacts/source/gradlew
+          install -m 0644 gradle/wrapper/gradle-wrapper.jar artifacts/source/gradle/wrapper/gradle-wrapper.jar
+          cat > artifacts/source/README-ANDROID.md <<'EOF'
+          # SOLVEX Android source
+
+          This archive contains the Android application, required root Gradle configuration,
+          web assets copied into the app at build time, and a generated Gradle 9.3.1 wrapper.
+
+          Build a debug APK with: ./gradlew :app:assembleDebug
+
+          The APK produced by CI is debug-signed and is not a production release.
+          No local .env files, credentials, signing keys, or build caches are included.
+          EOF
+          (cd artifacts/source && zip -qr -X ../SOLVEX-Android-source.zip .)
+          mapfile -t debug_apks < <(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | sort)
+          mapfile -t test_apks < <(find app/build/outputs/apk/androidTest/debug -maxdepth 1 -type f -name '*.apk' | sort)
+          test ${#debug_apks[@]} -eq 1
+          test ${#test_apks[@]} -eq 1
+          install -m 0644 "${debug_apks[0]}" artifacts/app-debug.apk
+          install -m 0644 "${test_apks[0]}" artifacts/app-debug-androidTest.apk
+          aapt_bin="${ANDROID_HOME}/build-tools/36.0.0/aapt"
+          test -x "${aapt_bin}"
+          package_name="$("${aapt_bin}" dump badging artifacts/app-debug.apk | awk -F"'" '/^package:/{print $2; exit}')"
+          test_package="$("${aapt_bin}" dump badging artifacts/app-debug-androidTest.apk | awk -F"'" '/^package:/{print $2; exit}')"
+          test "${package_name}" = "com.aistudio.daisycore.mmtai99"
+          test -n "${test_package}"
+          debug_sha256="$(sha256sum artifacts/app-debug.apk | awk '{print $1}')"
+          test_sha256="$(sha256sum artifacts/app-debug-androidTest.apk | awk '{print $1}')"
+          {
+            echo "commit=${GITHUB_SHA}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "workflow=${GITHUB_WORKFLOW}"
+            echo "package=${package_name}"
+            echo "test_package=${test_package}"
+            echo "debug_apk_sha256=${debug_sha256}"
+            echo "test_apk_sha256=${test_sha256}"
+          } > artifacts/PROVENANCE.txt
+          rm -rf artifacts/source
+          (
+            cd artifacts
+            sha256sum app-debug.apk app-debug-androidTest.apk SOLVEX-Android-source.zip PROVENANCE.txt > SHA256SUMS.txt
+          )
       - name: Upload debug APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: solvex-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: solvex-android-deliverables
+          path: artifacts/
+          if-no-files-found: error
+      - name: Write durable Android CI diagnostics
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set +e
+          mkdir -p android-ci-diagnostics
+          {
+            echo "# Android assemble diagnostics"
+            echo
+            echo "- Workflow: ${GITHUB_WORKFLOW}"
+            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Attempt: ${GITHUB_RUN_ATTEMPT}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Ref: ${GITHUB_REF}"
+            echo "- Job: assemble"
+            echo "- Job status at diagnostics step: ${JOB_STATUS}"
+            echo "- Runner: ${RUNNER_OS} / ${RUNNER_ARCH}"
+            echo "- Captured: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            echo "## Toolchain"
+            java -version 2>&1
+            gradle --version 2>&1 | head -n 12
+            sdkmanager --version 2>&1
+            echo
+            echo "## Disk"
+            df -h /
+            echo
+            echo "## APK outputs"
+            find app/build/outputs/apk artifacts -type f -maxdepth 5 -printf '%p (%s bytes)\n' 2>/dev/null
+          } > android-ci-diagnostics/summary.txt
+          {
+            echo "## Android assemble diagnostics"
+            echo
+            cat android-ci-diagnostics/summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          find app/build/test-results -type f -name '*.xml' -print > android-ci-diagnostics/test-result-files.txt 2>/dev/null || true
+          find app/build/reports -maxdepth 5 -type f -print > android-ci-diagnostics/report-files.txt 2>/dev/null || true
+          exit 0
+      - name: Upload durable Android CI diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-android-ci-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: android-ci-diagnostics/
+          retention-days: 30
+          if-no-files-found: error
+
+  emulator-launch-evidence:
+    needs: assemble
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download assemble deliverables
+        uses: actions/download-artifact@v4
+        with:
+          name: solvex-android-deliverables
+          path: downloaded-deliverables
+      - name: Verify APK checksum and provenance
+        run: |
+          set -euo pipefail
+          if [ -f downloaded-deliverables/app-debug.apk ]; then
+            src=downloaded-deliverables
+          elif [ -f downloaded-deliverables/artifacts/app-debug.apk ]; then
+            src=downloaded-deliverables/artifacts
+          else
+            echo "Downloaded assemble artifact does not contain app-debug.apk"
+            find downloaded-deliverables -type f -print
+            exit 1
+          fi
+          rm -rf artifacts
+          mkdir -p artifacts
+          cp -a "${src}/." artifacts/
+          test -f artifacts/app-debug.apk
+          test -f artifacts/app-debug-androidTest.apk
+          test -f artifacts/SHA256SUMS.txt
+          test -f artifacts/PROVENANCE.txt
+          (
+            cd artifacts
+            sha256sum -c SHA256SUMS.txt
+          )
+          grep -qx "commit=${GITHUB_SHA}" artifacts/PROVENANCE.txt
+          grep -qx "run_id=${GITHUB_RUN_ID}" artifacts/PROVENANCE.txt
+          grep -qx "package=com.aistudio.daisycore.mmtai99" artifacts/PROVENANCE.txt
+          echo "Reusing assemble APK $(sha256sum artifacts/app-debug.apk | awk '{print $1}') from this workflow run."
+      - name: Enable KVM for the Android emulator
+        run: |
+          set -eux
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm is not present; this runner cannot hardware-accelerate the Android emulator."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          ls -l /dev/kvm
+          test -r /dev/kvm -a -w /dev/kvm
+      - name: Run Android emulator tests and capture launch evidence
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -wipe-data
+          emulator-boot-timeout: 600
+          script: bash .github/scripts/android-emulator-launch-evidence.sh
+      - name: Upload Android runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-android-runtime-evidence
+          path: android-runtime-evidence/
+          if-no-files-found: error
+      - name: Write durable Android emulator diagnostics
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set +e
+          mkdir -p android-emulator-diagnostics
+          {
+            echo "# Android emulator diagnostics"
+            echo
+            echo "- Workflow: ${GITHUB_WORKFLOW}"
+            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Attempt: ${GITHUB_RUN_ATTEMPT}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Ref: ${GITHUB_REF}"
+            echo "- Job: emulator-launch-evidence"
+            echo "- Job status at diagnostics step: ${JOB_STATUS}"
+            echo "- Runner: ${RUNNER_OS} / ${RUNNER_ARCH}"
+            echo "- Captured: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            echo "## KVM"
+            ls -l /dev/kvm 2>&1
+            echo
+            echo "## Reused APK"
+            if [ -f artifacts/PROVENANCE.txt ]; then
+              cat artifacts/PROVENANCE.txt
+            fi
+            if [ -f artifacts/SHA256SUMS.txt ]; then
+              cat artifacts/SHA256SUMS.txt
+            fi
+            echo
+            echo "## Emulator devices"
+            adb devices -l
+            echo
+            echo "## Runtime evidence files"
+            find android-runtime-evidence -type f -maxdepth 3 -printf '%p (%s bytes)\n' 2>/dev/null
+          } > android-emulator-diagnostics/summary.txt
+          {
+            echo "## Android emulator diagnostics"
+            echo
+            cat android-emulator-diagnostics/summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: Upload durable Android emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-android-emulator-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: android-emulator-diagnostics/
+          retention-days: 30
           if-no-files-found: error
