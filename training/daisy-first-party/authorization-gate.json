@@ -1,0 +1,9 @@
+{
+  "schema": "daisy-first-party-training-gate/v1",
+  "documentId": "daisy-first-party-language-model",
+  "tenant": "iamfather420-ctrl/Full-Build",
+  "training_pipeline_enabled": false,
+  "model_training_authorized_by_this_manifest": false,
+  "authorization": null,
+  "note": "No owner signature is present. Real corpus training stays blocked."
+}
