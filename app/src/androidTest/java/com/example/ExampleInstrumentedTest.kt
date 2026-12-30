@@ -19,6 +19,14 @@ class ExampleInstrumentedTest {
     }
 
     @Test
+    fun launcherIntentResolvesToMainActivity() {
+        val appContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val launchIntent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)
+        assertNotNull("App package has no launcher intent", launchIntent)
+        assertEquals(MainActivity::class.java.name, launchIntent?.component?.className)
+    }
+
+    @Test
     fun mainActivityLaunchesAndRendersAWindow() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
