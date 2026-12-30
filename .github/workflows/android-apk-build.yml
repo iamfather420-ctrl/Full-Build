@@ -123,30 +123,66 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          force-avd-creation: true
+          sdcard-path-or-size: 512M
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -wipe-data
           emulator-boot-timeout: 900
           script: |
             set +e
+            mkdir -p android-runtime-evidence
+            PACKAGE_NAME="com.aistudio.daisycore.mmtai99"
             adb wait-for-device
+            boot_ready=0
+            for attempt in $(seq 1 120); do
+              boot_state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+              if [ "$boot_state" = "1" ]; then boot_ready=1; break; fi
+              sleep 2
+            done
+            if [ "$boot_ready" -ne 1 ]; then
+              echo "Emulator did not reach sys.boot_completed=1 within 240 seconds."
+              adb devices -l
+              adb shell getprop 2>&1 | tail -n 80
+              exit 1
+            fi
+            storage_ready=0
+            for attempt in $(seq 1 30); do
+              if adb shell "mkdir -p /sdcard/Android/media/$PACKAGE_NAME/additional_test_output && test -w /sdcard/Android/media/$PACKAGE_NAME"; then
+                storage_ready=1
+                break
+              fi
+              echo "Waiting for writable emulated external storage (attempt $attempt/30)."
+              sleep 2
+            done
+            if [ "$storage_ready" -ne 1 ]; then
+              echo "Emulated external storage is not writable; refusing to start instrumentation tests."
+              adb shell sm list-volumes all 2>&1
+              adb shell mount 2>&1 | grep -E 'sdcard|fuse|media' || true
+              exit 1
+            fi
             adb shell settings put global package_verifier_enable 0
             adb shell settings put global verifier_verify_adb_installs 0
             adb shell settings put global verifier_timeout 300000
             gradle :app:connectedDebugAndroidTest --no-daemon
             test_status=$?
-            mkdir -p android-runtime-evidence
-            PACKAGE_NAME="com.aistudio.daisycore.mmtai99"
             adb shell am force-stop "$PACKAGE_NAME"
             force_stop_status=$?
-            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE_NAME"
+            launch_output="$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE_NAME" 2>&1)"
             launch_status=$?
+            printf '%s\\n' "$launch_output" | tee android-runtime-evidence/launcher-start.txt
+            if [ "$launch_status" -eq 0 ] && ! printf '%s\\n' "$launch_output" | grep -q 'Status: ok'; then
+              echo "Launcher intent returned without Status: ok."
+              launch_status=1
+            fi
             adb shell sleep 8
             adb exec-out screencap -p > android-runtime-evidence/solvex-android-launch.png
+            screenshot_status=$?
             adb shell dumpsys activity activities > android-runtime-evidence/activity-state.txt
             adb logcat -d -t 3000 > android-runtime-evidence/logcat.txt
             if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
             if [ "$force_stop_status" -ne 0 ]; then exit "$force_stop_status"; fi
-            exit "$launch_status"
+            if [ "$launch_status" -ne 0 ]; then exit "$launch_status"; fi
+            exit "$screenshot_status"
       - name: Upload Android runtime evidence
         if: always()
         uses: actions/upload-artifact@v4
