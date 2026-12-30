@@ -8,8 +8,11 @@ import { authMiddleware } from "./middlewares/authMiddleware";
 import { incrementOps } from "./lib/telemetry";
 import { getNextTick } from "./lib/lamport";
 import { l5ConsensusGate } from "./lib/consensus";
+import { applySecurityHeaders, solvexCorsOrigin } from "./lib/http-security";
 
 const app: Express = express();
+app.disable("x-powered-by");
+app.use(applySecurityHeaders);
 
 app.use(
   pinoHttp({
@@ -24,7 +27,7 @@ app.use(
     },
   }),
 );
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: solvexCorsOrigin, credentials: true }));
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
