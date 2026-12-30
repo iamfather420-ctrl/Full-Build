@@ -1,0 +1,6 @@
+{
+  "schema": "SOLVEX_MARKETPLACE_ADMISSION_POLICY_V1",
+  "pricingPolicyPath": "config/marketplace/pricing-policy.proposed-2026-12-30.json",
+  "license": null,
+  "notes": "License is intentionally unset. Do not invent a product license. Publication stays blocked until the owner configures an explicit license class."
+}

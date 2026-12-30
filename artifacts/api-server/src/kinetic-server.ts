@@ -55,8 +55,25 @@ app.use(publicInquiriesRouter);
 // Render. The same middleware resolves the signed tenant principal before
 // enterprise routes run; no caller-supplied tenant identity is trusted.
 // The marketplace catalog is public, read-only, and contains only separately approved products.
-app.use("/api/enterprise/marketplace/catalog", (req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+app.use(["/api/enterprise/marketplace/catalog", "/api/enterprise/marketplace/products"], (req, res, next) => {
+  const origin = req.header("origin") ?? "";
+  const allowed = new Set([
+    "https://uarefake.com",
+    "https://www.uarefake.com",
+    "https://uarefake.space",
+    "https://www.uarefake.space",
+    "https://localhost",
+    "capacitor://localhost",
+    "ionic://localhost",
+  ]);
+  if (origin && !allowed.has(origin)) {
+    res.status(403).json({ state: "ORIGIN_NOT_ALLOWED", products: [], execution_authorized: false });
+    return;
+  }
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Accept");
   res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");

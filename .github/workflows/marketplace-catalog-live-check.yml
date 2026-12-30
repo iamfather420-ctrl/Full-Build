@@ -61,7 +61,7 @@ jobs:
             -H 'Origin: https://uarefake.com' -H 'Accept: application/json')"
           echo "Catalog GET HTTP status: $status"
           test "$status" = "200"
-          tr -d '\r' < catalog-headers.txt | grep -Fiq 'access-control-allow-origin: *'
+          tr -d '\r' < catalog-headers.txt | grep -Fiq 'access-control-allow-origin: https://uarefake.com'
           node - <<'NODE'
           const fs = require("node:fs");
           const catalog = JSON.parse(fs.readFileSync("marketplace-catalog.json", "utf8"));
@@ -99,7 +99,7 @@ jobs:
             -H 'Access-Control-Request-Headers: accept')"
           echo "Catalog preflight HTTP status: $status"
           test "$status" = "204"
-          tr -d '\r' < preflight-headers.txt | grep -Fiq 'access-control-allow-origin: *'
+          tr -d '\r' < preflight-headers.txt | grep -Fiq 'access-control-allow-origin: https://uarefake.com'
           tr -d '\r' < preflight-headers.txt | grep -Fiq 'access-control-allow-methods: GET, OPTIONS'
       - name: Verify .com static site is live
         shell: bash
