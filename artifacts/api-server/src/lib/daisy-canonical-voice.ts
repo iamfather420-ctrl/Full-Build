@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  splitDaisySpeechSentences,
+  synthesizeWithWarmWorker,
+} from "./daisy-canonical-voice-worker.js";
 
 export type DaisyCanonicalVoiceProfile = {
   schema: string;
@@ -95,58 +98,8 @@ export function setDaisyVoiceSynthesizerForTests(synthesizer: DaisyVoiceSynthesi
   synthesizerOverride = synthesizer;
 }
 
-function pythonBinary(): string {
-  return process.env.DAISY_VOICE_PYTHON?.trim() || "python3";
-}
-
-function synthesizerScript(): string {
-  return process.env.DAISY_VOICE_SYNTH_SCRIPT?.trim() ||
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../scripts/daisy_canonical_voice_synthesize.py");
-}
-
 async function synthesizeWithSupertonic(request: DaisyVoiceSynthesisRequest): Promise<Buffer> {
-  const python = pythonBinary();
-  const script = synthesizerScript();
-  const timeoutMs = Number(process.env.DAISY_VOICE_SYNTH_TIMEOUT_MS ?? 60_000);
-  return await new Promise<Buffer>((resolve, reject) => {
-    const child = spawn(python, [script], {
-      stdio: ["pipe", "pipe", "pipe"],
-      env: process.env,
-    });
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error("DAISY_CANONICAL_VOICE_TIMEOUT"));
-    }, Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 60_000);
-
-    child.stdout.on("data", (chunk) => stdout.push(Buffer.from(chunk)));
-    child.stderr.on("data", (chunk) => stderr.push(Buffer.from(chunk)));
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code !== 0) {
-        reject(new Error(Buffer.concat(stderr).toString("utf8").trim() || "DAISY_CANONICAL_VOICE_UNAVAILABLE"));
-        return;
-      }
-      const audio = Buffer.concat(stdout);
-      if (audio.length < 44 || audio.subarray(0, 4).toString("ascii") !== "RIFF") {
-        reject(new Error("DAISY_CANONICAL_VOICE_INVALID_AUDIO"));
-        return;
-      }
-      resolve(audio);
-    });
-    child.stdin.end(JSON.stringify({
-      text: request.text,
-      voiceId: request.profile.voiceId,
-      language: request.profile.language,
-      speed: request.profile.speed,
-      totalSteps: request.profile.totalSteps,
-    }));
-  });
+  return synthesizeWithWarmWorker(request.text, request.profile);
 }
 
 export async function synthesizeDaisyCanonicalVoice(text: string): Promise<{
@@ -165,3 +118,25 @@ export async function synthesizeDaisyCanonicalVoice(text: string): Promise<{
   }
   return { profile, spokenText, audio, cacheKey };
 }
+
+export async function synthesizeDaisyCanonicalVoiceChunks(text: string): Promise<{
+  profile: DaisyCanonicalVoiceProfile;
+  chunks: Array<{ sequence: number; spokenText: string; audio: Buffer; cacheKey: string }>;
+}> {
+  const profile = loadDaisyCanonicalVoiceProfile();
+  const sentences = splitDaisySpeechSentences(text);
+  if (sentences.length === 0) throw new Error("TEXT_REQUIRED");
+  const chunks = [];
+  for (const [index, sentence] of sentences.entries()) {
+    const synthesized = await synthesizeDaisyCanonicalVoice(sentence);
+    chunks.push({
+      sequence: index + 1,
+      spokenText: synthesized.spokenText,
+      audio: synthesized.audio,
+      cacheKey: synthesized.cacheKey,
+    });
+  }
+  return { profile, chunks };
+}
+
+export { splitDaisySpeechSentences };
