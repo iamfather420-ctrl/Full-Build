@@ -7,6 +7,7 @@ import type { EnterpriseWorkerReplayStore } from "./worker-boundary.js";
 import { issueGuestTestGrantToken } from "./guest-test-grants.js";
 import { probeGuestRunnerExecutionReadiness } from "./guest-runner-readiness.js";
 import { ensureMarketplaceCandidateFromVerifiedJob } from "./marketplace-catalog.js";
+import { advanceMarketplaceLifecycle } from "./marketplace-lifecycle.js";
 import {
   attachEnterpriseProblemSupportingDocumentsToJob,
   loadEnterpriseProblemSupportingDocumentsForWorker,
@@ -1127,6 +1128,32 @@ export async function recordEnterpriseVerifierAttestation(
         attestationId: String(rows[0].id),
       })
     : null;
+  if (marketplaceCandidate && rows[0].verdict === "VERIFIED") {
+    try {
+      const artifact = await getEnterpriseSourceArtifactForVerifier(
+        { tenantId: claims.tenant_id }, claims.job_id,
+      );
+      const job = await getEnterpriseSolutionJob({ tenantId: claims.tenant_id }, claims.job_id);
+      await advanceMarketplaceLifecycle({
+        tenantId: claims.tenant_id,
+        jobId: claims.job_id,
+        candidateId: marketplaceCandidate.id ? String(marketplaceCandidate.id) : null,
+        displayName: String(marketplaceCandidate.title ?? "Untitled product"),
+        description: String(marketplaceCandidate.description ?? ""),
+        category: "jit_function",
+        platform: "server",
+        format: "node-esm-default-function-v1",
+        bytes: artifact.jitCandidate,
+        sourceSha256: artifact.sourceSha256,
+        generatorId: String(job?.worker_id ?? claims.verifier_id),
+        passedStageCount: 21,
+        integrityVerdict: "VERIFIED",
+      });
+    } catch {
+      // Candidate creation remains integrity-only. Lifecycle advancement is fail-closed
+      // and must not invent verification, pricing, or publication when bytes cannot be re-read.
+    }
+  }
   return { ...rows[0], marketplace_candidate: marketplaceCandidate };
 }
 

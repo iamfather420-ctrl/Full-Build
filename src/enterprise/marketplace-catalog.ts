@@ -73,12 +73,12 @@ export async function ensureMarketplaceCandidateFromVerifiedJob(input: {
                  WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
                    AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
         ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
-        RETURNING id, tenant_id, solution_job_id, title, status,
+        RETURNING id, tenant_id, solution_job_id, title, description, status,
                   product_correctness_state, verification_scope, created_at
       )
       SELECT * FROM inserted
       UNION ALL
-      SELECT c.id, c.tenant_id, c.solution_job_id, c.title, c.status,
+      SELECT c.id, c.tenant_id, c.solution_job_id, c.title, c.description, c.status,
              c.product_correctness_state, c.verification_scope, c.created_at
         FROM solvex_enterprise.marketplace_listing_candidates c
         CROSS JOIN tenant_context
