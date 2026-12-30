@@ -41,7 +41,7 @@ export function planSoftwareProduction(
     if (!tupleDeclared) {
       return { ...request, status: "BLOCKED", reason: "TARGET_FORMAT_NOT_DECLARED" };
     }
-    if (type.status === "source_packaging_only") {
+    if (type.status === "source_packaging_only" && request.format === "source_bundle") {
       return { ...request, status: "SOURCE_PACKAGE_ONLY", reason: "NO_COMPILED_ARTIFACT_RECIPE" };
     }
     const adapter = SOFTWARE_PRODUCTION_ADAPTERS.find(candidate =>

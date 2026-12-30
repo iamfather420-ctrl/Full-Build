@@ -23,23 +23,23 @@ tenant/job-bound solution package. Registry membership is not build capability o
 
 | Software type | Current status | What is actually available |
 |---|---|---|
-| Web application | source_packaging_only | Bounded ZIP/source packaging; not a compiled or deployed web application |
-| API service | source_packaging_only | Bounded ZIP/source packaging; not a running API service |
+| Web application | adapter_ready | Isolated web recipe plus independent serve-and-fetch verification; DEMONSTRATED only with a recorded CI run ID |
+| API service | adapter_ready | Isolated API recipe plus independent health-probe verification; DEMONSTRATED only with a recorded CI run ID |
 | Mobile application | product_specific_only | Android APK/AAB routes exist (product-specific pinned snapshot for APK). Native iOS IPA has a typed `ios` adapter route (`SOLVEX_IOS_BUILDER_IMAGE`) that fails closed until a digest-pinned macOS/Xcode worker is provisioned. PWA is never labeled as native IPA. |
 | Cloud service | adapter_ready | Typed server/ZIP route through the services family; requires a digest-pinned image and a real reviewed worker recipe |
-| Desktop app | contract_only | No matching desktop adapter route |
-| Library / SDK | contract_only | No matching library adapter route |
-| CLI tool | contract_only | No matching CLI adapter route |
+| Desktop app | adapter_ready | Host/CI recipes for DEB/RPM/EXE/MSI/DMG; production Docker images still required for worker dispatch |
+| Library / SDK | adapter_ready | npm tarball, JAR, and WASM recipes; DEMONSTRATED only with a recorded CI run ID |
+| CLI tool | adapter_ready | Linux CLI recipe; DEMONSTRATED only with a recorded CI run ID |
 | Automation / workflow | contract_only | No matching automation adapter route |
 | Data pipeline | contract_only | No matching data-pipeline adapter route |
-| Firmware | contract_only | No matching firmware adapter route |
-| Operating system | contract_only | No matching OS adapter route |
+| Firmware | adapter_ready | ARM none-eabi object recipe; hardware flash remains a separate gate |
+| Operating system | adapter_ready | First-party ISO and IMG recipes; boot/VM validation remains a separate gate |
 | System component | contract_only | No matching system-component adapter route |
 | Device driver | contract_only | No matching driver adapter route |
 | Middleware | contract_only | No matching middleware adapter route |
 | Compiler / language toolchain | contract_only | No matching compiler adapter route |
 | Programming / developer tool | contract_only | No matching developer-tool adapter route |
-| Container image | contract_only | No matching OCI adapter route |
+| Container image | adapter_ready | First-party OCI layout recipe; DEMONSTRATED only with a recorded CI run ID |
 
 The dispatcher has six named families (`android`, `ios`, `desktop`, `libraries`, `services`, `systems`).
 Android accepts mobile_app/android/apk|aab (APK remains product-specific pinned snapshot).

@@ -77,6 +77,7 @@
     "test:software-artifact-contract": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-contract.test.ts",
     "test:software-production-registry": "tsx --test --test-concurrency=1 src/enterprise/software-production-registry.test.ts src/enterprise/software-production-plan.test.ts src/enterprise/software-artifact-contract.test.ts",
     "test:software-production-adapters": "tsx --test --test-concurrency=1 src/enterprise/software-production-adapters.test.ts src/enterprise/software-production-plan.test.ts src/enterprise/software-production-registry.test.ts src/enterprise/software-artifact-contract.test.ts src/enterprise/worker.test.ts",
+    "test:platform-production": "tsx --test --test-concurrency=1 src/enterprise/platform-production-lifecycle.test.ts",
     "start:enterprise": "tsx server-enterprise.ts",
     "start:kinetic": "tsx artifacts/api-server/src/kinetic-server.ts",
     "test:daisy-voice": "tsx --test --test-concurrency=1 artifacts/api-server/src/routes/daisy-voice.test.ts artifacts/api-server/src/lib/daisy-canonical-voice-worker.test.ts src/daisy-voice/daisyCanonicalVoiceClient.test.ts",

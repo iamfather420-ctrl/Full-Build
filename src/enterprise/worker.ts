@@ -6,6 +6,9 @@ import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-resu
 import { persistEnterpriseSoftwareArtifactCandidate } from "./software-artifact-persistence.js";
 import { buildSoftwareArtifactCandidate } from "./software-artifact-builder.js";
 import { buildTypedSoftwareArtifact, type TypedSoftwareBuildRequest } from "./software-production-adapters.js";
+import { matchPlatformProductionTarget } from "./platform-production-catalog.js";
+import { runPlatformProductionLifecycle } from "./platform-production-lifecycle.js";
+import { assessProblemSolution } from "./independent-verifier.js";
 import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
@@ -726,6 +729,43 @@ export async function dispatchEnterpriseSolutionJob(
   });
   const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
   const blocked = job?.status === "BLOCKED" || job?.status === "FAILED";
+  let platformProduction: Awaited<ReturnType<typeof runPlatformProductionLifecycle>> | null = null;
+  const softwareProject = kinetic.softwareProject;
+  if (!blocked && process.env.SOLVEX_PLATFORM_PRODUCTION_HOST_TOOLCHAIN === "1" &&
+      softwareProject && typeof softwareProject === "object" && !Array.isArray(softwareProject)) {
+    const value = softwareProject as Record<string, unknown>;
+    const matched = matchPlatformProductionTarget({
+      kind: String(value.kind ?? ""),
+      target: String(value.target ?? ""),
+      format: String(value.format ?? ""),
+    });
+    if (matched) {
+      const assessment = assessProblemSolution({
+        variables: { title: String(work.title), description: String(work.description) },
+        solution: kinetic.solution,
+      }, "solvex-problem-solution-gate");
+      platformProduction = await runPlatformProductionLifecycle({
+        tenantId: dispatch.claims.tenant_id,
+        jobId: dispatch.claims.job_id,
+        sourceSha256: dispatch.claims.source_sha256,
+        kind: matched.kind,
+        target: matched.target,
+        format: matched.format,
+        displayName: typeof value.displayName === "string" ? value.displayName : matched.label,
+        version: typeof value.version === "string" ? value.version : "1.0.0",
+        verification: {
+          status: assessment.integrity === "VERIFIED" ? "VERIFIED" : "NOT_VERIFIED",
+          contract: "PROBLEM_SOLUTION_VARIABLES",
+        },
+        solution: {
+          ...kinetic.solution,
+          solutionId: typeof kinetic.solution.solutionId === "string" ? kinetic.solution.solutionId : kinetic.kineticJobId,
+          recommendation: typeof kinetic.solution.recommendation === "string" ? kinetic.solution.recommendation : String(work.title),
+        },
+        variables: { title: String(work.title), description: String(work.description) },
+      });
+    }
+  }
   return {
     state: blocked ? "SOLUTION_JOB_BLOCKED" : "SOLUTION_JOB_SCORED",
     kinetic_solution_sha256: kinetic.solutionSha256,
@@ -743,6 +783,14 @@ export async function dispatchEnterpriseSolutionJob(
       software_artifact_bytes_base64: softwareBuild.bytes.toString("base64"),
     } : {}),
     kinetic_candidate_attached_to_evidence: true,
+    ...(platformProduction ? {
+      platform_production_status: platformProduction.status,
+      platform_production_publishable: platformProduction.publishable,
+      ...(platformProduction.status === "COMPLETED" ? {
+        platform_production_artifact_sha256: platformProduction.artifactSha256,
+        platform_production_verification_verdict: platformProduction.verification.verdict,
+      } : { platform_production_reason: platformProduction.reason }),
+    } : {}),
     publication_authorized: false,
     marketplace_authorized: false,
     payments_enabled: false,

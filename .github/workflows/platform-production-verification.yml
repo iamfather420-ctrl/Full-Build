@@ -1,0 +1,143 @@
+name: Platform Production and Independent Verification
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - "src/enterprise/platform-*.ts"
+      - "src/enterprise/artifact-independent-verification.ts"
+      - "src/enterprise/software-production-*.ts"
+      - "scripts/run_platform_production_ci.ts"
+      - "docs/evidence/platform-production-capability.json"
+      - ".github/workflows/platform-production-verification.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/enterprise/platform-*.ts"
+      - "src/enterprise/artifact-independent-verification.ts"
+      - "src/enterprise/software-production-*.ts"
+      - "scripts/run_platform_production_ci.ts"
+      - "docs/evidence/platform-production-capability.json"
+      - ".github/workflows/platform-production-verification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-production-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Install pinned Linux demonstration toolchains
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq lld rpm cpio genisoimage gcc-arm-none-eabi
+      - run: bun run test:platform-production
+
+  ubuntu-builds:
+    needs: unit
+    # Heavy Android/Linux demonstration matrix. Skip on ordinary PRs and pushes.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'platform-builds') ||
+      github.event_name == 'push' ||
+      github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - run: bun install --frozen-lockfile
+      - name: Install pinned Linux and Android demonstration toolchains
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq lld rpm cpio gcc-arm-none-eabi
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+      - name: Real Ubuntu platform builds and independent verification
+        env:
+          SOLVEX_PLATFORM_RUNNER: ubuntu
+          SOLVEX_PLATFORM_PRODUCTION_HOST_TOOLCHAIN: "1"
+        run: bunx tsx scripts/run_platform_production_ci.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: platform-production-ubuntu-${{ github.run_id }}
+          path: artifacts/platform-production/
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-builds:
+    needs: unit
+    # Higher minute multiplier. Never run on every PR or push.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'platform-builds')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Install WiX for MSI packaging
+        run: dotnet tool install --global wix --version 5.0.2
+      - name: Real Windows EXE/MSI builds and independent verification
+        env:
+          SOLVEX_PLATFORM_RUNNER: windows
+          SOLVEX_PLATFORM_PRODUCTION_HOST_TOOLCHAIN: "1"
+        shell: bash
+        run: |
+          export PATH="$PATH:$HOME/.dotnet/tools:$USERPROFILE/.dotnet/tools"
+          bunx tsx scripts/run_platform_production_ci.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: platform-production-windows-${{ github.run_id }}
+          path: artifacts/platform-production/
+          if-no-files-found: error
+          retention-days: 30
+
+  macos-builds:
+    needs: unit
+    # Higher minute multiplier. Never run on every PR or push.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'platform-builds')
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Real macOS DMG and iOS IPA builds and independent verification
+        env:
+          SOLVEX_PLATFORM_RUNNER: macos
+          SOLVEX_PLATFORM_PRODUCTION_HOST_TOOLCHAIN: "1"
+        run: bunx tsx scripts/run_platform_production_ci.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: platform-production-macos-${{ github.run_id }}
+          path: artifacts/platform-production/
+          if-no-files-found: error
+          retention-days: 30

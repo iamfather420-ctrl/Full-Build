@@ -18,10 +18,15 @@ test("production registry covers every canonical artifact kind exactly once", ()
 
 test("registry distinguishes source packaging, product-specific paths and actual adapter routes", () => {
   const sourcePackaging = SOFTWARE_PRODUCTION_TYPES.filter(item => item.status === "source_packaging_only").map(item => item.kind).sort();
-  assert.deepEqual(sourcePackaging, ["api_service", "web_app"]);
+  assert.deepEqual(sourcePackaging, []);
+  assert.equal(getSoftwareProductionType("web_app").status, "adapter_ready");
+  assert.equal(getSoftwareProductionType("api_service").status, "adapter_ready");
   assert.equal(getSoftwareProductionType("mobile_app").status, "product_specific_only");
   assert.equal(getSoftwareProductionType("cloud_service").status, "adapter_ready");
-  for (const kind of ["desktop_app", "library", "cli_tool", "automation", "data_pipeline", "firmware", "operating_system", "device_driver", "middleware", "compiler", "programming_tool", "container_image"] as const) {
+  for (const kind of ["desktop_app", "library", "cli_tool", "firmware", "operating_system", "container_image"] as const) {
+    assert.equal(getSoftwareProductionType(kind).status, "adapter_ready", kind);
+  }
+  for (const kind of ["automation", "data_pipeline", "device_driver", "middleware", "compiler", "programming_tool"] as const) {
     assert.equal(getSoftwareProductionType(kind).status, "contract_only", kind);
   }
 });

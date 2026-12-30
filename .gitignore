@@ -7,4 +7,5 @@ coverage/
 .env*
 !.env.example
 .sovereign_data/
+artifacts/platform-production/
 .backup-work/
