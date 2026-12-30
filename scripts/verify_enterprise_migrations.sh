@@ -68,6 +68,27 @@ command -v psql >/dev/null || { echo "psql is required." >&2; exit 2; }
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-psql "$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL" \
-  --no-psqlrc --set=ON_ERROR_STOP=1 \
-  --file=scripts/verify_enterprise_migrations.sql
+
+# Shared disposable Neon CI can race on catalog rows when two validate jobs
+# apply the same idempotent migrations at once. Retry only that known conflict.
+attempt=1
+max_attempts=5
+while true; do
+  log="$(mktemp)"
+  if psql "$SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL" \
+    --no-psqlrc --set=ON_ERROR_STOP=1 \
+    --file=scripts/verify_enterprise_migrations.sql >"$log" 2>&1; then
+    cat "$log"
+    rm -f "$log"
+    exit 0
+  fi
+  cat "$log"
+  if ! grep -q "tuple concurrently updated" "$log" || [[ "$attempt" -ge "$max_attempts" ]]; then
+    rm -f "$log"
+    exit 1
+  fi
+  echo "Retrying enterprise migrations after concurrent catalog update (attempt ${attempt}/${max_attempts})." >&2
+  rm -f "$log"
+  attempt=$((attempt + 1))
+  sleep $((attempt * 2))
+done
