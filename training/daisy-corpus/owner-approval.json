@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0.0",
+  "recordId": "daisy-owner-training-source-approval-2026-12-30",
+  "approvedOn": "2026-12-30",
+  "authority": "owner",
+  "sourceDocument": "DAISY — APPROVED LANGUAGE-MODEL TRAINING SOURCES",
+  "purpose": "Explicit owner approval record for Daisy language-model training sources. Absence of a source ID from approvedSourceIds fails closed.",
+  "approvedSourceIds": [
+    "PG-14006",
+    "PG-11615",
+    "PG-14070",
+    "PG-7188",
+    "PG-15097",
+    "PG-30036",
+    "PG-22577",
+    "VOA-LE-3111026",
+    "VOA-LE-3966541",
+    "VOA-LE-7165568"
+  ],
+  "approvedPendingThirdPartyRightsCheck": [
+    "VOA-LE-3966541"
+  ],
+  "excludedSourceIds": [
+    "PG-37134",
+    "US_FSI_LANGUAGE_COURSES",
+    "AMERICANENGLISH_STATE_GOV",
+    "OPENSTAX",
+    "LIBRETEXTS",
+    "PLEIAS_COMMON_CORPUS",
+    "ENGLISH_PUBLIC_DOMAIN_BOOKS"
+  ],
+  "pendingReviewSourceIds": [
+    "LOC-24000690",
+    "LOC-10033634",
+    "LOC-tmp96027691",
+    "LOC-11018039",
+    "LOC-40017591",
+    "LOC-31022301"
+  ],
+  "requirements": {
+    "gutenberg": "Accept only editions whose catalog rights field is exactly \"Public domain in the USA.\"",
+    "voa": "Preserve original source attribution to learningenglish.voanews.com and verify applicable usage rights.",
+    "usGovernment": "Review rights and provenance at the individual document level. Hosting on a government website is not automatic rights clearance.",
+    "thirdParty": "Unverified third-party copyrighted material is excluded. Linked third-party PDFs from VOA-LE-7165568 are excluded."
+  }
+}

@@ -1,19 +1,36 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.1.0",
   "corpus": "DAISY_OPEN_LANGUAGE_CORPUS",
   "purpose": "Language foundations and educational text for Daisy Haminja",
+  "ownerApprovalRecord": "owner-approval.json",
+  "provenanceManifest": "provenance.json",
   "policy": {
     "defaultDecision": "HOLD_FOR_DOCUMENT_LEVEL_REVIEW",
     "commercialTrainingRequired": true,
     "requireExplicitLicenseEvidence": true,
     "requireDocumentLevelProvenance": true,
+    "requireExplicitOwnerApprovalRecord": true,
+    "unknownSourcesFailClosed": true,
     "excludeUnclearRights": true,
     "excludeNonCommercial": true,
     "excludeNoDerivatives": true,
     "excludeThirdPartyEmbeddedContentUnlessSeparatelyCleared": true,
     "rawTextIsNotSftConversation": true,
-    "derivedExamplesRequireHumanReview": true
+    "derivedExamplesRequireHumanReview": true,
+    "gutenbergRightsVerifiedFromCatalogPage": true,
+    "keepRawOriginalSeparateFromCleanedTrainingText": true
   },
+  "approvedTrainingSet": [
+    "PG-14006",
+    "PG-11615",
+    "PG-14070",
+    "PG-7188",
+    "PG-15097",
+    "PG-30036",
+    "PG-22577",
+    "VOA-LE-3111026",
+    "VOA-LE-7165568"
+  ],
   "sources": [
     {
       "id": "VOA_LEARNING_ENGLISH",
@@ -21,12 +38,13 @@
       "url": "https://learningenglish.voanews.com/",
       "rightsPolicyUrl": "https://learningenglish.voanews.com/p/6861.html",
       "category": "government_language_instruction",
-      "status": "PRIORITY_CANDIDATE",
-      "licenseBasis": "VOA states its own Learning English texts, audio, photos and videos are public domain; attribution requested.",
+      "status": "APPROVED_DOCUMENTS_ONLY",
+      "licenseBasis": "VOA Learning English states that its Learning English texts, MP3s, photos and videos are in the public domain and may be reused for educational and commercial purposes with credit to learningenglish.voanews.com.",
       "allowCommercialUse": true,
       "attributionRequired": true,
-      "includeOnly": "Original VOA Learning English-produced lessons, transcripts, Everyday Grammar, and Let’s Learn English materials.",
-      "exclude": "AP, Reuters, AFP and all other third-party text, images, audio, video, graphics, and embedded assets.",
+      "requiredAttribution": "learningenglish.voanews.com",
+      "includeOnly": "The owner-approved VOA Learning English documents VOA-LE-3111026, VOA-LE-3966541, and VOA-LE-7165568.",
+      "exclude": "AP, Reuters, AFP and all other third-party text, images, audio, video, graphics, linked third-party PDFs, and embedded assets.",
       "skills": [
         "vocabulary",
         "grammar",
@@ -38,37 +56,17 @@
       ]
     },
     {
-      "id": "US_FSI_LANGUAGE_COURSES",
-      "name": "U.S. Foreign Service Institute language courses",
-      "url": "https://www.livelingua.com/project/fsi",
-      "category": "government_language_instruction",
-      "status": "DOCUMENT_LEVEL_REVIEW_REQUIRED",
-      "licenseBasis": "Government-origin course materials may be public domain where created by federal employees; verify provenance and third-party components per file.",
-      "allowCommercialUse": null,
-      "attributionRequired": "VERIFY_PER_FILE",
-      "includeOnly": "Files with verifiable U.S. government authorship and no uncleared third-party components.",
-      "exclude": "Unverified scans, publisher-added annotations, third-party recordings, and materials with unclear ownership.",
-      "skills": [
-        "phonetics",
-        "vocabulary",
-        "grammar",
-        "dialogue",
-        "multilingual-comparison",
-        "translation"
-      ]
-    },
-    {
       "id": "PROJECT_GUTENBERG",
       "name": "Project Gutenberg",
       "url": "https://www.gutenberg.org/",
       "rightsPolicyUrl": "https://www.gutenberg.org/policy/permission.html",
       "category": "public_domain_books",
-      "status": "DOCUMENT_LEVEL_REVIEW_REQUIRED",
-      "licenseBasis": "Many works are public domain in the United States; rights status must be checked for each title and jurisdiction.",
-      "allowCommercialUse": "VERIFY_PER_TITLE",
-      "attributionRequired": "VERIFY_PER_TITLE",
-      "includeOnly": "U.S. public-domain works with clear title-level metadata, prioritizing grammar, rhetoric, composition, dictionaries, readers, and language instruction.",
-      "exclude": "Works not verified as public domain for intended use and any third-party additions.",
+      "status": "APPROVED_DOCUMENTS_ONLY",
+      "licenseBasis": "Owner-approved titles are admitted only when the catalog page Copyright field says Public domain in the USA.",
+      "allowCommercialUse": true,
+      "attributionRequired": false,
+      "includeOnly": "PG-14006, PG-11615, PG-14070, PG-7188, PG-15097, PG-30036, and PG-22577.",
+      "exclude": "PG-37134 and any Gutenberg title that is not on the owner-approved list.",
       "skills": [
         "grammar",
         "syntax",
@@ -80,16 +78,85 @@
       ]
     },
     {
+      "id": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "name": "Library of Congress English grammar six-book collection",
+      "url": "https://www.loc.gov/",
+      "category": "public_domain_books",
+      "status": "PENDING_REVIEW",
+      "licenseBasis": "Saved LOC item metadata uses a collection sentence that the books are in the public domain and free to use and reuse. The owner has not approved these books for Daisy language-model training.",
+      "allowCommercialUse": null,
+      "attributionRequired": "VERIFY_PER_FILE",
+      "includeOnly": "None until the owner records an explicit approval.",
+      "exclude": "Training use while rights_status remains PENDING_REVIEW.",
+      "skills": [
+        "grammar",
+        "syntax",
+        "composition"
+      ]
+    },
+    {
+      "id": "US_FSI_LANGUAGE_COURSES",
+      "name": "U.S. Foreign Service Institute language courses acquired through Live Lingua",
+      "url": "https://www.livelingua.com/project/fsi",
+      "category": "government_language_instruction",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed as a document-level review candidate. The owner excluded FSI materials acquired through Live Lingua on 2026-12-30.",
+      "allowCommercialUse": false,
+      "attributionRequired": "VERIFY_PER_FILE",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All FSI materials acquired through Live Lingua.",
+      "exclusion": {
+        "reason": "Owner excluded FSI materials acquired through Live Lingua.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
+      "skills": [
+        "phonetics",
+        "vocabulary",
+        "grammar",
+        "dialogue",
+        "multilingual-comparison",
+        "translation"
+      ]
+    },
+    {
+      "id": "AMERICANENGLISH_STATE_GOV",
+      "name": "American English (americanenglish.state.gov)",
+      "url": "https://americanenglish.state.gov/",
+      "category": "government_language_instruction",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "The owner excluded americanenglish.state.gov on 2026-12-30. Government hosting is not automatic rights clearance.",
+      "allowCommercialUse": false,
+      "attributionRequired": "VERIFY_PER_FILE",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All americanenglish.state.gov materials.",
+      "exclusion": {
+        "reason": "Owner excluded americanenglish.state.gov.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
+      "skills": [
+        "grammar",
+        "vocabulary",
+        "language-teaching"
+      ]
+    },
+    {
       "id": "OPENSTAX",
       "name": "OpenStax",
       "url": "https://openstax.org/subjects",
       "category": "open_educational_textbooks",
-      "status": "DOCUMENT_LEVEL_REVIEW_REQUIRED",
-      "licenseBasis": "OpenStax books use book-specific open licenses; verify the license displayed for each book and its included components.",
-      "allowCommercialUse": "VERIFY_PER_BOOK",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed for book-level license review. The owner excluded OpenStax on 2026-12-30.",
+      "allowCommercialUse": false,
       "attributionRequired": "VERIFY_PER_BOOK",
-      "includeOnly": "Books or sections under licenses permitting commercial adaptation, with required attribution and share-alike terms honored.",
-      "exclude": "Non-commercial, no-derivatives, excluded third-party figures/media, and unclear components.",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All OpenStax books and components.",
+      "exclusion": {
+        "reason": "Owner excluded OpenStax.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
       "skills": [
         "writing",
         "composition",
@@ -103,12 +170,17 @@
       "name": "LibreTexts",
       "url": "https://libretexts.org/",
       "category": "open_educational_textbooks",
-      "status": "DOCUMENT_LEVEL_REVIEW_REQUIRED",
-      "licenseBasis": "Individual pages carry varying licenses; admit only page-level public domain, CC BY, CC BY-SA, or another explicitly approved commercial-use license.",
-      "allowCommercialUse": "VERIFY_PER_PAGE",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed for page-level license review. The owner excluded LibreTexts on 2026-12-30.",
+      "allowCommercialUse": false,
       "attributionRequired": "VERIFY_PER_PAGE",
-      "includeOnly": "Language, linguistics, ESL, grammar, writing, and communication pages with page-level rights metadata.",
-      "exclude": "CC BY-NC, CC BY-ND, unclear license pages, and embedded third-party content.",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All LibreTexts pages and embedded third-party content.",
+      "exclusion": {
+        "reason": "Owner excluded LibreTexts.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
       "skills": [
         "grammar",
         "linguistics",
@@ -124,12 +196,17 @@
       "name": "PleIAs Common Corpus",
       "url": "https://huggingface.co/datasets/PleIAs/common_corpus",
       "category": "document_level_provenance_dataset",
-      "status": "DISCOVERY_ONLY",
-      "licenseBasis": "Dataset describes document-level license and provenance metadata; inspect each record and source conditions before use.",
-      "allowCommercialUse": "VERIFY_PER_RECORD",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed as a discovery-only pool. The owner excluded PleIAs on 2026-12-30.",
+      "allowCommercialUse": false,
       "attributionRequired": "VERIFY_PER_RECORD",
-      "includeOnly": "Records with accessible source provenance and rights metadata affirmatively permitting commercial model training.",
-      "exclude": "Records with absent, ambiguous, incompatible, or non-commercial rights metadata.",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All PleIAs Common Corpus records.",
+      "exclusion": {
+        "reason": "Owner excluded PleIAs.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
       "skills": [
         "multilingual",
         "reading-comprehension",
@@ -143,12 +220,17 @@
       "name": "PleIAs English Public Domain Books",
       "url": "https://huggingface.co/datasets/PleIAs/English-PD",
       "category": "public_domain_books",
-      "status": "DISCOVERY_ONLY",
-      "licenseBasis": "Dataset describes a conservative title selection methodology; verify the original title and source rights before use.",
-      "allowCommercialUse": "VERIFY_PER_TITLE",
+      "status": "EXCLUDED_BY_OWNER",
+      "licenseBasis": "Previously listed as a discovery-only PleIAs pool. The owner excluded PleIAs on 2026-12-30.",
+      "allowCommercialUse": false,
       "attributionRequired": "VERIFY_PER_TITLE",
-      "includeOnly": "Individual titles with independently verifiable U.S. public-domain status and traceable original metadata.",
-      "exclude": "Untraceable titles, uncertain author/death/publication data, or conflicting rights evidence.",
+      "includeOnly": "None. This source is excluded by the owner.",
+      "exclude": "All PleIAs English Public Domain Books records.",
+      "exclusion": {
+        "reason": "Owner excluded PleIAs.",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      },
       "skills": [
         "grammar",
         "vocabulary",
@@ -164,147 +246,259 @@
       "id": "PG-14006",
       "sourceId": "PROJECT_GUTENBERG",
       "title": "An English Grammar",
-      "authors": [
-        "William Malone Baskervill",
-        "James Witt Sewell"
-      ],
+      "authors": ["William Malone Baskervill", "James Witt Sewell"],
       "url": "https://www.gutenberg.org/ebooks/14006",
+      "textUrl": "https://www.gutenberg.org/cache/epub/14006/pg14006.txt",
+      "edition": "Project Gutenberg eBook #14006, released November 10, 2004, catalog last update November 10, 2026",
       "language": "en",
-      "subjects": [
-        "English grammar"
-      ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "subjects": ["English grammar"],
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
       "id": "PG-11615",
       "sourceId": "PROJECT_GUTENBERG",
       "title": "The Grammar of English Grammars",
-      "authors": [
-        "Goold Brown"
-      ],
+      "authors": ["Goold Brown"],
       "url": "https://www.gutenberg.org/ebooks/11615",
+      "textUrl": "https://www.gutenberg.org/cache/epub/11615/pg11615.txt",
+      "edition": "Project Gutenberg eBook #11615, released March 1, 2004, catalog last update October 28, 2024",
       "language": "en",
-      "subjects": [
-        "English grammar"
-      ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "subjects": ["English grammar"],
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
       "id": "PG-14070",
       "sourceId": "PROJECT_GUTENBERG",
       "title": "English Grammar in Familiar Lectures",
-      "authors": [
-        "Samuel Kirkham"
-      ],
+      "authors": ["Samuel Kirkham"],
       "url": "https://www.gutenberg.org/ebooks/14070",
+      "textUrl": "https://www.gutenberg.org/cache/epub/14070/pg14070.txt",
+      "edition": "Project Gutenberg eBook #14070, released November 17, 2004, catalog last update October 28, 2024",
       "language": "en",
-      "subjects": [
-        "English grammar",
-        "punctuation",
-        "parsing",
-        "exercises"
-      ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
-      "priority": "HIGH"
-    },
-    {
-      "id": "PG-22577",
-      "sourceId": "PROJECT_GUTENBERG",
-      "title": "Practical Grammar and Composition",
-      "authors": [
-        "Thomas Wood"
-      ],
-      "url": "https://www.gutenberg.org/ebooks/22577",
-      "language": "en",
-      "subjects": [
-        "English grammar",
-        "composition",
-        "writing"
-      ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "subjects": ["English grammar", "punctuation", "parsing", "exercises"],
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
       "id": "PG-7188",
       "sourceId": "PROJECT_GUTENBERG",
       "title": "Higher Lessons in English: A work on English grammar and composition",
-      "authors": [
-        "Alonzo Reed",
-        "Brainerd Kellogg"
-      ],
+      "authors": ["Alonzo Reed", "Brainerd Kellogg"],
       "url": "https://www.gutenberg.org/ebooks/7188",
+      "textUrl": "https://www.gutenberg.org/cache/epub/7188/pg7188.txt",
+      "edition": "Project Gutenberg eBook #7188, released December 1, 2004, catalog last update December 30, 2020",
       "language": "en",
-      "subjects": [
-        "English grammar",
-        "composition"
-      ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "subjects": ["English grammar", "composition"],
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
       "id": "PG-15097",
       "sourceId": "PROJECT_GUTENBERG",
       "title": "A Grammar of the English Tongue",
-      "authors": [
-        "Samuel Johnson"
-      ],
+      "authors": ["Samuel Johnson"],
       "url": "https://www.gutenberg.org/ebooks/15097",
+      "textUrl": "https://www.gutenberg.org/cache/epub/15097/pg15097.txt",
+      "edition": "Project Gutenberg eBook #15097, released February 18, 2005, catalog last update December 14, 2020",
       "language": "en",
-      "subjects": [
-        "English grammar",
-        "orthography",
-        "etymology",
-        "syntax",
-        "prosody"
-      ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "subjects": ["English grammar", "orthography", "etymology", "syntax", "prosody"],
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
       "id": "PG-30036",
       "sourceId": "PROJECT_GUTENBERG",
       "title": "Word Study and English Grammar",
-      "authors": [
-        "Frederick W. Hamilton"
-      ],
+      "authors": ["Frederick W. Hamilton"],
       "url": "https://www.gutenberg.org/ebooks/30036",
+      "textUrl": "https://www.gutenberg.org/cache/epub/30036/pg30036.txt",
+      "edition": "Project Gutenberg eBook #30036, released September 19, 2009, catalog last update October 24, 2024",
       "language": "en",
-      "subjects": [
-        "word study",
-        "grammar",
-        "word relations"
-      ],
-      "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
-      "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "subjects": ["word study", "grammar", "word relations"],
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "priority": "HIGH"
+    },
+    {
+      "id": "PG-22577",
+      "sourceId": "PROJECT_GUTENBERG",
+      "title": "Practical Grammar and Composition",
+      "authors": ["Thomas Wood"],
+      "url": "https://www.gutenberg.org/ebooks/22577",
+      "textUrl": "https://www.gutenberg.org/cache/epub/22577/pg22577.txt",
+      "edition": "Project Gutenberg eBook #22577, released September 11, 2007",
+      "language": "en",
+      "subjects": ["English grammar", "composition", "writing"],
+      "rightsStatus": "CATALOG_PUBLIC_DOMAIN_IN_THE_USA",
+      "catalogRightsStatement": "Public domain in the USA.",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
     },
     {
       "id": "PG-37134",
       "sourceId": "PROJECT_GUTENBERG",
       "title": "The Elements of Style",
-      "authors": [
-        "William Strunk"
-      ],
+      "authors": ["William Strunk"],
       "url": "https://www.gutenberg.org/ebooks/37134",
       "language": "en",
-      "subjects": [
-        "rhetoric",
-        "style",
-        "grammar",
-        "composition",
-        "report writing"
-      ],
+      "subjects": ["rhetoric", "style", "grammar", "composition", "report writing"],
       "rightsStatus": "PROJECT_GUTENBERG_MARKED_PUBLIC_DOMAIN_USA",
+      "status": "EXCLUDED_BY_OWNER",
       "acquisitionStatus": "NOT_YET_DOWNLOADED",
+      "priority": "HIGH",
+      "exclusion": {
+        "reason": "Owner excluded The Elements of Style (PG-37134).",
+        "excludedOn": "2026-12-30",
+        "authority": "owner"
+      }
+    },
+    {
+      "id": "VOA-LE-3111026",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Let's Learn English - Level 1 - Lesson 1: Welcome!",
+      "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",
+      "edition": "VOA Learning English page published 2019-09-10; original lesson media dated 2016-02-05",
+      "language": "en",
+      "rightsStatus": "VOA_LEARNING_ENGLISH_PUBLIC_DOMAIN_WITH_ATTRIBUTION",
+      "requiredAttribution": "learningenglish.voanews.com",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
       "priority": "HIGH"
+    },
+    {
+      "id": "VOA-LE-3966541",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Introducing Let's Teach English",
+      "url": "https://learningenglish.voanews.com/a/lets-teach-english-introduction/3966541.html",
+      "edition": "VOA Learning English page published 2017-08-28",
+      "language": "en",
+      "rightsStatus": "VOA_LEARNING_ENGLISH_PUBLIC_DOMAIN_WITH_ATTRIBUTION",
+      "requiredAttribution": "learningenglish.voanews.com",
+      "status": "APPROVED_PENDING_THIRD_PARTY_RIGHTS_CHECK",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "thirdPartyNote": "Based on the Women Teaching Women English text from a collaboration between the University of Oregon American English Institute and the U.S. Department of State. Linked teaching-material PDFs are excluded pending a third-party rights check.",
+      "excludedLinkedDocuments": [
+        "https://docs.voanews.eu/en-US-LEARN/2017/08/25/675b1102-f4d9-4638-a5fc-8418c61d7750.pdf"
+      ],
+      "priority": "HIGH"
+    },
+    {
+      "id": "VOA-LE-7165568",
+      "sourceId": "VOA_LEARNING_ENGLISH",
+      "title": "Early Literacy: Instructional Classroom Language",
+      "url": "https://learningenglish.voanews.com/a/early-literacy-instructional-classroom-language/7165568.html",
+      "edition": "VOA Learning English page published 2023-07-11",
+      "language": "en",
+      "rightsStatus": "VOA_LEARNING_ENGLISH_PUBLIC_DOMAIN_WITH_ATTRIBUTION",
+      "requiredAttribution": "learningenglish.voanews.com",
+      "status": "OWNER_APPROVED",
+      "acquisitionStatus": "PROVENANCE_RECORDED",
+      "excludedLinkedDocuments": [
+        "https://lincs.ed.gov/publications/pdf/PRFbooklet.pdf",
+        "https://www.readingrockets.org/sites/default/files/teachingouryoungest.pdf",
+        "https://www.aft.org/sites/default/files/periodicals/Rosenshine.pdf",
+        "https://files.eric.ed.gov/fulltext/EJ1156495.pdf"
+      ],
+      "thirdPartyNote": "Linked third-party PDFs are excluded from the training text. Only the VOA Learning English page text is in scope.",
+      "priority": "HIGH"
+    },
+    {
+      "id": "LOC-24000690",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "English Grammar",
+      "authors": ["L. E. Marks"],
+      "url": "https://www.loc.gov/item/24000690/",
+      "edition": "1923",
+      "language": "en",
+      "rightsStatus": "PENDING_REVIEW",
+      "status": "PENDING_REVIEW",
+      "trainingEligible": false,
+      "acquisitionStatus": "PRESERVED_PENDING_REVIEW"
+    },
+    {
+      "id": "LOC-10033634",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "An Elementary Grammar of the English Language",
+      "authors": ["John S. Hart"],
+      "url": "https://www.loc.gov/item/10033634/",
+      "edition": "1878",
+      "language": "en",
+      "rightsStatus": "PENDING_REVIEW",
+      "status": "PENDING_REVIEW",
+      "trainingEligible": false,
+      "acquisitionStatus": "PRESERVED_PENDING_REVIEW"
+    },
+    {
+      "id": "LOC-tmp96027691",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "A Text-Book of Applied English Grammar",
+      "authors": ["Edwin Herbert Lewis"],
+      "url": "https://www.loc.gov/item/tmp96027691/",
+      "edition": "1902",
+      "language": "en",
+      "rightsStatus": "PENDING_REVIEW",
+      "status": "PENDING_REVIEW",
+      "trainingEligible": false,
+      "acquisitionStatus": "PRESERVED_PENDING_REVIEW"
+    },
+    {
+      "id": "LOC-11018039",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "An Introduction to the Study of English Grammar, for Beginners",
+      "authors": ["Thomas Rhys Vickroy"],
+      "url": "https://www.loc.gov/item/11018039/",
+      "edition": "1870",
+      "language": "en",
+      "rightsStatus": "PENDING_REVIEW",
+      "status": "PENDING_REVIEW",
+      "trainingEligible": false,
+      "acquisitionStatus": "PRESERVED_PENDING_REVIEW"
+    },
+    {
+      "id": "LOC-40017591",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "Harvey's English Grammar",
+      "authors": ["Thomas W. Harvey"],
+      "url": "https://www.loc.gov/item/40017591/",
+      "edition": "1870",
+      "language": "en",
+      "rightsStatus": "PENDING_REVIEW",
+      "status": "PENDING_REVIEW",
+      "trainingEligible": false,
+      "acquisitionStatus": "PRESERVED_PENDING_REVIEW"
+    },
+    {
+      "id": "LOC-31022301",
+      "sourceId": "LOC_ENGLISH_GRAMMAR_SIX_BOOKS",
+      "title": "The Principles of English Grammar",
+      "authors": ["Peter Bullions"],
+      "url": "https://www.loc.gov/item/31022301/",
+      "edition": "1862",
+      "language": "en",
+      "rightsStatus": "PENDING_REVIEW",
+      "status": "PENDING_REVIEW",
+      "trainingEligible": false,
+      "acquisitionStatus": "PRESERVED_PENDING_REVIEW"
     }
   ]
 }

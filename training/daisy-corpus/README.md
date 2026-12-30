@@ -1,62 +1,53 @@
 # Daisy Open Language Corpus
 
-This directory establishes the source-controlled acquisition and review process for Daisy's language-learning corpus. It does **not** claim that source books have already been downloaded or that model weights have been trained.
+This directory holds the source-controlled registry, owner-approval record, and provenance for Daisy's language-model training sources. It does **not** claim that a model has been trained.
+
+## Owner decision — 2026-12-30
+
+The owner's approved source list is recorded in [owner-approval.json](./owner-approval.json). A source enters the approved training set only when that record names it, provenance is complete, and the work status is `OWNER_APPROVED`.
+
+Approved Project Gutenberg grammar books, each recorded from its catalog page as `Public domain in the USA.`:
+
+- PG-14006, PG-11615, PG-14070, PG-7188, PG-15097, PG-30036, PG-22577
+
+Approved VOA Learning English pages, with required attribution to `learningenglish.voanews.com`:
+
+- VOA-LE-3111026
+- VOA-LE-7165568 (linked third-party PDFs excluded)
+- VOA-LE-3966541 is owner-approved but held as `APPROVED_PENDING_THIRD_PARTY_RIGHTS_CHECK` because it is based on a State Department / University of Oregon text
+
+Excluded by the owner, with the historical records kept:
+
+- PG-37134, The Elements of Style
+- FSI materials acquired through Live Lingua
+- americanenglish.state.gov
+- OpenStax
+- LibreTexts
+- PleIAs
+
+The six Library of Congress grammar books remain `PENDING_REVIEW`. The owner has not approved them.
 
 ## Acquisition principles
 
-1. Prefer U.S. federal-government works created by government employees in the course of official duties, explicitly public-domain collections, and openly licensed educational works.
-2. Verify rights at the work or document level. A site's general openness, free access, or a dataset's umbrella license is not enough.
-3. Exclude embedded third-party material unless its rights are independently verified (for example, wire-service photographs, articles, illustrations, or audio).
-4. Preserve the original source, retrieval date, exact license statement, author/publisher, publication date, URL, and SHA-256 for every acquired document.
-5. Keep raw source text separate from derived instruction examples. A public-domain book is source material, not automatically a conversational training record.
-6. Derived question/answer or dialogue examples require evidence references to exact source passages and human review before they can enter the supervised fine-tuning corpus.
-7. Exclude non-commercial-only, no-derivatives, unclear, disputed, or missing licenses from commercial model training unless separately cleared.
-8. Never use the formal 120-case verification corpus, synthetic MLP samples, or generated examples as a substitute for source material.
+1. Verify rights at the work or document level. A site's general openness is not enough.
+2. Project Gutenberg rights are verified from the catalog page Copyright field. The text files do not contain the phrase `Public domain in the USA.`; they say that no one owns a U.S. copyright. Acquisition fails closed unless the catalog field is exactly `Public domain in the USA.`
+3. Keep the original raw file separate from cleaned training text. Strip the Project Gutenberg header, license, and trademark footer from training text. Checksum both files.
+4. Preserve source ID, URL, edition, retrieval timestamp, rights statement, raw SHA-256, cleaned SHA-256, word count, and derived-versus-original markers. See [provenance.json](./provenance.json).
+5. Unknown sources fail closed. Hosting on a government or educational website is not automatic rights clearance.
+6. Keep original material distinguishable from derived training material.
+7. Do not commit copyrighted book text or large downloaded corpora. Commit manifests, scripts, hashes, review decisions, and small fixtures.
 
-## Initial source registry
+## Validation
 
-See [sources.json](./sources.json). Entries are acquisition candidates, not claims that the contents have been downloaded or approved in bulk. The registry intentionally distinguishes source-level guidance from per-document approval.
+```bash
+python training/daisy-corpus/validate_sources.py
+python training/daisy-corpus/test_corpus.py
+```
 
-Priority order:
+Acquisition, when an operator later runs it, writes raw, cleaned, and catalog files outside Git:
 
-- VOA Learning English: its own Learning English texts/audio are public domain with attribution; exclude AP, Reuters, AFP, and other third-party content.
-- U.S. Foreign Service Institute language courses: government-produced course materials; verify each file and any third-party components.
-- Project Gutenberg: individual works marked public domain in the United States; retain title-level rights metadata and exclude works with uncertain territorial status.
-- OpenStax and LibreTexts: admit only individual textbooks/sections whose displayed license explicitly permits adaptation and commercial use (for example CC BY or CC BY-SA); preserve attribution and share-alike obligations.
-- PleIAs Common Corpus / English-PD: optional source-discovery pools only. Inspect document-level provenance and license metadata before admission; do not accept an aggregate dataset label as blanket clearance.
+```bash
+python training/daisy-corpus/acquire_gutenberg.py artifacts/daisy-gutenberg-batch
+```
 
-## Intended pipeline
-
-`sources.json` → source acquisition → immutable raw archive → text extraction/OCR → document-level rights review → deduplication/quality screening → language-skill segmentation → evidence-linked human-reviewed instruction examples → split assignment → existing Daisy trainer validation.
-
-Recommended skill tags: vocabulary, morphology, syntax, grammar, punctuation, reading-comprehension, writing, composition, semantics, pragmatics, discourse, phonetics, multilingual-comparison, translation, and language-teaching.
-
-## Data boundaries
-
-- Raw documents belong in a separately managed corpus store, not Git history.
-- Do not commit copyrighted book text or large downloaded corpora to this repository.
-- Commit only manifests, scripts, source hashes, review decisions, and small non-infringing test fixtures.
-- A source document is not training-eligible until its exact license and components are reviewed.
-- A derived example is not training-eligible until its evidence references resolve and a reviewer approves its content and split.
-- Keep train and validation sources disjoint where practical; do not split near-duplicate passages across them.
-
-## Next execution gate
-
-The source registry and policy must be reviewed, then an acquisition worker with network access can fetch only the approved source subsets. The worker must write a manifest and hashes before any extraction. The existing trainer's required JSONL records are a later supervised fine-tuning stage; this acquisition stage must not fabricate those records.
-
-## First identified book set
-
-Eight Project Gutenberg titles have been identified for the first acquisition batch. Project Gutenberg currently marks each of these individual works as public domain in the USA. That is a title-level source declaration, not a worldwide rights determination; retain the Project Gutenberg notice with each acquired copy.
-
-| Work | Main language skills | Status |
-|---|---|---|
-| [An English Grammar](https://www.gutenberg.org/ebooks/14006) — Baskervill & Sewell | grammar, syntax, parts of speech | identified; not downloaded |
-| [The Grammar of English Grammars](https://www.gutenberg.org/ebooks/11615) — Goold Brown | grammar, usage, teaching | identified; not downloaded |
-| [English Grammar in Familiar Lectures](https://www.gutenberg.org/ebooks/14070) — Samuel Kirkham | grammar, punctuation, parsing, exercises | identified; not downloaded |
-| [Practical Grammar and Composition](https://www.gutenberg.org/ebooks/22577) — Thomas Wood | grammar, composition, writing | identified; not downloaded |
-| [Higher Lessons in English](https://www.gutenberg.org/ebooks/7188) — Reed & Kellogg | grammar, composition, sentence structure | identified; not downloaded |
-| [A Grammar of the English Tongue](https://www.gutenberg.org/ebooks/15097) — Samuel Johnson | orthography, etymology, syntax, prosody | identified; not downloaded |
-| [Word Study and English Grammar](https://www.gutenberg.org/ebooks/30036) — Frederick W. Hamilton | vocabulary, word relations, grammar | identified; not downloaded |
-| [The Elements of Style](https://www.gutenberg.org/ebooks/37134) — William Strunk | rhetoric, style, composition, usage | identified; not downloaded |
-
-The machine-readable work records, source IDs, subject tags, and acquisition states are in `sources.json`. The acquisition worker must download from the canonical source, preserve the license notice, calculate SHA-256, and update each status only after the bytes and metadata have been checked.
+This stage does not start training.

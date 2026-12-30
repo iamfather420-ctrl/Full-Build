@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Acquire the first Daisy public-domain grammar-book batch from Project Gutenberg.
+"""Acquire owner-approved Daisy grammar books from Project Gutenberg.
 
-Downloads are stored outside Git. Every text must contain the Gutenberg
-public-domain notice for the United States; failures stop the batch.
+Rights are verified against the catalog page Copyright field, not against a
+phrase inside the downloaded text. The raw file is stored separately from the
+cleaned training text. Failures stop the batch.
 """
 from __future__ import annotations
 
-import hashlib
 import json
-import re
 import sys
 import time
 import urllib.error
@@ -16,87 +15,156 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-WORKS = [
-    {"id": "PG-14006", "ebook": 14006, "title": "An English Grammar", "authors": ["William Malone Baskervill", "James Witt Sewell"]},
-    {"id": "PG-11615", "ebook": 11615, "title": "The Grammar of English Grammars", "authors": ["Goold Brown"]},
-    {"id": "PG-14070", "ebook": 14070, "title": "English Grammar in Familiar Lectures", "authors": ["Samuel Kirkham"]},
-    {"id": "PG-22577", "ebook": 22577, "title": "Practical Grammar and Composition", "authors": ["Thomas Wood"]},
-    {"id": "PG-7188", "ebook": 7188, "title": "Higher Lessons in English", "authors": ["Alonzo Reed", "Brainerd Kellogg"]},
-    {"id": "PG-15097", "ebook": 15097, "title": "A Grammar of the English Tongue", "authors": ["Samuel Johnson"]},
-    {"id": "PG-30036", "ebook": 30036, "title": "Word Study and English Grammar", "authors": ["Frederick W. Hamilton"]},
-    {"id": "PG-37134", "ebook": 37134, "title": "The Elements of Style", "authors": ["William Strunk"]},
-]
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "daisy-gutenberg-batch")
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from provenance import (
+    AdmissionBlocked,
+    load_owner_approval,
+    load_registry,
+    sha256_bytes,
+    strip_gutenberg_boilerplate,
+    verify_gutenberg_catalog_rights,
+    word_count,
+)
+
 USER_AGENT = "DaisyOpenLanguageCorpus/1.0 (rights-reviewed public-domain acquisition)"
+APPROVED_GUTENBERG_IDS = (
+    "PG-14006",
+    "PG-11615",
+    "PG-14070",
+    "PG-7188",
+    "PG-15097",
+    "PG-30036",
+    "PG-22577",
+)
 
 
-def acquire(work: dict) -> dict:
-    ebook = work["ebook"]
-    url = f"https://www.gutenberg.org/cache/epub/{ebook}/pg{ebook}.txt"
+def utc_now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def fetch(url: str) -> tuple[bytes, str]:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     last_error = None
     for attempt in range(3):
         try:
             with urllib.request.urlopen(request, timeout=45) as response:
-                payload = response.read()
-                final_url = response.geturl()
-            break
+                return response.read(), response.geturl()
         except (urllib.error.URLError, TimeoutError) as exc:
             last_error = str(exc)
             if attempt == 2:
-                raise RuntimeError(f"{work['id']}: download failed: {last_error}") from exc
+                raise RuntimeError(f"download failed for {url}: {last_error}") from exc
             time.sleep(2 ** attempt)
+    raise RuntimeError(f"download failed for {url}: {last_error}")
 
-    if len(payload) < 2_000:
-        raise RuntimeError(f"{work['id']}: payload unexpectedly small ({len(payload)} bytes)")
-    text = payload.decode("utf-8-sig", errors="strict")
-    if not re.search(r"public domain in the USA", text, re.IGNORECASE):
-        raise RuntimeError(f"{work['id']}: required Project Gutenberg USA public-domain notice not found")
-    if "START OF THE PROJECT GUTENBERG" not in text.upper():
-        raise RuntimeError(f"{work['id']}: Gutenberg start marker missing")
 
-    filename = f"{work['id'].lower()}-{ebook}.txt"
-    path = OUT / filename
-    path.write_bytes(payload)
+def gutenberg_works(registry: dict) -> list[dict]:
+    works = []
+    for work in registry.get("works") or []:
+        if work.get("id") in APPROVED_GUTENBERG_IDS:
+            works.append(work)
+    found = {work["id"] for work in works}
+    missing = [item_id for item_id in APPROVED_GUTENBERG_IDS if item_id not in found]
+    if missing:
+        raise RuntimeError(f"approved Gutenberg works missing from registry: {missing}")
+    return works
+
+
+def acquire_work(work: dict, out_dir: Path, fetch_fn=fetch) -> dict:
+    source_id = work["id"]
+    if work.get("status") != "OWNER_APPROVED":
+        raise RuntimeError(f"{source_id}: not owner-approved for acquisition")
+    ebook = int(str(source_id).split("-", 1)[1])
+    catalog_url = work.get("url") or f"https://www.gutenberg.org/ebooks/{ebook}"
+    text_url = work.get("textUrl") or f"https://www.gutenberg.org/cache/epub/{ebook}/pg{ebook}.txt"
+
+    catalog_retrieved_at = utc_now()
+    catalog_bytes, catalog_final_url = fetch_fn(catalog_url)
+    catalog_html = catalog_bytes.decode("utf-8", errors="strict")
+    rights = verify_gutenberg_catalog_rights(catalog_html)
+
+    raw_retrieved_at = utc_now()
+    raw_bytes, text_final_url = fetch_fn(text_url)
+    if len(raw_bytes) < 2_000:
+        raise RuntimeError(f"{source_id}: payload unexpectedly small ({len(raw_bytes)} bytes)")
+    raw_text = raw_bytes.decode("utf-8-sig", errors="strict")
+    cleaned = strip_gutenberg_boilerplate(raw_text)
+    cleaned_bytes = cleaned.encode("utf-8")
+
+    raw_dir = out_dir / "raw"
+    cleaned_dir = out_dir / "cleaned"
+    catalog_dir = out_dir / "catalog"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    cleaned_dir.mkdir(parents=True, exist_ok=True)
+    catalog_dir.mkdir(parents=True, exist_ok=True)
+
+    raw_name = f"{source_id.lower()}-pg{ebook}.txt"
+    cleaned_name = f"{source_id.lower()}-pg{ebook}.cleaned.txt"
+    catalog_name = f"{source_id.lower()}-catalog.html"
+    (raw_dir / raw_name).write_bytes(raw_bytes)
+    (cleaned_dir / cleaned_name).write_bytes(cleaned_bytes)
+    (catalog_dir / catalog_name).write_bytes(catalog_bytes)
+
     return {
-        **work,
-        "source": "Project Gutenberg",
-        "sourceUrl": f"https://www.gutenberg.org/ebooks/{ebook}",
-        "downloadUrl": final_url,
-        "licenseEvidence": "Project Gutenberg text includes its public-domain-in-the-USA notice; preserve complete notice with this file.",
-        "rightsScope": "USA_ONLY_UNLESS_INDEPENDENTLY_VERIFIED",
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "bytes": len(payload),
-        "filename": filename,
-        "acquiredAt": datetime.now(timezone.utc).isoformat(),
-        "acquisitionStatus": "DOWNLOADED_LICENSE_NOTICE_PRESENT_PENDING_CONTENT_REVIEW",
+        "sourceId": source_id,
+        "title": work.get("title"),
+        "authors": work.get("authors"),
+        "url": catalog_url,
+        "catalogUrl": catalog_final_url,
+        "downloadUrl": text_final_url,
+        "edition": work.get("edition"),
+        "retrievedAt": raw_retrieved_at,
+        "catalogRetrievedAt": catalog_retrieved_at,
+        "rightsStatement": rights,
+        "catalogSha256": sha256_bytes(catalog_bytes),
+        "rawSha256": sha256_bytes(raw_bytes),
+        "cleanedSha256": sha256_bytes(cleaned_bytes),
+        "rawBytes": len(raw_bytes),
+        "cleanedBytes": len(cleaned_bytes),
+        "wordCount": word_count(cleaned),
+        "rawFilename": f"raw/{raw_name}",
+        "cleanedFilename": f"cleaned/{cleaned_name}",
+        "catalogFilename": f"catalog/{catalog_name}",
+        "originality": "ORIGINAL",
+        "derivedFromOriginal": True,
+        "cleanedMarker": "DERIVED_FROM_ORIGINAL",
+        "acquisitionStatus": "ACQUIRED_CATALOG_RIGHTS_VERIFIED_HEADER_STRIPPED",
     }
 
 
 def main() -> int:
-    OUT.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "daisy-gutenberg-batch")
+    registry = load_registry()
+    owner_approval = load_owner_approval()
+    out_dir.mkdir(parents=True, exist_ok=True)
     manifest = {
         "corpus": "DAISY_OPEN_LANGUAGE_CORPUS",
-        "batch": "PROJECT_GUTENBERG_GRAMMAR_BOOKS_001",
-        "createdAt": datetime.now(timezone.utc).isoformat(),
+        "batch": "PROJECT_GUTENBERG_GRAMMAR_BOOKS_OWNER_APPROVED_2026_12_30",
+        "createdAt": utc_now(),
         "works": [],
         "status": "INCOMPLETE",
+        "trainingStarted": False,
     }
-    for work in WORKS:
-        print(f"Acquiring {work['id']} — {work['title']}", flush=True)
-        manifest["works"].append(acquire(work))
+    for work in gutenberg_works(registry):
+        source_id = work["id"]
+        if source_id not in owner_approval.get("approvedSourceIds", []):
+            raise RuntimeError(f"{source_id}: explicit owner-approval record is missing")
+        print(f"Acquiring {source_id} — {work.get('title')}", flush=True)
+        manifest["works"].append(acquire_work(work, out_dir))
         time.sleep(1)
-    manifest["status"] = "ACQUIRED_PENDING_DOCUMENT_REVIEW"
-    manifest_path = OUT / "acquisition-manifest.json"
+    manifest["status"] = "ACQUIRED_PENDING_TRAINING_GATE"
+    manifest_path = out_dir / "acquisition-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Acquired {len(manifest['works'])} works; manifest: {manifest_path}")
-    print("NOTICE: this is not a blanket rights clearance or an approved SFT corpus.")
+    print("NOTICE: acquisition is not model training and is not a worldwide rights determination.")
     return 0
 
 
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except Exception as exc:
+    except (AdmissionBlocked, Exception) as exc:
         print(f"BLOCKED: {exc}", file=sys.stderr)
         raise SystemExit(1)
