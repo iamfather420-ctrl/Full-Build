@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+.git
+.git/
+.github/
+training/
+docs/
+sources/

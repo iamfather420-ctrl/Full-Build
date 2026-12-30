@@ -8,6 +8,7 @@ import { IsolatedExecutionSandbox } from '../src/security/IsolatedExecutionSandb
 import { MemorySafetyInstrumentation } from '../src/security/MemorySafetyInstrumentation';
 import { PersistentProofStore } from '../src/security/PersistentProofStore';
 import { TenantCrypto } from '../src/security/TenantCrypto';
+import { spawnSync } from 'node:child_process';
 
 async function main() {
   const root = await mkdtemp(join(tmpdir(), 'solvex-security-'));
@@ -55,7 +56,9 @@ async function main() {
       () => IsolatedExecutionSandbox.execute('node:latest', ['/bin/true'], ''),
       /pinned by immutable sha256 digest/
     );
-    console.log('Security controls tests passed: tenant AAD isolation, proof integrity/tamper detection, memory telemetry, Ed25519 oracle signature validation, and sandbox digest pinning.');
+    const containerPolicy = spawnSync(process.execPath, ['--test', 'scripts/test_kinetic_container_policy.mjs'], { stdio: 'inherit' });
+    assert.equal(containerPolicy.status, 0);
+    console.log('Security controls tests passed: tenant AAD isolation, proof integrity/tamper detection, memory telemetry, Ed25519 oracle signature validation, sandbox digest pinning, and Kinetic container policy.');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

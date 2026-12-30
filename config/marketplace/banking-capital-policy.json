@@ -1,0 +1,8 @@
+{
+  "schema": "SOLVEX_BANKING_CAPITAL_POLICY_V1",
+  "version": "banking-capital-2026-12-30",
+  "status": "UNSET",
+  "fundingRule": null,
+  "accountName": "SOLVEX_FUTURE_BANKING_CAPITAL",
+  "notes": "The funding rule for a future SOLVEX-owned banking operation is not defined. Capitalization stays fail-closed. Never take this account from the 21% IRS-First pool, estimated tax reserves, actual tax liability, provisional gifts, finalized gifts, or retained earnings."
+}
