@@ -37,13 +37,13 @@ try {
         await new Promise((resolve) => setTimeout(resolve, 15000));
       }
       assert.ok(policies.length > 0, `${item.name}: no effective CSP was found`);
-      const result = await page.evaluate(async ({ apiBase }) => {
+      const result = await page.evaluate(async ({ apiBase, itemName }) => {
         const moduleUrl = `${apiBase}/api/daisy/voice/client.mjs`;
         const clientModule = await import(moduleUrl);
         const client = await clientModule.loadDaisyCanonicalVoiceClient({ apiBase });
         const spoken = await client.speak('SOLVEX Daisy F4 production browser acceptance.');
         const session = await new Promise((resolve, reject) => {
-          const sessionBase = item.name === 'terminal' ? window.location.origin : apiBase;
+          const sessionBase = itemName === 'terminal' ? window.location.origin : apiBase;
           const wsUrl = sessionBase.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:') + '/api/daisy/session';
           const socket = new WebSocket(wsUrl);
           const timer = setTimeout(() => {
@@ -107,7 +107,7 @@ try {
           riff: String.fromCharCode(...bytes.subarray(0, 4)),
           wave: String.fromCharCode(...bytes.subarray(8, 12)),
         };
-      }, { apiBase: item.apiBase });
+      }, { apiBase: item.apiBase, itemName: item.name });
       assert.equal(result.ok, true, `${item.name}: synthesis did not succeed`);
       assert.equal(result.profileId, 'daisy-haminja-canonical-v1');
       assert.equal(result.provider, 'supertonic-3');
