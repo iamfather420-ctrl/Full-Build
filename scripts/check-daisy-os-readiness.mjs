@@ -20,6 +20,7 @@ const report = {
     database: readiness.database,
     model: readiness.model,
     inferenceEngine: readiness.inferenceEngine,
+    localInferenceMemory: readiness.localInferenceMemory,
   },
 };
 console.log(JSON.stringify(report, null, 2));
