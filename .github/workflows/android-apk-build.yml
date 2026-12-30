@@ -141,8 +141,12 @@ jobs:
             gradle :app:connectedDebugAndroidTest --no-daemon
             test_status=$?
             mkdir -p android-runtime-evidence
-            adb shell am force-stop com.aistudio.daisycore.mmtai99
-            adb shell am start -W -n com.aistudio.daisycore.mmtai99/com.example.MainActivity
+            PACKAGE_NAME="com.aistudio.daisycore.mmtai99"
+            adb shell am force-stop "$PACKAGE_NAME"
+            # Resolve the launcher from the installed APK manifest instead of
+            # hard-coding namespace/package assumptions into the CI workflow.
+            adb shell am start -W -a android.intent.action.MAIN \
+              -c android.intent.category.LAUNCHER -p "$PACKAGE_NAME"
             launch_status=$?
             adb shell sleep 8
             adb exec-out screencap -p > android-runtime-evidence/solvex-android-launch.png
