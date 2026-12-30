@@ -12,6 +12,11 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.random.Random
 
+/**
+ * NON-CANONICAL Daisy speech path. Uses the Android default TextToSpeech engine.
+ * Canonical Daisy speech is Full-Build POST /api/daisy/voice/speak
+ * (Supertonic 3 voice F4). Do not treat this class as Daisy's voice.
+ */
 class VoiceCoPilot(
     private val context: Context,
     private val repository: DaisyRepository,

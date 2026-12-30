@@ -11,6 +11,7 @@ import guestPreviewRouter from "./routes/guest-preview";
 import publicInquiriesRouter from "./routes/public-inquiries";
 import adminInquiriesRouter from "./routes/admin-inquiries";
 import daisyVercelProxyRouter from "../../../src/api/DaisyVercelProxyRouter.js";
+import daisyVoiceRouter from "./routes/daisy-voice";
 import { initializeWorkerPool } from "./lib/workers";
 
 export const shouldRunB2bBootExecution = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true" && env.SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED === "true";
@@ -74,6 +75,10 @@ app.use("/api", (req, res, next) => {
   Promise.resolve(authMiddleware(req, res, next)).catch(next);
 });
 app.use("/api", authRouter);
+// Canonical Daisy speech. Tenant sessions are resolved by the /api auth middleware.
+// Public .com/.space origins are rate-limited inside the voice router. Failure never
+// substitutes OpenAI nova, Android TTS, or any other voice.
+app.use("/api/daisy/voice", daisyVoiceRouter);
 // Daisy AI is exposed only behind the same verified OIDC tenant middleware.
 // AI_OFF clients never call this route; the production SOLVEX pipeline does not depend on it.
 app.use("/api/daisy", daisyVercelProxyRouter);
