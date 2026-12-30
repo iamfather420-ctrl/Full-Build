@@ -78,6 +78,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0030_repair_business_node_service_role_grants.sql
 \i packages/db/migrations/0031_daisy_memory_recursive_index.sql
 \i packages/db/migrations/0032_reassert_worker_least_privilege.sql
+\i packages/db/migrations/0033_repair_guest_runner_control_role_acl.sql
 
 DO $daisy_index_policy$
 BEGIN
@@ -659,3 +660,41 @@ BEGIN
   END IF;
 END
 $mmtaI_policy_verify$;
+
+DO $guest_runner_control_acl$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.table_privileges
+     WHERE table_schema = 'solvex_enterprise'
+       AND table_name IN ('guest_test_sessions', 'guest_test_runs')
+       AND grantee IN (
+         'solvex_enterprise_verifier',
+         'solvex_enterprise_verifier_control',
+         'solvex_enterprise_dispatch_control'
+       )
+  ) OR EXISTS (
+    SELECT 1 FROM information_schema.column_privileges
+     WHERE table_schema = 'solvex_enterprise'
+       AND table_name IN ('guest_test_sessions', 'guest_test_runs')
+       AND grantee IN (
+         'solvex_enterprise_verifier',
+         'solvex_enterprise_verifier_control',
+         'solvex_enterprise_dispatch_control'
+       )
+  ) THEN
+    RAISE EXCEPTION 'Verifier/control roles must not retain guest session/run table or column privileges.';
+  END IF;
+
+  IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_sessions','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_sessions','INSERT')
+     OR NOT has_column_privilege('solvex_enterprise_runtime','solvex_enterprise.guest_test_sessions','runs_used','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.guest_test_sessions','SELECT')
+     OR NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.guest_test_runs','SELECT')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.guest_test_runs','dispatch_nonce_sha256','UPDATE')
+     OR NOT has_column_privilege('solvex_enterprise_worker','solvex_enterprise.guest_test_runs','receipt','UPDATE')
+     OR has_table_privilege('solvex_enterprise_worker','solvex_enterprise.guest_test_runs','DELETE')
+  THEN
+    RAISE EXCEPTION 'Guest runtime/worker least-privilege contract is missing or overbroad.';
+  END IF;
+END
+$guest_runner_control_acl$;
