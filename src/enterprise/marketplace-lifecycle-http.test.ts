@@ -77,3 +77,20 @@ test("public product list stays empty until publication gates pass", async () =>
     assert.deepEqual(body.products, []);
   });
 });
+
+test("catalog and products share the canonical published contract and stay empty while pricing is unapproved", async () => {
+  await withServer(null, async (base) => {
+    const catalog = await fetch(`${base}/marketplace/catalog`, { headers: { origin: "https://uarefake.com" } });
+    const products = await fetch(`${base}/marketplace/products`, { headers: { origin: "https://uarefake.space" } });
+    const android = await fetch(`${base}/marketplace/catalog`, { headers: { origin: "https://localhost" } });
+    assert.equal(catalog.status, 200);
+    assert.equal(products.status, 200);
+    assert.equal(android.status, 200);
+    const catalogBody = await catalog.json() as { state: string; products: unknown[]; execution_authorized: boolean };
+    const productsBody = await products.json() as { products: unknown[] };
+    assert.equal(catalogBody.state, "AUTHORITATIVE_PUBLISHED_CATALOG");
+    assert.equal(catalogBody.execution_authorized, false);
+    assert.deepEqual(catalogBody.products, []);
+    assert.deepEqual(productsBody.products, []);
+  });
+});
