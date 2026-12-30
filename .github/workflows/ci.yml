@@ -384,3 +384,69 @@ jobs:
             exit 0
           fi
           echo "Gate evidence bundle uploaded successfully."
+
+      # Preserve a compact, independently downloadable record even when the
+      # Actions log blob is unavailable from GitHub's log-storage service.
+      - name: Write durable enterprise CI diagnostics
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          AUTHORITATIVE_45_OUTCOME: ${{ steps.authoritative_45.outcome }}
+          PACKAGE_EVIDENCE_OUTCOME: ${{ steps.package_evidence.outcome }}
+          PACKAGE_EVIDENCE_AVAILABLE: ${{ steps.package_evidence.outputs.available }}
+          UPLOAD_EVIDENCE_OUTCOME: ${{ steps.upload_evidence.outcome }}
+        run: |
+          set +e
+          mkdir -p ci-diagnostics
+          {
+            echo "# SOLVEX enterprise CI diagnostics"
+            echo
+            echo "- Workflow: ${GITHUB_WORKFLOW}"
+            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Attempt: ${GITHUB_RUN_ATTEMPT}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Ref: ${GITHUB_REF}"
+            echo "- Job status at diagnostics step: ${JOB_STATUS}"
+            echo "- Runner: ${RUNNER_OS} / ${RUNNER_ARCH}"
+            echo "- Captured: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "- Authoritative 45-gate step: ${AUTHORITATIVE_45_OUTCOME}"
+            echo "- Evidence packaging step: ${PACKAGE_EVIDENCE_OUTCOME}"
+            echo "- Complete gate evidence available: ${PACKAGE_EVIDENCE_AVAILABLE}"
+            echo "- Gate evidence upload step: ${UPLOAD_EVIDENCE_OUTCOME}"
+            echo
+            echo "## Runner disk"
+            df -h /
+            echo
+            echo "## Docker state"
+            docker version 2>&1
+            docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}' 2>&1 | head -n 40
+            echo
+            echo "## Generated evidence inventory"
+            find artifacts ci-evidence-bundle -maxdepth 4 -type f -printf '%p (%s bytes)\\n' 2>/dev/null
+            echo
+            echo "## Git revision"
+            git rev-parse HEAD
+            git status --short
+          } > ci-diagnostics/summary.txt
+          {
+            echo "## Durable enterprise CI diagnostics"
+            echo
+            cat ci-diagnostics/summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          for file in artifacts/system-45-gates.json artifacts/system-46-closure-gate.json artifacts/daisy-54-node-execution.json artifacts/execution-gates.json; do
+            if [ -s "$file" ]; then
+              cp --parents "$file" ci-diagnostics/
+            fi
+          done
+          if [ -d ci-evidence-bundle ]; then
+            cp -R ci-evidence-bundle ci-diagnostics/
+          fi
+          exit 0
+      - name: Upload durable enterprise CI diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-enterprise-ci-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ci-diagnostics/
+          retention-days: 30
+          if-no-files-found: error
