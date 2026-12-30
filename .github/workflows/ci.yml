@@ -44,6 +44,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Test compact GitHub Actions evidence packaging and integrity checks
         run: bun run test:actions-evidence
+      - name: Refuse public plaintext database and code backup artifacts
+        run: bun run test:backup-artifact-policy
       - name: Refuse enterprise migrations on the public Neon Auth endpoint
         run: bun run test:migration-endpoint-guard
       - name: MMTI durable queue isolation and bounds
