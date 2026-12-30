@@ -19,6 +19,8 @@ Render production dispatch still requires digest-pinned builder images and mTLS 
 
 GitHub-hosted Ubuntu, Windows, and macOS runners demonstrate recipes with pinned host toolchains when `SOLVEX_PLATFORM_PRODUCTION_HOST_TOOLCHAIN=1`. That flag is for isolated demonstration workers, not a production authorization.
 
+Windows and macOS demonstration jobs use higher Actions minute multipliers. They run only on `workflow_dispatch` or when a pull request carries the `platform-builds` label. They do not run on every pull request or push. Ubuntu demonstration builds stay path-filtered to platform-adapter changes.
+
 ## Honest gaps
 
 - iOS device-signed IPA requires an Apple developer certificate. Simulator IPA packaging is a separate, lesser claim.

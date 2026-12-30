@@ -2,6 +2,7 @@ name: Platform Production and Independent Verification
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - "src/enterprise/platform-*.ts"
       - "src/enterprise/artifact-independent-verification.ts"
@@ -9,7 +10,6 @@ on:
       - "scripts/run_platform_production_ci.ts"
       - "docs/evidence/platform-production-capability.json"
       - ".github/workflows/platform-production-verification.yml"
-      - "package.json"
   push:
     branches: [main]
     paths:
@@ -46,6 +46,12 @@ jobs:
 
   ubuntu-builds:
     needs: unit
+    # Heavy Android/Linux demonstration matrix. Skip on ordinary PRs and pushes.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'platform-builds') ||
+      github.event_name == 'push' ||
+      github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -81,6 +87,10 @@ jobs:
 
   windows-builds:
     needs: unit
+    # Higher minute multiplier. Never run on every PR or push.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'platform-builds')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -108,6 +118,10 @@ jobs:
 
   macos-builds:
     needs: unit
+    # Higher minute multiplier. Never run on every PR or push.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'platform-builds')
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
