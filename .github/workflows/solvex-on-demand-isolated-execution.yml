@@ -8,21 +8,75 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
-  packages: read
-  attestations: write
-  id-token: write
+# No write permissions are granted to this workflow. Jobs request only the
+# read scopes they need. This workflow is a trusted fixture/preview harness,
+# not an authorization path for customer execution.
+permissions: {}
 
 concurrency:
   group: solvex-on-demand-isolated-execution-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  isolated-fixture:
-    name: Run bounded dependency-free service fixture in isolated container
+  guard:
+    name: Require the protected default branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Reject non-main dispatches
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "This trusted fixture workflow may only run from refs/heads/main." >&2
+            exit 1
+          fi
+
+  quickjs-preview:
+    name: Verify bounded QuickJS guest preview
+    needs: guard
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out trusted main source without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up the repository-pinned Bun version
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install the locked dependency graph
+        run: bun install --frozen-lockfile
+
+      - name: Run bounded QuickJS sandbox regression tests
+        run: bun run test:quickjs-guest-sandbox
+
+      - name: Record preview boundary
+        run: |
+          {
+            echo "## SOLVEX QuickJS guest preview: PASS"
+            echo
+            echo "- Tests ran against trusted main source only."
+            echo "- QuickJS is a bounded pure-JavaScript preview, not an OS/container isolation boundary."
+            echo "- No customer payloads, production credentials, dispatch keys, or deployment permissions were provided."
+            echo "- This job does not create execution identity, customer grants, publication, or release authority."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  isolated-fixture:
+    name: Run bounded dependency-free service fixture in isolated container
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
     steps:
       - name: Validate immutable image reference
         env:
@@ -111,7 +165,7 @@ jobs:
           PY
           test "$(sha256sum fixture-artifact.zip | cut -d' ' -f1)" = "$(jq -r '.artifactSha256' worker-result.json)"
 
-      - name: Create execution evidence receipt
+      - name: Create non-authorizing execution evidence receipt
         env:
           IMAGE_REF: ${{ inputs.services_image_ref }}
         run: |
@@ -156,11 +210,6 @@ jobs:
             }' > solvex-execution-receipt.json
           sha256sum solvex-execution-receipt.json | tee solvex-execution-receipt.sha256
 
-      - name: Attest execution receipt
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: solvex-execution-receipt.json
-
       - name: Upload fixture artifact and evidence
         uses: actions/upload-artifact@v4
         with:
@@ -171,7 +220,7 @@ jobs:
             fixture-artifact.zip
             worker-result.json
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30
 
       - name: Summarize evidence boundary
         run: |
@@ -181,6 +230,6 @@ jobs:
             echo "- A fixed, non-customer service fixture was packaged in a digest-pinned container."
             echo "- Container had no network, read-only root, dropped capabilities, and bounded resources."
             echo "- ZIP integrity and SHA-256 were independently checked."
-            echo "- Receipt was attested and uploaded as a workflow artifact."
+            echo "- Receipt and artifact hashes were uploaded as workflow artifacts; no write-capable provenance attestation was issued."
             echo "- Production execution, customer grants, marketplace publication, and release remain unauthorized."
           } >> "$GITHUB_STEP_SUMMARY"
