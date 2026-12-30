@@ -43,7 +43,8 @@ try {
         const client = await clientModule.loadDaisyCanonicalVoiceClient({ apiBase });
         const spoken = await client.speak('SOLVEX Daisy F4 production browser acceptance.');
         const session = await new Promise((resolve, reject) => {
-          const wsUrl = apiBase.replace(/^https:/, 'wss:') + '/api/daisy/session';
+          const sessionBase = item.name === 'terminal' ? window.location.origin : apiBase;
+          const wsUrl = sessionBase.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:') + '/api/daisy/session';
           const socket = new WebSocket(wsUrl);
           const timer = setTimeout(() => {
             socket.close();
