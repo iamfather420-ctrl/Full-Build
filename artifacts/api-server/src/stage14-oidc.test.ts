@@ -34,6 +34,19 @@ test('rejects unrelated PR refs, repositories, audiences, issuers, and expired t
   assert.equal(stage14ClaimsTrusted(claims({ exp: now - 1 }), now), false);
 });
 
+test('rejects stale gateway-only PR 136 and 137 identities absent from the signer allowlist', () => {
+  for (const [ref, head_ref] of [
+    ['refs/pull/136/merge', 'feat/dn53-provers-rebased-2026-11-17'],
+    ['refs/pull/137/merge', 'ops/enable-manual-46-gate-scan'],
+  ] as const) {
+    assert.equal(stage14ClaimsTrusted(claims({
+      ref,
+      head_ref,
+      workflow_ref: `iamfather420-ctrl/Full-Build/.github/workflows/ci.yml@${ref}`,
+    }), now), false);
+  }
+});
+
 test('accepts the exact SolveX full-build repair PR 152 identity only', () => {
   const ref = 'refs/pull/152/merge';
   assert.equal(stage14ClaimsTrusted(claims({
