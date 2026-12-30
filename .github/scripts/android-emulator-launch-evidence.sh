@@ -126,8 +126,16 @@ if ! grep -q "OK (" "${EVIDENCE_DIR}/instrumentation.txt"; then
 fi
 
 adb_retry shell am force-stop "${PACKAGE_NAME}"
+resolve_output="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "${PACKAGE_NAME}" 2>&1 | tr -d '\r')"
+printf '%s\n' "${resolve_output}" | tee "${EVIDENCE_DIR}/launcher-resolve.txt"
+launcher_component="$(printf '%s\n' "${resolve_output}" | grep -E "^${PACKAGE_NAME}/" | tail -n 1)"
+if [ -z "${launcher_component}" ]; then
+  echo "Unable to resolve MAIN/LAUNCHER activity for ${PACKAGE_NAME}."
+  exit 1
+fi
+echo "Resolved launcher component: ${launcher_component}"
 set +e
-launch_output="$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "${PACKAGE_NAME}" 2>&1)"
+launch_output="$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "${launcher_component}" 2>&1)"
 launch_status=$?
 set -e
 printf '%s\n' "${launch_output}" | tee "${EVIDENCE_DIR}/launcher-start.txt"
