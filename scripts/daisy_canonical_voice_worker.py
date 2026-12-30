@@ -42,7 +42,7 @@ def load_engine():
     os.environ.setdefault("SUPERTONIC_MODEL_REVISION", "724fb5abbf5502583fb520898d45929e62f02c0b")
     from supertonic import TTS
 
-    tts = TTS(auto_download=True)
+    tts = TTS(auto_download=True, intra_op_num_threads=1, inter_op_num_threads=1)
     verify_supertonic_weights()
     style = tts.get_voice_style(voice_name="F4")
     return tts, style

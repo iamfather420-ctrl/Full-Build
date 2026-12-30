@@ -111,6 +111,36 @@ test("speak endpoint returns canonical audio and caches by text hash", async () 
   }
 });
 
+test("free-plan memory returns 503 without substituting another voice", async () => {
+  resetDaisyVoiceStateForTests();
+  setDaisyVoiceSynthesizerForTests(null);
+  const previous = process.env.DAISY_FORCE_MEMORY_LIMIT_BYTES;
+  process.env.DAISY_FORCE_MEMORY_LIMIT_BYTES = String(512 * 1024 * 1024);
+  try {
+    await withServer(async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/daisy/voice/speak`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://uarefake.com",
+        },
+        body: JSON.stringify({ text: "Hello." }),
+      });
+      const body = await response.json() as Record<string, unknown>;
+      assert.equal(response.status, 503);
+      assert.equal(body.ok, false);
+      assert.equal(body.code, "DAISY_CANONICAL_VOICE_UNAVAILABLE");
+      assert.equal(body.fallbackVoice, null);
+      assert.equal(body.audioBase64, null);
+      assert.match(String(body.message), /DAISY_CANONICAL_VOICE_MEMORY_INSUFFICIENT/);
+    });
+  } finally {
+    if (previous === undefined) delete process.env.DAISY_FORCE_MEMORY_LIMIT_BYTES;
+    else process.env.DAISY_FORCE_MEMORY_LIMIT_BYTES = previous;
+    resetDaisyVoiceStateForTests();
+  }
+});
+
 test("provider failure returns an explicit error and no alternate voice", async () => {
   resetDaisyVoiceStateForTests();
   setDaisyVoiceSynthesizerForTests(async () => {

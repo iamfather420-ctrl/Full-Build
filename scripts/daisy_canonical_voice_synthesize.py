@@ -50,7 +50,7 @@ def main() -> None:
         fail(f"SUPERTONIC_IMPORT_FAILED:{exc}")
 
     try:
-        tts = TTS(auto_download=True)
+        tts = TTS(auto_download=True, intra_op_num_threads=1, inter_op_num_threads=1)
         verify_supertonic_weights()
         style = tts.get_voice_style(voice_name="F4")
         wav, _duration = tts.synthesize(
