@@ -129,6 +129,9 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
   res.end();
 });
 
+// NON-CANONICAL: OpenAI voice "nova". Daisy's canonical voice is served by
+// POST /api/daisy/voice/speak from config/daisy-canonical-voice.json.
+// Keep this route until clients migrate; do not treat nova as Daisy's voice.
 router.post("/openai/conversations/:id/tts", async (req, res) => {
   const { text } = req.body as { text: string };
   if (!text) { res.status(400).json({ error: "text required" }); return; }

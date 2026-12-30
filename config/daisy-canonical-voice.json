@@ -1,0 +1,76 @@
+{
+  "schema": "solvex-daisy-canonical-voice/v1",
+  "profileId": "daisy-haminja-canonical-v1",
+  "canonical": true,
+  "walkthrough": {
+    "playOrderSource": "iamfather420-ctrl/.com src/components/SolvexHolographicGuide.tsx",
+    "part1": {
+      "order": 1,
+      "file": "public/assets/aistudio/daisy_part1_matched.mp3",
+      "sha256": "1493e3fe5c4b1f784cf63ec8d4b0dad3ece687efa291f522d8da8b2d0ab49802",
+      "durationSeconds": 122.68,
+      "role": "first_walkthrough_segment"
+    },
+    "part2": {
+      "order": 2,
+      "file": "public/assets/aistudio/for-those-of-you-visiting-to-explore-a-ttsmaker.app_3aacebb3.wav",
+      "sha256": "3aacebb3f0b3576e485478adadd98928fc35642711c01b950db95aa28c9ad7cc",
+      "durationSeconds": 80.99,
+      "role": "canonical_reference_second_segment"
+    },
+    "unusedEarlierWelcome": {
+      "file": "public/assets/aistudio/welcome-i-m-daisy-and-i-d-like-to-show-ttsmaker.app_3d53cdb9.mp3",
+      "sha256": "3d53cdb929df84edeb81faeb9b82288f56b7793252d710b78e52f9d720d3d9aa",
+      "role": "not_in_current_play_order"
+    }
+  },
+  "referenceAudio": {
+    "repo": "iamfather420-ctrl/.com",
+    "path": "public/assets/aistudio/for-those-of-you-visiting-to-explore-a-ttsmaker.app_3aacebb3.wav",
+    "sha256": "3aacebb3f0b3576e485478adadd98928fc35642711c01b950db95aa28c9ad7cc",
+    "sampleRateHz": 22050,
+    "channels": 1,
+    "container": "wav",
+    "embeddedMetadata": {
+      "artist": "TTSMaker (ttsmaker.app)",
+      "album": "ttsmaker.app",
+      "comment": "Made with TTSMaker, free text to speech: https://ttsmaker.app/"
+    }
+  },
+  "provider": "supertonic-3",
+  "providerLicense": "OpenRAIL-M",
+  "modelId": "Supertone/supertonic-3",
+  "voiceId": "F4",
+  "voiceName": "Olivia",
+  "language": "en",
+  "speed": 0.9,
+  "pitch": 1.0,
+  "style": "default",
+  "totalSteps": 8,
+  "sampleRateHz": 44100,
+  "outputFormat": "wav",
+  "ttsmakerDisplayName": null,
+  "ttsmakerDisplayNameNote": "ttsmaker.app browser voices download as WAV and are documented as Supertonic 3. The public F4-to-ttsmaker display-name mapping was not independently verified.",
+  "lexicon": {
+    "SOLVEX": "Solvex",
+    "SolveX": "Solvex",
+    "U.A.R.E.F.A.K.E.": "you are fake",
+    "DN": "D N"
+  },
+  "timings": {
+    "wordTimingsAvailable": false,
+    "visemeTimingsAvailable": false,
+    "reason": "Supertonic 3 does not return word or viseme timestamps."
+  },
+  "identification": {
+    "method": "Resemblyzer speaker-embedding cosine similarity plus pitch and duration",
+    "part1VsPart2Cosine": 0.7373,
+    "part2VsSupertonicF4Cosine": 0.9659,
+    "part2MedianF0Hz": 195.12,
+    "verdict": "Walkthrough part 2 matches Supertonic 3 voice F4. Microsoft neural and Google Chirp 3 HD candidates scored lower. Identification is strong for F4 and not a claim about an unverified ttsmaker display name."
+  },
+  "nonCanonicalVoicePaths": [
+    "POST /api/openai/conversations/:id/tts uses OpenAI voice nova",
+    "app/src/main/java/com/example/engine/VoiceCoPilot.kt uses Android default TextToSpeech"
+  ]
+}
