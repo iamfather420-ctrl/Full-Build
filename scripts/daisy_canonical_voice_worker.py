@@ -8,10 +8,14 @@ voice or provider.
 from __future__ import annotations
 
 import json
+import os
 import struct
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verify_model_weights import verify_supertonic_weights
 
 
 def read_exact(n: int) -> bytes:
@@ -35,9 +39,11 @@ def fail_frame(message: str) -> None:
 
 
 def load_engine():
+    os.environ.setdefault("SUPERTONIC_MODEL_REVISION", "724fb5abbf5502583fb520898d45929e62f02c0b")
     from supertonic import TTS
 
     tts = TTS(auto_download=True)
+    verify_supertonic_weights()
     style = tts.get_voice_style(voice_name="F4")
     return tts, style
 
