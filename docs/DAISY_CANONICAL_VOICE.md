@@ -70,11 +70,14 @@ Errors always include `"fallbackVoice": null` and `"audioBase64": null`. If Supe
 
 ## Render runtime
 
-The Kinetic image must be able to run `python3` and import `supertonic`. Optional env:
+The Kinetic image must be able to run `python3` and import `supertonic`. Synthesis uses a persistent warm worker (`scripts/daisy_canonical_voice_worker.py`) that starts lazily, keeps a bounded queue, restarts after a crash, and shuts down when idle so the Render free 512 MB plan can reclaim memory. Optional env:
 
 - `DAISY_VOICE_PYTHON` (default `python3`)
-- `DAISY_VOICE_SYNTH_SCRIPT` (default `scripts/daisy_canonical_voice_synthesize.py`)
+- `DAISY_VOICE_WORKER_SCRIPT` (default `scripts/daisy_canonical_voice_worker.py`)
+- `DAISY_VOICE_WORKER_IDLE_MS` (default `45000`, or `15000` when the process memory limit is 512 MB)
 - `DAISY_VOICE_SYNTH_TIMEOUT_MS` (default `60000`)
+
+Local measurement on this implementation (Supertonic 3, F4, speed 0.9, phrase `Come and explore SOLVEX.`): cold one-shot spawn ~3.4 s; first warm request ~1.4 s; second warm request ~0.6–0.7 s. Warm worker RSS was ~501–506 MB. That does not leave room for the Kinetic Node process inside a 512 MB Render free instance, so the worker starts lazily and must idle-shutdown. Concurrent warm TTS plus Node on the free plan can exceed the memory ceiling.
 
 The first synthesis may download the official Supertonic 3 weights from Hugging Face.
 
