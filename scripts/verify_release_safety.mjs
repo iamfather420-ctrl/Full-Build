@@ -71,7 +71,7 @@ assert.doesNotMatch(runtime, /runMigrations\s*\(/,
   'production readiness verification must not mutate the schema');
 assert.match(workflow, /PAYMENTS_ENABLED:\s*'false'/,
   'authoritative workflow must keep payments disabled');
-assert.match(workflow, /uses:\s*oven-sh\/setup-bun@v2/,
+assert.match(workflow, /uses:\s*oven-sh\/setup-bun@(?:v2|[0-9a-f]{40})/,
   'authoritative workflow must install Bun');
 assert.match(workflow, /bun install --frozen-lockfile/,
   'authoritative workflow must install from the committed frozen Bun lockfile');
