@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 
 const kinetic = (process.env.KINETIC_URL || 'https://solvex-kinetic-120-clone.onrender.com').replace(/\/$/, '');
 const cases = [
-  { name: 'terminal', url: 'https://uarefake.space', apiBase: '' },
+  { name: 'terminal', url: 'https://uarefake.space', apiBase: kinetic },
   { name: 'public-site', url: 'https://uarefake.com', apiBase: kinetic },
 ];
 
@@ -17,7 +17,7 @@ try {
       const response = await page.goto(item.url, { waitUntil: 'domcontentloaded', timeout: 90000 });
       assert.ok(response && response.status() < 400, `${item.name}: page did not load`);
       const headers = response.headers();
-      const csp = headers['content-security-policy'] || '';
+      const cspHeader = headers['content-security-policy'] || '';\n      const cspMeta = await page.locator('meta[http-equiv="Content-Security-Policy" i]').getAttribute('content').catch(() => '');\n      const csp = cspHeader || cspMeta || '';
       assert.ok(csp.includes('wasm-unsafe-eval'), `${item.name}: CSP does not allow WebAssembly compilation`);
       assert.ok(csp.includes('https://solvex-kinetic-120-clone.onrender.com'), `${item.name}: CSP does not allow first-party Kinetic module`);
       const scriptSrc = csp.split(';').find((part) => part.trim().startsWith('script-src')) || '';
