@@ -35,6 +35,11 @@ test("Dockerfile.kinetic pins base images by digest and runs as a non-root user"
   }
   assert.match(dockerfile, /^USER node$/m);
   assert.doesNotMatch(dockerfile, /^USER root$/m);
+  assert.match(dockerfile, /RUN chown node:node \/app/);
+  assert.ok(
+    dockerfile.indexOf("RUN chown node:node /app") < dockerfile.indexOf("USER node"),
+    "the workdir must be owned by node before the image drops privileges",
+  );
 });
 
 test(".dockerignore excludes git metadata and training corpora from the production image", () => {
