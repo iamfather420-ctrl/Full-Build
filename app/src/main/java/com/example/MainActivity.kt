@@ -199,6 +199,12 @@ fun NativeCyberWorkspace(
         activeWebView
     ) {
         val webView = activeWebView ?: return@LaunchedEffect
+        // This WebView is also an unrestricted external browser. Never disclose
+        // native workspace state to arbitrary pages, even if they define matching
+        // JavaScript function names.
+        if (!com.example.browser.DaisyBrowserUrl.isTrustedDataSyncOrigin(webView.url)) {
+            return@LaunchedEffect
+        }
         
         val moshi = com.squareup.moshi.Moshi.Builder()
             .addLast(com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory())
