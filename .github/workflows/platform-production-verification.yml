@@ -58,13 +58,15 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
       - run: bun install --frozen-lockfile
       - name: Install pinned Linux and Android demonstration toolchains
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq lld rpm cpio gcc-arm-none-eabi
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
-          echo "$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_PATH"
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
       - name: Real Ubuntu platform builds and independent verification
         env:
           SOLVEX_PLATFORM_RUNNER: ubuntu
@@ -95,7 +97,7 @@ jobs:
           SOLVEX_PLATFORM_PRODUCTION_HOST_TOOLCHAIN: "1"
         shell: bash
         run: |
-          export PATH="$PATH:$HOME/.dotnet/tools:/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/MSVC"
+          export PATH="$PATH:$HOME/.dotnet/tools:$USERPROFILE/.dotnet/tools"
           bunx tsx scripts/run_platform_production_ci.ts
       - uses: actions/upload-artifact@v4
         with:

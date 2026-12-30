@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -235,23 +235,26 @@ async function findAndroidBuildTools(): Promise<{ aapt2?: string; d8?: string; z
   const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || "";
   const candidates = [
     home,
+    "/usr/local/lib/android/sdk",
     "/usr/lib/android-sdk",
     join(process.env.HOME || "", "Android/Sdk"),
   ].filter(Boolean);
   for (const root of candidates) {
-    const androidJar = join(root, "platforms/android-34/android.jar");
-    const androidJar35 = join(root, "platforms/android-35/android.jar");
-    const jar = (await commandExists("aapt2")) ? undefined : undefined;
-    void jar;
-    const jarPath = await readFile(androidJar35).then(() => androidJar35).catch(async () =>
-      readFile(androidJar).then(() => androidJar).catch(() => ""));
-    if (!jarPath) continue;
+    let platforms: string[] = [];
+    let buildTools: string[] = [];
+    try { platforms = (await readdir(join(root, "platforms"))).filter(name => name.startsWith("android-")).sort().reverse(); } catch { /* missing sdk */ }
+    try { buildTools = (await readdir(join(root, "build-tools"))).sort().reverse(); } catch { /* missing sdk */ }
+    const platform = platforms[0];
+    const tools = buildTools[0];
+    if (!platform || !tools) continue;
+    const androidJar = join(root, "platforms", platform, "android.jar");
+    try { await readFile(androidJar); } catch { continue; }
     return {
-      aapt2: (await commandExists("aapt2")) ? "aapt2" : join(root, "build-tools/34.0.0/aapt2"),
-      d8: (await commandExists("d8")) ? "d8" : join(root, "build-tools/34.0.0/d8"),
+      aapt2: (await commandExists("aapt2")) ? "aapt2" : join(root, "build-tools", tools, process.platform === "win32" ? "aapt2.exe" : "aapt2"),
+      d8: (await commandExists("d8")) ? "d8" : join(root, "build-tools", tools, process.platform === "win32" ? "d8.bat" : "d8"),
       zipalign: "zipalign",
       apksigner: "apksigner",
-      androidJar: jarPath,
+      androidJar,
     };
   }
   if (await commandExists("aapt2") && await commandExists("d8")) {
@@ -359,25 +362,23 @@ async function buildWindowsMsi(workspace: string, token: string): Promise<Recipe
     throw new Error("WIX_UNAVAILABLE");
   }
   await writeFileEnsured(join(workspace, "product.wxs"), `<?xml version="1.0"?>
-<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="SOLVEX CLI" Language="1033" Version="1.0.0" Manufacturer="SOLVEX" UpgradeCode="8d7d4d2a-4c1e-4d2a-9c11-0f0f0f0f0f0f">
-    <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine"/>
-    <Media Id="1" Cabinet="solvex.cab" EmbedCab="yes"/>
-    <Directory Id="TARGETDIR" Name="SourceDir">
-      <Directory Id="ProgramFilesFolder">
-        <Directory Id="INSTALLDIR" Name="SOLVEX">
-          <Component Id="Cli" Guid="1d7d4d2a-4c1e-4d2a-9c11-0f0f0f0f0f0f">
-            <File Id="CliExe" Source="solvex-cli.exe" KeyPath="yes"/>
-          </Component>
-        </Directory>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="SOLVEX CLI" Manufacturer="SOLVEX" Version="1.0.0" UpgradeCode="8d7d4d2a-4c1e-4d2a-9c11-0f0f0f0f0f0f">
+    <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLDIR" Name="SOLVEX">
+        <Component Id="Cli" Guid="1d7d4d2a-4c1e-4d2a-9c11-0f0f0f0f0f0f">
+          <File Id="CliExe" Source="solvex-cli.exe" KeyPath="yes" />
+        </Component>
       </Directory>
-    </Directory>
-    <Feature Id="Default" Level="1"><ComponentRef Id="Cli"/></Feature>
-  </Product>
+    </StandardDirectory>
+  </Package>
 </Wix>`);
   if (await commandExists("wix")) {
+    await runCommand("wix", ["eula", "accept", "wix7"], { timeoutMs: 15_000 }).catch(() => undefined);
     const built = await runCommand("wix", ["build", "product.wxs", "-o", "solvex-cli.msi"], { cwd: workspace, timeoutMs: 60_000 });
-    if (built.code !== 0) throw new Error(`MSI_BUILD_FAILED:${built.stderr.slice(0, 300)}`);
+    if (built.code !== 0) throw new Error(`MSI_BUILD_FAILED:${(built.stderr || built.stdout).slice(0, 500)}`);
   } else {
     const candle = await runCommand("candle", ["product.wxs"], { cwd: workspace, timeoutMs: 30_000 });
     if (candle.code !== 0) throw new Error(`MSI_CANDLE_FAILED:${candle.stderr.slice(0, 300)}`);
