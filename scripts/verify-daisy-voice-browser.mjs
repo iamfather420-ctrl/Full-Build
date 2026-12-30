@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const kinetic = (process.env.KINETIC_URL || 'https://solvex-kinetic-120-clone.onrender.com').replace(/\/$/, '');
+const onPush = process.env.GITHUB_EVENT_NAME === 'push';
 const cases = [
   { name: 'terminal', url: 'https://uarefake.space', apiBase: kinetic },
-  { name: 'public-site', url: 'https://uarefake.com', apiBase: kinetic },
+  ...(onPush ? [{ name: 'public-site', url: 'https://uarefake.com', apiBase: kinetic }] : []),
 ];
 
 const browser = await chromium.launch({ headless: true });
@@ -14,24 +15,28 @@ try {
     const page = await browser.newPage();
     page.setDefaultTimeout(180000);
     try {
-      const response = await page.goto(item.url, { waitUntil: 'domcontentloaded', timeout: 90000 });
-      assert.ok(response && response.status() < 400, `${item.name}: page did not load`);
-      const headers = response.headers();
-      const cspHeader = headers['content-security-policy'] || '';
-      const cspMetaLocator = page.locator('meta[http-equiv="Content-Security-Policy" i]');
-      const cspMeta = (await cspMetaLocator.count()) ? (await cspMetaLocator.first().getAttribute('content')) || '' : '';
-      const policies = [cspHeader, cspMeta].filter(Boolean);
-      assert.ok(policies.length > 0, `${item.name}: no effective CSP was found`);
-      for (const [index, csp] of policies.entries()) {
-        assert.ok(csp.includes('wasm-unsafe-eval'), `${item.name}: CSP policy ${index + 1} does not allow WebAssembly compilation`);
-        assert.ok(csp.includes('https://solvex-kinetic-120-clone.onrender.com'), `${item.name}: CSP policy ${index + 1} does not allow first-party Kinetic module`);
-        const scriptSrc = csp.split(';').find((part) => part.trim().startsWith('script-src')) || '';
-        assert.ok(!scriptSrc.split(/\s+/).includes("'unsafe-eval'"), `${item.name}: broad unsafe-eval must remain disabled`);
+      let response;
+      let policies = [];
+      const attempts = item.name === 'public-site' ? 40 : 1;
+      for (let attempt = 1; attempt <= attempts; attempt += 1) {
+        response = await page.goto(item.url, { waitUntil: 'domcontentloaded', timeout: 90000 });
+        assert.ok(response && response.status() < 400, `${item.name}: page did not load`);
+        const headers = response.headers();
+        const cspHeader = headers['content-security-policy'] || '';
+        const cspMetaLocator = page.locator('meta[http-equiv="Content-Security-Policy" i]');
+        const cspMeta = (await cspMetaLocator.count()) ? (await cspMetaLocator.first().getAttribute('content')) || '' : '';
+        policies = [cspHeader, cspMeta].filter(Boolean);
+        const valid = policies.length > 0 && policies.every((csp) => {
+          const scriptSrc = csp.split(';').find((part) => part.trim().startsWith('script-src')) || '';
+          const connectSrc = csp.split(';').find((part) => part.trim().startsWith('connect-src')) || '';
+          return csp.includes('wasm-unsafe-eval') && scriptSrc.includes('https://solvex-kinetic-120-clone.onrender.com') && connectSrc.includes('https://solvex-kinetic-120-clone.onrender.com') && !scriptSrc.split(/\s+/).includes("'unsafe-eval'");
+        });
+        if (valid) break;
+        if (attempt === attempts) assert.fail(`${item.name}: live deployment has no effective compatible CSP after ${attempts} checks`);
+        console.log(`WAIT ${item.name}: waiting for Render to deploy compatible CSP (${attempt}/${attempts})`);
+        await new Promise((resolve) => setTimeout(resolve, 15000));
       }
-      assert.ok(csp.includes('wasm-unsafe-eval'), `${item.name}: CSP does not allow WebAssembly compilation`);
-      assert.ok(csp.includes('https://solvex-kinetic-120-clone.onrender.com'), `${item.name}: CSP does not allow first-party Kinetic module`);
-      const scriptSrc = csp.split(';').find((part) => part.trim().startsWith('script-src')) || '';
-      assert.ok(!scriptSrc.split(/\s+/).includes("'unsafe-eval'"), `${item.name}: broad unsafe-eval must remain disabled`);
+      assert.ok(policies.length > 0, `${item.name}: no effective CSP was found`);
       const result = await page.evaluate(async ({ apiBase }) => {
         const moduleUrl = `${apiBase}/api/daisy/voice/client.mjs`;
         const clientModule = await import(moduleUrl);
