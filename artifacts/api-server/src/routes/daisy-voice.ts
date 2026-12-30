@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Router, type Request, type Response } from "express";
 import {
   applyDaisyVoiceLexicon,
@@ -5,6 +6,14 @@ import {
   loadDaisyCanonicalVoiceProfile,
   synthesizeDaisyCanonicalVoice,
 } from "../lib/daisy-canonical-voice.js";
+import {
+  daisyClientWeightCatalog,
+  daisyVoiceClientModulePath,
+  loadDaisyVoiceWeightManifest,
+  openDaisyVoiceFileStream,
+  resolveDaisyClientRuntime,
+  resolveDaisyClientWeight,
+} from "../lib/daisy-voice-weights.js";
 
 const router = Router();
 
@@ -107,7 +116,7 @@ function remember(cacheKey: string, body: Record<string, unknown>): void {
   audioCache.set(cacheKey, { body, storedAt: Date.now() });
 }
 
-router.options(["/profile", "/speak"], (req, res) => {
+router.options(["/profile", "/speak", "/client", "/client.mjs", "/weights/:dir/:file", "/runtime/:file"], (req, res) => {
   applyCors(req, res);
   res.setHeader("Cache-Control", "no-store");
   if (!originAllowed(req.header("origin")) && !authenticatedTenant(req)) {
@@ -141,6 +150,102 @@ router.get("/profile", (req, res) => {
     });
   } catch {
     sendError(res, 500, "DAISY_CANONICAL_VOICE_PROFILE_INVALID", "The canonical Daisy voice profile could not be loaded.");
+  }
+});
+
+function authorizeAsset(req: Request, res: Response): boolean {
+  if (authenticatedTenant(req)) return true;
+  const origin = req.header("origin");
+  if (!originAllowed(origin)) {
+    sendError(res, 401, "DAISY_VOICE_AUTH_OR_ORIGIN_REQUIRED", "A tenant session or an allowed SOLVEX public origin is required.");
+    return false;
+  }
+  return true;
+}
+
+router.get("/client", (req, res) => {
+  applyCors(req, res);
+  res.setHeader("Cache-Control", "no-store");
+  if (!authorizeAsset(req, res)) return;
+  try {
+    const profile = loadDaisyCanonicalVoiceProfile();
+    const manifest = loadDaisyVoiceWeightManifest();
+    const weights = daisyClientWeightCatalog();
+    res.status(200).json({
+      ok: true,
+      schema: "daisy-canonical-voice-client/v1",
+      profileId: profile.profileId,
+      provider: profile.provider,
+      voiceId: profile.voiceId,
+      language: profile.language,
+      speed: profile.speed,
+      sampleRateHz: profile.sampleRateHz,
+      outputFormat: profile.outputFormat,
+      totalSteps: 8,
+      synthesis: "client-onnxruntime-web-wasm",
+      browserNativeTts: false,
+      modelId: manifest.supertonic.modelId,
+      modelRevision: manifest.supertonic.revision,
+      clientModuleUrlPath: "/api/daisy/voice/client.mjs",
+      runtime: {
+        name: "onnxruntime-web",
+        version: "1.23.0",
+        moduleUrlPath: "/api/daisy/voice/runtime/ort.wasm.min.mjs",
+        wasmDirUrlPath: "/api/daisy/voice/runtime/",
+      },
+      weights,
+      weightsReady: weights.every((file) => file.available),
+      fallbackVoice: null,
+    });
+  } catch {
+    sendError(res, 500, "DAISY_CANONICAL_VOICE_PROFILE_INVALID", "The canonical Daisy voice client contract could not be loaded.");
+  }
+});
+
+router.get("/client.mjs", (req, res) => {
+  applyCors(req, res);
+  if (!authorizeAsset(req, res)) return;
+  try {
+    const body = readFileSync(daisyVoiceClientModulePath());
+    res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.status(200).send(body);
+  } catch {
+    sendError(res, 503, "DAISY_CANONICAL_VOICE_CLIENT_UNAVAILABLE", "The Daisy voice client module is unavailable.");
+  }
+});
+
+router.get("/weights/:dir/:file", (req, res) => {
+  applyCors(req, res);
+  if (!authorizeAsset(req, res)) return;
+  const relativePath = `${req.params.dir}/${req.params.file}`;
+  try {
+    const resolved = resolveDaisyClientWeight(relativePath);
+    res.setHeader("Content-Type", relativePath.endsWith(".json") ? "application/json" : "application/octet-stream");
+    res.setHeader("Content-Length", String(resolved.bytes));
+    res.setHeader("X-Checksum-SHA256", resolved.sha256);
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    openDaisyVoiceFileStream(resolved.absolutePath).pipe(res);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "DAISY_VOICE_WEIGHT_UNAVAILABLE";
+    const status = detail === "DAISY_VOICE_WEIGHT_NOT_ALLOWED" ? 404 : 503;
+    sendError(res, status, detail, "The requested canonical voice weight is unavailable.");
+  }
+});
+
+router.get("/runtime/:file", (req, res) => {
+  applyCors(req, res);
+  if (!authorizeAsset(req, res)) return;
+  try {
+    const resolved = resolveDaisyClientRuntime(req.params.file);
+    res.setHeader("Content-Type", resolved.contentType);
+    res.setHeader("Content-Length", String(resolved.bytes));
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    openDaisyVoiceFileStream(resolved.absolutePath).pipe(res);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "DAISY_VOICE_RUNTIME_UNAVAILABLE";
+    const status = detail === "DAISY_VOICE_RUNTIME_NOT_ALLOWED" ? 404 : 503;
+    sendError(res, status, detail, "The Daisy voice WASM runtime is unavailable.");
   }
 });
 
