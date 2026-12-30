@@ -160,12 +160,14 @@ test("session state moves idle to listening, and public scope cannot run tenant 
   await withSessionServer(async (port) => {
     const client = await connectSession(port, { Origin: "https://uarefake.com" });
     const hello = await waitFor(client.frames, (frame) => frame.type === "session");
+    assert.equal(hello.protocol, "daisy-session/v1");
     assert.equal(hello.scope, "PUBLIC_GUIDE");
-    assert.equal(hello.state, "idle");
+    assert.equal(hello.state, "IDLE");
     assert.equal(hello.asr, "NONE");
+    assert.equal(hello.presenceAuthorizes, false);
     client.send({ type: "listen" });
-    const listening = await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "listening");
-    assert.equal(listening.state, "listening");
+    const listening = await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "LISTENING");
+    assert.equal(listening.state, "LISTENING");
     client.send({ type: "action", action: "submit_problem", title: "Nope", description: "Public visitors cannot submit problems to Kinetic.", customerConfirmed: true });
     const denied = await waitFor(client.frames, (frame) => frame.type === "error" && frame.code === "AUTHENTICATED_TENANT_REQUIRED");
     assert.equal(denied.code, "AUTHENTICATED_TENANT_REQUIRED");
@@ -185,17 +187,19 @@ test("prompt streams sequenced audio chunks and interrupt cancels remaining work
     const client = await connectSession(port, { Origin: "https://uarefake.space" });
     await waitFor(client.frames, (frame) => frame.type === "session");
     client.send({ type: "prompt", text: "What is SOLVEX?" });
-    await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "thinking");
+    await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "PROCESSING");
     const text = await waitFor(client.frames, (frame) => frame.type === "text");
     assert.match(String(text.text), /SOLVEX/);
     const firstChunk = await waitFor(client.frames, (frame) => frame.type === "audio_chunk");
     assert.equal(firstChunk.sequence, 1);
     const secondChunk = await waitFor(client.frames, (frame) => frame.type === "audio_chunk" && frame.sequence === 2);
     assert.equal(secondChunk.sequence, 2);
+    await waitFor(client.frames, (frame) => frame.type === "turn_handoff");
+    await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "WAITING_FOR_USER");
     client.send({ type: "interrupt" });
     await waitFor(client.frames, (frame) => frame.type === "interrupted");
-    const idle = await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "idle");
-    assert.equal(idle.state, "idle");
+    const listening = await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "LISTENING");
+    assert.equal(listening.state, "LISTENING");
     client.close();
   });
 });
@@ -219,7 +223,7 @@ test("interrupt aborts in-flight inference before a reply is fabricated", async 
     const client = await connectSession(port, { Origin: "capacitor://localhost" });
     await waitFor(client.frames, (frame) => frame.type === "session");
     client.send({ type: "prompt", text: "Hold on." });
-    await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "thinking");
+    await waitFor(client.frames, (frame) => frame.type === "state" && frame.state === "PROCESSING");
     client.send({ type: "interrupt" });
     await waitFor(client.frames, (frame) => frame.type === "interrupted");
     await new Promise((resolve) => setTimeout(resolve, 80));
@@ -246,6 +250,7 @@ test("reconnect resumes the same session id for the same tenant", async () => {
     );
     const again = await waitFor(resumed.frames, (frame) => frame.type === "session");
     assert.equal(again.sessionId, sessionId);
+    assert.equal(again.resumed, true);
     resumed.close();
     await assert.rejects(
       () => connectSession(
@@ -255,5 +260,68 @@ test("reconnect resumes the same session id for the same tenant", async () => {
       ),
       /SESSION_RESUME_REJECTED|401/,
     );
+  });
+});
+
+test("client conversation states and coarse presence are acknowledged without granting authorization", async () => {
+  await withSessionServer(async (port) => {
+    const client = await connectSession(port, { Origin: "https://uarefake.com" });
+    await waitFor(client.frames, (frame) => frame.type === "session");
+    client.send({ protocol: "daisy-session/v1", type: "client_state", state: "PRESENCE_DETECTED" });
+    const stateAck = await waitFor(client.frames, (frame) => frame.type === "client_state_ack");
+    assert.equal(stateAck.state, "PRESENCE_DETECTED");
+    assert.equal(stateAck.authorizationChanged, false);
+
+    client.send({
+      protocol: "daisy-session/v1",
+      type: "presence",
+      present: true,
+      trackCount: 2,
+      confidence: 0.77,
+    });
+    const presenceAck = await waitFor(client.frames, (frame) => frame.type === "presence_ack");
+    assert.equal(presenceAck.present, true);
+    assert.equal(presenceAck.trackCount, 2);
+    assert.equal(presenceAck.authorizationChanged, false);
+
+    client.send({
+      protocol: "daisy-session/v1",
+      type: "presence",
+      present: true,
+      trackCount: 1,
+      confidence: 0.9,
+      landmarks: [{ x: 0.1, y: 0.2 }],
+    });
+    const rejected = await waitFor(client.frames, (frame) => frame.type === "error" && frame.code === "PRESENCE_BIOMETRIC_REJECTED");
+    assert.equal(rejected.code, "PRESENCE_BIOMETRIC_REJECTED");
+
+    client.send({ protocol: "daisy-session/v1", type: "action", action: "submit_problem", title: "Nope", description: "Presence must not authorize a public problem submission.", customerConfirmed: true });
+    const denied = await waitFor(client.frames, (frame) => frame.type === "error" && frame.code === "AUTHENTICATED_TENANT_REQUIRED");
+    assert.equal(denied.code, "AUTHENTICATED_TENANT_REQUIRED");
+
+    client.send({ protocol: "daisy-session/v1", type: "diagnostics" });
+    const diagnostics = await waitFor(client.frames, (frame) => frame.type === "diagnostics");
+    assert.equal(diagnostics.presenceAuthorizes, false);
+    assert.equal((diagnostics.presence as { trackCount?: number } | null)?.trackCount, 2);
+    assert.equal(JSON.stringify(diagnostics).includes("landmarks"), false);
+    client.close();
+  });
+});
+
+test("text turn alias submits a client transcript and unsupported protocol is rejected", async () => {
+  setDaisySessionInferenceForTests(async () => ({
+    result: { status: "OK", text: "SOLVEX is the Infinite Space Solution Engine." },
+  }));
+  setDaisyVoiceSynthesizerForTests(async () => wavFixture());
+  await withSessionServer(async (port) => {
+    const client = await connectSession(port, { Origin: "https://uarefake.com" });
+    await waitFor(client.frames, (frame) => frame.type === "session");
+    client.send({ protocol: "daisy-session/v0", type: "prompt", text: "Hello" });
+    const unsupported = await waitFor(client.frames, (frame) => frame.type === "error" && frame.code === "UNSUPPORTED_PROTOCOL");
+    assert.equal(unsupported.code, "UNSUPPORTED_PROTOCOL");
+    client.send({ protocol: "daisy-session/v1", type: "turn", text: "What is SOLVEX?" });
+    const text = await waitFor(client.frames, (frame) => frame.type === "text");
+    assert.match(String(text.text), /SOLVEX/);
+    client.close();
   });
 });

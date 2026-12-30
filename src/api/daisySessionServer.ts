@@ -10,8 +10,16 @@ import { localModelMemoryBlock } from "./DaisyBackendRouter.js";
 import { daisyOriginDecision, isAllowedDaisyOrigin } from "./daisyOriginPolicy.js";
 import { acceptDaisyWebSocket, rejectUpgrade, type DaisySocket } from "./daisyFirstPartyWebSocket.js";
 import { executeDaisySessionAction, type DaisyActionName, type DaisyActionRequest } from "./daisySessionActions.js";
+import {
+  DAISY_SESSION_PROTOCOL,
+  isClientConversationState,
+  parsePresenceFrame,
+  protocolAccepted,
+  type DaisyClientConversationState,
+  type DaisyPresenceSnapshot,
+} from "./daisySessionProtocol.js";
 
-export type DaisyTurnState = "idle" | "listening" | "thinking" | "speaking" | "working";
+export type DaisyTurnState = DaisyClientConversationState;
 
 type SessionRecord = {
   sessionId: string;
@@ -20,11 +28,14 @@ type SessionRecord = {
   origin: string;
   scope: "PUBLIC_GUIDE" | "TENANT";
   state: DaisyTurnState;
+  clientState: DaisyClientConversationState;
+  presence: DaisyPresenceSnapshot | null;
   history: Array<{ role: "user" | "assistant"; content: string }>;
   lastReceipt: Record<string, unknown> | null;
   turnId: string | null;
   abort: AbortController | null;
   socket: DaisySocket | null;
+  resumed: boolean;
 };
 
 const sessions = new Map<string, SessionRecord>();
@@ -95,19 +106,23 @@ async function resolvePrincipal(req: IncomingMessage): Promise<TestPrincipal> {
   }
 }
 
+function sendJson(session: SessionRecord, payload: Record<string, unknown>): void {
+  session.socket?.sendJson({ protocol: DAISY_SESSION_PROTOCOL, ...payload });
+}
+
 function sendState(session: SessionRecord, state: DaisyTurnState): void {
   session.state = state;
-  session.socket?.sendJson({ type: "state", sessionId: session.sessionId, turnId: session.turnId, state });
+  sendJson(session, { type: "state", sessionId: session.sessionId, turnId: session.turnId, state });
 }
 
 async function speakText(session: SessionRecord, text: string, signal: AbortSignal): Promise<void> {
-  sendState(session, "speaking");
+  sendState(session, "RESPONDING");
   try {
     const { synthesizeDaisyCanonicalVoiceChunks } = await import("../../artifacts/api-server/src/lib/daisy-canonical-voice.js");
     const synthesized = await synthesizeDaisyCanonicalVoiceChunks(text);
     for (const chunk of synthesized.chunks) {
       if (signal.aborted) return;
-      session.socket?.sendJson({
+      sendJson(session, {
         type: "audio_chunk",
         sessionId: session.sessionId,
         turnId: session.turnId,
@@ -120,7 +135,7 @@ async function speakText(session: SessionRecord, text: string, signal: AbortSign
       });
     }
     if (!signal.aborted) {
-      session.socket?.sendJson({
+      sendJson(session, {
         type: "audio_end",
         sessionId: session.sessionId,
         turnId: session.turnId,
@@ -128,7 +143,7 @@ async function speakText(session: SessionRecord, text: string, signal: AbortSign
       });
     }
   } catch (error) {
-    session.socket?.sendJson({
+    sendJson(session, {
       type: "voice_unavailable",
       sessionId: session.sessionId,
       turnId: session.turnId,
@@ -145,16 +160,16 @@ async function runPrompt(session: SessionRecord, text: string): Promise<void> {
   session.abort?.abort();
   const abort = new AbortController();
   session.abort = abort;
-  sendState(session, "thinking");
+  sendState(session, "PROCESSING");
   const memoryBlock = localModelMemoryBlock();
   if (memoryBlock) {
-    session.socket?.sendJson({
+    sendJson(session, {
       type: "error",
       code: memoryBlock.code,
       message: memoryBlock.message,
       turnId,
     });
-    sendState(session, "idle");
+    sendState(session, "TEMPORARILY_UNAVAILABLE");
     return;
   }
   const instruction = session.scope === "PUBLIC_GUIDE"
@@ -177,24 +192,24 @@ async function runPrompt(session: SessionRecord, text: string): Promise<void> {
         signal: abort.signal,
       });
     if (abort.signal.aborted) {
-      sendState(session, "idle");
+      sendState(session, "LISTENING");
       return;
     }
     if (outcome.result.status !== "OK" || !outcome.result.text) {
-      session.socket?.sendJson({
+      sendJson(session, {
         type: "error",
         code: outcome.result.code ?? "FIRST_PARTY_INFERENCE_BLOCKED",
         message: "First-party Daisy inference is unavailable. No simulated reply was generated.",
         turnId,
       });
-      sendState(session, "idle");
+      sendState(session, "TEMPORARILY_UNAVAILABLE");
       return;
     }
     const reply = attestGeneratedReply(outcome.result.text);
     replyText = reply.text;
     session.history.push({ role: "user", content: text }, { role: "assistant", content: replyText });
     if (session.history.length > 20) session.history.splice(0, session.history.length - 20);
-    session.socket?.sendJson({
+    sendJson(session, {
       type: "text",
       sessionId: session.sessionId,
       turnId,
@@ -205,22 +220,27 @@ async function runPrompt(session: SessionRecord, text: string): Promise<void> {
     await speakText(session, replyText, abort.signal);
   } catch {
     if (!abort.signal.aborted) {
-      session.socket?.sendJson({
+      sendJson(session, {
         type: "error",
         code: "FIRST_PARTY_INFERENCE_FAILED",
         message: "First-party Daisy inference failed. No simulated reply was generated.",
         turnId,
       });
+      sendState(session, "ERROR");
     }
   } finally {
     if (session.abort === abort) session.abort = null;
-    if (!abort.signal.aborted) sendState(session, "idle");
+    if (!abort.signal.aborted) {
+      sendState(session, "TURN_HANDOFF");
+      sendJson(session, { type: "turn_handoff", sessionId: session.sessionId, turnId });
+      sendState(session, "WAITING_FOR_USER");
+    }
   }
 }
 
 async function runAction(session: SessionRecord, request: DaisyActionRequest): Promise<void> {
   if (session.scope !== "TENANT" || !session.tenantId) {
-    session.socket?.sendJson({
+    sendJson(session, {
       type: "error",
       code: "AUTHENTICATED_TENANT_REQUIRED",
       message: "Typed SOLVEX actions require a tenant session.",
@@ -229,8 +249,8 @@ async function runAction(session: SessionRecord, request: DaisyActionRequest): P
   }
   const turnId = randomUUID();
   session.turnId = turnId;
-  sendState(session, "working");
-  session.socket?.sendJson({
+  sendState(session, "PROCESSING");
+  sendJson(session, {
     type: "job_progress",
     sessionId: session.sessionId,
     turnId,
@@ -247,7 +267,7 @@ async function runAction(session: SessionRecord, request: DaisyActionRequest): P
   if (request.action === "submit_problem" && result.receipt && typeof result.receipt === "object") {
     session.lastReceipt = result.receipt as Record<string, unknown>;
     const receipt = session.lastReceipt;
-    session.socket?.sendJson({
+    sendJson(session, {
       type: "job_progress",
       sessionId: session.sessionId,
       turnId,
@@ -260,7 +280,7 @@ async function runAction(session: SessionRecord, request: DaisyActionRequest): P
     });
   }
   if (request.action === "check_job") {
-    session.socket?.sendJson({
+    sendJson(session, {
       type: "job_progress",
       sessionId: session.sessionId,
       turnId,
@@ -270,13 +290,15 @@ async function runAction(session: SessionRecord, request: DaisyActionRequest): P
       invented: false,
     });
   }
-  session.socket?.sendJson({
+  sendJson(session, {
     type: "action_result",
     sessionId: session.sessionId,
     turnId,
     result,
   });
-  sendState(session, "idle");
+  sendState(session, "TURN_HANDOFF");
+  sendJson(session, { type: "turn_handoff", sessionId: session.sessionId, turnId });
+  sendState(session, "WAITING_FOR_USER");
 }
 
 async function handleMessage(session: SessionRecord, raw: string): Promise<void> {
@@ -284,25 +306,82 @@ async function handleMessage(session: SessionRecord, raw: string): Promise<void>
   try {
     parsed = JSON.parse(raw) as Record<string, unknown>;
   } catch {
-    session.socket?.sendJson({ type: "error", code: "INVALID_SESSION_FRAME", message: "Frames must be JSON objects." });
+    sendJson(session, { type: "error", code: "INVALID_SESSION_FRAME", message: "Frames must be JSON objects." });
+    return;
+  }
+  if (!protocolAccepted(parsed.protocol)) {
+    sendJson(session, { type: "error", code: "UNSUPPORTED_PROTOCOL", message: "This session speaks daisy-session/v1 only." });
     return;
   }
   const type = parsed.type;
+  if (type === "client_state") {
+    if (!isClientConversationState(parsed.state)) {
+      sendJson(session, { type: "error", code: "INVALID_CLIENT_STATE", message: "The client conversation state is not part of daisy-session/v1." });
+      return;
+    }
+    session.clientState = parsed.state;
+    sendJson(session, {
+      type: "client_state_ack",
+      sessionId: session.sessionId,
+      state: session.clientState,
+      authorizationChanged: false,
+    });
+    return;
+  }
+  if (type === "presence") {
+    const presence = parsePresenceFrame(parsed);
+    if ("error" in presence) {
+      sendJson(session, {
+        type: "error",
+        code: presence.error,
+        message: presence.error === "PRESENCE_BIOMETRIC_REJECTED"
+          ? "Presence frames may carry only present, trackCount, and confidence. Images and landmarks are rejected."
+          : "Presence frames require present, trackCount, and confidence.",
+      });
+      return;
+    }
+    session.presence = presence;
+    sendJson(session, {
+      type: "presence_ack",
+      sessionId: session.sessionId,
+      present: presence.present,
+      trackCount: presence.trackCount,
+      confidence: presence.confidence,
+      authorizationChanged: false,
+    });
+    return;
+  }
+  if (type === "diagnostics") {
+    sendJson(session, {
+      type: "diagnostics",
+      sessionId: session.sessionId,
+      scope: session.scope,
+      serverState: session.state,
+      clientState: session.clientState,
+      presence: session.presence,
+      speechRecognition: "CLIENT_SIDE_ONLY",
+      asr: "NONE",
+      presenceAuthorizes: false,
+      resumed: session.resumed,
+    });
+    return;
+  }
   if (type === "listen") {
-    sendState(session, "listening");
+    session.clientState = "LISTENING";
+    sendState(session, "LISTENING");
     return;
   }
   if (type === "interrupt") {
     session.abort?.abort();
     session.abort = null;
-    sendState(session, "idle");
-    session.socket?.sendJson({ type: "interrupted", sessionId: session.sessionId, turnId: session.turnId });
+    sendState(session, "LISTENING");
+    sendJson(session, { type: "interrupted", sessionId: session.sessionId, turnId: session.turnId });
     return;
   }
-  if (type === "prompt") {
+  if (type === "prompt" || type === "turn") {
     const text = typeof parsed.text === "string" ? parsed.text.trim() : "";
     if (!text) {
-      session.socket?.sendJson({ type: "error", code: "TEXT_REQUIRED", message: "A prompt text field is required." });
+      sendJson(session, { type: "error", code: "TEXT_REQUIRED", message: "A prompt text field is required." });
       return;
     }
     await runPrompt(session, text);
@@ -311,7 +390,7 @@ async function handleMessage(session: SessionRecord, raw: string): Promise<void>
   if (type === "action") {
     const action = parsed.action;
     if (typeof action !== "string" || !ACTIONS.has(action as DaisyActionName)) {
-      session.socket?.sendJson({ type: "error", code: "UNKNOWN_ACTION", message: "The action is not a supported typed SOLVEX intent." });
+      sendJson(session, { type: "error", code: "UNKNOWN_ACTION", message: "The action is not a supported typed SOLVEX intent." });
       return;
     }
     await runAction(session, {
@@ -326,7 +405,7 @@ async function handleMessage(session: SessionRecord, raw: string): Promise<void>
     });
     return;
   }
-  session.socket?.sendJson({ type: "error", code: "UNKNOWN_FRAME", message: "Unsupported session frame." });
+  sendJson(session, { type: "error", code: "UNKNOWN_FRAME", message: "Unsupported session frame." });
 }
 
 export function attachDaisySessionServer(server: HttpServer): void {
@@ -365,6 +444,7 @@ async function handleUpgrade(req: IncomingMessage, socket: Duplex, _head: Buffer
       return;
     }
     session.socket?.close(4000, "replaced");
+    session.resumed = true;
   } else {
     session = {
       sessionId: randomUUID(),
@@ -372,12 +452,15 @@ async function handleUpgrade(req: IncomingMessage, socket: Duplex, _head: Buffer
       userId: principal?.userId ?? null,
       origin,
       scope: principal ? "TENANT" : "PUBLIC_GUIDE",
-      state: "idle",
+      state: "IDLE",
+      clientState: "IDLE",
+      presence: null,
       history: [],
       lastReceipt: null,
       turnId: null,
       abort: null,
       socket: null,
+      resumed: false,
     };
     sessions.set(session.sessionId, session);
   }
@@ -391,12 +474,15 @@ async function handleUpgrade(req: IncomingMessage, socket: Duplex, _head: Buffer
   session.userId = principal?.userId ?? session.userId;
   session.scope = session.tenantId ? "TENANT" : "PUBLIC_GUIDE";
   ws.sendJson({
+    protocol: DAISY_SESSION_PROTOCOL,
     type: "session",
     sessionId: session.sessionId,
     state: session.state,
     scope: session.scope,
     speechRecognition: "CLIENT_SIDE_ONLY",
     asr: "NONE",
+    presenceAuthorizes: false,
+    resumed: session.resumed,
   });
   ws.onMessage((text) => {
     void handleMessage(session!, text);
