@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import express from "express";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
@@ -12,6 +13,7 @@ import publicInquiriesRouter from "./routes/public-inquiries";
 import { nonprofitPublicRouter } from "../../../src/enterprise/nonprofit-http.js";
 import adminInquiriesRouter from "./routes/admin-inquiries";
 import daisyKineticRouter from "../../../src/api/DaisyKineticRouter.js";
+import { attachDaisySessionServer } from "../../../src/api/daisySessionServer.js";
 import daisyVoiceRouter from "./routes/daisy-voice";
 import { initializeWorkerPool } from "./lib/workers";
 
@@ -115,7 +117,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 if (process.env.KINETIC_TEST_MODE !== "true") {
-  app.listen(port, "0.0.0.0", () => {
+  const server = createServer(app);
+  attachDaisySessionServer(server);
+  server.listen(port, "0.0.0.0", () => {
     if (shouldInitializeTetherNodes()) initializeWorkerPool();
     console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; Tether node grid ${shouldInitializeTetherNodes() ? "explicitly enabled" : "disabled"}`);
     if (shouldRunB2bBootExecution()) {
