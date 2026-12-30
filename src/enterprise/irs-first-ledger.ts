@@ -19,10 +19,13 @@ export type IrsFirstEntryType =
   | "TAX_LIABILITY_RESERVE"
   | "PUBLIC_DEBT_GIFT"
   | "OPERATING_CAPITAL"
+  | "RETAINED_EARNINGS"
   | "PERIOD_TRUE_UP_TAX"
   | "PERIOD_TRUE_UP_GIFT"
   | "PERIOD_TRUE_UP_SHORTFALL"
-  | "SALE_BLOCKED";
+  | "GIFT_FINALIZED"
+  | "SALE_BLOCKED"
+  | "BANKING_CAPITAL_BLOCKED";
 
 export interface IrsFirstLedgerEntry {
   sequence: number;
@@ -60,6 +63,7 @@ export interface RecordMarketplaceSaleInput {
   currency?: string;
   occurredAt?: string;
   productId?: string | null;
+  idempotencyKey?: string;
 }
 
 export interface RecordedMarketplaceSale {
@@ -97,12 +101,16 @@ let failNextOperatingWrite = false;
 const entries: IrsFirstLedgerEntry[] = [];
 const remittances: IrsFirstRemittanceItem[] = [];
 const sales = new Map<string, RecordedMarketplaceSale>();
+const idempotency = new Map<string, { saleId: string; grossCents: number }>();
 const trueUps = new Map<string, PeriodTrueUpResult>();
+const bankingCapitalEntries: IrsFirstLedgerEntry[] = [];
 
 export function resetIrsFirstLedger(): void {
   entries.length = 0;
   remittances.length = 0;
   sales.clear();
+  idempotency.clear();
+  bankingCapitalEntries.length = 0;
   trueUps.clear();
   policyOverride = null;
   failNextReserveWrite = false;
@@ -204,7 +212,19 @@ export function recordMarketplaceSale(input: RecordMarketplaceSaleInput): Record
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("INVALID_CURRENCY");
   const occurredAt = input.occurredAt ?? new Date().toISOString();
   const periodId = periodIdFrom(occurredAt);
+  const idempotencyKey = (input.idempotencyKey ?? input.saleId).trim();
+  if (!SALE_ID.test(idempotencyKey)) throw new Error("INVALID_IDEMPOTENCY_KEY");
   const key = saleKey(input.tenantId, input.saleId);
+  const idemKey = `${input.tenantId}:${idempotencyKey}`;
+  const existingIdem = idempotency.get(idemKey);
+  if (existingIdem) {
+    if (existingIdem.saleId !== input.saleId || existingIdem.grossCents !== input.grossCents) {
+      throw new Error("SALE_IDEMPOTENCY_CONFLICT");
+    }
+    const replayed = sales.get(saleKey(input.tenantId, existingIdem.saleId));
+    if (!replayed) throw new Error("SALE_IDEMPOTENCY_CONFLICT");
+    return { ...replayed, replayed: true, entries: listLedgerEntries({ tenantId: input.tenantId, saleId: existingIdem.saleId }) };
+  }
   const existing = sales.get(key);
   if (existing) {
     if (existing.grossCents !== input.grossCents) throw new Error("SALE_REPLAY_CONFLICT");
@@ -228,6 +248,7 @@ export function recordMarketplaceSale(input: RecordMarketplaceSaleInput): Record
       productId: input.productId ?? null,
       occurredAt,
       policyVersion: policy.version,
+      idempotencyKey,
       paymentsEnabled: false,
     },
   }));
@@ -348,6 +369,23 @@ export function recordMarketplaceSale(input: RecordMarketplaceSaleInput): Record
     remittanceStatus: null,
     payload: { classifiedAfterReserve: true },
   }));
+  written.push(appendEntry({
+    tenantId: input.tenantId,
+    saleId: input.saleId,
+    periodId,
+    entryType: "RETAINED_EARNINGS",
+    amountCents: allocation.operatingCents,
+    currency,
+    destination: null,
+    remittanceStatus: null,
+    payload: {
+      classifiedAfterReserve: true,
+      separateFromIrsFirstReserve: true,
+      separateFromTaxReserves: true,
+      separateFromGifts: true,
+      separateFromBankingCapital: true,
+    },
+  }));
 
   const recorded: RecordedMarketplaceSale = {
     saleId: input.saleId,
@@ -363,6 +401,7 @@ export function recordMarketplaceSale(input: RecordMarketplaceSaleInput): Record
     entries: written,
   };
   sales.set(key, recorded);
+  idempotency.set(idemKey, { saleId: input.saleId, grossCents: input.grossCents });
   return recorded;
 }
 
@@ -450,6 +489,21 @@ export function recordPeriodTrueUp(input: {
       },
     }));
   }
+  written.push(appendEntry({
+    tenantId: "SOLVEX_OWNER",
+    saleId: null,
+    periodId: input.periodId,
+    entryType: "GIFT_FINALIZED",
+    amountCents: giftAllocatedCents,
+    currency,
+    destination: GIFT_DESTINATION,
+    remittanceStatus: REMITTANCE_STATUS,
+    payload: {
+      finalizedAfterFiling: true,
+      provisionalGiftClosed: true,
+      automaticPayment: false,
+    },
+  }));
 
   queueRemittance({
     tenantId: "SOLVEX_OWNER",
@@ -494,6 +548,107 @@ export function listRemittanceQueue(filter: { tenantId?: string } = {}): IrsFirs
     .map(item => ({ ...item }));
 }
 
+export interface IrsFirstDerivedBalances {
+  saleCount: number;
+  grossCents: number;
+  irsFirstReserveCents: number;
+  estimatedTaxReserveCents: number;
+  actualTaxLiabilityCents: number;
+  pendingSplitCents: number;
+  provisionalGiftCents: number;
+  finalizedGiftCents: number;
+  operatingCents: number;
+  retainedEarningsCents: number;
+  bankingCapitalCents: number;
+  hashChainValid: boolean;
+}
+
+function sumEntries(type: IrsFirstEntryType, chain: IrsFirstLedgerEntry[] = entries): number {
+  return chain.filter(entry => entry.entryType === type).reduce((sum, entry) => sum + entry.amountCents, 0);
+}
+
+export function deriveIrsFirstBalances(chain: IrsFirstLedgerEntry[] = entries): IrsFirstDerivedBalances {
+  const hashChainValid = verifyIrsFirstHashChain(chain);
+  if (!hashChainValid) {
+    throw new Error("LEDGER_HASH_CHAIN_INVALID");
+  }
+  const finalizedGiftCents = sumEntries("GIFT_FINALIZED", chain);
+  const provisionalGiftCents = Math.max(0, sumEntries("PUBLIC_DEBT_GIFT", chain) + sumEntries("PERIOD_TRUE_UP_GIFT", chain) - finalizedGiftCents);
+  return {
+    saleCount: chain.filter(entry => entry.entryType === "SALE_RECORDED").length,
+    grossCents: sumEntries("SALE_RECORDED", chain),
+    irsFirstReserveCents: sumEntries("IRS_FIRST_GOVERNMENT_FUNDING_RESERVE", chain),
+    estimatedTaxReserveCents: sumEntries("TAX_LIABILITY_RESERVE", chain),
+    actualTaxLiabilityCents: chain
+      .filter(entry => entry.entryType === "PERIOD_TRUE_UP_TAX")
+      .reduce((sum, entry) => sum + Number(entry.payload.actualTaxesPaidCents ?? entry.amountCents), 0),
+    pendingSplitCents: sumEntries("RESERVED_SPLIT_PENDING_TAX_RATE", chain),
+    provisionalGiftCents,
+    finalizedGiftCents,
+    operatingCents: sumEntries("OPERATING_CAPITAL", chain),
+    retainedEarningsCents: sumEntries("RETAINED_EARNINGS", chain),
+    bankingCapitalCents: bankingCapitalEntries.reduce((sum, entry) => sum + entry.amountCents, 0),
+    hashChainValid,
+  };
+}
+
+export function fundBankingCapital(_input: { amountCents: number; source: string }): never {
+  appendBankingCapitalBlocked("BANKING_CAPITAL_FUNDING_RULE_UNSET");
+  throw new Error("BANKING_CAPITAL_FUNDING_RULE_UNSET");
+}
+
+function appendBankingCapitalBlocked(reason: string): void {
+  const previousHash = bankingCapitalEntries.length === 0
+    ? GENESIS_HASH
+    : bankingCapitalEntries[bankingCapitalEntries.length - 1]!.entryHash;
+  const recordedAt = new Date().toISOString();
+  const unsigned = {
+    tenantId: "SOLVEX_OWNER",
+    saleId: null,
+    periodId: null,
+    entryType: "BANKING_CAPITAL_BLOCKED" as const,
+    amountCents: 0,
+    currency: "USD",
+    destination: null,
+    remittanceStatus: null,
+    payload: {
+      reason,
+      fundingRule: "UNSET",
+      takenFromIrsFirstReserve: false,
+      takenFromRetainedEarnings: false,
+    },
+    previousHash,
+    recordedAt,
+  };
+  bankingCapitalEntries.push({
+    sequence: bankingCapitalEntries.length + 1,
+    entryId: randomUUID(),
+    ...unsigned,
+    entryHash: sha256Hex(`${previousHash}\n${digestCanonical(unsigned)}`),
+  });
+}
+
+export function irsFirstReconciliationReport() {
+  const balances = deriveIrsFirstBalances();
+  return {
+    ...balances,
+    accounts: {
+      irsFirstReserveCents: balances.irsFirstReserveCents,
+      estimatedTaxReserveCents: balances.estimatedTaxReserveCents,
+      actualTaxLiabilityCents: balances.actualTaxLiabilityCents,
+      provisionalGiftCents: balances.provisionalGiftCents,
+      finalizedGiftCents: balances.finalizedGiftCents,
+      retainedEarningsCents: balances.retainedEarningsCents,
+      bankingCapitalCents: balances.bankingCapitalCents,
+    },
+    retainedEarningsEqualsOperatingRemainder: balances.retainedEarningsCents === balances.operatingCents,
+    bankingCapitalSeparated: balances.bankingCapitalCents === 0,
+    automaticPayments: false as const,
+    paymentsEnabled: false as const,
+    remittanceExecuted: false as const,
+  };
+}
+
 export function irsFirstAdminSummary(): {
   policyVersion: string;
   estimatedTaxRate: number | "UNSET";
@@ -505,29 +660,33 @@ export function irsFirstAdminSummary(): {
   pendingSplitCents: number;
   taxLiabilityCents: number;
   publicDebtGiftCents: number;
+  retainedEarningsCents: number;
+  bankingCapitalCents: number;
+  accounts: IrsFirstDerivedBalances;
   remittancePendingCount: number;
   automaticPayments: false;
   hashChainValid: boolean;
   paymentsEnabled: false;
 } {
   const policy = currentPolicy();
-  const recorded = [...sales.values()];
+  const balances = deriveIrsFirstBalances();
   return {
     policyVersion: policy.version,
     estimatedTaxRate: policy.estimatedTaxRate ?? "UNSET",
     reserveName: IRS_FIRST_RESERVE_NAME,
-    saleCount: recorded.length,
-    grossCents: recorded.reduce((sum, sale) => sum + sale.grossCents, 0),
-    reserveCents: recorded.reduce((sum, sale) => sum + sale.reserveCents, 0),
-    operatingCents: recorded.reduce((sum, sale) => sum + sale.operatingCents, 0),
-    pendingSplitCents: recorded
-      .filter(sale => sale.splitState === "RESERVED_SPLIT_PENDING_TAX_RATE")
-      .reduce((sum, sale) => sum + sale.reserveCents, 0),
-    taxLiabilityCents: recorded.reduce((sum, sale) => sum + (sale.taxLiabilityCents ?? 0), 0),
-    publicDebtGiftCents: recorded.reduce((sum, sale) => sum + (sale.publicDebtGiftCents ?? 0), 0),
+    saleCount: balances.saleCount,
+    grossCents: balances.grossCents,
+    reserveCents: balances.irsFirstReserveCents,
+    operatingCents: balances.operatingCents,
+    pendingSplitCents: balances.pendingSplitCents,
+    taxLiabilityCents: balances.estimatedTaxReserveCents,
+    publicDebtGiftCents: balances.provisionalGiftCents + balances.finalizedGiftCents,
+    retainedEarningsCents: balances.retainedEarningsCents,
+    bankingCapitalCents: balances.bankingCapitalCents,
+    accounts: balances,
     remittancePendingCount: remittances.filter(item => item.status === REMITTANCE_STATUS).length,
     automaticPayments: false,
-    hashChainValid: verifyIrsFirstHashChain(),
+    hashChainValid: balances.hashChainValid,
     paymentsEnabled: false,
   };
 }
@@ -535,12 +694,14 @@ export function irsFirstAdminSummary(): {
 export function marketplaceSalePathStatus(): {
   livePaymentPath: false;
   liveMarketplaceSalePath: false;
+  canonicalSaleEventsConnected: true;
   ledgerHook: "recordMarketplaceSale";
   paymentsEnabled: false;
 } {
   return {
     livePaymentPath: false,
     liveMarketplaceSalePath: false,
+    canonicalSaleEventsConnected: true,
     ledgerHook: "recordMarketplaceSale",
     paymentsEnabled: false,
   };
