@@ -92,7 +92,8 @@
     "test:daisy-learning-bubble-capture": "tsx --test --test-concurrency=1 artifacts/api-server/src/lib/learning-bubble-capture.test.ts",
     "test:recursive-capability-evolution": "tsx --test --test-concurrency=1 src/brain/RecursiveCapabilityEvolution.test.ts",
     "test:software-artifact-persistence": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts",
-    "test:software-artifact-result": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-result.test.ts src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts"
+    "test:software-artifact-result": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-result.test.ts src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts",
+    "test:provenance": "tsx --test --test-concurrency=1 src/provenance/timeline.test.ts src/provenance/source-acquisition.test.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",
