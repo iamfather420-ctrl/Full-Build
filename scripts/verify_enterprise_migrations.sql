@@ -79,6 +79,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0031_daisy_memory_recursive_index.sql
 \i packages/db/migrations/0032_reassert_worker_least_privilege.sql
 \i packages/db/migrations/0033_repair_guest_runner_control_role_acl.sql
+\i packages/db/migrations/0034_irs_first_revenue_ledger.sql
 
 DO $daisy_index_policy$
 BEGIN
@@ -715,3 +716,30 @@ BEGIN
   END IF;
 END
 $guest_runner_control_acl$;
+
+DO $irs_first_ledger$
+BEGIN
+  IF to_regclass('solvex_enterprise.irs_first_revenue_ledger') IS NULL
+     OR to_regclass('solvex_enterprise.irs_first_remittance_queue') IS NULL
+     OR to_regclass('solvex_enterprise.irs_first_period_true_ups') IS NULL THEN
+    RAISE EXCEPTION 'IRS-First ledger tables are missing.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'solvex_enterprise'
+      AND c.relname = 'irs_first_revenue_ledger'
+      AND c.relrowsecurity
+      AND c.relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION 'IRS-First ledger must force tenant row-level security.';
+  END IF;
+  IF has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.irs_first_revenue_ledger','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.irs_first_revenue_ledger','DELETE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.irs_first_revenue_ledger','INSERT')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.irs_first_revenue_ledger','SELECT')
+  THEN
+    RAISE EXCEPTION 'IRS-First ledger runtime grants must stay append-only.';
+  END IF;
+END
+$irs_first_ledger$;

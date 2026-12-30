@@ -48,6 +48,7 @@ import {
 } from "./marketplace-catalog.js";
 import { marketplaceLifecycleRouter } from "./marketplace-lifecycle-http.js";
 import { nonprofitAdminRouter } from "./nonprofit-http.js";
+import { irsFirstAdminRouter } from "./irs-first-http.js";
 
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -162,6 +163,7 @@ export function createEnterpriseProblemIntakeHandler(
 export const enterpriseRouter = Router();
 enterpriseRouter.use(marketplaceLifecycleRouter);
 enterpriseRouter.use(nonprofitAdminRouter);
+enterpriseRouter.use(irsFirstAdminRouter);
 export const INDEPENDENT_VERIFIER_EVIDENCE_PATH = "/verify-evidence";
 
 /** Requesting an assessment is not reviewer authority or release authorization. */
