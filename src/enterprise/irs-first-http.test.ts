@@ -55,9 +55,24 @@ test("IRS-First summary is owner/admin only and keeps payments disabled", async 
 
     const summary = await fetch(`${base}/irs-first/summary`);
     assert.equal(summary.status, 200);
-    const body = await summary.json() as { estimatedTaxRate: string; automaticPayments: boolean; paymentsEnabled: boolean };
+    const body = await summary.json() as { estimatedTaxRate: string; automaticPayments: boolean; paymentsEnabled: boolean; retainedEarningsCents: number };
     assert.equal(body.estimatedTaxRate, "UNSET");
     assert.equal(body.automaticPayments, false);
     assert.equal(body.paymentsEnabled, false);
+    assert.equal(body.retainedEarningsCents, 7900);
+
+    const accounts = await fetch(`${base}/irs-first/accounts`);
+    assert.equal(accounts.status, 200);
+    const reconciliation = await fetch(`${base}/irs-first/reconciliation`);
+    assert.equal(reconciliation.status, 200);
+    const banking = await fetch(`${base}/irs-first/banking-capital`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ amountCents: 100, source: "RETAINED_EARNINGS" }),
+    });
+    assert.equal(banking.status, 409);
+    const bankingBody = await banking.json() as { state: string; takenFromIrsFirstReserve: boolean };
+    assert.equal(bankingBody.state, "BANKING_CAPITAL_FUNDING_RULE_UNSET");
+    assert.equal(bankingBody.takenFromIrsFirstReserve, false);
   });
 });

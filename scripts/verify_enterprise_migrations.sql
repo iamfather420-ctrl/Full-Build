@@ -81,6 +81,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0033_repair_guest_runner_control_role_acl.sql
 \i packages/db/migrations/0034_irs_first_revenue_ledger.sql
 \i packages/db/migrations/0035_marketplace_canonical_lifecycle.sql
+\i packages/db/migrations/0036_irs_first_retained_earnings_and_banking_capital.sql
 
 DO $daisy_index_policy$
 BEGIN
@@ -770,6 +771,15 @@ BEGIN
      OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.irs_first_revenue_ledger','SELECT')
   THEN
     RAISE EXCEPTION 'IRS-First ledger runtime grants must stay append-only.';
+  END IF;
+  IF to_regclass('solvex_enterprise.irs_first_banking_capital_ledger') IS NULL THEN
+    RAISE EXCEPTION 'IRS-First banking capital ledger table is missing.';
+  END IF;
+  IF has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.irs_first_banking_capital_ledger','UPDATE')
+     OR has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.irs_first_banking_capital_ledger','DELETE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.irs_first_banking_capital_ledger','INSERT')
+  THEN
+    RAISE EXCEPTION 'Banking capital ledger runtime grants must stay append-only.';
   END IF;
 END
 $irs_first_ledger$;

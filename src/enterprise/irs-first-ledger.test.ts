@@ -55,6 +55,7 @@ test("unset tax rate holds the whole 21% and queues no gift", () => {
     "IRS_FIRST_GOVERNMENT_FUNDING_RESERVE",
     "RESERVED_SPLIT_PENDING_TAX_RATE",
     "OPERATING_CAPITAL",
+    "RETAINED_EARNINGS",
   ]);
   assert.equal(listRemittanceQueue().length, 0);
 });
@@ -233,5 +234,91 @@ test("hash chain stays valid across sales", () => {
     grossCents: 200,
     occurredAt: "2026-12-16T00:00:00.000Z",
   });
+  assert.equal(verifyIrsFirstHashChain(), true);
+});
+
+test("retained earnings are derived from the hash chain and stay separate from the 21% pool", async () => {
+  const { deriveIrsFirstBalances, irsFirstReconciliationReport } = await import("./irs-first-ledger.js");
+  recordMarketplaceSale({
+    saleId: "sale-retained-1",
+    tenantId: "tenant-a",
+    grossCents: 10_000,
+    occurredAt: "2026-12-15T00:00:00.000Z",
+  });
+  const balances = deriveIrsFirstBalances();
+  assert.equal(balances.irsFirstReserveCents, 2100);
+  assert.equal(balances.retainedEarningsCents, 7900);
+  assert.equal(balances.operatingCents, 7900);
+  assert.equal(balances.bankingCapitalCents, 0);
+  assert.equal(irsFirstReconciliationReport().retainedEarningsEqualsOperatingRemainder, true);
+});
+
+test("banking capital funding stays unset and never draws from the 21% reserve", async () => {
+  const { fundBankingCapital, deriveIrsFirstBalances } = await import("./irs-first-ledger.js");
+  recordMarketplaceSale({
+    saleId: "sale-bank-1",
+    tenantId: "tenant-a",
+    grossCents: 10_000,
+    occurredAt: "2026-12-15T00:00:00.000Z",
+  });
+  assert.throws(() => fundBankingCapital({ amountCents: 500, source: "IRS_FIRST_GOVERNMENT_FUNDING_RESERVE" }), /BANKING_CAPITAL_FUNDING_RULE_UNSET/);
+  const balances = deriveIrsFirstBalances();
+  assert.equal(balances.bankingCapitalCents, 0);
+  assert.equal(balances.irsFirstReserveCents, 2100);
+});
+
+test("idempotency keys prevent duplicate sale events", () => {
+  const first = recordMarketplaceSale({
+    saleId: "sale-idem-1",
+    idempotencyKey: "idem-1",
+    tenantId: "tenant-a",
+    grossCents: 4000,
+    occurredAt: "2026-12-15T00:00:00.000Z",
+  });
+  const replay = recordMarketplaceSale({
+    saleId: "sale-idem-1",
+    idempotencyKey: "idem-1",
+    tenantId: "tenant-a",
+    grossCents: 4000,
+    occurredAt: "2026-12-15T00:00:00.000Z",
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(listLedgerEntries({ saleId: "sale-idem-1" }).length, first.entries.length);
+  assert.throws(() => recordMarketplaceSale({
+    saleId: "sale-idem-2",
+    idempotencyKey: "idem-1",
+    tenantId: "tenant-a",
+    grossCents: 4000,
+    occurredAt: "2026-12-15T00:00:00.000Z",
+  }), /SALE_IDEMPOTENCY_CONFLICT/);
+});
+
+test("canonical marketplace sale events refuse unpublished products and keep payments disabled", async () => {
+  const { recordCanonicalMarketplaceSaleEvent } = await import("./marketplace-sale-events.js");
+  await assert.rejects(() => recordCanonicalMarketplaceSaleEvent({
+    saleId: "sale-market-1",
+    idempotencyKey: "market-1",
+    tenantId: "tenant-a",
+    productId: "missing-product",
+  }), /MARKETPLACE_PRODUCT_NOT_FOUND|MARKETPLACE_SALE_REQUIRES_PUBLISHED_VERIFIED_PRODUCT/);
+});
+
+test("true-up finalizes gifts without rewriting provisional history", () => {
+  setIrsFirstPolicyForTests(configuredPolicy);
+  recordMarketplaceSale({
+    saleId: "sale-finalize-1",
+    tenantId: "tenant-a",
+    grossCents: 10_000,
+    occurredAt: "2026-12-15T00:00:00.000Z",
+  });
+  recordPeriodTrueUp({
+    periodId: "2026-12",
+    actualTaxesPaidCents: 1500,
+    recordedBy: "owner-1",
+    reviewerRole: "OWNER",
+  });
+  const types = listLedgerEntries().map(entry => entry.entryType);
+  assert.equal(types.includes("PUBLIC_DEBT_GIFT"), true);
+  assert.equal(types.includes("GIFT_FINALIZED"), true);
   assert.equal(verifyIrsFirstHashChain(), true);
 });
