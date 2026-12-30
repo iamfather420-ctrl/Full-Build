@@ -1,8 +1,12 @@
 name: Daily Backup
 
+# The 4 AM CT schedule stays disabled until a real production backup has been
+# encrypted, uploaded privately, downloaded, checksum-verified, and restored
+# into an isolated non-production database. Manual dispatch is available for
+# that proof cycle after the owner sets BACKUP_AGE_RECIPIENT and makes the
+# repository private. Existing solvex-neon-backup-* artifacts stay in place
+# until that real cycle passes.
 on:
-  schedule:
-    - cron: '0 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,18 +19,110 @@ concurrency:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    environment: production
+    timeout-minutes: 60
+    services:
+      restoredb:
+        image: postgres:18
+        env:
+          POSTGRES_USER: restore_user
+          POSTGRES_PASSWORD: restore-only-${{ github.run_id }}
+          POSTGRES_DB: solvex_restore
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U restore_user -d solvex_restore"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
-      # Production Neon dumps and repository archives must never be uploaded as
-      # GitHub Actions artifacts on this public repository. Encrypted private
-      # storage is not configured yet, so this job fails closed: no dump, no
-      # archive, no upload. Do not restore plaintext artifact backups.
-      - name: Refuse public backup artifact upload
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fail closed unless the repository is private
+        env:
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: bash scripts/backup_preflight.sh private
+
+      - name: Fail closed unless BACKUP_AGE_RECIPIENT is set
+        env:
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: bash scripts/backup_preflight.sh recipient
+
+      - name: Install PostgreSQL 18 client and age
         run: |
           set -euo pipefail
-          echo "::error::Daily backup is paused. Production Neon dumps and code archives are not created or uploaded as GitHub Actions artifacts."
-          echo "Private encrypted backup storage is not configured."
-          echo "BACKUP_ENCRYPTION_KEY is unused until the owner provisions private encrypted storage."
-          echo "This job fails closed and uploads nothing."
-          exit 1
+          sudo apt-get update
+          sudo apt-get install -y curl ca-certificates age
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18
+          echo "PG18_BIN=/usr/lib/postgresql/18/bin" >> "$GITHUB_ENV"
+          /usr/lib/postgresql/18/bin/pg_dump --version
+          age --version
+
+      - name: Dump, restore-verify in isolation, and encrypt
+        env:
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          SOURCE_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          RESTORE_DATABASE_URL: postgresql://restore_user:restore-only-${{ github.run_id }}@127.0.0.1:5432/solvex_restore
+          BACKUP_WORKDIR: ${{ runner.temp }}/solvex-backup
+          BACKUP_KIND: production
+          PG_DUMP: /usr/lib/postgresql/18/bin/pg_dump
+          PG_RESTORE: /usr/lib/postgresql/18/bin/pg_restore
+          PSQL: /usr/lib/postgresql/18/bin/psql
+        run: |
+          set -euo pipefail
+          bash scripts/backup_preflight.sh source
+          bash scripts/encrypted_database_backup.sh
+          AGE_FILE="$(find "$BACKUP_WORKDIR" -name 'neon-dump-*.dump.age' -print -quit)"
+          RECEIPT_FILE="$(find "$BACKUP_WORKDIR" -name 'neon-dump-*.receipt.json' -print -quit)"
+          test -n "$AGE_FILE"
+          test -n "$RECEIPT_FILE"
+          test -s "$AGE_FILE"
+          test -s "$RECEIPT_FILE"
+          if find "$BACKUP_WORKDIR" -name '*.dump' -o -name '*.sql' | grep -q .; then
+            echo "::error::Plaintext dump files remain after encryption."
+            exit 1
+          fi
+          echo "AGE_FILE=$AGE_FILE" >> "$GITHUB_ENV"
+          echo "RECEIPT_FILE=$RECEIPT_FILE" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup and receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: solvex-neon-backup-encrypted-${{ github.run_id }}
+          path: |
+            ${{ env.AGE_FILE }}
+            ${{ env.RECEIPT_FILE }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Backup summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Encrypted database backup receipt"
+            echo
+            echo "- Job status: $JOB_STATUS"
+            echo "- Schedule: disabled until a real production backup-and-restore cycle passes"
+            echo "- Artifact retention: 30 days"
+            echo "- Upload policy: .age ciphertext plus JSON receipt only"
+            echo "- Operational status: NOT OPERATIONAL"
+            if [[ -n "${RECEIPT_FILE:-}" && -f "${RECEIPT_FILE}" ]]; then
+              echo
+              echo '```json'
+              cat "$RECEIPT_FILE"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$JOB_STATUS" != "success" ]]; then
+            echo "::error::Encrypted backup job failed. Plaintext dumps were not uploaded."
+            exit 1
+          fi
