@@ -23,4 +23,10 @@ jobs:
       - name: Verify live canonical Daisy F4 contract, weights, runtime, and CORS
         env:
           KINETIC_URL: https://solvex-kinetic-120-clone.onrender.com
-        run: node scripts/verify-daisy-voice-assets.mjs
+        run: node scripts/verify-daisy-voice-assets.mjs      - name: Install Playwright and Chromium for real browser synthesis
+        run: |
+          npm install --prefix /tmp/daisy-playwright --no-save --no-package-lock playwright@1.57.0
+          /tmp/daisy-playwright/node_modules/.bin/playwright install --with-deps chromium
+          cp scripts/verify-daisy-voice-browser.mjs /tmp/daisy-playwright/verify.mjs
+          cd /tmp/daisy-playwright
+          node verify.mjs
