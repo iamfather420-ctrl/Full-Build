@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -11,6 +11,9 @@ import { kernelStatus, resolveHeuristic } from "./lib/heuristic-kernel";
 import { runTetherNetwork, runUniversalTriggers } from "./lib/tether-network";
 import { getPhysicalNodeCount, getWorkerStatus, initializeWorkerPool, shutdownWorkerPool, triggerConsensusProbe } from "./lib/workers";
 import { FileLearningBubbleStore } from "../../../src/brain/FileLearningBubbleStore";
+import cors from "cors";
+import express from "express";
+import { applySecurityHeaders, solvexCorsOrigin } from "./lib/http-security";
 
 let server: ReturnType<typeof app.listen>;
 let baseUrl: string;
@@ -26,6 +29,45 @@ before(async () => {
 after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   await shutdownWorkerPool();
+});
+
+test("healthz sets baseline browser security headers and hides X-Powered-By", async () => {
+  const response = await fetch(`${baseUrl}/healthz`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-powered-by"), null);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.match(response.headers.get("strict-transport-security") ?? "", /max-age=31536000/);
+  assert.match(response.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+});
+
+test("legacy app CORS does not reflect an arbitrary Origin", async () => {
+  const appSource = readFileSync(new URL("./app.ts", import.meta.url), "utf8");
+  assert.match(appSource, /solvexCorsOrigin/);
+  assert.doesNotMatch(appSource, /origin:\s*true/);
+
+  const probe = express();
+  probe.use(applySecurityHeaders);
+  probe.use(cors({ origin: solvexCorsOrigin, credentials: true }));
+  probe.get("/probe", (_req, res) => res.status(200).json({ ok: true }));
+  const server = probe.listen(0, "127.0.0.1");
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("CORS probe did not bind a TCP port.");
+    const evil = await fetch(`http://127.0.0.1:${address.port}/probe`, {
+      headers: { Origin: "https://evil.example" },
+    });
+    assert.equal(evil.headers.get("access-control-allow-origin"), null);
+    const allowed = await fetch(`http://127.0.0.1:${address.port}/probe`, {
+      headers: { Origin: "https://uarefake.space" },
+    });
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://uarefake.space");
+    assert.equal(allowed.headers.get("x-content-type-options"), "nosniff");
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
 
 test("healthz prefers the active Render deployment SHA over a static fallback", async () => {

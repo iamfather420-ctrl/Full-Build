@@ -16,12 +16,14 @@ import daisyKineticRouter from "../../../src/api/DaisyKineticRouter.js";
 import { attachDaisySessionServer } from "../../../src/api/daisySessionServer.js";
 import daisyVoiceRouter from "./routes/daisy-voice";
 import { initializeWorkerPool } from "./lib/workers";
+import { applySecurityHeaders } from "./lib/http-security";
 
 export const shouldRunB2bBootExecution = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_B2B_EXECUTION_ON_BOOT === "true" && env.SOLVEX_B2B_EXECUTION_ON_BOOT_APPROVED === "true";
 export const shouldInitializeTetherNodes = (env: NodeJS.ProcessEnv = process.env): boolean => env.SOLVEX_TETHER_NODES_ENABLED === "true";
 
 export const app = express();
 app.disable("x-powered-by");
+app.use(applySecurityHeaders);
 app.use(pinoHttp({ logger }));
 app.use(express.json({ limit: "1mb", strict: true }));
 app.use(cookieParser());
