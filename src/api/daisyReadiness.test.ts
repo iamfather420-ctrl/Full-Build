@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildDaisyReadiness } from "./daisyReadiness";
-import { DAISY_LOCAL_MODEL_MEMORY_INSUFFICIENT } from "./daisyMemoryGate";
+import { DAISY_LOCAL_MODEL_MEMORY_INSUFFICIENT, type DaisyMemoryAssessment } from "./daisyMemoryGate";
 
-const readyMemory = { fits: true, code: null, limitBytes: 2_147_483_648, availableBytes: 1_500_000_000, requiredBytes: 393_216_000, source: "cgroup" as const };
-const blockedMemory = { fits: false, code: DAISY_LOCAL_MODEL_MEMORY_INSUFFICIENT, limitBytes: 536_870_912, availableBytes: 420_000_000, requiredBytes: 393_216_000, source: "cgroup" as const };
+const readyMemory: DaisyMemoryAssessment = { fits: true, code: null, limitBytes: 2_147_483_648, availableBytes: 1_500_000_000, requiredBytes: 393_216_000, source: "cgroup" };
+const blockedMemory: DaisyMemoryAssessment = { fits: false, code: DAISY_LOCAL_MODEL_MEMORY_INSUFFICIENT, limitBytes: 536_870_912, availableBytes: 420_000_000, requiredBytes: 393_216_000, source: "cgroup" };
 const base = {
   databaseConfigured: true,
   databaseConnected: true,
