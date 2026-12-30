@@ -1,0 +1,26 @@
+name: Daisy F4 Production Asset Smoke
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/verify-daisy-voice-assets.mjs'
+      - '.github/workflows/daisy-voice-production-smoke.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/verify-daisy-voice-assets.mjs'
+      - '.github/workflows/daisy-voice-production-smoke.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-production-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify live canonical Daisy F4 contract, weights, runtime, and CORS
+        env:
+          KINETIC_URL: https://solvex-kinetic-120-clone.onrender.com
+        run: node scripts/verify-daisy-voice-assets.mjs
