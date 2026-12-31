@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
 import { NodeRegistry } from '../src/nodes/NodeRegistry';
 import { ParadoxRegistry } from '../src/paradoxes/ParadoxRegistry';
