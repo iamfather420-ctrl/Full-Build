@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
-import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, inboxPayload, messagePayload, nodesShareCompanySolution, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
+import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, inboxPayload, messagePayload, nodesShareCompanySolution, parseNodesAllowed, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
 
 test("variable node entitlements are issued only for verified purchases", () => {
   assert.deepEqual(decideNodeIssuance(null), { issue: false, reason: "SOFTWARE_PURCHASE_ENTITLEMENT_NOT_FOUND", nodes: 0 });
@@ -81,4 +81,14 @@ test("mesh readiness follows the purchased node count and requires fresh nodes",
   const second = auditRecord(first.recordSha256, "NODE_MESSAGE_ACCEPTED", { from: 2, to: 1 });
   assert.equal(second.previousSha256, first.recordSha256);
   assert.notEqual(second.recordSha256, first.recordSha256);
+});
+
+test("node entitlement parser accepts digit strings and rejects malformed or out-of-range values", () => {
+  assert.equal(parseNodesAllowed("1"), 1);
+  assert.equal(parseNodesAllowed("37"), 37);
+  assert.equal(parseNodesAllowed(" 999999 "), 999999);
+  assert.equal(parseNodesAllowed(37), 37);
+  for (const invalid of ["", "0", "1000000", "-1", "1.5", "1e2", "abc", "12\\\\d", null, undefined, true, 1.5, 1000000]) {
+    assert.equal(Number.isNaN(parseNodesAllowed(invalid)), true, String(invalid));
+  }
 });
