@@ -139,6 +139,6 @@ test("rejects duplicate and file-directory-colliding archive paths portably", ()
   }), /MANIFEST_FILE_PATH_COLLISION/);
   assert.throws(() => assertVerifiedSolutionBundleManifest({
     ...valid,
-    delivery: { ...valid.delivery, files: [file("café.txt"), file("cafe\\u0301.txt")] },
+    delivery: { ...valid.delivery, files: [file("café.txt"), file("cafe\u0301.txt")] },
   }), /MANIFEST_FILE_PATH_COLLISION/);
 });
