@@ -3,10 +3,14 @@ import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, inboxPayload, messagePayload, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
 
-test("a five-node pack is issued only for one verified purchase entitlement", () => {
+test("variable node entitlements are issued only for verified purchases", () => {
   assert.deepEqual(decideNodeIssuance(null), { issue: false, reason: "SOFTWARE_PURCHASE_ENTITLEMENT_NOT_FOUND", nodes: 0 });
   assert.equal(decideNodeIssuance({ status: "PENDING", nodesAllowed: 5, alreadyIssued: false }).issue, false);
-  assert.deepEqual(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 5, alreadyIssued: false }), { issue: true, reason: "VERIFIED_PURCHASE_ENTITLEMENT", nodes: 5 });
+  assert.deepEqual(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 1, alreadyIssued: false }), { issue: true, reason: "VERIFIED_PURCHASE_ENTITLEMENT", nodes: 1 });
+  assert.deepEqual(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 37, alreadyIssued: false }), { issue: true, reason: "VERIFIED_PURCHASE_ENTITLEMENT", nodes: 37 });
+  assert.deepEqual(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 999999, alreadyIssued: false }), { issue: true, reason: "VERIFIED_PURCHASE_ENTITLEMENT", nodes: 999999 });
+  assert.equal(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 0, alreadyIssued: false }).issue, false);
+  assert.equal(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 1000000, alreadyIssued: false }).issue, false);
   assert.equal(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 5, alreadyIssued: true }).reason, "NODE_PACK_ALREADY_ISSUED");
 });
 
@@ -38,16 +42,19 @@ test("node inbox requests and node messages are signed to one tenant and device 
   assert.equal(verifyNodeSignature(publicPem, messagePayload(tenant, "33333333-3333-4333-8333-333333333333", issuedAt, 1, 2, "signed mesh test"), messageSignature), false);
 });
 
-test("control stays incomplete until all five fresh nodes have control links", () => {
+test("mesh readiness follows the purchased node count and requires fresh nodes", () => {
   const now = Date.parse("2026-12-04T20:00:30.000Z");
   const fresh = "2026-12-04T20:00:20.000Z";
   assert.equal(assessMesh([{ node_number: 1, state: "AVAILABLE", last_seen_at: null }], now, 0).state, "CONTROL_NODE_NOT_ACTIVE");
   assert.equal(assessMesh([{ node_number: 1, state: "ACTIVE", last_seen_at: fresh }], now, 0).state, "MESH_INCOMPLETE");
   const fourNodes = [1,2,3,4].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh }));
   assert.equal(assessMesh(fourNodes, now, 3).state, "MESH_INCOMPLETE");
-  const ready = assessMesh([1,2,3,4,5].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh })), now, 4);
+  const ready = assessMesh([1,2,3,4,5].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh })), now, 4, 5);
   assert.equal(ready.state, "CONTROL_READY");
   assert.equal(ready.meshExecuted, false);
+  assert.equal(assessMesh([{ node_number: 1, state: "ACTIVE", last_seen_at: fresh }], now, 0, 1).state, "CONTROL_READY");
+  assert.equal(assessMesh([1,2,3].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh })), now, 2, 3).state, "CONTROL_READY");
+  assert.equal(assessMesh([1,2].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh })), now, 1, 3).state, "MESH_INCOMPLETE");
   const first = auditRecord(null, "NODE_MESSAGE_ACCEPTED", { from: 1, to: 2 });
   const second = auditRecord(first.recordSha256, "NODE_MESSAGE_ACCEPTED", { from: 2, to: 1 });
   assert.equal(second.previousSha256, first.recordSha256);
