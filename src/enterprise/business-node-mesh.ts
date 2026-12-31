@@ -25,6 +25,13 @@ function email(value: unknown): string {
   if (normalized.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) throw new TypeError("A valid recipient email is required.");
   return normalized;
 }
+export function nodesShareCompanySolution(
+  left: { company_name: string | null; solution_id: string | null },
+  right: { company_name: string | null; solution_id: string | null },
+): boolean {
+  return Boolean(left.company_name && left.solution_id &&
+    right.company_name === left.company_name && right.solution_id === left.solution_id);
+}
 function mapNode(row: Record<string, unknown>): BusinessNode {
   return { id:String(row.id), node_number:Number(row.node_number), company_name:row.company_name == null ? null : String(row.company_name), solution_id:row.solution_id == null ? null : String(row.solution_id), state:String(row.state),
     assigned_email:row.assigned_email == null ? null : String(row.assigned_email),
@@ -266,17 +273,23 @@ export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: s
   if (input.body.length < 1 || input.body.length > 4000) throw new TypeError("Message body must be 1 to 4000 characters.");
   const sql = await database();
   const found = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id)
-    SELECT n.tenant_id, n.node_number, n.public_key_pem FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
+    SELECT n.tenant_id, n.node_number, n.public_key_pem, n.company_name, n.solution_id
+    FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
     WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id = ${input.fromNodeId}::uuid AND n.state = 'ACTIVE'`);
-  const sender = found[0] as { tenant_id: string; node_number: number; public_key_pem: string } | undefined;
+  const sender = found[0] as { tenant_id: string; node_number: number; public_key_pem: string; company_name: string | null; solution_id: string | null } | undefined;
   if (!sender) throw new BusinessNodeMeshUnavailable("SENDER_NODE_NOT_ACTIVE");
+  if (!sender.company_name || !sender.solution_id) throw new BusinessNodeMeshUnavailable("SENDER_NODE_COMPANY_SOLUTION_BINDING_MISSING");
   const fromNode = Number(sender.node_number);
   const payload = messagePayload(input.tenantId, input.messageId, input.issuedAt, fromNode, input.toNodeNumber, input.body);
   if (fromNode === input.toNodeNumber || !verifyNodeSignature(String(sender.public_key_pem), payload, input.signature)) throw new BusinessNodeMeshUnavailable("MESSAGE_SIGNATURE_REJECTED");
   const destination = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${sender.tenant_id}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${sender.tenant_id}::text, true) AS tenant_id)
-    SELECT n.node_number FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
+    SELECT n.node_number, n.company_name, n.solution_id
+    FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
     WHERE n.tenant_id::text = ctx.tenant_id AND n.node_number = ${input.toNodeNumber} AND n.state = 'ACTIVE'`);
-  if (destination.length !== 1) throw new BusinessNodeMeshUnavailable("DESTINATION_NODE_NOT_ACTIVE");
+  const destinationNode = destination[0] as { node_number: number; company_name: string | null; solution_id: string | null } | undefined;
+  if (!destinationNode || !nodesShareCompanySolution(sender, destinationNode)) {
+    throw new BusinessNodeMeshUnavailable("DESTINATION_NODE_NOT_ACTIVE_OR_OUTSIDE_LICENSE");
+  }
   const bodySha = digest(input.body);
   const event = { messageId: input.messageId, issuedAt: input.issuedAt, from: fromNode, to: input.toNodeNumber, bodySha256: bodySha };
   const eventSha256 = digest(`NODE_MESSAGE_ACCEPTED\n${JSON.stringify(event)}`);
