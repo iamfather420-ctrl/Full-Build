@@ -564,7 +564,7 @@ fun NativeCyberWorkspace(
                                 } else {
                                     val selector = org.json.JSONObject.quote(node.targetElement)
                                     webView.evaluateJavascript("document.querySelector($selector) !== null") { result ->
-                                        if (result == "true") viewModel.confirmExistingNodeBinding(id)
+                                        if (result == "true") viewModel.recordSelectorPresence(id)
                                         else viewModel.reportBindingFailure("Selector '${node.targetElement}' was not found on the currently loaded page.")
                                     }
                                 }
