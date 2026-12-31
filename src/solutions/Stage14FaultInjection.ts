@@ -33,6 +33,7 @@ export interface Stage14TestFaultOutcome {
     hard_lock: boolean;
     branch_frozen: boolean;
     review_required: boolean;
+    force_halt: boolean;
   };
 }
 
@@ -79,6 +80,7 @@ export function buildStage14TestFaultOutcome(fault: Stage14TestFault): Stage14Te
       hard_lock: classB,
       branch_frozen: classU,
       review_required: classU,
+      force_halt: classB || classU,
     },
   };
 }
