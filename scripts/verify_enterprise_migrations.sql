@@ -179,10 +179,12 @@ BEGIN
   END IF;
   IF to_regprocedure('solvex_enterprise.record_verified_software_purchase(uuid,text,text,text,integer,text,bpchar,text,bpchar)') IS NULL
      OR to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)') IS NULL
-     OR pg_get_function_result(to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)')) <> 'integer'
+     OR pg_get_function_result(to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)')) <> 'boolean'
+     OR to_regprocedure('solvex_enterprise.claim_business_node_purchase_with_range(uuid,text,bpchar)') IS NULL
+     OR pg_get_function_result(to_regprocedure('solvex_enterprise.claim_business_node_purchase_with_range(uuid,text,bpchar)')) <> 'integer'
      OR NOT has_function_privilege('solvex_enterprise_runtime',
-       'solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'Variable purchase verification and exact-range atomic issuance functions are missing or inaccessible.';
+       'solvex_enterprise.claim_business_node_purchase_with_range(uuid,text,bpchar)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Variable purchase verification and backward-compatible exact-range atomic issuance functions are missing or inaccessible.';
   END IF;
 END
 $agate_variable_entitlements$;
