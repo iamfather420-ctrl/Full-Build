@@ -1,0 +1,13 @@
+{
+  "test_id": "TEST_C",
+  "problem_id": "PROB-SLVX-003",
+  "paradox_code": "DH-P-001",
+  "required_nodes": ["DN-01", "DN-22", "DN-36"],
+  "injection": {
+    "fault_class": "CLASS_U_INDETERMINATE",
+    "target_stage": 14,
+    "target_node": "DN-22",
+    "trigger_condition": "CONTRADICTORY_TELEMETRY_AND_MISSING_WITNESS",
+    "offline_external_auth_bundle": null
+  }
+}
