@@ -5,7 +5,7 @@ import { buildSlvxVal004RegistrySnapshot } from './slvx_val_004_adapter';
 test('SLVX-VAL-004 binds to the authoritative node, paradox, gate, and pipeline catalogs', () => {
   const snapshot = buildSlvxVal004RegistrySnapshot();
   assert.equal(snapshot.evidence_scope, 'CATALOG_STRUCTURE_ONLY');
-  assert.equal(snapshot.validation.status, 'PASS', snapshot.validation.errors.join('\n'));
+  assert.equal(snapshot.validation.status, 'STRUCTURE_VALID', snapshot.validation.errors.join('\n'));
   assert.equal(snapshot.nodes.count, 54);
   assert.equal(snapshot.nodes.ids.length, 54);
   assert.equal(snapshot.nodes.dn36.id, 'DN-36');
