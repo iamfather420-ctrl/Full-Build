@@ -44,9 +44,9 @@ function mapNode(row: Record<string, unknown>): BusinessNode {
 }
 export async function listBusinessNodes(principal: {tenantId:string;role:string}) {
   admin(principal.role); const sql = await database();
-  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT n.* FROM solvex_enterprise.business_nodes n CROSS JOIN ctx
-    WHERE n.tenant_id=ctx.tenant_id ORDER BY n.node_number`);
+    WHERE n.tenant_id=ctx.tenant_id::uuid ORDER BY n.node_number`);
   return rows.map((r:Record<string,unknown>)=>mapNode(r));
 }
 export async function inviteBusinessNode(principal:{tenantId:string;userId:string;role:string}, nodeNumber:number, recipient:unknown) {
@@ -54,12 +54,12 @@ export async function inviteBusinessNode(principal:{tenantId:string;userId:strin
   if (!Number.isSafeInteger(nodeNumber)||nodeNumber<1||nodeNumber>999999) throw new TypeError("Node number must be between 1 and 999999.");
   const to=email(recipient); const token=`${principal.tenantId}.${randomBytes(32).toString("base64url")}`; const tokenHash=digest(token);
   const sql=await database();
-  const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
+  const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     UPDATE solvex_enterprise.business_nodes n SET state='INVITED',assigned_email=${to},
       invite_token_hash=${tokenHash},invite_expires_at=now()+interval '24 hours',
       invited_at=now(),device_id=NULL,device_label=NULL,public_key_sha256=NULL,activated_at=NULL,
       updated_at=now()
-    FROM ctx WHERE n.tenant_id=ctx.tenant_id AND n.node_number=${nodeNumber}
+    FROM ctx WHERE n.tenant_id=ctx.tenant_id::uuid AND n.node_number=${nodeNumber}
       AND n.state IN ('AVAILABLE','INVITED','REVOKED')
     RETURNING n.id,n.node_number,n.state,n.assigned_email,n.invited_at`);
   if(rows.length!==1) throw new BusinessNodeMeshUnavailable("Node entitlement is missing, unavailable, or already active.");
@@ -94,10 +94,10 @@ export async function activateBusinessNode(input:{token:unknown;deviceId:unknown
 }
 export async function revokeBusinessNode(principal:{tenantId:string;userId:string;role:string},nodeNumber:number) {
   admin(principal.role); if(!Number.isSafeInteger(nodeNumber)||nodeNumber<1||nodeNumber>999999) throw new TypeError("Node number must be between 1 and 999999.");
-  const sql=await database(); const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id',${principal.tenantId},true))
+  const sql=await database(); const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id',${principal.tenantId},true) AS tenant_id)
     UPDATE solvex_enterprise.business_nodes n SET state='REVOKED',invite_token_hash=NULL,invite_expires_at=NULL,
       device_id=NULL,device_label=NULL,public_key_sha256=NULL,public_key_pem=NULL,revoked_at=now(),updated_at=now()
-    FROM ctx WHERE n.tenant_id=ctx.tenant_id AND n.node_number=${nodeNumber}
+    FROM ctx WHERE n.tenant_id=ctx.tenant_id::uuid AND n.node_number=${nodeNumber}
       AND n.state IN ('ACTIVE','INVITED') RETURNING n.id,n.node_number,n.state`);
   if(rows.length!==1) throw new BusinessNodeMeshUnavailable("Node is not active or invited.");
   return {node_id:String(rows[0].id),node_number:nodeNumber,state:"REVOKED"};
