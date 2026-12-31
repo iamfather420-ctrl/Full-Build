@@ -17,26 +17,26 @@ class TetherManager(
         name: String,
         targetElement: String,
         bucket: String,
-        verified: Boolean = false
+        selectorPresentOnActivePage: Boolean = false
     ): String {
         val sessionId = "node_${UUID.randomUUID().toString().substring(0, 8)}"
         val node = DaisyTetherNode(
             sessionId = sessionId,
             name = name,
             targetElement = targetElement,
-            status = if (verified) "CONNECTED" else "UNBOUND",
+            status = if (selectorPresentOnActivePage) "SELECTOR_PRESENT" else "UNBOUND",
             targetBucket = bucket,
             lastToken = ""
         )
         repository.insertTetherNode(node)
         repository.log(
-            if (verified) "Verified selector '$targetElement' for $name. ID: $sessionId"
-            else "Registered unverified selector '$targetElement' for $name. Open the Web tab and verify it before use. ID: $sessionId",
-            if (verified) "SUCCESS" else "WARNING"
+            if (selectorPresentOnActivePage) "Selector '$targetElement' was found on the active Web tab for $name. This is not an authenticated tether session. ID: $sessionId"
+            else "Registered unverified selector '$targetElement' for $name. Open the Web tab and check it before use. ID: $sessionId",
+            if (selectorPresentOnActivePage) "INFO" else "WARNING"
         )
         voiceCoPilot.speak(
-            if (verified) "Selector verified for $name. Anchor connected."
-            else "$name is registered but not connected. Verify its selector in the Web tab."
+            if (selectorPresentOnActivePage) "Selector found for $name. No authenticated tether session has been established."
+            else "$name is registered but not connected. Check its selector in the Web tab."
         )
         return sessionId
     }
@@ -50,22 +50,13 @@ class TetherManager(
             repository.log("Cannot write to input: Node $sessionId not found.", "ERROR")
             return
         }
-        
-        if (node.status == "UNBOUND" || node.status == "DISCONNECTED") {
-            repository.log("Write blocked: selector for ${node.name} has not been verified on an active Web page.", "WARNING")
-            return
-        }
-        if (node.status == "RATE_LIMITED") {
-            triggerCircuitBreaker(sessionId, "Node in unstable state: ${node.status}")
-            return
-        }
-
-        val updatedNode = node.copy(
-            status = "SYNCING",
-            lastToken = tokenString
+        // Selector presence is not an authenticated browser session. Until a
+        // native WebView bridge can prove origin, frame, target and delivery
+        // acknowledgement, never persist, log or transmit supplied token data.
+        repository.log(
+            "Write blocked for " + node.name + ": authenticated WebView bridge is not configured. No token was stored or sent.",
+            "WARNING"
         )
-        repository.insertTetherNode(updatedNode)
-        repository.log("Programmatically injecting token string: \"$tokenString\" into ${node.name} [${node.targetElement}]", "INFO")
     }
 
     /**
@@ -74,28 +65,12 @@ class TetherManager(
      */
     suspend fun receiveResponseToken(sessionId: String, token: String) {
         val node = repository.getTetherNodeById(sessionId) ?: return
-        if (node.status != "CONNECTED" && node.status != "SYNCING") {
-            repository.log("Ignored response for unverified or inactive node ${node.name}.", "WARNING")
-            return
-        }
-        
-        // Check for common rate limiting trigger words or simulated failures
-        if (token.contains("429") || token.contains("Too Many Requests") || token.contains("Rate Limit Exceeded")) {
-            triggerCircuitBreaker(sessionId, "HTTP 429 Rate Limit Encountered on external endpoint.")
-            return
-        }
-
-        if (token.contains("Layout Mutation Error") || token.contains("DOM Anchor Severed")) {
-            triggerCircuitBreaker(sessionId, "DOM element layout mutated unexpectedly.")
-            return
-        }
-
-        val updatedNode = node.copy(
-            status = "CONNECTED",
-            lastToken = token,
-            errorCount = 0
+        // Response ingestion is disabled until a real authenticated WebView
+        // observer is implemented. Do not persist arbitrary response tokens.
+        repository.log(
+            "Response ignored for " + node.name + ": authenticated WebView response bridge is not configured. No response data was stored.",
+            "WARNING"
         )
-        repository.insertTetherNode(updatedNode)
     }
 
     /**
