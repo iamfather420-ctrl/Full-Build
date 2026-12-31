@@ -571,6 +571,10 @@ enterpriseRouter.post("/nodes/:nodeNumber/revoke", async (req, res) => {
   if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
   try {
     const nodeNumber = Number(req.params.nodeNumber);
+    if (!Number.isSafeInteger(nodeNumber) || nodeNumber < 1 || nodeNumber > 999999) {
+      res.status(400).json({ state: "INVALID_NODE_NUMBER" });
+      return;
+    }
     let agateIdentityRevoked: boolean | null = null;
     // If AGATE is configured, revoke the node key before changing the business
     // node state. If AGATE revocation fails, fail closed and do not report a
