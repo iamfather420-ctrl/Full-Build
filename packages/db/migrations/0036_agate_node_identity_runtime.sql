@@ -12,7 +12,7 @@ $role$;
 
 GRANT solvex_agate_runtime TO solvex_enterprise_runtime;
 
-CREATE SCHEMA IF NOT EXISTS agate AUTHORIZATION solvex_agate_runtime;
+CREATE SCHEMA IF NOT EXISTS agate;
 
 CREATE TABLE IF NOT EXISTS agate.agate_node_identities (
   tenant_id TEXT NOT NULL,
@@ -62,8 +62,6 @@ CREATE POLICY agate_node_nonces_tenant_isolation
   USING (tenant_id = current_setting('app.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 
-ALTER TABLE agate.agate_node_identities OWNER TO solvex_agate_runtime;
-ALTER TABLE agate.agate_node_nonces OWNER TO solvex_agate_runtime;
 GRANT USAGE ON SCHEMA agate TO solvex_agate_runtime;
 GRANT SELECT, INSERT, UPDATE ON agate.agate_node_identities TO solvex_agate_runtime;
 GRANT SELECT, INSERT ON agate.agate_node_nonces TO solvex_agate_runtime;
