@@ -237,6 +237,15 @@ export async function recordVerifiedSoftwarePurchase(input: {
   return { state: "VERIFIED_PURCHASE_ENTITLEMENT_RECORDED", purchase_id: purchaseId, company_name: companyName, solution_id: solutionId, nodes_allowed: nodesAllowed, nodes_issued: false };
 }
 
+export function nodeNumbersForPack(firstNode: number, count: number): number[] {
+  if (!Number.isSafeInteger(firstNode) || firstNode < 1 ||
+      !Number.isSafeInteger(count) || count < 1 || count > 999999 ||
+      firstNode + count - 1 > 999999) {
+    throw new BusinessNodeMeshUnavailable("NODE_ENTITLEMENT_ISSUANCE_RANGE_INVALID");
+  }
+  return Array.from({ length: count }, (_, index) => firstNode + index);
+}
+
 export async function issueNodePack(principal: { tenantId: string; userId: string; role: string }) {
   admin(principal.role);
   const sql = await database();
@@ -253,12 +262,10 @@ export async function issueNodePack(principal: { tenantId: string; userId: strin
   const event = { purchaseId: String(row.purchase_id), companyName: String(row.company_name), solutionId: String(row.solution_id), nodes: decision.nodes };
   const eventSha256 = digest(`NODE_PACK_ISSUED\n${JSON.stringify(event)}`);
   const claimed = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
-    SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS claimed FROM ctx`);
-  if (claimed[0]?.claimed !== true) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
-  const nodes = await listBusinessNodes(principal);
-  const issuedNodes = nodes.filter(node => node.company_name === row.company_name && node.solution_id === row.solution_id).slice(-decision.nodes);
-  if (issuedNodes.length < decision.nodes) throw new BusinessNodeMeshUnavailable("NODE_ENTITLEMENT_ISSUANCE_COUNT_MISMATCH");
-  return { state: "NODE_ENTITLEMENT_ISSUED", purchase_id: String(row.purchase_id), company_name: String(row.company_name), solution_id: String(row.solution_id), nodes_issued: decision.nodes, node_numbers: issuedNodes.map(node => node.node_number), payments_enabled: false };
+    SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS first_node FROM ctx`);
+  const firstNode = Number(claimed[0]?.first_node ?? 0);
+  const nodeNumbers = nodeNumbersForPack(firstNode, decision.nodes);
+  return { state: "NODE_ENTITLEMENT_ISSUED", purchase_id: String(row.purchase_id), company_name: String(row.company_name), solution_id: String(row.solution_id), nodes_issued: decision.nodes, node_numbers: nodeNumbers, payments_enabled: false };
 }
 
 export async function acceptNodeHeartbeat(input: { tenantId: string; nodeId: string; issuedAt: string; signature: string }) {
