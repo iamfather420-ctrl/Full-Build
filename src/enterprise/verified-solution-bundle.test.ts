@@ -115,3 +115,30 @@ test("only HTTPS is accepted for evidence and artifact URIs", () => {
     delivery: { ...valid.delivery, artifact_uri: "javascript:alert(1)" },
   }), /MANIFEST_DELIVERY_INVALID/);
 });
+
+test("rejects inherited manifest fields instead of treating prototype properties as signed data", () => {
+  const inheritedRoot = Object.create(valid);
+  assert.throws(() => assertVerifiedSolutionBundleManifest(inheritedRoot), /MANIFEST_MUST_BE_OBJECT/);
+
+  const inheritedVerification = Object.create(valid.verification);
+  assert.throws(() => assertVerifiedSolutionBundleManifest({
+    ...valid,
+    verification: inheritedVerification,
+  }), /MANIFEST_VERIFICATION_MUST_BE_OBJECT/);
+});
+
+test("rejects duplicate and file-directory-colliding archive paths portably", () => {
+  const file = (path: string) => ({ path, sha256: "a".repeat(64), media_type: "text/plain" });
+  assert.throws(() => assertVerifiedSolutionBundleManifest({
+    ...valid,
+    delivery: { ...valid.delivery, files: [file("Readme.txt"), file("readme.TXT")] },
+  }), /MANIFEST_FILE_PATH_COLLISION/);
+  assert.throws(() => assertVerifiedSolutionBundleManifest({
+    ...valid,
+    delivery: { ...valid.delivery, files: [file("assets"), file("assets/logo.svg")] },
+  }), /MANIFEST_FILE_PATH_COLLISION/);
+  assert.throws(() => assertVerifiedSolutionBundleManifest({
+    ...valid,
+    delivery: { ...valid.delivery, files: [file("café.txt"), file("cafe\\u0301.txt")] },
+  }), /MANIFEST_FILE_PATH_COLLISION/);
+});
