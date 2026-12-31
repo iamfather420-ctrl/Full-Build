@@ -72,6 +72,7 @@ function signedVerifiedManifest() {
 test("VERIFIED_PASS requires a valid Ed25519 signature from a trusted key", () => {
   const { manifest, publicKeyPem } = signedVerifiedManifest();
   assert.doesNotThrow(() => verifyVerifiedSolutionBundleManifest(manifest, { "test-root": publicKeyPem }));
+  assert.throws(() => assertVerifiedSolutionBundleManifest(manifest), /VERIFIED_PASS_REQUIRES_TRUSTED_SIGNATURE_VERIFICATION/);
   assert.throws(() => verifyVerifiedSolutionBundleManifest(manifest, {}), /BUNDLE_SIGNING_KEY_NOT_TRUSTED/);
   const tampered = { ...manifest, title: "Tampered title" };
   assert.throws(() => verifyVerifiedSolutionBundleManifest(tampered, { "test-root": publicKeyPem }), /BUNDLE_SIGNATURE_VERIFICATION_FAILED/);
@@ -93,7 +94,7 @@ test("rejects malformed and forged Ed25519 signatures", () => {
 
 test("rejects Windows, absolute, dot-segment, encoded traversal and reserved device paths", () => {
   for (const path of [
-    "..\\\\source.js", "C:/temp/source.js", "\\\\\\\\server\\\\share\\\\file",
+    "..\\\\source.js", "folder" + String.fromCharCode(92) + "file.js", "C:/temp/source.js", "\\\\\\\\server\\\\share\\\\file",
     "/absolute/file", "./source.js", "folder/../source.js", "folder//source.js",
     "folder/%2e%2e/source.js", "CON", "folder/NUL.txt", "folder/name. ", "folder/name."
   ]) {
