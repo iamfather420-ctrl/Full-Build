@@ -118,9 +118,7 @@ GRANT EXECUTE ON FUNCTION solvex_enterprise.record_verified_software_purchase(
 
 -- One-time, tenant-serialized issuance. The entitlement is claimed and every
 -- node row is inserted in the same transaction; partial packs cannot commit.
-DROP FUNCTION IF EXISTS solvex_enterprise.claim_business_node_purchase(uuid, text, char);
-
-CREATE FUNCTION solvex_enterprise.claim_business_node_purchase(
+CREATE OR REPLACE FUNCTION solvex_enterprise.claim_business_node_purchase_with_range(
   p_tenant_id uuid,
   p_purchase_id text,
   p_event_sha256 char(64)
@@ -186,6 +184,26 @@ BEGIN
 END;
 $function$;
 
+-- Keep the legacy boolean claim contract for older callers. The new API
+-- consumes the exact first-node receipt from the range-returning function.
+CREATE OR REPLACE FUNCTION solvex_enterprise.claim_business_node_purchase(
+  p_tenant_id uuid,
+  p_purchase_id text,
+  p_event_sha256 char(64)
+)
+RETURNS boolean
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = pg_catalog, solvex_enterprise, public
+AS $function$
+  SELECT solvex_enterprise.claim_business_node_purchase_with_range(
+    p_tenant_id, p_purchase_id, p_event_sha256
+  ) > 0
+$function$;
+
+REVOKE ALL ON FUNCTION solvex_enterprise.claim_business_node_purchase_with_range(uuid, text, char) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION solvex_enterprise.claim_business_node_purchase_with_range(uuid, text, char)
+  TO solvex_enterprise_runtime;
 REVOKE ALL ON FUNCTION solvex_enterprise.claim_business_node_purchase(uuid, text, char) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION solvex_enterprise.claim_business_node_purchase(uuid, text, char)
   TO solvex_enterprise_runtime;
