@@ -179,9 +179,10 @@ BEGIN
   END IF;
   IF to_regprocedure('solvex_enterprise.record_verified_software_purchase(uuid,text,text,text,integer,text,bpchar,text,bpchar)') IS NULL
      OR to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)') IS NULL
+     OR pg_get_function_result(to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)')) <> 'integer'
      OR NOT has_function_privilege('solvex_enterprise_runtime',
        'solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'Variable purchase verification and atomic issuance functions are missing or inaccessible.';
+    RAISE EXCEPTION 'Variable purchase verification and exact-range atomic issuance functions are missing or inaccessible.';
   END IF;
 END
 $agate_variable_entitlements$;
