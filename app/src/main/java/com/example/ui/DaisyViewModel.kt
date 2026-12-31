@@ -98,11 +98,13 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
                 tetherManager.bindToElement("Google AI Studio (Unverified)", "div.prompt-container", "SOURCE")
                 tetherManager.bindToElement("Meta AI (Unverified)", "textarea[name='chat-prompt']", "MAIN")
             } else {
-                // Older builds marked placeholder selector records CONNECTED without verifying a live page.
+                // Older builds treated selector existence as an authenticated connection and
+                // persisted token text in lastToken. Demote those legacy states and clear that
+                // sensitive payload; a real authenticated WebView bridge is not implemented yet.
                 existingNodes
-                    .filter { it.status in setOf("CONNECTED", "SYNCING", "HOT_SWAPPING") && it.lastToken.isBlank() }
+                    .filter { it.status in setOf("CONNECTED", "SYNCING", "HOT_SWAPPING") || it.lastToken.isNotBlank() }
                     .forEach { node ->
-                        repository.insertTetherNode(node.copy(status = "UNBOUND"))
+                        repository.insertTetherNode(node.copy(status = "UNBOUND", lastToken = ""))
                     }
             }
             repository.log("DAISY Core initialized. Existing local workspace state preserved.", "INFO")
@@ -112,13 +114,13 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Binds a new custom element node using input values.
      */
-    fun performBindElement(verified: Boolean = false) {
+    fun performBindElement(selectorPresentOnActivePage: Boolean = false) {
         viewModelScope.launch {
             val name = nodeNameInput.value.trim()
             val element = targetElementInput.value.trim()
             val bucket = targetBucketInput.value.trim().uppercase()
             if (name.isNotEmpty() && element.isNotEmpty()) {
-                tetherManager.bindToElement(name, element, bucket, verified)
+                tetherManager.bindToElement(name, element, bucket, selectorPresentOnActivePage)
             } else {
                 repository.log("Binding rejected: node name and CSS selector are required.", "ERROR")
             }
@@ -128,9 +130,9 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmExistingNodeBinding(sessionId: String) {
         viewModelScope.launch {
             val node = repository.getTetherNodeById(sessionId) ?: return@launch
-            repository.insertTetherNode(node.copy(status = "CONNECTED", errorCount = 0))
-            repository.log("Verified selector '${node.targetElement}' for ${node.name} on the active Web tab.", "SUCCESS")
-            voiceCoPilot.speak("Selector verified for ${node.name}. Anchor is connected.")
+            repository.insertTetherNode(node.copy(status = "SELECTOR_PRESENT", errorCount = 0))
+            repository.log("Selector '${node.targetElement}' was found on the active Web tab for ${node.name}; no authenticated tether session exists.", "INFO")
+            voiceCoPilot.speak("Selector found for ${node.name}. No authenticated tether session has been established.")
         }
     }
 
