@@ -71,6 +71,11 @@ jobs:
             console.error(JSON.stringify(catalog, null, 2));
             process.exit(1);
           }
+          if (catalog.persistence !== "READY") {
+            console.error("Marketplace persistence is not ready: " + String(catalog.persistence || "missing"));
+            console.error("Diagnostic: " + String(catalog.persistenceDiagnostic || "not reported"));
+            process.exit(1);
+          }
           for (const product of catalog.products) {
             if (product.approvedForCommercialRelease !== true ||
                 !/^[a-f0-9]{64}$/.test(product.artifactSha256 || "") ||
