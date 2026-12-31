@@ -22,7 +22,7 @@ export interface Stage14TestFault {
 export interface Stage14TestFaultOutcome {
   status: 'BLOCKED' | 'FAILED';
   reason: string;
-  evidence: {
+  evidence: Record<string, unknown> & {
     test_only_fault_injection: true;
     fault_class: Stage14FaultClass;
     fault_code: Stage14FaultCode;
