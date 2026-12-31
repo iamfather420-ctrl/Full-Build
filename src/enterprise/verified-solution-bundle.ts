@@ -135,6 +135,17 @@ export function assertVerifiedSolutionBundleManifest(
   }
 }
 
+export function getVerifiedSolutionBundleSigningPayload(value: unknown): string {
+  if (!isRecord(value) || !isRecord(value.verification)) {
+    throw new TypeError("MANIFEST_VERIFICATION_INVALID");
+  }
+  const unsignedManifest = {
+    ...value,
+    verification: { ...value.verification, signature: null },
+  };
+  return "SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1\\n" + canonicalJson(unsignedManifest);
+}
+
 export function verifyVerifiedSolutionBundleManifest(
   value: unknown,
   trustedPublicKeys: Readonly<Record<string, string>>,
@@ -158,14 +169,7 @@ export function verifyVerifiedSolutionBundleManifest(
   if (signatureBytes.length !== 64 || signatureBytes.toString("base64url") !== signature.value) {
     throw new TypeError("BUNDLE_SIGNATURE_ENCODING_INVALID");
   }
-  const unsignedManifest = {
-    ...manifest,
-    verification: { ...manifest.verification, signature: null },
-  };
-  const signedBytes = Buffer.from(
-    "SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1\\n" + canonicalJson(unsignedManifest),
-    "utf8",
-  );
+  const signedBytes = Buffer.from(getVerifiedSolutionBundleSigningPayload(manifest), "utf8");
   if (!verifyEd25519(null, signedBytes, publicKey, signatureBytes)) {
     throw new TypeError("BUNDLE_SIGNATURE_VERIFICATION_FAILED");
   }
