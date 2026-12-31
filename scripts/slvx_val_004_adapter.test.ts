@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { buildSlvxVal004RegistrySnapshot } from './slvx_val_004_adapter';
 
 test('SLVX-VAL-004 binds to the authoritative node, paradox, gate, and pipeline catalogs', () => {
@@ -35,9 +37,6 @@ test('SLVX-VAL-004 does not claim Stage 14 runtime execution from catalog struct
   assert.equal(stage14.mapping_status, 'LABEL_DRIFT');
   assert.match(snapshot.pipeline.stage_14_boundary, /not evaluated/i);
 });
-
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 const fixture = (name: string) => JSON.parse(readFileSync(
   resolve(process.cwd(), 'tests/fixtures/slvx_val_004', name),
