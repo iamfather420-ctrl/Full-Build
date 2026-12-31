@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertVerifiedSolutionBundleManifest } from "./verified-solution-bundle.js";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { assertVerifiedSolutionBundleManifest, getVerifiedSolutionBundleSigningPayload, verifyVerifiedSolutionBundleManifest } from "./verified-solution-bundle.js";
 
 const valid = {
   schema_version: "1.0.0",
@@ -43,4 +44,73 @@ test("rejects unsupported verification states", () => {
     ...valid,
     verification: { ...valid.verification, status: "APPROVED_BY_AI" },
   }), /MANIFEST_VERIFICATION_INVALID/);
+});
+
+function signedVerifiedManifest() {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const unsigned = {
+    ...valid,
+    verification: {
+      ...valid.verification,
+      status: "VERIFIED_PASS" as const,
+      artifact_sha256: "a".repeat(64),
+      execution: "PASS" as const,
+      proof_bundle_sha256: "b".repeat(64),
+      signature: { algorithm: "Ed25519" as const, key_id: "test-root", value: Buffer.alloc(64).toString("base64url") },
+    },
+  };
+  const signature = sign(null, Buffer.from(getVerifiedSolutionBundleSigningPayload(unsigned), "utf8"), privateKey).toString("base64url");
+  return {
+    manifest: {
+      ...unsigned,
+      verification: { ...unsigned.verification, signature: { ...unsigned.verification.signature, value: signature } },
+    },
+    publicKeyPem: publicKey.export({ type: "spki", format: "pem" }).toString(),
+  };
+}
+
+test("VERIFIED_PASS requires a valid Ed25519 signature from a trusted key", () => {
+  const { manifest, publicKeyPem } = signedVerifiedManifest();
+  assert.doesNotThrow(() => verifyVerifiedSolutionBundleManifest(manifest, { "test-root": publicKeyPem }));
+  assert.throws(() => verifyVerifiedSolutionBundleManifest(manifest, {}), /BUNDLE_SIGNING_KEY_NOT_TRUSTED/);
+  const tampered = { ...manifest, title: "Tampered title" };
+  assert.throws(() => verifyVerifiedSolutionBundleManifest(tampered, { "test-root": publicKeyPem }), /BUNDLE_SIGNATURE_VERIFICATION_FAILED/);
+});
+
+test("rejects malformed and forged Ed25519 signatures", () => {
+  const { manifest, publicKeyPem } = signedVerifiedManifest();
+  const malformed = {
+    ...manifest,
+    verification: { ...manifest.verification, signature: { ...manifest.verification.signature!, value: "not-base64url" } },
+  };
+  assert.throws(() => verifyVerifiedSolutionBundleManifest(malformed, { "test-root": publicKeyPem }), /BUNDLE_SIGNATURE_ENCODING_INVALID/);
+  const forged = {
+    ...manifest,
+    verification: { ...manifest.verification, signature: { ...manifest.verification.signature!, value: Buffer.alloc(64, 7).toString("base64url") } },
+  };
+  assert.throws(() => verifyVerifiedSolutionBundleManifest(forged, { "test-root": publicKeyPem }), /BUNDLE_SIGNATURE_VERIFICATION_FAILED/);
+});
+
+test("rejects Windows, absolute, dot-segment, encoded traversal and reserved device paths", () => {
+  for (const path of [
+    "..\\\\source.js", "C:/temp/source.js", "\\\\\\\\server\\\\share\\\\file",
+    "/absolute/file", "./source.js", "folder/../source.js", "folder//source.js",
+    "folder/%2e%2e/source.js", "CON", "folder/NUL.txt", "folder/name. ", "folder/name."
+  ]) {
+    assert.throws(() => assertVerifiedSolutionBundleManifest({
+      ...valid,
+      delivery: { ...valid.delivery, files: [{ path, sha256: "a".repeat(64), media_type: "text/javascript" }] },
+    }), /MANIFEST_FILE_ENTRY_INVALID/, path);
+  }
+});
+
+test("only HTTPS is accepted for evidence and artifact URIs", () => {
+  assert.throws(() => assertVerifiedSolutionBundleManifest({
+    ...valid,
+    verification: { ...valid.verification, evidence_uri: "file:///etc/passwd" },
+  }), /MANIFEST_VERIFICATION_INVALID/);
+  assert.throws(() => assertVerifiedSolutionBundleManifest({
+    ...valid,
+    delivery: { ...valid.delivery, artifact_uri: "javascript:alert(1)" },
+  }), /MANIFEST_DELIVERY_INVALID/);
 });
