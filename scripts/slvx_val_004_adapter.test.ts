@@ -35,3 +35,57 @@ test('SLVX-VAL-004 does not claim Stage 14 runtime execution from catalog struct
   assert.equal(stage14.mapping_status, 'LABEL_DRIFT');
   assert.match(snapshot.pipeline.stage_14_boundary, /not evaluated/i);
 });
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const fixture = (name: string) => JSON.parse(readFileSync(
+  resolve(process.cwd(), 'tests/fixtures/slvx_val_004', name),
+  'utf8'
+)) as {
+  test_id: string;
+  problem_id: string;
+  paradox_code: string;
+  required_nodes: string[];
+  injection: {
+    fault_class: string;
+    target_stage: number;
+    target_node?: string;
+    trigger_condition: string;
+    offline_external_auth_bundle: unknown;
+  };
+};
+
+test('SLVX-VAL-004 supplied scenario fixtures preserve their exact fault contracts', () => {
+  const testA = fixture('test_a_transient_stage14.json');
+  assert.equal(testA.test_id, 'TEST_A');
+  assert.equal(testA.problem_id, 'PROB-SLVX-001');
+  assert.equal(testA.paradox_code, 'DH-P-001');
+  assert.deepEqual(testA.required_nodes, ['DN-01', 'DN-14', 'DN-36', 'DN-45']);
+  assert.equal(testA.injection.fault_class, 'CLASS_A_RECOVERABLE');
+  assert.equal(testA.injection.target_stage, 14);
+  assert.equal(testA.injection.target_node, 'DN-14');
+  assert.equal(testA.injection.trigger_condition, 'TRANSIENT_CONNECTOR_TIMEOUT');
+  assert.equal(testA.injection.offline_external_auth_bundle, null);
+
+  const testC = fixture('test_c_indeterminate_stage14.json');
+  assert.equal(testC.test_id, 'TEST_C');
+  assert.equal(testC.problem_id, 'PROB-SLVX-003');
+  assert.equal(testC.paradox_code, 'DH-P-001');
+  assert.deepEqual(testC.required_nodes, ['DN-01', 'DN-22', 'DN-36']);
+  assert.equal(testC.injection.fault_class, 'CLASS_U_INDETERMINATE');
+  assert.equal(testC.injection.target_stage, 14);
+  assert.equal(testC.injection.target_node, 'DN-22');
+  assert.equal(testC.injection.trigger_condition, 'CONTRADICTORY_TELEMETRY_AND_MISSING_WITNESS');
+  assert.equal(testC.injection.offline_external_auth_bundle, null);
+
+  const baseline = fixture('test_d_baseline_airgapped.json');
+  assert.equal(baseline.test_id, 'TEST_D_BASELINE');
+  assert.equal(baseline.problem_id, 'PROB-SLVX-004-AIRGAP');
+  assert.equal(baseline.paradox_code, 'DH-P-001');
+  assert.deepEqual(baseline.required_nodes, ['DN-01', 'DN-14', 'DN-36', 'DN-45']);
+  assert.equal(baseline.injection.fault_class, 'NONE');
+  assert.equal(baseline.injection.target_stage, 21);
+  assert.equal(baseline.injection.trigger_condition, 'AIRGAPPED_ZERO_AI_BASELINE');
+  assert.equal(baseline.injection.offline_external_auth_bundle, null);
+});
