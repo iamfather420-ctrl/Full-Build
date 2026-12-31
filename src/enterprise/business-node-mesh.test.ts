@@ -54,6 +54,12 @@ test("mesh readiness follows the purchased node count and requires fresh nodes",
   assert.equal(ready.meshExecuted, false);
   assert.equal(assessMesh([{ node_number: 1, state: "ACTIVE", last_seen_at: fresh }], now, 0, 1).state, "CONTROL_READY");
   assert.equal(assessMesh([1,2,3].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh })), now, 2, 3).state, "CONTROL_READY");
+  const offsetLicense = [6, 7, 8].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh }));
+  const offsetReady = assessMesh(offsetLicense, now, 2, 3, 6);
+  assert.equal(offsetReady.state, "CONTROL_READY");
+  assert.equal(offsetReady.controlNode, 6);
+  assert.equal(assessMesh(offsetLicense.slice(0, 2), now, 1, 3, 6).state, "MESH_INCOMPLETE");
+  assert.equal(assessMesh(offsetLicense, now + 120_000, 2, 3, 6).state, "HEARTBEATS_STALE");
   assert.equal(assessMesh([1,2].map(node_number => ({ node_number, state: "ACTIVE", last_seen_at: fresh })), now, 1, 3).state, "MESH_INCOMPLETE");
   const first = auditRecord(null, "NODE_MESSAGE_ACCEPTED", { from: 1, to: 2 });
   const second = auditRecord(first.recordSha256, "NODE_MESSAGE_ACCEPTED", { from: 2, to: 1 });
