@@ -5,7 +5,7 @@
 - A fresh 256-bit random HMAC key is generated for each provisioned node.
 - The raw node secret is returned once to the provisioning caller; it is not stored in the database or logged.
 - The database stores an AES-256-GCM-wrapped node key in the dedicated `agate` schema, isolated from the existing application tables. The wrapping key is supplied at runtime as `SOLVEX_NODE_KEY_ENCRYPTION_KEY` (32 random bytes encoded as 64 hexadecimal characters).
-- Every 380-byte header begins with `AGATE`, binds company, node, solution, key ID, timestamp and nonce, and carries an HMAC-SHA-256 authenticator.
+- Every 380-byte header begins with `AGATE`, binds company, one node, solution, key ID, timestamp and nonce, and carries an HMAC-SHA-256 authenticator. It is one fresh, short-lived authentication header per node/request—not a static license certificate or a container for the entire node list. The durable purchase entitlement is the company + solution + purchased node count; each purchased node is separately provisioned and authenticated.
 - Verification authenticates the header, checks tenant/company/node/solution binding and freshness, and atomically inserts the nonce. A duplicate nonce fails closed.
 - Tenant RLS is forced on both new tables.
 
