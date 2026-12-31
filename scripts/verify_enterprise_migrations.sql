@@ -118,6 +118,18 @@ BEGIN
     RAISE EXCEPTION 'Enterprise runtime must be able to assume the dedicated AGATE role.';
   END IF;
   IF NOT EXISTS (
+    SELECT 1 FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    WHERE member_role.rolname = 'solvex_enterprise_runtime'
+      AND granted_role.rolname = 'solvex_agate_runtime'
+      AND m.inherit_option = false
+      AND m.set_option = true
+      AND m.admin_option = false
+  ) THEN
+    RAISE EXCEPTION 'AGATE role membership must allow explicit SET ROLE only, with no inherited or admin privileges.';
+  END IF;
+  IF NOT EXISTS (
     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = 'agate' AND c.relname = 'agate_node_identities'
        AND c.relrowsecurity AND c.relforcerowsecurity
