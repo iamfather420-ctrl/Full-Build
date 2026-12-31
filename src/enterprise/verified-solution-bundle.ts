@@ -60,7 +60,7 @@ export function sha256BundleBytes(bytes: Uint8Array): string {
  * Any trust boundary accepting VERIFIED_PASS must call
  * verifyVerifiedSolutionBundleManifest with its independently governed key set.
  */
-export function assertVerifiedSolutionBundleManifest(
+function assertVerifiedSolutionBundleManifestStructure(
   value: unknown,
 ): asserts value is VerifiedSolutionBundleManifest {
   if (!isRecord(value)) throw new TypeError("MANIFEST_MUST_BE_OBJECT");
@@ -135,6 +135,15 @@ export function assertVerifiedSolutionBundleManifest(
   }
 }
 
+export function assertVerifiedSolutionBundleManifest(
+  value: unknown,
+): asserts value is VerifiedSolutionBundleManifest {
+  assertVerifiedSolutionBundleManifestStructure(value);
+  if ((value as VerifiedSolutionBundleManifest).verification.status === "VERIFIED_PASS") {
+    throw new TypeError("VERIFIED_PASS_REQUIRES_TRUSTED_SIGNATURE_VERIFICATION");
+  }
+}
+
 export function getVerifiedSolutionBundleSigningPayload(value: unknown): string {
   if (!isRecord(value) || !isRecord(value.verification)) {
     throw new TypeError("MANIFEST_VERIFICATION_INVALID");
@@ -150,14 +159,14 @@ export function verifyVerifiedSolutionBundleManifest(
   value: unknown,
   trustedPublicKeys: Readonly<Record<string, string>>,
 ): asserts value is VerifiedSolutionBundleManifest {
-  assertVerifiedSolutionBundleManifest(value);
+  assertVerifiedSolutionBundleManifestStructure(value);
   const manifest = value as VerifiedSolutionBundleManifest;
   const signature = manifest.verification.signature;
   if (manifest.verification.status === "VERIFIED_PASS" && signature === null) {
     throw new TypeError("VERIFIED_PASS_SIGNATURE_REQUIRED");
   }
   if (signature === null) return;
-  const publicKeyPem = trustedPublicKeys[signature.key_id];
+  const publicKeyPem = Object.hasOwn(trustedPublicKeys, signature.key_id) ? trustedPublicKeys[signature.key_id] : undefined;
   if (typeof publicKeyPem !== "string" || publicKeyPem.length === 0) {
     throw new TypeError("BUNDLE_SIGNING_KEY_NOT_TRUSTED");
   }
