@@ -85,4 +85,59 @@ GRANT EXECUTE ON FUNCTION solvex_enterprise.record_verified_software_purchase(
   uuid, text, text, text, integer, text, char, text, char
 ) TO solvex_enterprise_runtime;
 
+CREATE OR REPLACE FUNCTION solvex_enterprise.claim_business_node_purchase(
+  p_tenant_id uuid, p_purchase_id text, p_event_sha256 char(64)
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, solvex_enterprise, public
+AS $function$
+DECLARE
+  entitlement record;
+  first_node integer;
+BEGIN
+  IF current_setting('app.tenant_id', true) IS DISTINCT FROM p_tenant_id::text THEN
+    RAISE EXCEPTION 'TENANT_CONTEXT_MISMATCH';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_tenant_id::text, 0));
+  SELECT nodes_allowed, company_name, solution_id
+    INTO entitlement
+    FROM solvex_enterprise.software_purchase_entitlements
+    WHERE tenant_id = p_tenant_id AND purchase_id = p_purchase_id
+      AND status = 'VERIFIED' AND nodes_issued = false
+    FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF entitlement.company_name IS NULL OR entitlement.solution_id IS NULL THEN
+    RAISE EXCEPTION 'PURCHASE_ENTITLEMENT_COMPANY_OR_SOLUTION_BINDING_MISSING';
+  END IF;
+  SELECT COALESCE(MAX(node_number), 0) + 1
+    INTO first_node
+    FROM solvex_enterprise.business_nodes
+    WHERE tenant_id = p_tenant_id;
+  IF first_node + entitlement.nodes_allowed - 1 > 999999 THEN
+    RAISE EXCEPTION 'NODE_NUMBER_CAPACITY_EXCEEDED';
+  END IF;
+  INSERT INTO solvex_enterprise.business_nodes(
+    id, tenant_id, node_number, company_name, solution_id, state, created_by
+  )
+  SELECT gen_random_uuid(), p_tenant_id, first_node + n - 1,
+    entitlement.company_name, entitlement.solution_id, 'AVAILABLE',
+    'marketplace-entitlement-issuer'
+  FROM generate_series(1, entitlement.nodes_allowed) AS n;
+  UPDATE solvex_enterprise.software_purchase_entitlements
+    SET nodes_issued = true
+    WHERE tenant_id = p_tenant_id AND purchase_id = p_purchase_id
+      AND status = 'VERIFIED' AND nodes_issued = false;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NODE_ENTITLEMENT_CLAIM_RACE'; END IF;
+  PERFORM solvex_enterprise.append_business_node_audit(
+    p_tenant_id, 'NODE_PACK_ISSUED', p_event_sha256
+  );
+  RETURN true;
+END;
+$function$;
+
+GRANT EXECUTE ON FUNCTION solvex_enterprise.claim_business_node_purchase(uuid, text, char)
+  TO solvex_enterprise_runtime;
+
 COMMIT;
