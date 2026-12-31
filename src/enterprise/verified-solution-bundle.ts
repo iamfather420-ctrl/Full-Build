@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify as verifyEd25519 } from "node:crypto";
 
 export type BundleVerificationStatus = "VERIFIED_PASS" | "VERIFIED_FAIL" | "INTEGRITY_ONLY" | "PENDING";
 export type BundleLicenseOption = "SINGLE_SEAT" | "SOURCE_BUYOUT" | "HOSTED_API";
@@ -56,10 +56,9 @@ export function sha256BundleBytes(bytes: Uint8Array): string {
 }
 
 /**
- * Runtime guard for ingestion boundaries. The JSON Schema in
- * schemas/marketplace/verified-solution-bundle.schema.json is the canonical
- * interoperable contract; this guard protects TypeScript callers without
- * introducing a second permissive parser.
+ * Structural validation only. This function does not authenticate signatures.
+ * Any trust boundary accepting VERIFIED_PASS must call
+ * verifyVerifiedSolutionBundleManifest with its independently governed key set.
  */
 export function assertVerifiedSolutionBundleManifest(
   value: unknown,
@@ -131,9 +130,72 @@ export function assertVerifiedSolutionBundleManifest(
   for (const file of delivery.files) {
     const entry = objectAt(file, "delivery.files[]");
     exactKeys(entry, ["path", "sha256", "media_type"]);
-    if (!nonEmpty(entry.path) || entry.path.startsWith("/") || entry.path.split("/").includes("..") ||
+    if (!isSafeBundlePath(entry.path) ||
         !isHash(entry.sha256) || !nonEmpty(entry.media_type)) throw new TypeError("MANIFEST_FILE_ENTRY_INVALID");
   }
+}
+
+export function verifyVerifiedSolutionBundleManifest(
+  value: unknown,
+  trustedPublicKeys: Readonly<Record<string, string>>,
+): asserts value is VerifiedSolutionBundleManifest {
+  assertVerifiedSolutionBundleManifest(value);
+  const manifest = value as VerifiedSolutionBundleManifest;
+  const signature = manifest.verification.signature;
+  if (manifest.verification.status === "VERIFIED_PASS" && signature === null) {
+    throw new TypeError("VERIFIED_PASS_SIGNATURE_REQUIRED");
+  }
+  if (signature === null) return;
+  const publicKeyPem = trustedPublicKeys[signature.key_id];
+  if (typeof publicKeyPem !== "string" || publicKeyPem.length === 0) {
+    throw new TypeError("BUNDLE_SIGNING_KEY_NOT_TRUSTED");
+  }
+  const publicKey = createPublicKey(publicKeyPem);
+  if (publicKey.asymmetricKeyType !== "ed25519") {
+    throw new TypeError("BUNDLE_SIGNING_KEY_MUST_BE_ED25519");
+  }
+  const signatureBytes = Buffer.from(signature.value, "base64url");
+  if (signatureBytes.length !== 64 || signatureBytes.toString("base64url") !== signature.value) {
+    throw new TypeError("BUNDLE_SIGNATURE_ENCODING_INVALID");
+  }
+  const unsignedManifest = {
+    ...manifest,
+    verification: { ...manifest.verification, signature: null },
+  };
+  const signedBytes = Buffer.from(
+    "SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1\\n" + canonicalJson(unsignedManifest),
+    "utf8",
+  );
+  if (!verifyEd25519(null, signedBytes, publicKey, signatureBytes)) {
+    throw new TypeError("BUNDLE_SIGNATURE_VERIFICATION_FAILED");
+  }
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("MANIFEST_NON_FINITE_NUMBER");
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  if (isRecord(value)) {
+    const keys = Object.keys(value).sort();
+    return "{" + keys.map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
+  }
+  throw new TypeError("MANIFEST_NOT_CANONICAL_JSON");
+}
+
+function isSafeBundlePath(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 1024 ||
+      value.startsWith("/") || value.includes("\\\\") || value.includes(":") ||
+      /[\\u0000-\\u001f\\u007f]/.test(value) || /%2e/i.test(value)) return false;
+  const segments = value.split("/");
+  if (segments.some(segment =>
+    segment.length === 0 || segment === "." || segment === ".." ||
+    segment.endsWith(".") || segment.endsWith(" ") ||
+    /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?$/i.test(segment)
+  )) return false;
+  return true;
 }
 
 function isRecord(value: unknown): value is Record<string, any> {
