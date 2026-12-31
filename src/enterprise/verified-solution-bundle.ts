@@ -127,11 +127,30 @@ function assertVerifiedSolutionBundleManifestStructure(
   exactKeys(delivery, ["bundle_format", "artifact_uri", "files"]);
   if (delivery.bundle_format !== "SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1" ||
       !(delivery.artifact_uri === null || isUri(delivery.artifact_uri)) || !Array.isArray(delivery.files)) throw new TypeError("MANIFEST_DELIVERY_INVALID");
+  const filePaths = new Set<string>();
+  const directoryPaths = new Set<string>();
   for (const file of delivery.files) {
     const entry = objectAt(file, "delivery.files[]");
     exactKeys(entry, ["path", "sha256", "media_type"]);
     if (!isSafeBundlePath(entry.path) ||
         !isHash(entry.sha256) || !nonEmpty(entry.media_type)) throw new TypeError("MANIFEST_FILE_ENTRY_INVALID");
+
+    // Archive extraction must be portable across case-insensitive and
+    // Unicode-normalizing filesystems. Reject duplicate paths and file/directory
+    // prefix collisions before any archive writer or extractor sees the list.
+    const normalizedPath = entry.path.normalize("NFC").toLowerCase();
+    const segments = normalizedPath.split("/");
+    const ancestors: string[] = [];
+    for (let index = 1; index < segments.length; index += 1) {
+      ancestors.push(segments.slice(0, index).join("/"));
+    }
+    if (filePaths.has(normalizedPath) ||
+        directoryPaths.has(normalizedPath) ||
+        ancestors.some(parent => filePaths.has(parent))) {
+      throw new TypeError("MANIFEST_FILE_PATH_COLLISION");
+    }
+    filePaths.add(normalizedPath);
+    for (const parent of ancestors) directoryPaths.add(parent);
   }
 }
 
@@ -212,7 +231,9 @@ function isSafeBundlePath(value: unknown): value is string {
 }
 
 function isRecord(value: unknown): value is Record<string, any> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 function objectAt(value: unknown, field: string): Record<string, any> {
   if (!isRecord(value)) throw new TypeError(`MANIFEST_${field.toUpperCase()}_MUST_BE_OBJECT`);
@@ -220,7 +241,7 @@ function objectAt(value: unknown, field: string): Record<string, any> {
 }
 function exactKeys(value: Record<string, any>, required: string[], optional: string[] = []): void {
   const allowed = new Set([...required, ...optional]);
-  if (required.some(key => !(key in value)) || Object.keys(value).some(key => !allowed.has(key))) throw new TypeError("MANIFEST_KEYS_INVALID");
+  if (required.some(key => !Object.hasOwn(value, key)) || Object.keys(value).some(key => !allowed.has(key))) throw new TypeError("MANIFEST_KEYS_INVALID");
 }
 function nonEmpty(value: unknown): value is string { return typeof value === "string" && value.trim().length > 0; }
 function stringMatches(value: unknown, pattern: RegExp): value is string { return typeof value === "string" && pattern.test(value); }
