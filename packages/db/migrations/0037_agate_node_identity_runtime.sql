@@ -10,7 +10,11 @@ BEGIN
 END;
 $role$;
 
-GRANT solvex_agate_runtime TO solvex_enterprise_runtime;
+-- The enterprise login may explicitly SET ROLE for AGATE transactions, but must
+-- never inherit AGATE privileges implicitly. PostgreSQL 16+ records these
+-- membership capabilities separately; keep SET enabled and INHERIT disabled.
+GRANT solvex_agate_runtime TO solvex_enterprise_runtime
+  WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 
 CREATE SCHEMA IF NOT EXISTS agate;
 
