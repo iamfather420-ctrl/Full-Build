@@ -31,6 +31,23 @@ END $$;
 \i packages/db/migrations/0007_enterprise_worker_dispatch_nonces.sql
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
 
+-- Remove only the AGATE SET ROLE membership left by an earlier pass on the
+-- persistent disposable branch. The later AGATE migration recreates it with
+-- INHERIT FALSE and SET TRUE; unrelated memberships still fail migration 0009.
+DO $agate_membership_reset$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_agate_runtime')
+     AND EXISTS (
+       SELECT 1 FROM pg_auth_members m
+       JOIN pg_roles member_role ON member_role.oid = m.member
+       JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+       WHERE member_role.rolname = 'solvex_enterprise_runtime'
+         AND granted_role.rolname = 'solvex_agate_runtime'
+     ) THEN
+    EXECUTE 'REVOKE solvex_agate_runtime FROM solvex_enterprise_runtime';
+  END IF;
+END $agate_membership_reset$;
+
 -- Use a transaction-scoped lock for the privilege-heavy runtime grants as well.
 -- This remains effective even when the disposable Neon URL is transaction-pooled.
 BEGIN;
@@ -63,6 +80,18 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0011_enterprise_integrity_assessments.sql
 \i migrations/006_solvex_business_node_mesh.sql
 \i migrations/007_solvex_node_audit_chain.sql
+-- Restore the legacy boolean purchase-claim function contract on the
+-- persistent disposable branch before migration 008 is replayed.
+DO $legacy_claim_function_reset$
+DECLARE
+  claim_oid oid;
+BEGIN
+  claim_oid := to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)');
+  IF claim_oid IS NOT NULL AND pg_get_function_result(claim_oid) <> 'boolean' THEN
+    EXECUTE 'DROP FUNCTION solvex_enterprise.claim_business_node_purchase(uuid, text, char)';
+  END IF;
+END $legacy_claim_function_reset$;
+
 \i migrations/008_solvex_purchase_verification_provenance.sql
 \i migrations/009_solvex_node_inbox_delivery.sql
 \i migrations/010_solvex_node_runtime_least_privilege.sql
