@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildStage14TestFaultOutcome, isStage14TestFaultInjectionEnabled } from './Stage14FaultInjection';
+import { buildStage14TestFaultOutcome, isStage14TestFaultInjectionEnabled, shouldHaltAfterStageOutcome } from './Stage14FaultInjection';
 
 test('Class A transient faults remain blocked and permit only a separate candidate resynthesis', () => {
   const outcome = buildStage14TestFaultOutcome({
@@ -60,4 +60,32 @@ test('test seam requires both NODE_ENV=test and explicit opt-in', () => {
   assert.equal(isStage14TestFaultInjectionEnabled({ NODE_ENV: 'production', SOLVEX_ENABLE_STAGE14_TEST_FAULTS: 'true' }), false);
   assert.equal(isStage14TestFaultInjectionEnabled({ NODE_ENV: 'test', SOLVEX_ENABLE_STAGE14_TEST_FAULTS: 'false' }), false);
   assert.equal(isStage14TestFaultInjectionEnabled({ NODE_ENV: 'test' }), false);
+});
+
+test('Stage 14 hard-stop decision cannot be bypassed by generic continuation options', () => {
+  const classA = buildStage14TestFaultOutcome({
+    fault_class: 'CLASS_A_RECOVERABLE',
+    fault_code: 'TRANSIENT_CONNECTOR_TIMEOUT',
+  });
+  const classB = buildStage14TestFaultOutcome({
+    fault_class: 'CLASS_B_INVARIANT',
+    fault_code: 'DN36_POLICY_INTERLOCK',
+  });
+  const classU = buildStage14TestFaultOutcome({
+    fault_class: 'CLASS_U_INDETERMINATE',
+    fault_code: 'MISSING_WITNESS',
+  });
+  assert.equal(shouldHaltAfterStageOutcome({ stage: 14, status: classA.status, evidence: classA.evidence }), true);
+  assert.equal(shouldHaltAfterStageOutcome({
+    stage: 14, status: classA.status, evidence: classA.evidence, continueAfterProviderRequired: true
+  }), false);
+  assert.equal(shouldHaltAfterStageOutcome({
+    stage: 14, status: classB.status, evidence: classB.evidence,
+    continueAfterFailure: true, continueAfterProviderRequired: true
+  }), true);
+  assert.equal(shouldHaltAfterStageOutcome({
+    stage: 14, status: classU.status, evidence: classU.evidence,
+    continueAfterFailure: true, continueAfterProviderRequired: true
+  }), true);
+  assert.equal(shouldHaltAfterStageOutcome({ stage: 14, status: 'PASSED' }), false);
 });
