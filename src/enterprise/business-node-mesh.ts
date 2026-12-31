@@ -262,7 +262,7 @@ export async function issueNodePack(principal: { tenantId: string; userId: strin
   const event = { purchaseId: String(row.purchase_id), companyName: String(row.company_name), solutionId: String(row.solution_id), nodes: decision.nodes };
   const eventSha256 = digest(`NODE_PACK_ISSUED\n${JSON.stringify(event)}`);
   const claimed = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
-    SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS first_node FROM ctx`);
+    SELECT solvex_enterprise.claim_business_node_purchase_with_range(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS first_node FROM ctx`);
   const firstNode = Number(claimed[0]?.first_node ?? 0);
   if (firstNode === 0) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
   const nodeNumbers = nodeNumbersForPack(firstNode, decision.nodes);
