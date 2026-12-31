@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://uarefake.com/schemas/marketplace/verified-solution-bundle.schema.json",
   "title": "SOLVEX Verified Solution Bundle Manifest",
-  "description": "Strict buyer-facing metadata contract. Verification claims must reference immutable evidence; absent metrics remain null or omitted, never inferred.",
+  "description": "Strict buyer-facing metadata contract. VERIFIED_PASS signatures are Ed25519 over UTF-8 bytes of SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1\\n followed by recursively key-sorted compact JSON of the full manifest with verification.signature set to null. Trust keys are supplied by the verifier, never by the manifest.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -264,7 +264,7 @@
             },
             "value": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[A-Za-z0-9_-]{86}$"
             }
           }
         }
@@ -340,7 +340,7 @@
             "properties": {
               "path": {
                 "type": "string",
-                "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+"
+                "pattern": "^(?!/)(?!.*\\\\)(?![A-Za-z]:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*(?:^|/)(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\.|/|$)).+"
               },
               "sha256": {
                 "type": "string",
