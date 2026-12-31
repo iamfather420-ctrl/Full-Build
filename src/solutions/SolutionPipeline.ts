@@ -126,8 +126,10 @@ export class SolutionPipeline {
         catch (error) { outcome = { status: 'FAILED', reason: error instanceof Error ? error.message : String(error) }; }
       }
       traces.push({ stage, name: this.STAGES[stage - 1], status: outcome.status, duration_ms: Math.max(0, Date.now() - t), evidence: outcome.evidence, reason: outcome.reason });
-      const deferredProviderBoundary = options.continueAfterProviderRequired === true && stage === 14 && outcome.status === 'BLOCKED';
-      if (outcome.status !== 'PASSED' && haltedAt === undefined && options.continueAfterFailure !== true && !deferredProviderBoundary) haltedAt = stage;
+      const forceHalt = outcome.evidence?.force_halt === true;
+      const deferredProviderBoundary = !forceHalt && options.continueAfterProviderRequired === true && stage === 14 && outcome.status === 'BLOCKED';
+      if (forceHalt && haltedAt === undefined) haltedAt = stage;
+      else if (outcome.status !== 'PASSED' && haltedAt === undefined && options.continueAfterFailure !== true && !deferredProviderBoundary) haltedAt = stage;
       return outcome;
     };
     const pass = (evidence: Record<string, unknown>): StageOutcome => ({ status: 'PASSED', evidence });
