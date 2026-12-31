@@ -45,7 +45,7 @@ BEGIN
        WHERE member_role.rolname = 'solvex_enterprise_runtime'
          AND granted_role.rolname = 'solvex_agate_runtime'
      ) THEN
-    REVOKE solvex_agate_runtime FROM solvex_enterprise_runtime;
+    EXECUTE 'REVOKE solvex_agate_runtime FROM solvex_enterprise_runtime';
   END IF;
 END $agate_membership_reset$;
 
