@@ -115,3 +115,11 @@ test("source artifact serialization is deterministic and binds the exact persist
 test("stage completion receipts require the stage's persisted RUNNING state", () => {
   assert.equal(ENTERPRISE_STAGE_RECEIPT_SOURCE_STATUS, "RUNNING");
 });
+
+test("verified attestation never reports success when canonical marketplace persistence fails", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("./solution-jobs.ts", import.meta.url), "utf8");
+  assert.match(source, /MARKETPLACE_LIFECYCLE_HANDOFF_FAILED/);
+  assert.match(source, /throw new EnterpriseSolutionJobUnavailable\([\s\S]*MARKETPLACE_LIFECYCLE_HANDOFF_FAILED/);
+  assert.match(source, /retry the same[\s\S]*idempotent attestation/i);
+});

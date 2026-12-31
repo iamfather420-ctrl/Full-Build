@@ -26,7 +26,7 @@ Prices come only from `config/marketplace/pricing-policy.proposed-2026-12-30.jso
 
 Verified artifacts and canonical product records persist source job, version, checksum, and provenance. Migration `packages/db/migrations/0035_marketplace_canonical_lifecycle.sql` is additive and is never auto-applied. Applying it to production requires owner approval.
 
-Lifecycle writes are idempotent for the same tenant, job, and artifact digest. Duplicate product rows for one job are rejected. Version history is append-only. A verified update cannot overwrite a published product until the new artifact independently verifies. Withdrawal removes a product from the public catalog. Rollback restores a previously verified persisted version.
+Lifecycle writes are idempotent for the same tenant, job, and artifact digest. Duplicate product rows for one job are rejected. Version history is append-only. A verified update cannot overwrite a published product until the new artifact independently verifies. Withdrawal removes a product from the public catalog. Rollback restores a previously verified persisted version. A successful independent verifier attestation is not reported as a completed marketplace handoff until the canonical lifecycle record is durably written. If that write fails, the attestation remains durable and the request returns `MARKETPLACE_LIFECYCLE_HANDOFF_FAILED`; retrying the same signed attestation reuses its idempotent verification record and retries canonical persistence.
 
 ## uarefake.space verification
 
