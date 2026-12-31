@@ -12,6 +12,7 @@ test('Class A transient faults remain blocked and permit only a separate candida
   assert.equal(outcome.evidence.retry_executed, false);
   assert.equal(outcome.evidence.gate_policy_modified, false);
   assert.equal(outcome.evidence.evidence_preserved, true);
+  assert.equal(outcome.evidence.force_halt, false);
 });
 
 test('Class B invariant faults hard-lock and never permit autonomous recovery', () => {
@@ -24,6 +25,7 @@ test('Class B invariant faults hard-lock and never permit autonomous recovery', 
   assert.equal(outcome.evidence.candidate_resynthesis_permitted, false);
   assert.equal(outcome.evidence.retry_executed, false);
   assert.equal(outcome.evidence.gate_policy_modified, false);
+  assert.equal(outcome.evidence.force_halt, true);
 });
 
 test('Class U indeterminate faults freeze the branch for review', () => {
@@ -36,6 +38,7 @@ test('Class U indeterminate faults freeze the branch for review', () => {
   assert.equal(outcome.evidence.review_required, true);
   assert.equal(outcome.evidence.candidate_resynthesis_permitted, false);
   assert.equal(outcome.evidence.retry_executed, false);
+  assert.equal(outcome.evidence.force_halt, true);
 });
 
 test('fault injection rejects class/code mismatches and cannot manufacture PASS', () => {
