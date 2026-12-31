@@ -127,7 +127,7 @@ class DaisyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun confirmExistingNodeBinding(sessionId: String) {
+    fun recordSelectorPresence(sessionId: String) {
         viewModelScope.launch {
             val node = repository.getTetherNodeById(sessionId) ?: return@launch
             repository.insertTetherNode(node.copy(status = "SELECTOR_PRESENT", errorCount = 0))
