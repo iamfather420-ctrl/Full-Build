@@ -570,8 +570,17 @@ enterpriseRouter.post("/nodes/:nodeNumber/revoke", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
   try {
-    const result = await revokeBusinessNode(principal, Number(req.params.nodeNumber));
-    res.status(200).json({ state: "NODE_REVOKED", ...result });
+    const nodeNumber = Number(req.params.nodeNumber);
+    let agateIdentityRevoked: boolean | null = null;
+    // If AGATE is configured, revoke the node key before changing the business
+    // node state. If AGATE revocation fails, fail closed and do not report a
+    // completed business-node revocation.
+    if (process.env.SOLVEX_AGATE_DATABASE_URL) {
+      const service = await createAgateNodeIdentityService(principal.tenantId);
+      agateIdentityRevoked = await service.revokeNode(`NODE-${String(nodeNumber).padStart(2, "0")}`);
+    }
+    const result = await revokeBusinessNode(principal, nodeNumber);
+    res.status(200).json({ state: "NODE_REVOKED", ...result, agate_identity_revoked: agateIdentityRevoked });
   } catch (error) {
     if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_NUMBER" }); return; }
     res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_REVOCATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
