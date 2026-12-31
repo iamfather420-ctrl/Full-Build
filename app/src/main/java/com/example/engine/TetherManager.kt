@@ -42,9 +42,9 @@ class TetherManager(
     }
 
     /**
-     * Writes token input into the element container.
+     * Blocks token delivery until a real authenticated WebView bridge exists.
      */
-    suspend fun writeToInput(sessionId: String, tokenString: String) {
+    suspend fun writeToInput(sessionId: String, _tokenString: String) {
         val node = repository.getTetherNodeById(sessionId)
         if (node == null) {
             repository.log("Cannot write to input: Node $sessionId not found.", "ERROR")
@@ -60,10 +60,9 @@ class TetherManager(
     }
 
     /**
-     * Simulates DOM observer reading response streams token-by-token.
-     * In a production Chrome context, this acts as the callback from MutationObserver.
+     * Refuses response ingestion until an authenticated WebView observer exists.
      */
-    suspend fun receiveResponseToken(sessionId: String, token: String) {
+    suspend fun receiveResponseToken(sessionId: String, _token: String) {
         val node = repository.getTetherNodeById(sessionId) ?: return
         // Response ingestion is disabled until a real authenticated WebView
         // observer is implemented. Do not persist arbitrary response tokens.
