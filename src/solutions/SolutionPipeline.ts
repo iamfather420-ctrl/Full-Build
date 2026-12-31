@@ -35,31 +35,33 @@ export function isIndependentOracleUnavailableReason(reason: string | undefined)
     /FIRST_PARTY_ORACLE_UNAVAILABLE|independent oracle provider is required|external probes are disabled|Pinned external signer identity and Ed25519 public key are required|requires GitHub Actions OIDC permission|timed out|fetch failed|ECONN(?:REFUSED|RESET|TIMEDOUT)|ENOTFOUND|EAI_AGAIN|signer self-test endpoint/i.test(reason);
 }
 
+export const SOLUTION_PIPELINE_STAGE_NAMES = [
+  'Stage 1: Ingestion & Syntax AST Normalization',
+  'Stage 2: Paradox Domain & Claim Classification',
+  'Stage 3: Invariant Specification Extraction',
+  'Stage 4: Structural Contraction & Self-Reference Guard',
+  'Stage 5: Boundary & Singularity Mapping',
+  'Stage 6: Cleanroom Sandbox Isolation Setup',
+  'Stage 7: Static Typing & Semantic Soundness Gate',
+  'Stage 8: Memory Safety & Allocation Leak Boundary',
+  'Stage 9: Non-Termination & Divergence Sentinel',
+  'Stage 10: Well-Founded Inductive Ranking Inspection',
+  'Stage 11: Z3 SMT Formal Theorem Verification',
+  'Stage 12: Machine-Checked Proof Certificate Generation',
+  'Stage 13: Deterministic Cleanroom Test Suite Execution',
+  'Stage 14: Independent First-Party Oracle Attestation',
+  'Stage 15: Bitrot & Replay Divergence Validation',
+  'Stage 16: Defensible Pricing Formula v1.4 Execution',
+  'Stage 17: Redacted Customer Evidence Generation',
+  'Stage 18: Cryptographic SHA-256 Merkle Ledger Append',
+  'Stage 19: Multi-Tenant Partition Key Verification',
+  'Stage 20: Atomic Checkpoint & Reversibility Guarantee',
+  'Stage 21: Sovereign Marketplace Offer Sealing'
+] as const;
+
 export class SolutionPipeline {
   private static instance: SolutionPipeline | null = null;
-  private readonly STAGES = [
-    'Stage 1: Ingestion & Syntax AST Normalization',
-    'Stage 2: Paradox Domain & Claim Classification',
-    'Stage 3: Invariant Specification Extraction',
-    'Stage 4: Structural Contraction & Self-Reference Guard',
-    'Stage 5: Boundary & Singularity Mapping',
-    'Stage 6: Cleanroom Sandbox Isolation Setup',
-    'Stage 7: Static Typing & Semantic Soundness Gate',
-    'Stage 8: Memory Safety & Allocation Leak Boundary',
-    'Stage 9: Non-Termination & Divergence Sentinel',
-    'Stage 10: Well-Founded Inductive Ranking Inspection',
-    'Stage 11: Z3 SMT Formal Theorem Verification',
-    'Stage 12: Machine-Checked Proof Certificate Generation',
-    'Stage 13: Deterministic Cleanroom Test Suite Execution',
-    'Stage 14: Independent First-Party Oracle Attestation',
-    'Stage 15: Bitrot & Replay Divergence Validation',
-    'Stage 16: Defensible Pricing Formula v1.4 Execution',
-    'Stage 17: Redacted Customer Evidence Generation',
-    'Stage 18: Cryptographic SHA-256 Merkle Ledger Append',
-    'Stage 19: Multi-Tenant Partition Key Verification',
-    'Stage 20: Atomic Checkpoint & Reversibility Guarantee',
-    'Stage 21: Sovereign Marketplace Offer Sealing'
-  ] as const;
+  private readonly STAGES = SOLUTION_PIPELINE_STAGE_NAMES;
 
   private constructor() { this.bootstrapDHS001(); }
 
