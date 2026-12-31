@@ -191,13 +191,13 @@ function canonicalJson(value: unknown): string {
 
 function isSafeBundlePath(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > 1024 ||
-      value.startsWith("/") || value.includes("\\\\") || value.includes(":") ||
-      /[\\u0000-\\u001f\\u007f]/.test(value) || /%2e/i.test(value)) return false;
+      value.startsWith("/") || value.includes("\\") || value.includes(":") ||
+      /[\x00-\x1f\x7f]/.test(value) || /%2e/i.test(value)) return false;
   const segments = value.split("/");
   if (segments.some(segment =>
     segment.length === 0 || segment === "." || segment === ".." ||
     segment.endsWith(".") || segment.endsWith(" ") ||
-    /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?$/i.test(segment)
+    /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i.test(segment)
   )) return false;
   return true;
 }
@@ -222,4 +222,9 @@ function nullablePercent(value: unknown): boolean { return value === null || (no
 function isHash(value: unknown): value is string { return stringMatches(value, /^[a-f0-9]{64}$/); }
 function nullableHash(value: unknown): boolean { return value === null || isHash(value); }
 function isDateTime(value: unknown): boolean { return typeof value === "string" && !Number.isNaN(Date.parse(value)) && /^\d{4}-\d{2}-\d{2}T/.test(value); }
-function isUri(value: unknown): value is string { try { const parsed = new URL(String(value)); return Boolean(parsed.protocol && parsed.host); } catch { return false; } }
+function isUri(value: unknown): value is string {
+  try {
+    const parsed = new URL(String(value));
+    return parsed.protocol === "https:" && Boolean(parsed.hostname) && !parsed.username && !parsed.password;
+  } catch { return false; }
+}
