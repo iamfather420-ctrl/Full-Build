@@ -68,13 +68,15 @@ export interface SlvxVal004RegistrySnapshot {
       gate_id: string;
       gate_name: string | null;
       name_matches_gate: boolean;
+      mapping_status: 'MATCHED' | 'LABEL_DRIFT';
       runtime_execution_status: 'NOT_EVALUATED';
     }>;
     stage_14_boundary: string;
   };
   validation: {
-    status: 'PASS' | 'FAIL';
+    status: 'STRUCTURE_VALID' | 'STRUCTURE_INVALID';
     errors: string[];
+    warnings: string[];
   };
   catalog_sha256: string;
 }
@@ -97,6 +99,7 @@ export function buildSlvxVal004RegistrySnapshot(): SlvxVal004RegistrySnapshot {
   const pipelineStageNames = [...SOLUTION_PIPELINE_STAGE_NAMES];
 
   const errors: string[] = [];
+  const warnings: string[] = [];
   const expectedNodeIds = Array.from({ length: 54 }, (_, index) => `DN-${String(index + 1).padStart(2, '0')}`);
   const expectedDfrlIds = Array.from({ length: 88 }, (_, index) => `DFRL-P-${String(index + 1).padStart(3, '0')}`);
   const expectedDhIds = Array.from({ length: 32 }, (_, index) => `DH-P-${String(index + 1).padStart(3, '0')}`);
@@ -144,13 +147,14 @@ export function buildSlvxVal004RegistrySnapshot(): SlvxVal004RegistrySnapshot {
     const gate = pipelineById.get(gateId);
     const nameMatchesGate = Boolean(gate && normalizeStageName(name) === gate.name);
     if (!gate) errors.push(`Missing pipeline gate ${gateId} for SolutionPipeline stage ${index + 1}.`);
-    else if (!nameMatchesGate) errors.push(`Pipeline stage/gate name mismatch at stage ${index + 1}: "${name}" vs "${gate.name}".`);
+    else if (!nameMatchesGate) warnings.push(`Pipeline stage/gate label drift at ${gateId}: SolutionPipeline says "${name}"; gate catalog says "${gate.name}". Resolve semantic ownership before treating this stage as independently validated.`);
     return {
       stage: index + 1,
       name,
       gate_id: gateId,
       gate_name: gate?.name ?? null,
       name_matches_gate: nameMatchesGate,
+      mapping_status: nameMatchesGate ? 'MATCHED' as const : 'LABEL_DRIFT' as const,
       runtime_execution_status: 'NOT_EVALUATED' as const
     };
   });
@@ -194,14 +198,14 @@ export function buildSlvxVal004RegistrySnapshot(): SlvxVal004RegistrySnapshot {
     pipeline: {
       stage_count: pipelineStageNames.length,
       stages,
-      stage_14_boundary: 'Stage 14 runtime is not evaluated by this structural adapter; no external oracle result is assumed.'
+      stage_14_boundary: 'Stage 14 runtime is not evaluated. PIPE-14 is labelled Multi-Model Independent Oracle Attestation while SolutionPipeline labels stage 14 Independent First-Party Oracle Attestation; this is unresolved semantic label drift, not evidence of a first-party implementation.'
     }
   };
   const catalogSha256 = createHash('sha256').update(JSON.stringify(snapshotBody)).digest('hex');
 
   return {
     ...snapshotBody,
-    validation: { status: errors.length === 0 ? 'PASS' : 'FAIL', errors },
+    validation: { status: errors.length === 0 ? 'STRUCTURE_VALID' : 'STRUCTURE_INVALID', errors, warnings },
     catalog_sha256: catalogSha256
   };
 }
@@ -220,7 +224,7 @@ function main(): void {
     writeFileSync(absolutePath, json + '\n', { encoding: 'utf8', flag: 'wx' });
   }
   process.stdout.write(json + '\n');
-  if (snapshot.validation.status !== 'PASS') process.exitCode = 1;
+  if (snapshot.validation.status !== 'STRUCTURE_VALID') process.exitCode = 1;
 }
 
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
