@@ -299,7 +299,7 @@ enterpriseRouter.post("/nodes/initialize", async (req, res) => {
     res.status(200).json(await issueNodePack(principal));
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown";
-    const blocked = reason.startsWith("SOFTWARE_") || reason.startsWith("ENTITLEMENT_") || reason.startsWith("NODE_PACK_") || reason === "BUSINESS_ADMIN_AUTHORITY_REQUIRED";
+    const blocked = reason.startsWith("SOFTWARE_") || reason.startsWith("ENTITLEMENT_") || reason.startsWith("PURCHASE_ENTITLEMENT_") || reason.startsWith("NODE_PACK_") || reason.startsWith("NODE_ENTITLEMENT_") || reason === "BUSINESS_ADMIN_AUTHORITY_REQUIRED";
     res.status(blocked ? 409 : error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({
       state: "NODE_PACK_ISSUANCE_BLOCKED",
       reason,
