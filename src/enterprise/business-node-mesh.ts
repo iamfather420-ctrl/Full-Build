@@ -219,7 +219,7 @@ export async function issueNodePack(principal: { tenantId: string; userId: strin
     SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS claimed FROM ctx`);
   if (claimed[0]?.claimed !== true) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
   const nodes = await listBusinessNodes(principal);
-  const issuedNodes = nodes.filter(node => node.company_name === row.company_name && node.solution_id === row.solution_id);
+  const issuedNodes = nodes.filter(node => node.company_name === row.company_name && node.solution_id === row.solution_id).slice(-decision.nodes);
   if (issuedNodes.length < decision.nodes) throw new BusinessNodeMeshUnavailable("NODE_ENTITLEMENT_ISSUANCE_COUNT_MISMATCH");
   return { state: "NODE_ENTITLEMENT_ISSUED", purchase_id: String(row.purchase_id), company_name: String(row.company_name), solution_id: String(row.solution_id), nodes_issued: decision.nodes, node_numbers: issuedNodes.map(node => node.node_number), payments_enabled: false };
 }
@@ -310,5 +310,5 @@ export async function readMeshControl(principal: { tenantId: string; role: strin
     FROM solvex_enterprise.business_node_messages m CROSS JOIN ctx
     WHERE m.tenant_id::text = ctx.tenant_id AND m.accepted_at >= now()-interval '60 seconds' AND m.delivered_at IS NOT NULL`);
   const messages = Number((counts[0] as { messages?: number } | undefined)?.messages ?? 0);
-  return { nodes, control: assessMesh(nodes, Date.now(), messages), migration: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_PROVEN_BY_THIS_CALL" : "NOT_CONFIGURED" };
+  return { nodes, control: assessMesh(nodes, Date.now(), messages, nodes.length), migration: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_PROVEN_BY_THIS_CALL" : "NOT_CONFIGURED" };
 }
