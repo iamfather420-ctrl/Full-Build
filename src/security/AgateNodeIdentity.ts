@@ -54,6 +54,7 @@ export class AgateNodeIdentityService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query('SET LOCAL ROLE solvex_agate_runtime');
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [this.tenantId]);
       const posture = await client.query<{ rolbypassrls: boolean; rolsuper: boolean }>(
         'SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = current_user'
