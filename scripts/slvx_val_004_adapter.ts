@@ -81,7 +81,7 @@ export interface SlvxVal004RegistrySnapshot {
 
 const sorted = (values: string[]) => [...values].sort();
 const unique = (values: string[]) => new Set(values).size === values.length;
-const normalizeStageName = (name: string) => name.replace(/^Stage\\s+\\d+:\\s*/, '').trim();
+const normalizeStageName = (name: string) => name.replace(/^Stage\s+\d+:\s*/, '').trim();
 
 export function buildSlvxVal004RegistrySnapshot(): SlvxVal004RegistrySnapshot {
   const nodes = NodeRegistry.getInstance().getAllNodes();
@@ -217,9 +217,9 @@ function main(): void {
     }
     const absolutePath = resolve(outputPath);
     mkdirSync(dirname(absolutePath), { recursive: true });
-    writeFileSync(absolutePath, json + '\\n', { encoding: 'utf8', flag: 'wx' });
+    writeFileSync(absolutePath, json + '\n', { encoding: 'utf8', flag: 'wx' });
   }
-  process.stdout.write(json + '\\n');
+  process.stdout.write(json + '\n');
   if (snapshot.validation.status !== 'PASS') process.exitCode = 1;
 }
 
