@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
-import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, inboxPayload, messagePayload, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
+import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, inboxPayload, messagePayload, nodesShareCompanySolution, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
 
 test("variable node entitlements are issued only for verified purchases", () => {
   assert.deepEqual(decideNodeIssuance(null), { issue: false, reason: "SOFTWARE_PURCHASE_ENTITLEMENT_NOT_FOUND", nodes: 0 });
@@ -12,6 +12,14 @@ test("variable node entitlements are issued only for verified purchases", () => 
   assert.equal(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 0, alreadyIssued: false }).issue, false);
   assert.equal(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 1000000, alreadyIssued: false }).issue, false);
   assert.equal(decideNodeIssuance({ status: "VERIFIED", nodesAllowed: 5, alreadyIssued: true }).reason, "NODE_PACK_ALREADY_ISSUED");
+});
+
+test("business nodes cannot cross company or solution license boundaries", () => {
+  const companyA = { company_name: "Acme Corporation", solution_id: "SOL-001" };
+  assert.equal(nodesShareCompanySolution(companyA, { company_name: "Acme Corporation", solution_id: "SOL-001" }), true);
+  assert.equal(nodesShareCompanySolution(companyA, { company_name: "Acme Corporation", solution_id: "SOL-002" }), false);
+  assert.equal(nodesShareCompanySolution(companyA, { company_name: "Other Company", solution_id: "SOL-001" }), false);
+  assert.equal(nodesShareCompanySolution(companyA, { company_name: null, solution_id: "SOL-001" }), false);
 });
 
 test("node heartbeats verify with the device key and fail when changed", () => {
