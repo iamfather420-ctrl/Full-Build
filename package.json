@@ -16,6 +16,7 @@
     "test:backup-artifact-policy": "node --test scripts/test_daily_backup_artifact_policy.mjs",
     "test:encrypted-backup-runtime": "bash scripts/test_encrypted_backup_runtime.sh",
     "test:local-inference": "tsx scripts/test_local_inference_runtime.ts",
+    "test:daisy-readiness": "tsx --test --test-concurrency=1 src/api/daisyReadiness.test.ts",
     "test:readiness": "tsx --test --test-concurrency=1 src/readiness/readiness.test.ts",
     "test:daisy-ai-api": "tsx --test --test-concurrency=1 scripts/test_daisy_ai_api.ts src/discovery/DiscoverEngineClient.test.ts",
     "preflight": "tsx scripts/preflight.ts",

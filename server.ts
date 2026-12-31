@@ -5,6 +5,8 @@ import path from 'node:path';
 import { readFileSync, statSync, accessSync, constants } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NeonStore } from './src/database/NeonPersistence';
+import { assessLocalModelMemoryFit } from './src/api/daisyMemoryGate';
+import { buildDaisyReadiness } from './src/api/daisyReadiness';
 
 dotenv.config();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -46,14 +48,15 @@ async function daisyReadiness() {
       databaseConnected = false;
     }
   }
-  const modelVerified = modelStatus === 'MODEL_FILE_VERIFIED' &&
-    modelBytes === Number(process.env.DAISY_MODEL_BYTES || 105454176);
-  return {
-    status: databaseConnected && modelVerified && engineAvailable ? 'ready' : 'not_ready',
-    database: { configured: databaseConfigured, connected: databaseConnected },
-    model: { status: modelStatus, verified: modelVerified, bytes: modelBytes },
-    inferenceEngine: { available: engineAvailable },
-  };
+  return buildDaisyReadiness({
+    databaseConfigured,
+    databaseConnected,
+    modelStatus,
+    modelBytes,
+    expectedModelBytes: Number(process.env.DAISY_MODEL_BYTES || 105454176),
+    engineAvailable,
+    memory: assessLocalModelMemoryFit(),
+  });
 }
 
 async function startServer() {
