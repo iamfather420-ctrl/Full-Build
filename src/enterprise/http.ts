@@ -5,6 +5,7 @@ import { createEnterpriseProblemWithSupportingDocuments, listEnterpriseProblemSu
 import { Router, type Request, type Response } from "express";
 import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery.js";
 import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase, readNodeInbox } from "./business-node-mesh.js";
+import { createAgateNodeIdentityService } from "./agate-node-identity-runtime.js";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
@@ -291,6 +292,46 @@ enterpriseRouter.get("/nodes", async (req, res) => {
     res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INVENTORY_UNAVAILABLE", reason: error instanceof Error ? error.message : "unknown" });
   }
 });
+enterpriseRouter.post("/nodes/:nodeNumber/agate/provision", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const nodeNumber = Number(req.params.nodeNumber);
+    if (!Number.isSafeInteger(nodeNumber) || nodeNumber < 1 || nodeNumber > 999999) {
+      res.status(400).json({ state: "INVALID_NODE_NUMBER" }); return;
+    }
+    const nodes = await listBusinessNodes(principal);
+    const node = nodes.find(item => item.node_number === nodeNumber);
+    if (!node || !node.company_name || !node.solution_id || node.state === "REVOKED") {
+      res.status(409).json({ state: "AGATE_PROVISIONING_BLOCKED", reason: "COMPANY_SOLUTION_NODE_ENTITLEMENT_NOT_FOUND" }); return;
+    }
+    const service = await createAgateNodeIdentityService(principal.tenantId);
+    const nodeId = `NODE-${String(nodeNumber).padStart(2, "0")}`;
+    const provisioned = await service.provisionNode({
+      companyName: node.company_name,
+      nodeId,
+      solutionId: node.solution_id,
+    });
+    res.status(201).json({
+      state: "AGATE_NODE_PROVISIONED",
+      node_number: nodeNumber,
+      node_id: provisioned.node_id,
+      company_name: provisioned.company_name,
+      solution_id: provisioned.solution_id,
+      key_id: provisioned.key_id,
+      one_time_node_secret: provisioned.one_time_node_secret,
+      header_prefix: "AGATE",
+      header_length: 380,
+      header_scope: "ONE_NODE_PER_FRESH_REQUEST",
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "unknown";
+    const blocked = reason.startsWith("AGATE_BLOCKED:");
+    res.status(blocked ? 409 : 503).json({ state: "AGATE_PROVISIONING_BLOCKED", reason });
+  }
+});
+
 enterpriseRouter.post("/nodes/initialize", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");
