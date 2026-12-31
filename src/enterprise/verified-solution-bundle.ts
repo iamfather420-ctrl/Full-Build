@@ -1,0 +1,159 @@
+import { createHash } from "node:crypto";
+
+export type BundleVerificationStatus = "VERIFIED_PASS" | "VERIFIED_FAIL" | "INTEGRITY_ONLY" | "PENDING";
+export type BundleLicenseOption = "SINGLE_SEAT" | "SOURCE_BUYOUT" | "HOSTED_API";
+
+export interface VerifiedSolutionBundleManifest {
+  schema_version: "1.0.0";
+  listing_id: string;
+  version: string;
+  created_at: string;
+  title: string;
+  category: string;
+  problem_domain: {
+    summary: string;
+    input_formats: string[];
+    output_formats: string[];
+    architectural_approach?: string[];
+    algorithms?: string[];
+    memory_bytes?: number | null;
+    external_dependencies?: string[];
+  };
+  technical_specs: {
+    primary_language: string | null;
+    frameworks?: string[];
+    target_formats: string[];
+    dependencies: string[];
+    supported_platforms: string[];
+    estimated_compute?: string | null;
+  };
+  verification: {
+    status: BundleVerificationStatus;
+    artifact_sha256: string | null;
+    execution: "PASS" | "FAIL" | "NOT_EXECUTED";
+    runtime_ms: number | null;
+    test_suite: string | null;
+    coverage_percent: number | null;
+    resource_usage: Record<string, number | string | null> | null;
+    proof_bundle_sha256: string | null;
+    evidence_uri: string | null;
+    signature: { algorithm: "Ed25519"; key_id: string; value: string } | null;
+  };
+  commercial: {
+    license_options: BundleLicenseOption[];
+    pricing_model: "ONE_TIME" | "USAGE" | "BUYOUT" | "CONTACT";
+    price_usd: number | null;
+  };
+  delivery: {
+    bundle_format: "SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1";
+    artifact_uri: string | null;
+    files: Array<{ path: string; sha256: string; media_type: string }>;
+  };
+}
+
+export function sha256BundleBytes(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/**
+ * Runtime guard for ingestion boundaries. The JSON Schema in
+ * schemas/marketplace/verified-solution-bundle.schema.json is the canonical
+ * interoperable contract; this guard protects TypeScript callers without
+ * introducing a second permissive parser.
+ */
+export function assertVerifiedSolutionBundleManifest(
+  value: unknown,
+): asserts value is VerifiedSolutionBundleManifest {
+  if (!isRecord(value)) throw new TypeError("MANIFEST_MUST_BE_OBJECT");
+  const root = value;
+  exactKeys(root, ["schema_version", "listing_id", "version", "created_at", "title", "category", "problem_domain", "technical_specs", "verification", "commercial", "delivery"]);
+  if (root.schema_version !== "1.0.0" ||
+      !stringMatches(root.listing_id, /^pdx-sol-[0-9]{4,}$/) ||
+      !stringMatches(root.version, /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) ||
+      !isDateTime(root.created_at) || !nonEmpty(root.title) || !nonEmpty(root.category)) {
+    throw new TypeError("MANIFEST_IDENTITY_INVALID");
+  }
+  const problem = objectAt(root.problem_domain, "problem_domain");
+  exactKeys(problem, ["summary", "input_formats", "output_formats"], ["architectural_approach", "algorithms", "memory_bytes", "external_dependencies"]);
+  if (!nonEmpty(problem.summary) || !stringArray(problem.input_formats) || !stringArray(problem.output_formats)) {
+    throw new TypeError("MANIFEST_PROBLEM_DOMAIN_INVALID");
+  }
+  if (problem.architectural_approach !== undefined && (!stringArray(problem.architectural_approach) || problem.architectural_approach.length > 8)) throw new TypeError("MANIFEST_APPROACH_INVALID");
+  if (problem.algorithms !== undefined && !stringArray(problem.algorithms)) throw new TypeError("MANIFEST_ALGORITHMS_INVALID");
+  if (problem.external_dependencies !== undefined && !stringArray(problem.external_dependencies)) throw new TypeError("MANIFEST_EXTERNAL_DEPENDENCIES_INVALID");
+  if (problem.memory_bytes !== undefined && problem.memory_bytes !== null && !nonNegative(problem.memory_bytes)) throw new TypeError("MANIFEST_MEMORY_INVALID");
+
+  const tech = objectAt(root.technical_specs, "technical_specs");
+  exactKeys(tech, ["primary_language", "target_formats", "dependencies", "supported_platforms"], ["frameworks", "estimated_compute"]);
+  if (!(tech.primary_language === null || nonEmpty(tech.primary_language)) ||
+      !stringArray(tech.target_formats) || !stringArray(tech.dependencies) || !stringArray(tech.supported_platforms) ||
+      (tech.frameworks !== undefined && !stringArray(tech.frameworks)) ||
+      (tech.estimated_compute !== undefined && tech.estimated_compute !== null && typeof tech.estimated_compute !== "string")) {
+    throw new TypeError("MANIFEST_TECHNICAL_SPECS_INVALID");
+  }
+
+  const verification = objectAt(root.verification, "verification");
+  exactKeys(verification, ["status", "artifact_sha256", "execution", "runtime_ms", "test_suite", "coverage_percent", "proof_bundle_sha256", "evidence_uri", "signature"], ["resource_usage"]);
+  if (!["VERIFIED_PASS", "VERIFIED_FAIL", "INTEGRITY_ONLY", "PENDING"].includes(String(verification.status)) ||
+      ![ "PASS", "FAIL", "NOT_EXECUTED" ].includes(String(verification.execution)) ||
+      !nullableHash(verification.artifact_sha256) || !nullableHash(verification.proof_bundle_sha256) ||
+      !nullableNonNegative(verification.runtime_ms) || !nullablePercent(verification.coverage_percent) ||
+      !(verification.test_suite === null || typeof verification.test_suite === "string") ||
+      !(verification.evidence_uri === null || isUri(verification.evidence_uri))) {
+    throw new TypeError("MANIFEST_VERIFICATION_INVALID");
+  }
+  if (verification.status === "VERIFIED_PASS" &&
+      (verification.execution !== "PASS" || !isHash(verification.artifact_sha256) ||
+       !isHash(verification.proof_bundle_sha256) || !isRecord(verification.signature))) {
+    throw new TypeError("VERIFIED_PASS_REQUIRES_EXECUTION_ARTIFACT_PROOF_AND_SIGNATURE");
+  }
+  if (verification.status !== "VERIFIED_PASS" && verification.execution === "PASS" && !isHash(verification.artifact_sha256)) {
+    throw new TypeError("EXECUTION_PASS_REQUIRES_ARTIFACT_DIGEST");
+  }
+  if (verification.signature !== null) {
+    const signature = objectAt(verification.signature, "verification.signature");
+    exactKeys(signature, ["algorithm", "key_id", "value"]);
+    if (signature.algorithm !== "Ed25519" || !nonEmpty(signature.key_id) || !nonEmpty(signature.value)) throw new TypeError("MANIFEST_SIGNATURE_INVALID");
+  }
+  if (verification.resource_usage !== undefined && verification.resource_usage !== null && !isRecord(verification.resource_usage)) throw new TypeError("MANIFEST_RESOURCE_USAGE_INVALID");
+
+  const commercial = objectAt(root.commercial, "commercial");
+  exactKeys(commercial, ["license_options", "pricing_model", "price_usd"]);
+  if (!Array.isArray(commercial.license_options) || commercial.license_options.length === 0 ||
+      !commercial.license_options.every(x => ["SINGLE_SEAT", "SOURCE_BUYOUT", "HOSTED_API"].includes(String(x))) ||
+      !["ONE_TIME", "USAGE", "BUYOUT", "CONTACT"].includes(String(commercial.pricing_model)) ||
+      !(commercial.price_usd === null || nonNegative(commercial.price_usd))) throw new TypeError("MANIFEST_COMMERCIAL_INVALID");
+
+  const delivery = objectAt(root.delivery, "delivery");
+  exactKeys(delivery, ["bundle_format", "artifact_uri", "files"]);
+  if (delivery.bundle_format !== "SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1" ||
+      !(delivery.artifact_uri === null || isUri(delivery.artifact_uri)) || !Array.isArray(delivery.files)) throw new TypeError("MANIFEST_DELIVERY_INVALID");
+  for (const file of delivery.files) {
+    const entry = objectAt(file, "delivery.files[]");
+    exactKeys(entry, ["path", "sha256", "media_type"]);
+    if (!nonEmpty(entry.path) || entry.path.startsWith("/") || entry.path.split("/").includes("..") ||
+        !isHash(entry.sha256) || !nonEmpty(entry.media_type)) throw new TypeError("MANIFEST_FILE_ENTRY_INVALID");
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, any> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function objectAt(value: unknown, field: string): Record<string, any> {
+  if (!isRecord(value)) throw new TypeError(`MANIFEST_${field.toUpperCase()}_MUST_BE_OBJECT`);
+  return value;
+}
+function exactKeys(value: Record<string, any>, required: string[], optional: string[] = []): void {
+  const allowed = new Set([...required, ...optional]);
+  if (required.some(key => !(key in value)) || Object.keys(value).some(key => !allowed.has(key))) throw new TypeError("MANIFEST_KEYS_INVALID");
+}
+function nonEmpty(value: unknown): value is string { return typeof value === "string" && value.trim().length > 0; }
+function stringMatches(value: unknown, pattern: RegExp): value is string { return typeof value === "string" && pattern.test(value); }
+function stringArray(value: unknown): value is string[] { return Array.isArray(value) && value.every(nonEmpty) && new Set(value).size === value.length; }
+function nonNegative(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value) && value >= 0; }
+function nullableNonNegative(value: unknown): boolean { return value === null || nonNegative(value); }
+function nullablePercent(value: unknown): boolean { return value === null || (nonNegative(value) && value <= 100); }
+function isHash(value: unknown): value is string { return stringMatches(value, /^[a-f0-9]{64}$/); }
+function nullableHash(value: unknown): boolean { return value === null || isHash(value); }
+function isDateTime(value: unknown): boolean { return typeof value === "string" && !Number.isNaN(Date.parse(value)) && /^\d{4}-\d{2}-\d{2}T/.test(value); }
+function isUri(value: unknown): value is string { try { const parsed = new URL(String(value)); return Boolean(parsed.protocol && parsed.host); } catch { return false; } }
