@@ -5,7 +5,7 @@ export class BusinessNodeMeshUnavailable extends Error {
   constructor(message: string) { super(message); this.name = "BusinessNodeMeshUnavailable"; }
 }
 export type BusinessNode = {
-  id: string; node_number: number; state: string; assigned_email: string | null;
+  id: string; node_number: number; company_name: string | null; solution_id: string | null; state: string; assigned_email: string | null;
   device_id: string | null; device_label: string | null; public_key_sha256: string | null;
   invited_at: string | null; activated_at: string | null; last_seen_at: string | null;
 };
@@ -26,7 +26,7 @@ function email(value: unknown): string {
   return normalized;
 }
 function mapNode(row: Record<string, unknown>): BusinessNode {
-  return { id:String(row.id), node_number:Number(row.node_number), state:String(row.state),
+  return { id:String(row.id), node_number:Number(row.node_number), company_name:row.company_name == null ? null : String(row.company_name), solution_id:row.solution_id == null ? null : String(row.solution_id), state:String(row.state),
     assigned_email:row.assigned_email == null ? null : String(row.assigned_email),
     device_id:row.device_id == null ? null : String(row.device_id),
     device_label:row.device_label == null ? null : String(row.device_label),
@@ -42,18 +42,22 @@ export async function listBusinessNodes(principal: {tenantId:string;role:string}
     WHERE n.tenant_id=ctx.tenant_id ORDER BY n.node_number`);
   return rows.map((r:Record<string,unknown>)=>mapNode(r));
 }
-export async function ensureFiveBusinessNodes(principal: {tenantId:string;userId:string;role:string}) {
-  admin(principal.role); const sql=await database();
-  await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
-    INSERT INTO solvex_enterprise.business_nodes(id,tenant_id,node_number,state,created_by)
-    SELECT gen_random_uuid(),ctx.tenant_id,n,'AVAILABLE',${principal.userId}
-    FROM ctx CROSS JOIN generate_series(1,5) n
+export async function ensureEntitledBusinessNodes(principal: {tenantId:string;userId:string;role:string}, nodesAllowed:number, companyName:string, solutionId:string) {
+  admin(principal.role);
+  if (!Number.isSafeInteger(nodesAllowed) || nodesAllowed < 1 || nodesAllowed > 999999) throw new TypeError("Node entitlement must be between 1 and 999999.");
+  if (!companyName.trim() || companyName.length > 80 || !/^[A-Za-z0-9][A-Za-z0-9 .,&'()_+-]{0,79}$/.test(companyName) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(solutionId)) throw new TypeError("A valid company name and solution identity are required.");
+  const sql=await database();
+  await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id),
+    current_nodes AS MATERIALIZED (SELECT COALESCE(MAX(node_number),0)::integer AS last_node FROM solvex_enterprise.business_nodes WHERE tenant_id=(SELECT tenant_id FROM ctx))
+    INSERT INTO solvex_enterprise.business_nodes(id,tenant_id,node_number,company_name,solution_id,state,created_by)
+    SELECT gen_random_uuid(),ctx.tenant_id,current_nodes.last_node+g.node_number,${companyName},${solutionId},'AVAILABLE',${principal.userId}
+    FROM ctx CROSS JOIN current_nodes CROSS JOIN LATERAL generate_series(1,${nodesAllowed}) AS g(node_number)
     ON CONFLICT (tenant_id,node_number) DO NOTHING`);
   return listBusinessNodes(principal);
 }
 export async function inviteBusinessNode(principal:{tenantId:string;userId:string;role:string}, nodeNumber:number, recipient:unknown) {
   admin(principal.role);
-  if (!Number.isInteger(nodeNumber)||nodeNumber<1||nodeNumber>5) throw new TypeError("Node number must be between 1 and 5.");
+  if (!Number.isSafeInteger(nodeNumber)||nodeNumber<1||nodeNumber>999999) throw new TypeError("Node number must be between 1 and 999999.");
   const to=email(recipient); const token=`${principal.tenantId}.${randomBytes(32).toString("base64url")}`; const tokenHash=digest(token);
   const sql=await database();
   const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true))
@@ -95,7 +99,7 @@ export async function activateBusinessNode(input:{token:unknown;deviceId:unknown
   return {state:"NODE_ACTIVATED",tenant_id:tenantId,node_id:String(rows[0].id),node_number:Number(rows[0].node_number),key_fingerprint_sha256:digest(publicKey)};
 }
 export async function revokeBusinessNode(principal:{tenantId:string;userId:string;role:string},nodeNumber:number) {
-  admin(principal.role); if(!Number.isInteger(nodeNumber)||nodeNumber<1||nodeNumber>5) throw new TypeError("Node number must be between 1 and 5.");
+  admin(principal.role); if(!Number.isSafeInteger(nodeNumber)||nodeNumber<1||nodeNumber>999999) throw new TypeError("Node number must be between 1 and 999999.");
   const sql=await database(); const rows=await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id',${principal.tenantId},true))
     UPDATE solvex_enterprise.business_nodes n SET state='REVOKED',invite_token_hash=NULL,invite_expires_at=NULL,
       device_id=NULL,device_label=NULL,public_key_sha256=NULL,public_key_pem=NULL,revoked_at=now(),updated_at=now()
@@ -108,9 +112,9 @@ export async function revokeBusinessNode(principal:{tenantId:string;userId:strin
 export function decideNodeIssuance(entitlement: { status: string; nodesAllowed: number; alreadyIssued: boolean } | null): { issue: boolean; reason: string; nodes: number } {
   if (!entitlement) return { issue: false, reason: "SOFTWARE_PURCHASE_ENTITLEMENT_NOT_FOUND", nodes: 0 };
   if (entitlement.status !== "VERIFIED") return { issue: false, reason: "SOFTWARE_PURCHASE_NOT_VERIFIED", nodes: 0 };
-  if (entitlement.nodesAllowed !== 5) return { issue: false, reason: "ENTITLEMENT_NODE_COUNT_INVALID", nodes: 0 };
+  if (!Number.isSafeInteger(entitlement.nodesAllowed) || entitlement.nodesAllowed < 1 || entitlement.nodesAllowed > 999999) return { issue: false, reason: "ENTITLEMENT_NODE_COUNT_INVALID", nodes: 0 };
   if (entitlement.alreadyIssued) return { issue: false, reason: "NODE_PACK_ALREADY_ISSUED", nodes: 0 };
-  return { issue: true, reason: "VERIFIED_PURCHASE_ENTITLEMENT", nodes: 5 };
+  return { issue: true, reason: "VERIFIED_PURCHASE_ENTITLEMENT", nodes: entitlement.nodesAllowed };
 }
 
 export function heartbeatPayload(tenantId: string, nodeId: string, issuedAt: string): string {
@@ -144,18 +148,24 @@ export function verifyNodeSignature(publicKeyPem: string, payload: string, signa
   }
 }
 
-export function assessMesh(nodes: Array<{ node_number: number; state: string; last_seen_at: string | null }>, nowMs: number, deliveredMessages: number): {
+export function assessMesh(nodes: Array<{ node_number: number; state: string; last_seen_at: string | null }>, nowMs: number, deliveredMessages: number, requiredNodeCount = 5): {
   state: "CONTROL_READY" | "CONTROL_NODE_NOT_ACTIVE" | "HEARTBEATS_STALE" | "MESH_INCOMPLETE";
   controlNode: 1 | null;
   authenticatedMessages: number;
   meshExecuted: false;
 } {
+  if (!Number.isSafeInteger(requiredNodeCount) || requiredNodeCount < 1 || requiredNodeCount > 999999) {
+    return { state: "MESH_INCOMPLETE", controlNode: null, authenticatedMessages: deliveredMessages, meshExecuted: false };
+  }
   const control = nodes.find((node) => node.node_number === 1 && node.state === "ACTIVE");
   if (!control) return { state: "CONTROL_NODE_NOT_ACTIVE", controlNode: null, authenticatedMessages: deliveredMessages, meshExecuted: false };
   const fresh = nodes.filter((node) => node.state === "ACTIVE" && node.last_seen_at && nowMs - Date.parse(node.last_seen_at) <= 60_000);
   if (!fresh.some((node) => node.node_number === 1)) return { state: "HEARTBEATS_STALE", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
   const activeNodeNumbers = new Set(fresh.map((node) => node.node_number));
-  if ([1,2,3,4,5].some((number) => !activeNodeNumbers.has(number)) || deliveredMessages < 4) return { state: "MESH_INCOMPLETE", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
+  for (let number = 1; number <= requiredNodeCount; number++) {
+    if (!activeNodeNumbers.has(number)) return { state: "MESH_INCOMPLETE", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
+  }
+  if (deliveredMessages < Math.max(0, requiredNodeCount - 1)) return { state: "MESH_INCOMPLETE", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
   return { state: "CONTROL_READY", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
 }
 
@@ -166,7 +176,7 @@ export function auditRecord(previous: string | null, eventType: string, event: u
 }
 
 export async function recordVerifiedSoftwarePurchase(input: {
-  verifierToken: unknown; tenantId: unknown; purchaseId: unknown;
+  verifierToken: unknown; tenantId: unknown; purchaseId: unknown; companyName: unknown; solutionId: unknown; nodesAllowed: unknown;
   verificationSource: unknown; evidenceSha256: unknown; verifiedBy: unknown;
 }) {
   const expected = process.env.SOLVEX_PURCHASE_VERIFIER_TOKEN ?? "";
@@ -180,42 +190,49 @@ export async function recordVerifiedSoftwarePurchase(input: {
   const verificationSource = typeof input.verificationSource === "string" ? input.verificationSource.trim() : "";
   const evidenceSha256 = typeof input.evidenceSha256 === "string" ? input.evidenceSha256.trim().toLowerCase() : "";
   const verifiedBy = typeof input.verifiedBy === "string" ? input.verifiedBy.trim() : "";
+  const companyName = typeof input.companyName === "string" ? input.companyName.trim() : "";
+  const solutionId = typeof input.solutionId === "string" ? input.solutionId.trim() : "";
+  const nodesAllowed = Number(input.nodesAllowed);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId) ||
       purchaseId.length < 1 || purchaseId.length > 200 ||
       !/^[a-zA-Z0-9._:-]{1,80}$/.test(verificationSource) ||
       !/^[0-9a-f]{64}$/.test(evidenceSha256) ||
-      verifiedBy.length < 1 || verifiedBy.length > 200) {
+      verifiedBy.length < 1 || verifiedBy.length > 200 ||
+      !/^[A-Za-z0-9][A-Za-z0-9 .,&'()_+-]{0,79}$/.test(companyName) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(solutionId) ||
+      !Number.isSafeInteger(nodesAllowed) || nodesAllowed < 1 || nodesAllowed > 999999) {
     throw new TypeError("A tenant, purchase reference, trusted verification source, evidence SHA-256, and verifier identity are required.");
   }
   const sql = await database();
-  const event = { purchaseId, verificationSource, evidenceSha256, verifiedBy, nodesAllowed: 5 };
+  const event = { purchaseId, companyName, solutionId, nodesAllowed, verificationSource, evidenceSha256, verifiedBy };
   const eventSha256 = digest(`PURCHASE_ENTITLEMENT_VERIFIED\n${JSON.stringify(event)}`);
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${tenantId}, true) AS tenant_id)
     SELECT solvex_enterprise.record_verified_software_purchase(
-      ctx.tenant_id::uuid, ${purchaseId}, ${verificationSource}, ${evidenceSha256}, ${verifiedBy}, ${eventSha256}
+      ctx.tenant_id::uuid, ${purchaseId}, ${companyName}, ${solutionId}, ${nodesAllowed}, ${verificationSource}, ${evidenceSha256}, ${verifiedBy}, ${eventSha256}
     ) AS recorded FROM ctx`);
   if (rows[0]?.recorded !== true) throw new BusinessNodeMeshUnavailable("PURCHASE_ENTITLEMENT_ALREADY_EXISTS_OR_NOT_RECORDED");
-  return { state: "VERIFIED_PURCHASE_ENTITLEMENT_RECORDED", purchase_id: purchaseId, nodes_allowed: 5, nodes_issued: false };
+  return { state: "VERIFIED_PURCHASE_ENTITLEMENT_RECORDED", purchase_id: purchaseId, company_name: companyName, solution_id: solutionId, nodes_allowed: nodesAllowed, nodes_issued: false };
 }
 
 export async function issueNodePack(principal: { tenantId: string; userId: string; role: string }) {
   admin(principal.role);
   const sql = await database();
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
-    SELECT e.purchase_id, e.status, e.nodes_allowed, e.nodes_issued
+    SELECT e.purchase_id, e.status, e.nodes_allowed, e.nodes_issued, e.company_name, e.solution_id
     FROM solvex_enterprise.software_purchase_entitlements e CROSS JOIN ctx
     WHERE e.tenant_id::text = ctx.tenant_id AND e.status = 'VERIFIED' AND e.nodes_issued = false
     ORDER BY e.verified_at LIMIT 1`);
-  const row = rows[0] as { purchase_id?: string; status?: string; nodes_allowed?: number; nodes_issued?: boolean } | undefined;
+  const row = rows[0] as { purchase_id?: string; status?: string; nodes_allowed?: number; nodes_issued?: boolean; company_name?: string; solution_id?: string } | undefined;
   const decision = decideNodeIssuance(row ? { status: String(row.status), nodesAllowed: Number(row.nodes_allowed), alreadyIssued: row.nodes_issued === true } : null);
   if (!decision.issue || !row?.purchase_id) throw new BusinessNodeMeshUnavailable(decision.reason);
-  const nodes = await ensureFiveBusinessNodes(principal);
-  const event = { purchaseId: String(row.purchase_id), nodes: 5 };
+  if (!row.company_name || !row.solution_id) throw new BusinessNodeMeshUnavailable("PURCHASE_ENTITLEMENT_COMPANY_OR_SOLUTION_BINDING_MISSING");
+  const nodes = await ensureEntitledBusinessNodes(principal, decision.nodes, String(row.company_name), String(row.solution_id));
+  const event = { purchaseId: String(row.purchase_id), companyName: String(row.company_name), solutionId: String(row.solution_id), nodes: decision.nodes };
   const eventSha256 = digest(`NODE_PACK_ISSUED\n${JSON.stringify(event)}`);
   const claimed = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS claimed FROM ctx`);
   if (claimed[0]?.claimed !== true) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
-  return { state: "NODE_PACK_ISSUED", purchase_id: String(row.purchase_id), nodes_issued: nodes.length, payments_enabled: false };
+  return { state: "NODE_ENTITLEMENT_ISSUED", purchase_id: String(row.purchase_id), company_name: String(row.company_name), solution_id: String(row.solution_id), nodes_issued: decision.nodes, payments_enabled: false };
 }
 
 export async function acceptNodeHeartbeat(input: { tenantId: string; nodeId: string; issuedAt: string; signature: string }) {
@@ -237,7 +254,7 @@ export async function acceptNodeHeartbeat(input: { tenantId: string; nodeId: str
 }
 
 export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: string; messageId: string; issuedAt: string; toNodeNumber: number; body: string; signature: string }) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.tenantId) || !/^[0-9a-f-]{36}$/i.test(input.fromNodeId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.messageId) || !Number.isInteger(input.toNodeNumber) || input.toNodeNumber < 1 || input.toNodeNumber > 5) throw new TypeError("A tenant, sender, message id, and destination node are required.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(input.tenantId) || !/^[0-9a-f-]{36}$/i.test(input.fromNodeId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(input.messageId) || !Number.isSafeInteger(input.toNodeNumber) || input.toNodeNumber < 1 || input.toNodeNumber > 999999) throw new TypeError("A tenant, sender, message id, and destination node are required.");
   const issuedMs = Date.parse(input.issuedAt);
   if (!Number.isFinite(issuedMs) || Math.abs(Date.now() - issuedMs) > 60_000) throw new BusinessNodeMeshUnavailable("MESSAGE_REQUEST_STALE");
   if (input.body.length < 1 || input.body.length > 4000) throw new TypeError("Message body must be 1 to 4000 characters.");
