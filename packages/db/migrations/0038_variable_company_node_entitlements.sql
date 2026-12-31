@@ -118,12 +118,14 @@ GRANT EXECUTE ON FUNCTION solvex_enterprise.record_verified_software_purchase(
 
 -- One-time, tenant-serialized issuance. The entitlement is claimed and every
 -- node row is inserted in the same transaction; partial packs cannot commit.
-CREATE OR REPLACE FUNCTION solvex_enterprise.claim_business_node_purchase(
+DROP FUNCTION IF EXISTS solvex_enterprise.claim_business_node_purchase(uuid, text, char);
+
+CREATE FUNCTION solvex_enterprise.claim_business_node_purchase(
   p_tenant_id uuid,
   p_purchase_id text,
   p_event_sha256 char(64)
 )
-RETURNS boolean
+RETURNS integer
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = pg_catalog, solvex_enterprise, public
@@ -148,7 +150,7 @@ BEGIN
       AND status = 'VERIFIED'
       AND nodes_issued = false
     FOR UPDATE;
-  IF NOT FOUND THEN RETURN false; END IF;
+  IF NOT FOUND THEN RETURN 0; END IF;
   IF entitlement.company_name IS NULL OR entitlement.solution_id IS NULL THEN
     RAISE EXCEPTION 'PURCHASE_ENTITLEMENT_COMPANY_OR_SOLUTION_BINDING_MISSING';
   END IF;
@@ -180,7 +182,7 @@ BEGIN
   PERFORM solvex_enterprise.append_business_node_audit(
     p_tenant_id, 'NODE_PACK_ISSUED', p_event_sha256
   );
-  RETURN true;
+  RETURN first_node;
 END;
 $function$;
 
