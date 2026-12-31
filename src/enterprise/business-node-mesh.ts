@@ -236,6 +236,7 @@ export async function issueNodePack(principal: { tenantId: string; userId: strin
     SELECT e.purchase_id, e.status, e.nodes_allowed, e.nodes_issued, e.company_name, e.solution_id
     FROM solvex_enterprise.software_purchase_entitlements e CROSS JOIN ctx
     WHERE e.tenant_id::text = ctx.tenant_id AND e.status = 'VERIFIED' AND e.nodes_issued = false
+      AND e.company_name IS NOT NULL AND e.solution_id IS NOT NULL
     ORDER BY e.verified_at LIMIT 1`);
   const row = rows[0] as { purchase_id?: string; status?: string; nodes_allowed?: number; nodes_issued?: boolean; company_name?: string; solution_id?: string } | undefined;
   const decision = decideNodeIssuance(row ? { status: String(row.status), nodesAllowed: Number(row.nodes_allowed), alreadyIssued: row.nodes_issued === true } : null);
