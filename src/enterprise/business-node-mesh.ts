@@ -135,25 +135,42 @@ export function verifyNodeSignature(publicKeyPem: string, payload: string, signa
   }
 }
 
-export function assessMesh(nodes: Array<{ node_number: number; state: string; last_seen_at: string | null }>, nowMs: number, deliveredMessages: number, requiredNodeCount = 5): {
+export function assessMesh(
+  nodes: Array<{ node_number: number; state: string; last_seen_at: string | null }>,
+  nowMs: number,
+  deliveredMessages: number,
+  requiredNodeCount = 5,
+  controlNodeNumber = 1,
+): {
   state: "CONTROL_READY" | "CONTROL_NODE_NOT_ACTIVE" | "HEARTBEATS_STALE" | "MESH_INCOMPLETE";
-  controlNode: 1 | null;
+  controlNode: number | null;
   authenticatedMessages: number;
   meshExecuted: false;
 } {
-  if (!Number.isSafeInteger(requiredNodeCount) || requiredNodeCount < 1 || requiredNodeCount > 999999) {
+  if (!Number.isSafeInteger(requiredNodeCount) || requiredNodeCount < 1 || requiredNodeCount > 999999 ||
+      !Number.isSafeInteger(controlNodeNumber) || controlNodeNumber < 1 || controlNodeNumber > 999999) {
     return { state: "MESH_INCOMPLETE", controlNode: null, authenticatedMessages: deliveredMessages, meshExecuted: false };
   }
-  const control = nodes.find((node) => node.node_number === 1 && node.state === "ACTIVE");
+  const control = nodes.find((node) => node.node_number === controlNodeNumber && node.state === "ACTIVE");
   if (!control) return { state: "CONTROL_NODE_NOT_ACTIVE", controlNode: null, authenticatedMessages: deliveredMessages, meshExecuted: false };
-  const fresh = nodes.filter((node) => node.state === "ACTIVE" && node.last_seen_at && nowMs - Date.parse(node.last_seen_at) <= 60_000);
-  if (!fresh.some((node) => node.node_number === 1)) return { state: "HEARTBEATS_STALE", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
+  const fresh = nodes.filter((node) => {
+    if (node.state !== "ACTIVE" || !node.last_seen_at) return false;
+    const age = nowMs - Date.parse(node.last_seen_at);
+    return Number.isFinite(age) && age >= 0 && age <= 60_000;
+  });
   const activeNodeNumbers = new Set(fresh.map((node) => node.node_number));
-  for (let number = 1; number <= requiredNodeCount; number++) {
-    if (!activeNodeNumbers.has(number)) return { state: "MESH_INCOMPLETE", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
+  if (!activeNodeNumbers.has(controlNodeNumber)) {
+    return { state: "HEARTBEATS_STALE", controlNode: controlNodeNumber, authenticatedMessages: deliveredMessages, meshExecuted: false };
   }
-  if (deliveredMessages < Math.max(0, requiredNodeCount - 1)) return { state: "MESH_INCOMPLETE", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
-  return { state: "CONTROL_READY", controlNode: 1, authenticatedMessages: deliveredMessages, meshExecuted: false };
+  const expectedNodeNumbers = nodes.map((node) => node.node_number);
+  if (expectedNodeNumbers.length !== requiredNodeCount ||
+      expectedNodeNumbers.some((number) => !activeNodeNumbers.has(number))) {
+    return { state: "MESH_INCOMPLETE", controlNode: controlNodeNumber, authenticatedMessages: deliveredMessages, meshExecuted: false };
+  }
+  if (deliveredMessages < Math.max(0, requiredNodeCount - 1)) {
+    return { state: "MESH_INCOMPLETE", controlNode: controlNodeNumber, authenticatedMessages: deliveredMessages, meshExecuted: false };
+  }
+  return { state: "CONTROL_READY", controlNode: controlNodeNumber, authenticatedMessages: deliveredMessages, meshExecuted: false };
 }
 
 export function auditRecord(previous: string | null, eventType: string, event: unknown): { eventSha256: string; previousSha256: string | null; recordSha256: string } {
@@ -301,14 +318,41 @@ export async function readNodeInbox(input: { tenantId: string; nodeId: string; i
   };
 }
 
-export async function readMeshControl(principal: { tenantId: string; role: string }) {
+export async function readMeshControl(
+  principal: { tenantId: string; role: string },
+  companyName: string,
+  solutionId: string,
+) {
   admin(principal.role);
-  const nodes = await listBusinessNodes(principal);
+  if (!/^[A-Za-z0-9][A-Za-z0-9 .,&'()_+-]{0,79}$/.test(companyName) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(solutionId)) {
+    throw new TypeError("A valid company name and solution id are required to inspect one licensed node mesh.");
+  }
+  const allNodes = await listBusinessNodes(principal);
+  const nodes = allNodes.filter(node => node.company_name === companyName && node.solution_id === solutionId);
+  if (nodes.length === 0) throw new BusinessNodeMeshUnavailable("COMPANY_SOLUTION_NODE_ENTITLEMENT_NOT_FOUND");
+  const controlNodeNumber = Math.min(...nodes.map(node => node.node_number));
   const sql = await database();
   const counts = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
-    SELECT COUNT(DISTINCT CASE WHEN m.from_node=1 THEN m.to_node WHEN m.to_node=1 THEN m.from_node END)::int AS messages
-    FROM solvex_enterprise.business_node_messages m CROSS JOIN ctx
-    WHERE m.tenant_id::text = ctx.tenant_id AND m.accepted_at >= now()-interval '60 seconds' AND m.delivered_at IS NOT NULL`);
+    SELECT COUNT(DISTINCT CASE WHEN m.from_node = ${controlNodeNumber} THEN m.to_node ELSE m.from_node END)::int AS messages
+    FROM solvex_enterprise.business_node_messages m
+    JOIN solvex_enterprise.business_nodes control
+      ON control.tenant_id = m.tenant_id AND control.node_number = ${controlNodeNumber}
+    JOIN solvex_enterprise.business_nodes peer
+      ON peer.tenant_id = m.tenant_id
+     AND peer.node_number = CASE WHEN m.from_node = ${controlNodeNumber} THEN m.to_node ELSE m.from_node END
+    CROSS JOIN ctx
+    WHERE m.tenant_id::text = ctx.tenant_id
+      AND control.company_name = ${companyName} AND control.solution_id = ${solutionId}
+      AND peer.company_name = ${companyName} AND peer.solution_id = ${solutionId}
+      AND m.accepted_at >= now()-interval '60 seconds' AND m.delivered_at IS NOT NULL
+      AND (${controlNodeNumber} = m.from_node OR ${controlNodeNumber} = m.to_node)`);
   const messages = Number((counts[0] as { messages?: number } | undefined)?.messages ?? 0);
-  return { nodes, control: assessMesh(nodes, Date.now(), messages, nodes.length), migration: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_PROVEN_BY_THIS_CALL" : "NOT_CONFIGURED" };
+  return {
+    company_name: companyName,
+    solution_id: solutionId,
+    nodes,
+    control: assessMesh(nodes, Date.now(), messages, nodes.length, controlNodeNumber),
+    migration: process.env.SOLVEX_ENTERPRISE_DATABASE_URL ? "CONFIGURED_NOT_PROVEN_BY_THIS_CALL" : "NOT_CONFIGURED",
+  };
 }
