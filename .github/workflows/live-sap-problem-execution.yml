@@ -1,19 +1,8 @@
 name: Live enterprise problem execution
 on:
+  # Explicit manual invocation only. This workflow targets the live Render
+  # service and the PRODUCTION environment; never auto-run it on a main push.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "artifacts/api-server/src/routes/kinetic_native.ts"
-      - "artifacts/api-server/src/lib/**"
-      - "artifacts/api-server/src/kinetic-server.ts"
-      - "src/brain/**"
-      - "src/nodes/**"
-      - "src/enterprise/**"
-      - "src/security/TenantCrypto.ts"
-      - "scripts/test_security_controls.ts"
-      - "services/enterprise-worker/**"
-      - "Dockerfile.enterprise-worker"
 permissions:
   contents: read
 concurrency:
