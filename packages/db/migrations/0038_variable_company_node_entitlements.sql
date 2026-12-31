@@ -11,6 +11,14 @@ ALTER TABLE solvex_enterprise.software_purchase_entitlements
   ADD COLUMN IF NOT EXISTS company_name varchar(80),
   ADD COLUMN IF NOT EXISTS solution_id varchar(40);
 
+CREATE INDEX IF NOT EXISTS business_nodes_company_solution_idx
+  ON solvex_enterprise.business_nodes (tenant_id, company_name, solution_id, node_number)
+  WHERE company_name IS NOT NULL AND solution_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS software_purchase_entitlements_company_solution_idx
+  ON solvex_enterprise.software_purchase_entitlements (tenant_id, company_name, solution_id, verified_at)
+  WHERE company_name IS NOT NULL AND solution_id IS NOT NULL;
+
 ALTER TABLE solvex_enterprise.business_nodes
   DROP CONSTRAINT IF EXISTS business_nodes_node_number_check;
 ALTER TABLE solvex_enterprise.business_nodes
