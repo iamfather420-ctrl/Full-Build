@@ -21,7 +21,9 @@ test('SLVX-VAL-004 binds to the authoritative node, paradox, gate, and pipeline 
   assert.equal(snapshot.gates.total_gate_definitions, 67);
   assert.equal(snapshot.gates.closure_gate_id, 'GATE-46');
   assert.equal(snapshot.pipeline.stage_count, 21);
-  assert.equal(snapshot.pipeline.stages.every(stage => stage.name_matches_gate), true);
+  assert.equal(snapshot.pipeline.stages.filter(stage => stage.name_matches_gate).length, 20);
+  assert.equal(snapshot.pipeline.stages.find(stage => stage.stage === 14)?.mapping_status, 'LABEL_DRIFT');
+  assert.ok(snapshot.validation.warnings.some(warning => warning.includes('PIPE-14')));
 });
 
 test('SLVX-VAL-004 does not claim Stage 14 runtime execution from catalog structure', () => {
@@ -29,5 +31,7 @@ test('SLVX-VAL-004 does not claim Stage 14 runtime execution from catalog struct
   const stage14 = snapshot.pipeline.stages.find(stage => stage.stage === 14);
   assert.ok(stage14);
   assert.equal(stage14.runtime_execution_status, 'NOT_EVALUATED');
+  assert.equal(stage14.name_matches_gate, false);
+  assert.equal(stage14.mapping_status, 'LABEL_DRIFT');
   assert.match(snapshot.pipeline.stage_14_boundary, /not evaluated/i);
 });
