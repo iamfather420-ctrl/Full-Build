@@ -31,6 +31,24 @@ END $$;
 \i packages/db/migrations/0007_enterprise_worker_dispatch_nonces.sql
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
 
+-- This script is rerun against a persistent disposable Neon branch. Remove only
+-- the AGATE SET ROLE membership left by a previous pass before rechecking the
+-- strict 0009 no-membership invariant. Migration 0037 recreates it with
+-- INHERIT FALSE and SET TRUE. Any unrelated runtime role membership still fails.
+DO $agate_membership_reset$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_agate_runtime')
+     AND EXISTS (
+       SELECT 1 FROM pg_auth_members m
+       JOIN pg_roles member_role ON member_role.oid = m.member
+       JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+       WHERE member_role.rolname = 'solvex_enterprise_runtime'
+         AND granted_role.rolname = 'solvex_agate_runtime'
+     ) THEN
+    REVOKE solvex_agate_runtime FROM solvex_enterprise_runtime;
+  END IF;
+END $agate_membership_reset$;
+
 -- Use a transaction-scoped lock for the privilege-heavy runtime grants as well.
 -- This remains effective even when the disposable Neon URL is transaction-pooled.
 BEGIN;
