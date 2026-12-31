@@ -106,6 +106,15 @@ export async function revokeBusinessNode(principal:{tenantId:string;userId:strin
   return {node_id:String(rows[0].id),node_number:nodeNumber,state:"REVOKED"};
 }
 
+export function parseNodesAllowed(value: unknown): number {
+  if (typeof value === "number") return Number.isSafeInteger(value) && value >= 1 && value <= 999999 ? value : Number.NaN;
+  if (typeof value !== "string") return Number.NaN;
+  const normalized = value.trim();
+  if (!/^[0-9]{1,6}$/.test(normalized)) return Number.NaN;
+  const parsed = Number(normalized);
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= 999999 ? parsed : Number.NaN;
+}
+
 export function decideNodeIssuance(entitlement: { status: string; nodesAllowed: number; alreadyIssued: boolean } | null): { issue: boolean; reason: string; nodes: number } {
   if (!entitlement) return { issue: false, reason: "SOFTWARE_PURCHASE_ENTITLEMENT_NOT_FOUND", nodes: 0 };
   if (entitlement.status !== "VERIFIED") return { issue: false, reason: "SOFTWARE_PURCHASE_NOT_VERIFIED", nodes: 0 };
@@ -206,11 +215,7 @@ export async function recordVerifiedSoftwarePurchase(input: {
   const verifiedBy = typeof input.verifiedBy === "string" ? input.verifiedBy.trim() : "";
   const companyName = typeof input.companyName === "string" ? input.companyName.trim() : "";
   const solutionId = typeof input.solutionId === "string" ? input.solutionId.trim() : "";
-  const nodesAllowed = typeof input.nodesAllowed === "number"
-    ? input.nodesAllowed
-    : typeof input.nodesAllowed === "string" && /^\\d{1,6}$/.test(input.nodesAllowed.trim())
-      ? Number(input.nodesAllowed.trim())
-      : Number.NaN;
+  const nodesAllowed = parseNodesAllowed(input.nodesAllowed);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId) ||
       purchaseId.length < 1 || purchaseId.length > 200 ||
       !/^[a-zA-Z0-9._:-]{1,80}$/.test(verificationSource) ||
