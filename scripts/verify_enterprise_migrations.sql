@@ -463,13 +463,33 @@ BEGIN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
   END IF;
 
-  IF EXISTS (
+  -- The runtime role may have exactly one narrowly scoped membership:
+  -- AGATE is available only through explicit SET ROLE, never implicit INHERIT.
+  -- Reject every other membership and verify the PostgreSQL 16+ membership flags.
+  IF NOT EXISTS (
     SELECT 1
       FROM pg_auth_members m
       JOIN pg_roles member_role ON member_role.oid = m.member
+      JOIN pg_roles granted_role ON granted_role.oid = m.roleid
      WHERE member_role.rolname = 'solvex_enterprise_runtime'
+       AND granted_role.rolname = 'solvex_agate_runtime'
+       AND m.inherit_option IS FALSE
+       AND m.set_option IS TRUE
+       AND m.admin_option IS FALSE
+  ) OR EXISTS (
+    SELECT 1
+      FROM pg_auth_members m
+      JOIN pg_roles member_role ON member_role.oid = m.member
+      JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+     WHERE member_role.rolname = 'solvex_enterprise_runtime'
+       AND NOT (
+         granted_role.rolname = 'solvex_agate_runtime'
+         AND m.inherit_option IS FALSE
+         AND m.set_option IS TRUE
+         AND m.admin_option IS FALSE
+       )
   ) THEN
-    RAISE EXCEPTION 'Runtime role inherits privileges through role membership.';
+    RAISE EXCEPTION 'Runtime role has an unexpected or implicitly inheritable role membership.';
   END IF;
 
   IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','INSERT')
