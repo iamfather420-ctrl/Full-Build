@@ -89,6 +89,9 @@ marketplaceLifecycleRouter.get("/marketplace/catalog", async (req, res) => {
       state: "AUTHORITATIVE_PUBLISHED_CATALOG",
       products,
       persistence: persistence.ready ? "READY" : persistence.reason,
+      persistenceDiagnostic: persistence.backend === "postgres"
+        ? (persistence.diagnostic ?? "MARKETPLACE_DATABASE_QUERY_FAILED")
+        : "MARKETPLACE_POSTGRES_NOT_CONFIGURED",
       execution_authorized: false,
       executionAuthorized: false,
     });
