@@ -1,0 +1,47 @@
+name: Daisy F4 Production Asset Smoke
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/verify-daisy-voice-assets.mjs'
+      - 'scripts/verify-daisy-voice-browser.mjs'
+      - 'scripts/check-daisy-os-readiness.mjs'
+      - 'server.ts'
+      - 'src/api/daisyReadiness.ts'
+      - 'src/api/daisyMemoryGate.ts'
+      - '.github/workflows/daisy-voice-production-smoke.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/verify-daisy-voice-assets.mjs'
+      - 'scripts/verify-daisy-voice-browser.mjs'
+      - 'scripts/check-daisy-os-readiness.mjs'
+      - 'server.ts'
+      - 'src/api/daisyReadiness.ts'
+      - 'src/api/daisyMemoryGate.ts'
+      - '.github/workflows/daisy-voice-production-smoke.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-production-assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify live canonical Daisy F4 contract, weights, runtime, and CORS
+        env:
+          KINETIC_URL: https://solvex-kinetic-120-clone.onrender.com
+        run: node scripts/verify-daisy-voice-assets.mjs
+      - name: Report first-party Daisy OS readiness (diagnostic only)
+        env:
+          DAISY_OS_BASE_URL: https://daisy-haminja-staging.onrender.com
+        run: node scripts/check-daisy-os-readiness.mjs
+      - name: Install Playwright and Chromium for real browser synthesis
+        run: |
+          npm install --prefix /tmp/daisy-playwright --no-save --no-package-lock playwright@1.57.0
+          /tmp/daisy-playwright/node_modules/.bin/playwright install --with-deps chromium
+          cp scripts/verify-daisy-voice-browser.mjs /tmp/daisy-playwright/verify.mjs
+          cd /tmp/daisy-playwright
+          node verify.mjs
