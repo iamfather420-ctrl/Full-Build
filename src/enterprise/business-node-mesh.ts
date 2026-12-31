@@ -29,6 +29,9 @@ export function nodesShareCompanySolution(
   left: { company_name: string | null; solution_id: string | null },
   right: { company_name: string | null; solution_id: string | null },
 ): boolean {
+  const leftUnbound = left.company_name === null && left.solution_id === null;
+  const rightUnbound = right.company_name === null && right.solution_id === null;
+  if (leftUnbound || rightUnbound) return leftUnbound && rightUnbound;
   return Boolean(left.company_name && left.solution_id &&
     right.company_name === left.company_name && right.solution_id === left.solution_id);
 }
@@ -283,7 +286,6 @@ export async function acceptNodeMessage(input: { tenantId: string; fromNodeId: s
     WHERE n.tenant_id=ctx.tenant_id::uuid AND n.id = ${input.fromNodeId}::uuid AND n.state = 'ACTIVE'`);
   const sender = found[0] as { tenant_id: string; node_number: number; public_key_pem: string; company_name: string | null; solution_id: string | null } | undefined;
   if (!sender) throw new BusinessNodeMeshUnavailable("SENDER_NODE_NOT_ACTIVE");
-  if (!sender.company_name || !sender.solution_id) throw new BusinessNodeMeshUnavailable("SENDER_NODE_COMPANY_SOLUTION_BINDING_MISSING");
   const fromNode = Number(sender.node_number);
   const payload = messagePayload(input.tenantId, input.messageId, input.issuedAt, fromNode, input.toNodeNumber, input.body);
   if (fromNode === input.toNodeNumber || !verifyNodeSignature(String(sender.public_key_pem), payload, input.signature)) throw new BusinessNodeMeshUnavailable("MESSAGE_SIGNATURE_REJECTED");
