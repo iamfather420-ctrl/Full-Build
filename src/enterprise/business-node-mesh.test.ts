@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
-import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, inboxPayload, messagePayload, nodesShareCompanySolution, parseNodesAllowed, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
+import { assessMesh, auditRecord, decideNodeIssuance, heartbeatPayload, inboxPayload, messagePayload, nodeNumbersForPack, nodesShareCompanySolution, parseNodesAllowed, signNodePayload, verifyNodeSignature } from "./business-node-mesh";
 
 test("variable node entitlements are issued only for verified purchases", () => {
   assert.deepEqual(decideNodeIssuance(null), { issue: false, reason: "SOFTWARE_PURCHASE_ENTITLEMENT_NOT_FOUND", nodes: 0 });
@@ -90,5 +90,14 @@ test("node entitlement parser accepts digit strings and rejects malformed or out
   assert.equal(parseNodesAllowed(37), 37);
   for (const invalid of ["", "0", "1000000", "-1", "1.5", "1e2", "abc", "12\\\\d", null, undefined, true, 1.5, 1000000]) {
     assert.equal(Number.isNaN(parseNodesAllowed(invalid)), true, String(invalid));
+  }
+});
+
+test("node pack issuance returns its exact committed contiguous range", () => {
+  assert.deepEqual(nodeNumbersForPack(1, 5), [1, 2, 3, 4, 5]);
+  assert.deepEqual(nodeNumbersForPack(73, 3), [73, 74, 75]);
+  assert.deepEqual(nodeNumbersForPack(999999, 1), [999999]);
+  for (const [first, count] of [[0, 1], [1, 0], [999999, 2], [1.5, 2], [1, 1.5], [1, 1000000]]) {
+    assert.throws(() => nodeNumbersForPack(first, count), /NODE_ENTITLEMENT_ISSUANCE_RANGE_INVALID/);
   }
 });
