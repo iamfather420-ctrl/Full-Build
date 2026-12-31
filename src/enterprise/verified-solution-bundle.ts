@@ -152,7 +152,7 @@ export function getVerifiedSolutionBundleSigningPayload(value: unknown): string 
     ...value,
     verification: { ...value.verification, signature: null },
   };
-  return "SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1\\n" + canonicalJson(unsignedManifest);
+  return "SOLVEX_VERIFIED_SOLUTION_BUNDLE_V1" + String.fromCharCode(10) + canonicalJson(unsignedManifest);
 }
 
 export function verifyVerifiedSolutionBundleManifest(
