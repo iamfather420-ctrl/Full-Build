@@ -241,7 +241,9 @@ function objectAt(value: unknown, field: string): Record<string, any> {
 }
 function exactKeys(value: Record<string, any>, required: string[], optional: string[] = []): void {
   const allowed = new Set([...required, ...optional]);
-  if (required.some(key => !Object.hasOwn(value, key)) || Object.keys(value).some(key => !allowed.has(key))) throw new TypeError("MANIFEST_KEYS_INVALID");
+  const ownKeys = Reflect.ownKeys(value);
+  if (required.some(key => !Object.prototype.propertyIsEnumerable.call(value, key)) ||
+      ownKeys.some(key => typeof key !== 'string' || !allowed.has(key))) throw new TypeError("MANIFEST_KEYS_INVALID");
 }
 function nonEmpty(value: unknown): value is string { return typeof value === "string" && value.trim().length > 0; }
 function stringMatches(value: unknown, pattern: RegExp): value is string { return typeof value === "string" && pattern.test(value); }
