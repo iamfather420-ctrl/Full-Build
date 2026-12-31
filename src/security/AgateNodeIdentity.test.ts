@@ -77,7 +77,7 @@ test('provisioning uses the scoped AGATE role and nonce replay is rejected', asy
             return { rows: [{ rolbypassrls: false, rolsuper: false }], rowCount: 1 };
           }
           if (sql.startsWith('INSERT INTO agate.agate_node_identities')) {
-            stored = {
+            const record: import('./AgateNodeIdentity').AgateNodeRecord = {
               tenant_id: 'tenant-acme',
               node_id: String(values[0]),
               company_name: String(values[1]),
@@ -88,7 +88,8 @@ test('provisioning uses the scoped AGATE role and nonce replay is rejected', asy
               wrapped_key_ciphertext: String(values[6]),
               status: 'ACTIVE',
             };
-            return { rows: [{ node_id: stored.node_id }], rowCount: 1 };
+            stored = record;
+            return { rows: [{ node_id: record.node_id }], rowCount: 1 };
           }
           if (sql.includes('FROM agate.agate_node_identities') && sql.includes('FOR UPDATE')) {
             return { rows: stored ? [stored] : [], rowCount: stored ? 1 : 0 };
