@@ -5,7 +5,7 @@ export interface AgateNodeRecord {
   wrapped_key_iv: string; wrapped_key_tag: string; wrapped_key_ciphertext: string; status: 'ACTIVE' | 'REVOKED';
 }
 export interface AgateEntitlementVerifier {
-  assertEntitled(input: { tenantId: string; companyName: string; solutionId: string }): Promise<void>;
+  assertEntitled(input: { tenantId: string; companyName: string; solutionId: string; nodeId: string }): Promise<void>;
 }
 export interface AgateDbClient { query<T = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<{ rows: T[]; rowCount: number | null }>; release(): void; }
 export interface AgateDbPool { connect(): Promise<AgateDbClient>; }
@@ -54,6 +54,7 @@ export class AgateNodeIdentityService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query('SET LOCAL ROLE solvex_agate_runtime');
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [this.tenantId]);
       const posture = await client.query<{ rolbypassrls: boolean; rolsuper: boolean }>(
         'SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = current_user'
@@ -71,7 +72,7 @@ export class AgateNodeIdentityService {
   /** Call only after the authoritative marketplace/license layer confirms the purchased solution entitlement. */
   async provisionNode(input: { companyName: string; nodeId: string; solutionId: string }): Promise<AgateProvisionedNode> {
     if (!this.entitlementVerifier) fail('AUTHORITATIVE_ENTITLEMENT_VERIFIER_UNAVAILABLE');
-    await this.entitlementVerifier.assertEntitled({ tenantId: this.tenantId, companyName: input.companyName, solutionId: input.solutionId });
+    await this.entitlementVerifier.assertEntitled({ tenantId: this.tenantId, companyName: input.companyName, solutionId: input.solutionId, nodeId: input.nodeId });
     const keyId = `KEY-${randomBytes(12).toString('hex')}`;
     validateIdentity(input.companyName, input.nodeId, input.solutionId, keyId);
     const nodeKey = randomBytes(32);

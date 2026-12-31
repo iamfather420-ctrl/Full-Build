@@ -5,6 +5,7 @@ import { createEnterpriseProblemWithSupportingDocuments, listEnterpriseProblemSu
 import { Router, type Request, type Response } from "express";
 import { DaisyAuthEmailDelivery } from "../auth/DaisyAuthEmailDelivery.js";
 import { activateBusinessNode, inviteBusinessNode, listBusinessNodes, revokeBusinessNode, BusinessNodeMeshUnavailable, issueNodePack, acceptNodeHeartbeat, acceptNodeMessage, readMeshControl, recordVerifiedSoftwarePurchase, readNodeInbox } from "./business-node-mesh.js";
+import { createAgateNodeIdentityService } from "./agate-node-identity-runtime.js";
 import { hasVerifiedTenantSession } from "../readiness/authorization.js";
 import { projectEnterpriseCustomerEvidence } from "./customer-evidence.js";
 import { createEnterpriseProblem, EnterprisePersistenceUnavailable, listEnterpriseProblems, probeEnterpriseDatabase, validateEnterpriseProblem } from "./persistence.js";
@@ -286,11 +287,65 @@ enterpriseRouter.get("/nodes", async (req, res) => {
   if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
   try {
     const nodes = await listBusinessNodes(principal);
-    res.status(200).json({ state: "TENANT_SCOPED_NODE_INVENTORY", included_node_allowance: 5, nodes });
+    const grouped = new Map<string, { company_name: string; solution_id: string; node_count: number; node_numbers: number[] }>();
+    for (const node of nodes) {
+      if (!node.company_name || !node.solution_id) continue;
+      const key = `${node.company_name}\\u0000${node.solution_id}`;
+      const group = grouped.get(key) ?? { company_name: node.company_name, solution_id: node.solution_id, node_count: 0, node_numbers: [] };
+      group.node_count += 1;
+      group.node_numbers.push(node.node_number);
+      grouped.set(key, group);
+    }
+    res.status(200).json({
+      state: "TENANT_SCOPED_NODE_INVENTORY",
+      node_count: nodes.length,
+      licensed_meshes: Array.from(grouped.values()),
+      nodes,
+    });
   } catch (error) {
     res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_INVENTORY_UNAVAILABLE", reason: error instanceof Error ? error.message : "unknown" });
   }
 });
+enterpriseRouter.post("/nodes/:nodeNumber/agate/provision", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const nodeNumber = Number(req.params.nodeNumber);
+    if (!Number.isSafeInteger(nodeNumber) || nodeNumber < 1 || nodeNumber > 999999) {
+      res.status(400).json({ state: "INVALID_NODE_NUMBER" }); return;
+    }
+    const nodes = await listBusinessNodes(principal);
+    const node = nodes.find(item => item.node_number === nodeNumber);
+    if (!node || !node.company_name || !node.solution_id || node.state === "REVOKED") {
+      res.status(409).json({ state: "AGATE_PROVISIONING_BLOCKED", reason: "COMPANY_SOLUTION_NODE_ENTITLEMENT_NOT_FOUND" }); return;
+    }
+    const service = await createAgateNodeIdentityService(principal.tenantId);
+    const nodeId = `NODE-${String(nodeNumber).padStart(2, "0")}`;
+    const provisioned = await service.provisionNode({
+      companyName: node.company_name,
+      nodeId,
+      solutionId: node.solution_id,
+    });
+    res.status(201).json({
+      state: "AGATE_NODE_PROVISIONED",
+      node_number: nodeNumber,
+      node_id: provisioned.node_id,
+      company_name: provisioned.company_name,
+      solution_id: provisioned.solution_id,
+      key_id: provisioned.key_id,
+      one_time_node_secret: provisioned.one_time_node_secret,
+      header_prefix: "AGATE",
+      header_length: 380,
+      header_scope: "ONE_NODE_PER_FRESH_REQUEST",
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "unknown";
+    const blocked = reason.startsWith("AGATE_BLOCKED:");
+    res.status(blocked ? 409 : 503).json({ state: "AGATE_PROVISIONING_BLOCKED", reason });
+  }
+});
+
 enterpriseRouter.post("/nodes/initialize", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");
@@ -299,7 +354,7 @@ enterpriseRouter.post("/nodes/initialize", async (req, res) => {
     res.status(200).json(await issueNodePack(principal));
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown";
-    const blocked = reason.startsWith("SOFTWARE_") || reason.startsWith("ENTITLEMENT_") || reason.startsWith("NODE_PACK_") || reason === "BUSINESS_ADMIN_AUTHORITY_REQUIRED";
+    const blocked = reason.startsWith("SOFTWARE_") || reason.startsWith("ENTITLEMENT_") || reason.startsWith("PURCHASE_ENTITLEMENT_") || reason.startsWith("NODE_PACK_") || reason.startsWith("NODE_ENTITLEMENT_") || reason === "BUSINESS_ADMIN_AUTHORITY_REQUIRED";
     res.status(blocked ? 409 : error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({
       state: "NODE_PACK_ISSUANCE_BLOCKED",
       reason,
@@ -319,6 +374,9 @@ enterpriseRouter.post("/purchase-entitlements/verified", async (req, res) => {
       verifierToken,
       tenantId: req.body?.tenant_id,
       purchaseId: req.body?.purchase_id,
+      companyName: req.body?.company_name,
+      solutionId: req.body?.solution_id,
+      nodesAllowed: req.body?.nodes_allowed,
       verificationSource: req.body?.verification_source,
       evidenceSha256: req.body?.evidence_sha256,
       verifiedBy: req.body?.verified_by,
@@ -379,16 +437,22 @@ enterpriseRouter.get("/nodes/mesh", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
   try {
-    const mesh = await readMeshControl(principal);
-    res.status(200).json({ state: "NODE_MESH_STATUS", ...mesh.control, migration: mesh.migration, nodes: mesh.nodes });
+    const companyName = typeof req.query.company_name === "string" ? req.query.company_name : "";
+    const solutionId = typeof req.query.solution_id === "string" ? req.query.solution_id : "";
+    if (!companyName || !solutionId) {
+      res.status(400).json({ state: "COMPANY_SOLUTION_REQUIRED", mesh_executed: false });
+      return;
+    }
+    const mesh = await readMeshControl(principal, companyName, solutionId);
+    res.status(200).json({ state: "NODE_MESH_STATUS", ...mesh.control, company_name: mesh.company_name, solution_id: mesh.solution_id, migration: mesh.migration, nodes: mesh.nodes });
   } catch (error) {
-    res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_MESH_UNAVAILABLE", reason: error instanceof Error ? error.message : "unknown", mesh_executed: false });
+    res.status(error instanceof TypeError ? 400 : error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_MESH_UNAVAILABLE", reason: error instanceof Error ? error.message : "unknown", mesh_executed: false });
   }
 });
 
 enterpriseRouter.get("/node-console", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  res.type("html").send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOLVEX five-node console</title></head><body><h1>SOLVEX five-node console</h1><p>Each enrolled device signs its heartbeat, outgoing messages, and inbox requests with its non-exportable P-256 key.</p><button id="beat">Send signed heartbeat</button><hr><label>Destination node <select id="destination"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><p><textarea id="message" maxlength="4000" placeholder="Message to another business node"></textarea></p><button id="send">Send signed node message</button><button id="poll">Receive inbox</button><pre id="out">Waiting for node action.</pre><script>
+  res.type("html").send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOLVEX business node console</title></head><body><h1>SOLVEX business node console</h1><p>Each enrolled device signs its heartbeat, outgoing messages, and inbox requests with its non-exportable P-256 key.</p><button id="beat">Send signed heartbeat</button><hr><label>Destination node <select id="destination"><option value="">Loading entitled peers…</option></select></label><p><textarea id="message" maxlength="4000" placeholder="Message to another business node"></textarea></p><button id="send">Send signed node message</button><button id="poll">Receive inbox</button><pre id="out">Waiting for node action.</pre><script>
 async function identity() {
   const db = await new Promise((resolve, reject) => { const request = indexedDB.open("solvex-node-identity", 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const tx = db.transaction("keys"); const store = tx.objectStore("keys");
@@ -398,6 +462,41 @@ async function identity() {
   if (!stored.key || !stored.id || !stored.tenant || !Number.isInteger(stored.number)) throw new Error("This device is not enrolled.");
   return stored;
 }
+async function loadPeers() {
+  const stored = await identity();
+  const response = await fetch("/api/enterprise/nodes", { headers: { "accept": "application/json" } });
+  const inventory = await response.json();
+  if (!response.ok || !Array.isArray(inventory.nodes)) throw new Error(inventory.reason || inventory.state || "Unable to load licensed node inventory.");
+  const own = inventory.nodes.find(node => Number(node.node_number) === stored.number);
+  if (!own || !own.company_name || !own.solution_id) throw new Error("This node is not bound to a company and solution license.");
+  const peers = inventory.nodes.filter(node =>
+    node.company_name === own.company_name &&
+    node.solution_id === own.solution_id &&
+    node.state === "ACTIVE" &&
+    Number(node.node_number) !== stored.number
+  );
+  const select = document.querySelector("#destination");
+  select.replaceChildren();
+  for (const peer of peers) {
+    const option = document.createElement("option");
+    option.value = String(peer.node_number);
+    option.textContent = "Node " + peer.node_number;
+    select.append(option);
+  }
+  if (peers.length === 0) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "No active peers in this license";
+    select.append(option);
+  }
+}
+loadPeers().catch(error => {
+  const option = document.createElement("option");
+  option.value = "";
+  option.textContent = "Peer inventory unavailable";
+  document.querySelector("#destination").replaceChildren(option);
+  document.querySelector("#out").textContent = error.message;
+});
 async function sign(stored, payload) {
   const raw = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, stored.key, new TextEncoder().encode(payload));
   const bytes = new Uint8Array(raw); let binary = ""; for (const b of bytes) binary += String.fromCharCode(b);
@@ -423,6 +522,7 @@ document.querySelector("#send").addEventListener("click", async () => {
   try {
     const stored = await identity(); const body = document.querySelector("#message").value;
     const to = Number(document.querySelector("#destination").value);
+    if (!Number.isSafeInteger(to) || to < 1 || to === stored.number) throw new Error("Choose an active peer from this company's licensed solution mesh.");
     if (!body.trim()) throw new Error("Enter a message before sending.");
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
     const bodySha = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
@@ -470,8 +570,21 @@ enterpriseRouter.post("/nodes/:nodeNumber/revoke", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
   try {
-    const result = await revokeBusinessNode(principal, Number(req.params.nodeNumber));
-    res.status(200).json({ state: "NODE_REVOKED", ...result });
+    const nodeNumber = Number(req.params.nodeNumber);
+    if (!Number.isSafeInteger(nodeNumber) || nodeNumber < 1 || nodeNumber > 999999) {
+      res.status(400).json({ state: "INVALID_NODE_NUMBER" });
+      return;
+    }
+    let agateIdentityRevoked: boolean | null = null;
+    // If AGATE is configured, revoke the node key before changing the business
+    // node state. If AGATE revocation fails, fail closed and do not report a
+    // completed business-node revocation.
+    if (process.env.SOLVEX_AGATE_DATABASE_URL) {
+      const service = await createAgateNodeIdentityService(principal.tenantId);
+      agateIdentityRevoked = await service.revokeNode(`NODE-${String(nodeNumber).padStart(2, "0")}`);
+    }
+    const result = await revokeBusinessNode(principal, nodeNumber);
+    res.status(200).json({ state: "NODE_REVOKED", ...result, agate_identity_revoked: agateIdentityRevoked });
   } catch (error) {
     if (error instanceof TypeError) { res.status(400).json({ state: "INVALID_NODE_NUMBER" }); return; }
     res.status(error instanceof BusinessNodeMeshUnavailable ? 503 : 403).json({ state: "NODE_REVOCATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
