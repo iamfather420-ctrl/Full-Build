@@ -142,3 +142,17 @@ test("rejects duplicate and file-directory-colliding archive paths portably", ()
     delivery: { ...valid.delivery, files: [file("café.txt"), file("cafe\u0301.txt")] },
   }), /MANIFEST_FILE_PATH_COLLISION/);
 });
+
+test("rejects hidden required fields and symbol-keyed manifest data", () => {
+  const hiddenVersion = { ...valid };
+  Object.defineProperty(hiddenVersion, "schema_version", {
+    value: valid.schema_version,
+    enumerable: false,
+    configurable: true,
+  });
+  assert.throws(() => assertVerifiedSolutionBundleManifest(hiddenVersion), /MANIFEST_KEYS_INVALID/);
+
+  const symbolKeyed = { ...valid } as Record<PropertyKey, unknown>;
+  Object.defineProperty(symbolKeyed, Symbol("unserialized"), { value: "hidden" });
+  assert.throws(() => assertVerifiedSolutionBundleManifest(symbolKeyed), /MANIFEST_KEYS_INVALID/);
+});
