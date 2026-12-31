@@ -10,7 +10,7 @@ on:
       - "gradle.properties"
       - ".github/workflows/android-apk-build.yml"
   push:
-    branches: [main]
+    branches: [main, replacement/daisy-native-webview-wiring-20261228]
     paths:
       - "app/**"
       - "gradle/**"
