@@ -89,3 +89,19 @@ export function buildStage14TestFaultOutcome(fault: Stage14TestFault): Stage14Te
 export function isStage14TestFaultInjectionEnabled(env: NodeJS.ProcessEnv): boolean {
   return env.NODE_ENV === 'test' && env.SOLVEX_ENABLE_STAGE14_TEST_FAULTS === 'true';
 }
+
+export function shouldHaltAfterStageOutcome(input: {
+  stage: number;
+  status: 'PASSED' | 'BLOCKED' | 'FAILED';
+  continueAfterFailure?: boolean;
+  continueAfterProviderRequired?: boolean;
+  evidence?: Record<string, unknown>;
+}): boolean {
+  const forceHalt = input.evidence?.force_halt === true;
+  const deferredProviderBoundary = !forceHalt &&
+    input.continueAfterProviderRequired === true &&
+    input.stage === 14 &&
+    input.status === 'BLOCKED';
+  return forceHalt ||
+    (input.status !== 'PASSED' && input.continueAfterFailure !== true && !deferredProviderBoundary);
+}
