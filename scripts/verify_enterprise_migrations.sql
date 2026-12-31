@@ -81,6 +81,19 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i packages/db/migrations/0011_enterprise_integrity_assessments.sql
 \i migrations/006_solvex_business_node_mesh.sql
 \i migrations/007_solvex_node_audit_chain.sql
+-- Restore the legacy boolean purchase-claim function contract on the
+-- persistent disposable branch before migration 008 is replayed. This is
+-- test-fixture normalization only; production migrations are not rewritten.
+DO $legacy_claim_function_reset$
+DECLARE
+  claim_oid oid;
+BEGIN
+  claim_oid := to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)');
+  IF claim_oid IS NOT NULL AND pg_get_function_result(claim_oid) <> 'boolean' THEN
+    EXECUTE 'DROP FUNCTION solvex_enterprise.claim_business_node_purchase(uuid, text, char)';
+  END IF;
+END $legacy_claim_function_reset$;
+
 \i migrations/008_solvex_purchase_verification_provenance.sql
 \i migrations/009_solvex_node_inbox_delivery.sql
 \i migrations/010_solvex_node_runtime_least_privilege.sql
