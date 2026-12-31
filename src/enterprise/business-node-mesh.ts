@@ -344,7 +344,7 @@ export async function readMeshControl(
   const allNodes = await listBusinessNodes(principal);
   const nodes = allNodes.filter(node => node.company_name === companyName && node.solution_id === solutionId);
   if (nodes.length === 0) throw new BusinessNodeMeshUnavailable("COMPANY_SOLUTION_NODE_ENTITLEMENT_NOT_FOUND");
-  const controlNodeNumber = Math.min(...nodes.map(node => node.node_number));
+  const controlNodeNumber = nodes.reduce((minimum, node) => Math.min(minimum, node.node_number), Number.MAX_SAFE_INTEGER);
   const sql = await database();
   const counts = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT COUNT(DISTINCT CASE WHEN m.from_node = ${controlNodeNumber} THEN m.to_node ELSE m.from_node END)::int AS messages
