@@ -264,6 +264,7 @@ export async function issueNodePack(principal: { tenantId: string; userId: strin
   const claimed = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS first_node FROM ctx`);
   const firstNode = Number(claimed[0]?.first_node ?? 0);
+  if (firstNode === 0) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
   const nodeNumbers = nodeNumbersForPack(firstNode, decision.nodes);
   return { state: "NODE_ENTITLEMENT_ISSUED", purchase_id: String(row.purchase_id), company_name: String(row.company_name), solution_id: String(row.solution_id), nodes_issued: decision.nodes, node_numbers: nodeNumbers, payments_enabled: false };
 }
