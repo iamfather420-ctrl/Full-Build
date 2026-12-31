@@ -769,7 +769,7 @@ fun NativeCyberWorkspace(
                                             viewModel.nodeNameInput.value = nodeNameVal
                                             viewModel.targetElementInput.value = nodeElementVal
                                             viewModel.targetBucketInput.value = nodeBucketVal
-                                            viewModel.performBindElement(verified = true)
+                                            viewModel.performBindElement(selectorPresentOnActivePage = true)
                                         } else {
                                             viewModel.reportBindingFailure("Selector '$nodeElementVal' was not found on the currently loaded page.")
                                         }
@@ -885,7 +885,7 @@ fun TethersTabContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "ACTIVE MMTAI TETHERS",
+                text = "MMTAI TETHER SELECTORS",
                 color = Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -992,7 +992,7 @@ fun TethersTabContent(
                                             shape = RoundedCornerShape(6.dp),
                                             modifier = Modifier.testTag("reconnect_node_${node.sessionId}")
                                         ) {
-                                            Text(if (node.status == "UNBOUND") "VERIFY" else "RESET", fontSize = 8.sp, color = CyberDark, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                            Text(if (node.status == "UNBOUND") "VERIFY" else if (node.status == "SELECTOR_PRESENT") "CHECK AGAIN" else "RESET", fontSize = 8.sp, color = CyberDark, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                                         }
                                     }
 
@@ -1065,7 +1065,7 @@ fun TethersTabContent(
                                 )
                                 Text(
                                     text = "STATE: " + when (node.status) {
-                                        "CONNECTED", "SYNCING" -> "SELECTOR_VERIFIED"
+                                        "CONNECTED", "SYNCING" -> "AUTHENTICATED_SESSION"\n                                        "SELECTOR_PRESENT" -> "SELECTOR_FOUND_ONLY"
                                         "UNBOUND" -> "SELECTOR_UNVERIFIED"
                                         else -> node.status
                                     },
