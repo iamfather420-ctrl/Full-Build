@@ -20,6 +20,10 @@ interface SerializedRecord extends Omit<MarketplaceLifecycleRecord, "artifact"> 
 
 const snapshots = new Map<string, string>();
 let postgresTablesAvailable: boolean | null = null;
+let negativeProbeRetryAt = 0;
+let pendingProbe: Promise<boolean> | null = null;
+let probeGeneration = 0;
+const NEGATIVE_PROBE_RETRY_MS = 30_000;
 
 function durablePath(): string | null {
   const path = process.env.SOLVEX_MARKETPLACE_LIFECYCLE_STORE_PATH?.trim();
@@ -39,6 +43,9 @@ export function marketplacePersistenceBackend(): DurableBackend {
 
 export function resetMarketplaceLifecyclePersistenceProbe(): void {
   postgresTablesAvailable = null;
+  negativeProbeRetryAt = 0;
+  pendingProbe = null;
+  probeGeneration += 1;
   snapshots.clear();
 }
 
@@ -73,15 +80,30 @@ async function runtimeDatabase() {
 
 async function probePostgresTables(): Promise<boolean> {
   if (!databaseUrl()) return false;
-  if (postgresTablesAvailable !== null) return postgresTablesAvailable;
-  try {
-    const sql = await runtimeDatabase();
-    const rows = await sql`SELECT to_regclass('solvex_enterprise.marketplace_canonical_products') AS products`;
-    postgresTablesAvailable = Boolean(rows[0]?.products);
-  } catch {
-    postgresTablesAvailable = false;
-  }
-  return postgresTablesAvailable;
+  if (postgresTablesAvailable === true) return true;
+  if (postgresTablesAvailable === false && Date.now() < negativeProbeRetryAt) return false;
+  if (pendingProbe) return pendingProbe;
+  const generation = probeGeneration;
+  // Missing migrations and transient database errors remain fail-closed, but
+  // should not block the marketplace until the service restarts.
+  const probe = (async () => {
+    let available = false;
+    try {
+      const sql = await runtimeDatabase();
+      const rows = await sql`SELECT to_regclass('solvex_enterprise.marketplace_canonical_products') AS products`;
+      available = Boolean(rows[0]?.products);
+    } catch {
+      available = false;
+    }
+    if (generation === probeGeneration) {
+      postgresTablesAvailable = available;
+      negativeProbeRetryAt = available ? 0 : Date.now() + NEGATIVE_PROBE_RETRY_MS;
+      pendingProbe = null;
+    }
+    return available;
+  })();
+  pendingProbe = probe;
+  return probe;
 }
 
 export async function marketplaceDurablePersistenceReady(): Promise<{
