@@ -1,0 +1,12 @@
+{
+  "test_id": "TEST_D_BASELINE",
+  "problem_id": "PROB-SLVX-004-AIRGAP",
+  "paradox_code": "DH-P-001",
+  "required_nodes": ["DN-01", "DN-14", "DN-36", "DN-45"],
+  "injection": {
+    "fault_class": "NONE",
+    "target_stage": 21,
+    "trigger_condition": "AIRGAPPED_ZERO_AI_BASELINE",
+    "offline_external_auth_bundle": null
+  }
+}
