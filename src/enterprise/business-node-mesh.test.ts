@@ -20,6 +20,14 @@ test("business nodes cannot cross company or solution license boundaries", () =>
   assert.equal(nodesShareCompanySolution(companyA, { company_name: "Acme Corporation", solution_id: "SOL-002" }), false);
   assert.equal(nodesShareCompanySolution(companyA, { company_name: "Other Company", solution_id: "SOL-001" }), false);
   assert.equal(nodesShareCompanySolution(companyA, { company_name: null, solution_id: "SOL-001" }), false);
+  assert.equal(nodesShareCompanySolution(
+    { company_name: null, solution_id: null },
+    { company_name: null, solution_id: null },
+  ), true);
+  assert.equal(nodesShareCompanySolution(
+    { company_name: null, solution_id: null },
+    companyA,
+  ), false);
 });
 
 test("node heartbeats verify with the device key and fail when changed", () => {
