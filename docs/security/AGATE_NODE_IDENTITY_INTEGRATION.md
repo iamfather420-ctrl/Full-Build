@@ -4,7 +4,7 @@
 
 - A verified purchase entitlement binds a tenant to a company name, a SOLVEX solution ID, and an explicit purchased node count (1–999,999).
 - Node issuance is atomic: one verified purchase can be claimed once, and the complete node pack is inserted in one database transaction. Each row retains its company and solution binding.
-- The atomic claim returns the exact first node number allocated in that transaction. The API derives the pack's contiguous node-number range from that receipt instead of re-querying a mutable tenant-wide inventory, avoiding a concurrent-issuance response race.
+- The new range-returning atomic claim function returns the exact first node number allocated in that transaction, while the legacy boolean function signature remains available for existing callers. The API derives the pack's contiguous node-number range from that receipt instead of re-querying a mutable tenant-wide inventory, avoiding a concurrent-issuance response race.
 - Historical verified entitlements whose company/solution columns are NULL remain deliberately unissued. They are not guessed, auto-bound, or silently converted; they require a separately reviewed reconciliation to a known company and solution before they become eligible for node issuance.
 - Each provisioned computer node receives a separate 256-bit HMAC key. The raw key is returned once by the authenticated OWNER/ADMIN provisioning endpoint; it is not stored in the database or logged.
 - Each node/request uses its own AGATE header. The header is exactly 380 printable ASCII bytes (and therefore 380 characters), begins with `AGATE`, and binds company, node, solution, key ID, timestamp, and nonce using HMAC-SHA-256. It is not a static license certificate and does not contain the entire node list.
