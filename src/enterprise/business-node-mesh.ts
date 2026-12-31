@@ -42,19 +42,6 @@ export async function listBusinessNodes(principal: {tenantId:string;role:string}
     WHERE n.tenant_id=ctx.tenant_id ORDER BY n.node_number`);
   return rows.map((r:Record<string,unknown>)=>mapNode(r));
 }
-export async function ensureEntitledBusinessNodes(principal: {tenantId:string;userId:string;role:string}, nodesAllowed:number, companyName:string, solutionId:string) {
-  admin(principal.role);
-  if (!Number.isSafeInteger(nodesAllowed) || nodesAllowed < 1 || nodesAllowed > 999999) throw new TypeError("Node entitlement must be between 1 and 999999.");
-  if (!companyName.trim() || companyName.length > 80 || !/^[A-Za-z0-9][A-Za-z0-9 .,&'()_+-]{0,79}$/.test(companyName) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(solutionId)) throw new TypeError("A valid company name and solution identity are required.");
-  const sql=await database();
-  await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id),
-    current_nodes AS MATERIALIZED (SELECT COALESCE(MAX(node_number),0)::integer AS last_node FROM solvex_enterprise.business_nodes WHERE tenant_id=(SELECT tenant_id FROM ctx))
-    INSERT INTO solvex_enterprise.business_nodes(id,tenant_id,node_number,company_name,solution_id,state,created_by)
-    SELECT gen_random_uuid(),ctx.tenant_id,current_nodes.last_node+g.node_number,${companyName},${solutionId},'AVAILABLE',${principal.userId}
-    FROM ctx CROSS JOIN current_nodes CROSS JOIN LATERAL generate_series(1,${nodesAllowed}) AS g(node_number)
-    ON CONFLICT (tenant_id,node_number) DO NOTHING`);
-  return listBusinessNodes(principal);
-}
 export async function inviteBusinessNode(principal:{tenantId:string;userId:string;role:string}, nodeNumber:number, recipient:unknown) {
   admin(principal.role);
   if (!Number.isSafeInteger(nodeNumber)||nodeNumber<1||nodeNumber>999999) throw new TypeError("Node number must be between 1 and 999999.");
@@ -226,13 +213,15 @@ export async function issueNodePack(principal: { tenantId: string; userId: strin
   const decision = decideNodeIssuance(row ? { status: String(row.status), nodesAllowed: Number(row.nodes_allowed), alreadyIssued: row.nodes_issued === true } : null);
   if (!decision.issue || !row?.purchase_id) throw new BusinessNodeMeshUnavailable(decision.reason);
   if (!row.company_name || !row.solution_id) throw new BusinessNodeMeshUnavailable("PURCHASE_ENTITLEMENT_COMPANY_OR_SOLUTION_BINDING_MISSING");
-  const nodes = await ensureEntitledBusinessNodes(principal, decision.nodes, String(row.company_name), String(row.solution_id));
   const event = { purchaseId: String(row.purchase_id), companyName: String(row.company_name), solutionId: String(row.solution_id), nodes: decision.nodes };
   const eventSha256 = digest(`NODE_PACK_ISSUED\n${JSON.stringify(event)}`);
   const claimed = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`WITH ctx AS MATERIALIZED (SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id)
     SELECT solvex_enterprise.claim_business_node_purchase(ctx.tenant_id::uuid, ${String(row.purchase_id)}, ${eventSha256}) AS claimed FROM ctx`);
   if (claimed[0]?.claimed !== true) throw new BusinessNodeMeshUnavailable("NODE_PACK_ALREADY_ISSUED");
-  return { state: "NODE_ENTITLEMENT_ISSUED", purchase_id: String(row.purchase_id), company_name: String(row.company_name), solution_id: String(row.solution_id), nodes_issued: decision.nodes, payments_enabled: false };
+  const nodes = await listBusinessNodes(principal);
+  const issuedNodes = nodes.filter(node => node.company_name === row.company_name && node.solution_id === row.solution_id);
+  if (issuedNodes.length < decision.nodes) throw new BusinessNodeMeshUnavailable("NODE_ENTITLEMENT_ISSUANCE_COUNT_MISMATCH");
+  return { state: "NODE_ENTITLEMENT_ISSUED", purchase_id: String(row.purchase_id), company_name: String(row.company_name), solution_id: String(row.solution_id), nodes_issued: decision.nodes, node_numbers: issuedNodes.map(node => node.node_number), payments_enabled: false };
 }
 
 export async function acceptNodeHeartbeat(input: { tenantId: string; nodeId: string; issuedAt: string; signature: string }) {
