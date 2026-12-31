@@ -98,12 +98,33 @@ class ExampleRobolectricTest {
     awaitCondition { viewModel.tetherNodes.value.size == 2 }
     val node = viewModel.tetherNodes.value.first()
     viewModel.confirmExistingNodeBinding(node.sessionId)
-    awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "CONNECTED" }
+    awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "SELECTOR_PRESENT" }
     viewModel.forceTripNode(node.sessionId)
     awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "RATE_LIMITED" }
     viewModel.reconnectNode(node.sessionId)
     awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "UNBOUND" }
     assertEquals("UNBOUND", viewModel.tetherNodes.value.first { it.sessionId == node.sessionId }.status)
+  }
+
+
+  @Test
+  fun `tether token and response payloads are never persisted or logged`() = runBlocking {
+    val application = ApplicationProvider.getApplicationContext<Application>()
+    val viewModel = DaisyViewModel(application)
+    awaitCondition { viewModel.tetherNodes.value.size == 2 }
+    val node = viewModel.tetherNodes.value.first()
+    viewModel.confirmExistingNodeBinding(node.sessionId)
+    awaitCondition { viewModel.tetherNodes.value.firstOrNull { it.sessionId == node.sessionId }?.status == "SELECTOR_PRESENT" }
+
+    val secret = "sensitive-test-token-DO-NOT-STORE"
+    viewModel.tetherManager.writeToInput(node.sessionId, secret)
+    viewModel.tetherManager.receiveResponseToken(node.sessionId, secret)
+    awaitCondition { viewModel.logEvents.value.any { it.message.contains("authenticated WebView") } }
+
+    val persisted = viewModel.tetherNodes.value.first { it.sessionId == node.sessionId }
+    assertEquals("", persisted.lastToken)
+    assertTrue(viewModel.logEvents.value.none { it.message.contains(secret) })
+    assertEquals("SELECTOR_PRESENT", persisted.status)
   }
 
   @Test
