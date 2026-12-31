@@ -203,7 +203,11 @@ export async function recordVerifiedSoftwarePurchase(input: {
   const verifiedBy = typeof input.verifiedBy === "string" ? input.verifiedBy.trim() : "";
   const companyName = typeof input.companyName === "string" ? input.companyName.trim() : "";
   const solutionId = typeof input.solutionId === "string" ? input.solutionId.trim() : "";
-  const nodesAllowed = Number(input.nodesAllowed);
+  const nodesAllowed = typeof input.nodesAllowed === "number"
+    ? input.nodesAllowed
+    : typeof input.nodesAllowed === "string" && /^\\d{1,6}$/.test(input.nodesAllowed.trim())
+      ? Number(input.nodesAllowed.trim())
+      : Number.NaN;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId) ||
       purchaseId.length < 1 || purchaseId.length > 200 ||
       !/^[a-zA-Z0-9._:-]{1,80}$/.test(verificationSource) ||
