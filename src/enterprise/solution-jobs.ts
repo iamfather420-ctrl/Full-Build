@@ -1150,8 +1150,13 @@ export async function recordEnterpriseVerifierAttestation(
         integrityVerdict: "VERIFIED",
       });
     } catch {
-      // Candidate creation remains integrity-only. Lifecycle advancement is fail-closed
-      // and must not invent verification, pricing, or publication when bytes cannot be re-read.
+      // The verifier attestation is durable, but the marketplace handoff is a separate
+      // required persistence step. Surface failure so callers can retry the same
+      // idempotent attestation and complete lifecycle persistence; never report a
+      // successful handoff while the canonical product record is missing.
+      throw new EnterpriseSolutionJobUnavailable(
+        "MARKETPLACE_LIFECYCLE_HANDOFF_FAILED: independently verified artifact could not be persisted to the canonical marketplace lifecycle.",
+      );
     }
   }
   return { ...rows[0], marketplace_candidate: marketplaceCandidate };
