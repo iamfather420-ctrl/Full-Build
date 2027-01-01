@@ -1,14 +1,19 @@
 package com.example
 
-import androidx.test.core.app.ActivityScenario
+import android.net.http.SslError
+import android.view.ViewGroup
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.view.ViewGroup
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -47,6 +52,7 @@ class ExampleInstrumentedTest {
     fun browserLoadsLiveHttpsPageAndVerifiesCssSelectorOnDevice() {
         val loadedUrl = AtomicReference<String?>(null)
         val selectorPresent = AtomicReference<String?>(null)
+        val loadFailure = AtomicReference<String?>(null)
         val finished = CountDownLatch(1)
         lateinit var webView: WebView
 
@@ -61,11 +67,49 @@ class ExampleInstrumentedTest {
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(
                             view: WebView?,
-                            request: android.webkit.WebResourceRequest?
+                            request: WebResourceRequest?
                         ): Boolean {
                             return com.example.browser.DaisyBrowserUrl.normalize(
                                 request?.url?.toString().orEmpty()
                             ) == null
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            error: WebResourceError?
+                        ) {
+                            if (request?.isForMainFrame == true) {
+                                loadFailure.set(
+                                    "WebView network error code=${error?.errorCode}, " +
+                                        "description=${error?.description}, url=${request.url}"
+                                )
+                                finished.countDown()
+                            }
+                        }
+
+                        override fun onReceivedHttpError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            errorResponse: WebResourceResponse?
+                        ) {
+                            if (request?.isForMainFrame == true) {
+                                loadFailure.set(
+                                    "WebView HTTP error status=${errorResponse?.statusCode}, " +
+                                        "reason=${errorResponse?.reasonPhrase}, url=${request.url}"
+                                )
+                                finished.countDown()
+                            }
+                        }
+
+                        override fun onReceivedSslError(
+                            view: WebView?,
+                            handler: SslErrorHandler?,
+                            error: SslError?
+                        ) {
+                            loadFailure.set("WebView TLS certificate error: ${error}")
+                            handler?.cancel()
+                            finished.countDown()
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
@@ -73,11 +117,16 @@ class ExampleInstrumentedTest {
                             view?.evaluateJavascript("document.querySelector('body') !== null") {
                                 selectorPresent.set(it)
                                 finished.countDown()
+                            } ?: run {
+                                loadFailure.set("WebView was unavailable after page load")
+                                finished.countDown()
                             }
                         }
                     }
-                    loadUrl("https://example.com/")
                 }
+
+                // Attach the WebView to a window before starting navigation. This
+                // exercises the same attached-view lifecycle used by the app UI.
                 activity.findViewById<ViewGroup>(android.R.id.content).addView(
                     webView,
                     ViewGroup.LayoutParams(
@@ -85,10 +134,20 @@ class ExampleInstrumentedTest {
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 )
+                webView.loadUrl("https://example.com/")
             }
 
             try {
-                assertTrue("Live HTTPS page did not finish loading in WebView", finished.await(30, TimeUnit.SECONDS))
+                assertTrue(
+                    "Live HTTPS navigation did not complete within 60 seconds. " +
+                        (loadFailure.get() ?: "No WebView network/TLS/HTTP callback was received."),
+                    finished.await(60, TimeUnit.SECONDS)
+                )
+                assertEquals(
+                    "Live HTTPS navigation failed: ${loadFailure.get()}",
+                    null,
+                    loadFailure.get()
+                )
                 assertEquals("https://example.com/", loadedUrl.get()?.trimEnd('/').plus("/"))
                 assertEquals("true", selectorPresent.get())
                 assertFalse(
@@ -103,5 +162,4 @@ class ExampleInstrumentedTest {
             }
         }
     }
-
 }
