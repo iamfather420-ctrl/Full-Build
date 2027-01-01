@@ -702,7 +702,7 @@ export async function dispatchEnterpriseSolutionJob(
         ...(typeof kinetic.remoteVerifier.httpStatus === "number" ? { remote_verifier_http_status: kinetic.remoteVerifier.httpStatus } : {}),
         ...(typeof remoteVerifierAssessment?.state === "string" ? { remote_verifier_state: remoteVerifierAssessment.state } : {}),
         ...(typeof remoteVerifierAssessment?.factual_verdict === "string" ? { remote_verifier_factual_verdict: remoteVerifierAssessment.factual_verdict } : {}),
-        ...(typeof remoteVerifierAssessment?.release_authorization === "string" ? { remote_verifier_release_authorization: remoteVerifierAssessment.release_authorization } : {}),
+        ...(typeof remoteVerifierAssessment?.release_authorization === "string" ? { remote_verifier_release_gate: remoteVerifierAssessment.release_authorization } : {}),
         ...(typeof remoteVerifierAssessment?.attestation === "string" ? { remote_verifier_attestation: remoteVerifierAssessment.attestation } : {}),
         verification_status: problemSolutionVerificationPassed ? "VERIFIED" : "NOT_VERIFIED",
       } : stage.customerEvidence;
