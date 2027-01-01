@@ -101,8 +101,8 @@ export class DaisyPersistentMemory {
         paradoxIds:bubble.paradox_ids,nodeIds:bubble.node_ids,tetherIds:bubble.tether_ids,
         context:bubble.context,history:bubble.history as unknown as Array<Record<string,unknown>>,capturedAt:bubble.source.captured_at,
       }, { enqueueIndexRebuild: this.tenantId === "daisy-system" });
-      const mmataiProcessing = this.tenantId === "daisy-system" ? "QUEUED" as const : "NOT_APPLICABLE" as const;
-      return { ...captured, version: persistedVersion, action: persistedVersion > 1 ? "REVISED" as const : captured.action, mmataiProcessing,
+      const MMTAIProcessing = this.tenantId === "daisy-system" ? "QUEUED" as const : "NOT_APPLICABLE" as const;
+      return { ...captured, version: persistedVersion, action: persistedVersion > 1 ? "REVISED" as const : captured.action, MMTAIProcessing,
         persistenceStatus: "PERSISTED" as const };
     } catch (error) {
       const reason = error instanceof Error ? error.message : "NEON_DAISY_MEMORY_CAPTURE_BLOCKED";

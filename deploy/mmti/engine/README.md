@@ -1,6 +1,8 @@
-# Dedicated SOLVEX MMTI Docker engine
+# Dedicated SOLVEX MMTAI Docker engine
 
-This is the host-level Docker engine for the two MMTI tracks. It is not a Render web service, and it is not started by `deploy/mmti/compose.yaml`. The SOLVEX machine owns this daemon; Compose clients connect to its private TLS endpoint.
+Canonical name: **MMTAI** (Modular Multi-Track Autonomous Infrastructure). Directory and unit names that still contain `mmti` are compatibility paths. They are not a different system and they are not spelled MTAI.
+
+This is the host-level Docker engine for the two MMTAI tracks. It is not a Render web service, and it is not started by `deploy/mmti/compose.yaml`. The SOLVEX machine owns this daemon; Compose clients connect to its private TLS endpoint.
 
 The engine listens only on a private `tcp://<address>:2376` endpoint with mutual TLS. `dockerd` loads `solvex-mmti-authz`. The guest-runner certificate can create, start, kill, inspect, and remove only named isolated sandbox containers from the digest-pinned sandbox allowlist. It cannot administer images, volumes, networks, exec, Daisy containers, the Daisy memory volume, or the host Docker socket. Any other TLS identity is denied.
 
