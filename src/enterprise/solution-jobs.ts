@@ -716,6 +716,7 @@ export async function revokeEnterpriseCustomerGuestTestGrant(
 /** Canonical source binding: document text is never embedded, only safe metadata and content digests. */
 export function serializeEnterpriseSourceArtifact(input: {
   title: string; description: string; industry: string; constraints: string[]; expected_outcome?: string | null;
+  engineering_spec?: Record<string, string> | null;
   supporting_documents?: Array<{ id: string; problemId: string; filename: string; mimeType: string; sizeBytes: number; sha256: string; extractionStatus: string; extractedSha256: string | null }>;
 }): Buffer {
   const supporting_documents = (input.supporting_documents ?? []).map(document => ({
@@ -724,7 +725,8 @@ export function serializeEnterpriseSourceArtifact(input: {
     extracted_sha256: document.extractedSha256,
   }));
   return Buffer.from(JSON.stringify({ title: input.title, description: input.description, industry: input.industry,
-    constraints: input.constraints, expected_outcome: input.expected_outcome ?? null, supporting_documents }), "utf8");
+    constraints: input.constraints, expected_outcome: input.expected_outcome ?? null,
+    engineering_spec: input.engineering_spec ?? null, supporting_documents }), "utf8");
 }
 
 export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jobId: string, scope: "runtime" | "worker" = "worker") {
@@ -735,7 +737,7 @@ export async function loadEnterpriseWorkItem(principal: { tenantId: string }, jo
     )
     SELECT j.id AS job_id, j.status AS job_status, j.worker_id, j.source_sha256,
            jit_candidate.id AS jit_candidate_id,
-           p.id AS problem_id, p.title, p.description, p.industry, p.constraints, p.expected_outcome,
+           p.id AS problem_id, p.title, p.description, p.industry, p.constraints, p.expected_outcome, p.engineering_spec,
            COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
              'stage_number', s.stage_number,
              'status', s.status,
