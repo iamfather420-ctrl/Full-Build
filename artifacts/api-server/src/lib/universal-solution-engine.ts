@@ -578,7 +578,7 @@ export function solveUniversally(
   const problemId = `PRB-${problemDigest.slice(0, 24)}`;
   const jobId = `JOB-${sha256(`job:${problemDigest}`).slice(0, 24)}`;
   const engineeringContext = submission.engineering_spec
-    ? ENGINEERING_SPEC_FIELDS.map(field => `${field}: ${submission.engineering_spec?.[field] ?? ""}`).join("\\n\\n")
+    ? ENGINEERING_SPEC_FIELDS.map(field => `${field}: ${submission.engineering_spec?.[field] ?? ""}`).join("\n\n")
     : "";
   const text = [submission.title, submission.description, engineeringContext, submission.category ?? "", ...(submission.affectedSystems ?? []), ...(submission.constraints ?? [])].join(" ");
   const classification = classify(text);
