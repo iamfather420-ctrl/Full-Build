@@ -21,6 +21,11 @@ test("validates public business inquiry fields and rejects oversized or malforme
     name: "Example", email: "contact@example.com",
     inquiryType: "Invalid type", message: "This is a sufficiently long message.",
   }));
+  assert.equal(validatePublicInquiry({
+    name: "Procurement Officer", email: "procurement@example.gov",
+    inquiryType: "Government procurement inquiry",
+    message: "Agency procurement request for a SOLVEX software solution.", website: "",
+  }).inquiryType, "Government procurement inquiry");
 });
 
 test("rejects untrusted origins and exposes no permissive CORS response", async () => {
