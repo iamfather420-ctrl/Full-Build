@@ -569,11 +569,14 @@ export function solveUniversally(
   const problemDigest = sha256(canonical(submission));
   const problemId = `PRB-${problemDigest.slice(0, 24)}`;
   const jobId = `JOB-${sha256(`job:${problemDigest}`).slice(0, 24)}`;
-  const text = [submission.title, submission.description, submission.category ?? "", ...(submission.affectedSystems ?? []), ...(submission.constraints ?? [])].join(" ");
+  const engineeringContext = submission.engineering_spec
+    ? ENGINEERING_SPEC_FIELDS.map(field => `${field}: ${submission.engineering_spec?.[field] ?? ""}`).join("\\n\\n")
+    : "";
+  const text = [submission.title, submission.description, engineeringContext, submission.category ?? "", ...(submission.affectedSystems ?? []), ...(submission.constraints ?? [])].join(" ");
   const classification = classify(text);
-  const extracted = contradictions([`${submission.title}. ${submission.description}`, ...(submission.constraints ?? [])].join(". "));
+  const extracted = contradictions([`${submission.title}. ${submission.description}. ${engineeringContext}`, ...(submission.constraints ?? [])].join(". "));
   const bundle = precomputed ?? ingestWithParadoxEater(
-    { title: submission.title, description: submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
+    { title: submission.title, description: engineeringContext || submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
     submission.hypotheses ?? [],
   );
   const tether = bundle.tetherNetwork as {
@@ -624,6 +627,7 @@ export function solveUniversally(
       : "No cause was established. Symptom observations remain separate from root-cause hypotheses.",
     architecture: [
       "Tenant-scoped problem record and evidence references.",
+      ...(submission.engineering_spec ? ["Structured 17-section engineering specification preserved and supplied to solution reasoning."] : []),
       "Measurement ledger for the verification criteria below.",
       "Change proposal with an explicit rollback.",
       noiseSolution ? "Environmental noise and vibration evidence-ledger design; no site measurements or compliance results are asserted." : "No problem-specific adapter is part of this candidate.",
