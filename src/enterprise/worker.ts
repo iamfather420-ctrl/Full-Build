@@ -6,8 +6,6 @@ import { extractSoftwareArtifactWorkerCandidate } from "./software-artifact-resu
 import { persistEnterpriseSoftwareArtifactCandidate } from "./software-artifact-persistence.js";
 import { buildSoftwareArtifactCandidate } from "./software-artifact-builder.js";
 import { buildTypedSoftwareArtifact, type TypedSoftwareBuildRequest } from "./software-production-adapters.js";
-import { matchPlatformProductionTarget } from "./platform-production-catalog.js";
-import { runPlatformProductionLifecycle } from "./platform-production-lifecycle.js";
 import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
@@ -646,12 +644,9 @@ export async function dispatchEnterpriseSolutionJob(
     remoteVerifierAssessment?.factual_verdict === "VERIFIED" &&
     remoteVerifierAssessment?.release_authorization === "AUTHORIZED" &&
     remoteVerifierAssessment?.attestation === "ISSUED";
-  let softwareBuild = await buildKineticSoftwareProjectCandidate({
-    project: kinetic.softwareProject,
-    tenantId: dispatch.claims.tenant_id,
-    jobId: dispatch.claims.job_id,
-    sourceSha256: dispatch.claims.source_sha256,
-  }).catch(() => ({ status: "BUILD_BLOCKED" as const, reason: "ISOLATED_BUILDER_INVOCATION_FAILED" }));
+  // The customer product is built only after the complete 21-stage run passes.
+  // A candidate assembled before the pipeline completes must never be presented as its result.
+  let softwareBuild: Awaited<ReturnType<typeof buildKineticSoftwareProjectCandidate>> | null = null;
   const persistedFirstPartyReceipts: Array<{
     stageNumber: number;
     status: string;
@@ -752,43 +747,13 @@ export async function dispatchEnterpriseSolutionJob(
   });
   const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
   const blocked = job?.status === "BLOCKED" || job?.status === "FAILED";
-  let platformProduction: Awaited<ReturnType<typeof runPlatformProductionLifecycle>> | null = null;
-  const softwareProject = kinetic.softwareProject;
-  if (!blocked && process.env.SOLVEX_PLATFORM_PRODUCTION_HOST_TOOLCHAIN === "1" &&
-      softwareProject && typeof softwareProject === "object" && !Array.isArray(softwareProject)) {
-    const value = softwareProject as Record<string, unknown>;
-    const matched = matchPlatformProductionTarget({
-      kind: String(value.kind ?? ""),
-      target: String(value.target ?? ""),
-      format: String(value.format ?? ""),
-    });
-    if (matched) {
-      platformProduction = await runPlatformProductionLifecycle({
-        tenantId: dispatch.claims.tenant_id,
-        jobId: dispatch.claims.job_id,
-        sourceSha256: dispatch.claims.source_sha256,
-        kind: matched.kind,
-        target: matched.target,
-        format: matched.format,
-        displayName: typeof value.displayName === "string" ? value.displayName : matched.label,
-        version: typeof value.version === "string" ? value.version : "1.0.0",
-        verification: {
-          // assessProblemSolution checks structure and traceability only; it explicitly
-          // returns factual_verdict=UNVERIFIED and cannot authorize product correctness.
-          // Only the independently returned, strict PROBLEM_SOLUTION_VARIABLES
-          // verifier contract can authorize the production lifecycle. The local
-          // stage pipeline and artifact checks cannot self-certify solution correctness.
-          status: problemSolutionVerificationPassed ? "VERIFIED" : "NOT_VERIFIED",
-          contract: "PROBLEM_SOLUTION_VARIABLES",
-        },
-        solution: {
-          ...kinetic.solution,
-          solutionId: typeof kinetic.solution.solutionId === "string" ? kinetic.solution.solutionId : kinetic.kineticJobId,
-          recommendation: typeof kinetic.solution.recommendation === "string" ? kinetic.solution.recommendation : String(work.title),
-        },
-        variables: { title: String(work.title), description: String(work.description) },
-      });
-    }
+  if (!blocked) {
+    softwareBuild = await buildKineticSoftwareProjectCandidate({
+      project: kinetic.softwareProject,
+      tenantId: dispatch.claims.tenant_id,
+      jobId: dispatch.claims.job_id,
+      sourceSha256: dispatch.claims.source_sha256,
+    }).catch(() => ({ status: "BUILD_BLOCKED" as const, reason: "ISOLATED_BUILDER_INVOCATION_FAILED" }));
   }
   return {
     state: blocked ? "SOLUTION_JOB_BLOCKED" : "SOLUTION_JOB_SCORED",
@@ -799,22 +764,14 @@ export async function dispatchEnterpriseSolutionJob(
     jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
     jit_artifact_source_bytes: kinetic.jitArtifactSourceBytes,
     jit_artifact_source_base64: Buffer.from(kinetic.jitArtifactSource, "utf8").toString("base64"),
-    software_artifact_build_status: softwareBuild.status,
-    ...(softwareBuild.status === "BUILD_BLOCKED" ? { software_artifact_build_reason: softwareBuild.reason } : {}),
-    ...(softwareBuild.status === "BUILDER_NOT_CONFIGURED" ? { software_artifact_build_reason: "BUILDER_NOT_CONFIGURED", software_artifact_required_image_env: softwareBuild.requiredImageEnv } : {}),
-    ...(softwareBuild.status === "BUILT" ? {
+    software_artifact_build_status: softwareBuild?.status ?? "SKIPPED_PIPELINE_BLOCKED",
+    ...(softwareBuild?.status === "BUILD_BLOCKED" ? { software_artifact_build_reason: softwareBuild.reason } : {}),
+    ...(softwareBuild?.status === "BUILDER_NOT_CONFIGURED" ? { software_artifact_build_reason: "BUILDER_NOT_CONFIGURED", ...( "requiredImageEnv" in softwareBuild ? { software_artifact_required_image_env: softwareBuild.requiredImageEnv } : {}) } : {}),
+    ...(softwareBuild?.status === "BUILT" ? {
       software_artifact_manifest: softwareBuild.manifest,
       software_artifact_bytes_base64: softwareBuild.bytes.toString("base64"),
     } : {}),
     kinetic_candidate_attached_to_evidence: true,
-    ...(platformProduction ? {
-      platform_production_status: platformProduction.status,
-      platform_production_publishable: platformProduction.publishable,
-      ...(platformProduction.status === "COMPLETED" ? {
-        platform_production_artifact_sha256: platformProduction.artifactSha256,
-        platform_production_verification_verdict: platformProduction.verification.verdict,
-      } : { platform_production_reason: platformProduction.reason }),
-    } : {}),
     publication_authorized: false,
     marketplace_authorized: false,
     payments_enabled: false,
