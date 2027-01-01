@@ -27,7 +27,7 @@ export interface ProblemSupportingDocumentReceipt {
   original_sha256: string; extraction_status: string; extracted_sha256: string | null;
   inclusion: "NOT_STARTED"; independent_verification: "NOT_PERFORMED"; job_id: string | null;
 }
-type ProblemInput = { title: string; description: string; industry: string; constraints: string[]; expectedOutcome?: string | null; engineeringSpec?: Record<string, string> | null };
+type ProblemInput = { title: string; description: string; industry: string; constraints: string[]; expectedOutcome?: string | null; engineeringSpec?: object | null };
 
 export async function createEnterpriseProblemWithSupportingDocuments(
   principal: { tenantId: string; userId: string }, input: ProblemInput, docs: ValidatedProblemDocument[],
