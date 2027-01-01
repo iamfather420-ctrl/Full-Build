@@ -65,7 +65,7 @@ export function validateEnterpriseEngineeringSpec(input: unknown): EnterpriseEng
   }
   if (total > 20_000) throw new TypeError("The combined 17-section engineering specification exceeds 20,000 characters.");
   if (normalized.businessProblemTitle.length > 160) throw new TypeError("Engineering specification business title exceeds 160 characters.");
-  if (normalized.industry.length > 120) throw new TypeError("Engineering specification industry exceeds 120 characters.");
+  if (normalized.industry.length > 2_000) throw new TypeError("Engineering specification industry exceeds 2,000 characters.");
   return normalized as unknown as EnterpriseEngineeringSpec;
 }
 
@@ -145,7 +145,7 @@ export function validateEnterpriseProblem(input: unknown): EnterpriseProblemInpu
   if (expectedOutcome !== undefined && expectedOutcome !== null && (typeof expectedOutcome !== "string" || expectedOutcome.trim().length > 4_000)) throw new TypeError("Expected outcome must be at most 4,000 characters.");
   const engineeringSpec = value.engineering_spec === undefined || value.engineering_spec === null
     ? null : validateEnterpriseEngineeringSpec(value.engineering_spec);
-  if (engineeringSpec && (engineeringSpec.businessProblemTitle !== title || engineeringSpec.industry !== industry)) {
+  if (engineeringSpec && (!engineeringSpec.businessProblemTitle.startsWith(title) || !engineeringSpec.industry.startsWith(industry))) {
     throw new TypeError("Engineering specification title and industry must match the primary intake fields.");
   }
   let totalBytes = 0;
