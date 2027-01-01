@@ -1460,3 +1460,15 @@ test("private JIT readback hides cross-tenant artifacts behind the same not-foun
     else process.env.SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN = previousWorker;
   }
 });
+
+
+test("Kinetic JSON parser accepts a bounded request above the default 1 MiB Express limit", async () => {
+  const payload = JSON.stringify({ boundedProbe: "x".repeat(1_100_000) });
+  const response = await fetch(`${baseUrl}/kinetic/universal-connector/preview`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: payload,
+  });
+  assert.notEqual(response.status, 413, "the bounded 1.1 MiB body must pass the parser");
+  assert.ok([400, 401, 503].includes(response.status), `unexpected response status: ${response.status}`);
+});
