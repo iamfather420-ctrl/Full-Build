@@ -8,6 +8,7 @@ import {
   engineeringSpecToUniversalProblem,
   extractZipStoreEntry,
   runStage22,
+  unsupportedDomainCapabilities,
   verifyStage22ArtifactIndependently,
 } from "./stage22-product.js";
 
