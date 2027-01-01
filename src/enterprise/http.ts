@@ -31,6 +31,7 @@ import {
 } from "./verifier-boundary.js";
 import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, probeEnterpriseWorkerReadiness, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
 import { createEnterpriseWorkerDispatchToken } from "./worker-dispatch-issuer.js";
+import { createCustomerGuestGrant, CustomerGuestGrantUnavailable, revokeCustomerGuestGrant } from "./customer-guest-grants.js";
 
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -426,6 +427,47 @@ enterpriseRouter.get("/session", async (req, res) => {
       publication: "NOT_AUTHORIZED",
     },
   });
+});
+
+/** Customer-owned pre-verification Stage 4 authorization. */
+enterpriseRouter.post("/guest-grants", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) throw new TypeError("Grant request must be a JSON object.");
+    const value = req.body as Record<string, unknown>;
+    const allowed = new Set(["solutionJobId", "maxRuns", "expiresInSeconds"]);
+    if (Object.keys(value).some(key => !allowed.has(key))) throw new TypeError("Grant request contains unsupported fields.");
+    const grant = await createCustomerGuestGrant(principal, value);
+    res.status(201).json({
+      state: "CUSTOMER_GUEST_GRANT_CREATED",
+      grant: { grantId: grant.grantId, solutionJobId: grant.solutionJobId, artifactId: grant.artifactId,
+        artifactSha256: grant.artifactSha256, artifactFormat: grant.artifactFormat,
+        runtimePolicySha256: grant.runtimePolicySha256, maxRuns: grant.maxRuns, expiresAt: grant.expiresAt },
+      redemptionToken: grant.redemptionToken,
+      redemptionExpiresAt: grant.redemptionExpiresAt,
+      executionAuthorized: false, independentVerification: "NOT_PERFORMED",
+      approvalAuthorized: false, paymentAuthorized: false, publicationAuthorized: false, releaseAuthorized: false,
+    });
+  } catch (error) {
+    const status = error instanceof TypeError ? 400 : error instanceof CustomerGuestGrantUnavailable ? 403 : 503;
+    res.status(status).json({ state: "CUSTOMER_GUEST_GRANT_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+
+enterpriseRouter.post("/guest-grants/:grantId/revoke", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const revoked = await revokeCustomerGuestGrant(principal, req.params.grantId, req.body?.reason);
+    res.status(revoked ? 200 : 404).json({ state: revoked ? "CUSTOMER_GUEST_GRANT_REVOKED" : "CUSTOMER_GUEST_GRANT_NOT_FOUND", executionAuthorized: false, releaseAuthorized: false });
+  } catch (error) {
+    const status = error instanceof TypeError ? 400 : error instanceof CustomerGuestGrantUnavailable ? 403 : 503;
+    res.status(status).json({ state: "CUSTOMER_GUEST_GRANT_REVOCATION_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
 });
 
 enterpriseRouter.post("/problems/:problemId/customer-trial", async (req, res) => {

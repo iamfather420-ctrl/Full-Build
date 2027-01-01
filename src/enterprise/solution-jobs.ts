@@ -455,7 +455,15 @@ export async function getEnterpriseEvidenceBundleForVerifier(
            a.object_key, a.storage_profile, a.artifact_sha256, a.content_type, a.size_bytes,
            s.stage_number, s.stage_name, s.status, s.duration_ms,
            s.source_sha256 AS stage_source_sha256,
-           s.customer_evidence, s.reason, s.recorded_at
+           s.customer_evidence, s.reason, s.recorded_at,
+           EXISTS (
+             SELECT 1 FROM solvex_enterprise.customer_guest_test_grants cg
+              WHERE cg.tenant_id = j.tenant_id AND cg.solution_job_id = j.id
+           ) AS customer_guest_stage4_required,
+           g4.id AS guest_stage4_receipt_id, g4.run_id AS guest_stage4_run_id,
+           g4.receipt_sha256 AS guest_stage4_receipt_sha256,
+           g4.artifact_sha256 AS guest_stage4_artifact_sha256,
+           g4.outcome AS guest_stage4_outcome, g4.receipt AS guest_stage4_receipt
       FROM solvex_enterprise.solution_jobs j
       CROSS JOIN tenant_context
       JOIN solvex_enterprise.problem_submissions p
@@ -465,6 +473,13 @@ export async function getEnterpriseEvidenceBundleForVerifier(
        AND a.artifact_sha256 = j.source_sha256
       JOIN solvex_enterprise.solution_job_stage_evidence s
         ON s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+      LEFT JOIN LATERAL (
+        SELECT r.*
+          FROM solvex_enterprise.customer_guest_stage4_receipts r
+         WHERE r.tenant_id = j.tenant_id AND r.solution_job_id = j.id
+         ORDER BY r.created_at DESC
+         LIMIT 1
+      ) g4 ON TRUE
      WHERE j.tenant_id = tenant_context.tenant_id
        AND j.id = ${jobId}::uuid
        AND j.status = 'REVIEW_REQUIRED'
@@ -476,6 +491,26 @@ export async function getEnterpriseEvidenceBundleForVerifier(
     throw new EnterpriseSolutionJobConflict("Independent verification requires all 21 ordered, passed stage receipts bound to one source digest.");
   }
   const first = rows[0] as Record<string, unknown>;
+  let stage4GuestReceipt: Record<string, unknown> | null = null;
+  if (first.customer_guest_stage4_required === true) {
+    const receipt = first.guest_stage4_receipt;
+    const receiptDigest = typeof receipt === "object" && receipt !== null && !Array.isArray(receipt)
+      ? createHash("sha256").update(JSON.stringify(receipt)).digest("hex") : "";
+    if (first.guest_stage4_outcome !== "succeeded" ||
+        first.guest_stage4_artifact_sha256 !== first.source_sha256 ||
+        first.guest_stage4_receipt_sha256 !== receiptDigest ||
+        typeof first.guest_stage4_receipt_id !== "string" ||
+        typeof first.guest_stage4_run_id !== "string") {
+      throw new EnterpriseSolutionJobConflict("Independent verification requires a persisted successful Stage 4 receipt for the exact tested artifact digest.");
+    }
+    stage4GuestReceipt = {
+      receipt_id: String(first.guest_stage4_receipt_id),
+      run_id: String(first.guest_stage4_run_id),
+      receipt_sha256: String(first.guest_stage4_receipt_sha256),
+      artifact_sha256: String(first.guest_stage4_artifact_sha256),
+      outcome: "succeeded",
+    };
+  }
   const bundle = {
     tenant_id: String(first.tenant_id),
     job_id: String(first.job_id),
@@ -494,6 +529,7 @@ export async function getEnterpriseEvidenceBundleForVerifier(
       content_type: String(first.content_type),
       size_bytes: Number(first.size_bytes),
     },
+    stage4_guest_receipt: stage4GuestReceipt,
     stages: rows.map((row: Record<string, unknown>) => ({
       stage_number: Number(row.stage_number),
       stage_name: String(row.stage_name),

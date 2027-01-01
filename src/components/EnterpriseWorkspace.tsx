@@ -54,6 +54,8 @@ export function EnterpriseWorkspace() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyProblemId, setBusyProblemId] = useState("");
+  const [guestGrantBusyJobId, setGuestGrantBusyJobId] = useState("");
+  const [guestGrantResults, setGuestGrantResults] = useState<Record<string, ApiPayload>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [title, setTitle] = useState("");
@@ -205,6 +207,32 @@ export function EnterpriseWorkspace() {
     }
   };
 
+  const authorizeGuestTest = async (jobId: string) => {
+    setGuestGrantBusyJobId(jobId); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/enterprise/guest-grants", {
+        method: "POST", credentials: "include", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ solutionJobId: jobId, maxRuns: 3, expiresInSeconds: 900 }),
+      });
+      const payload = await readPayload(response);
+      setGuestGrantResults(current => ({ ...current, [jobId]: payload }));
+      setNotice("Customer-owned guest testing is authorized for this exact job artifact. Independent verification and release remain blocked.");
+    } catch (grantError) {
+      setError(grantError instanceof Error ? grantError.message : "The customer guest-test grant was not confirmed.");
+    } finally {
+      setGuestGrantBusyJobId("");
+    }
+  };
+
+  const copyGuestToken = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(token);
+      setNotice("The one-time guest redemption token was copied. Treat it as a short-lived capability and share it only with the intended tester.");
+    } catch {
+      setError("The token could not be copied automatically. Select and copy it from the field.");
+    }
+  };
+
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 px-4 py-6 sm:px-8">
       <div className="mx-auto max-w-6xl">
@@ -343,6 +371,29 @@ export function EnterpriseWorkspace() {
                             Open protected terminal
                           </a>
                         </div>}
+                        {(detail.status === "REVIEW_REQUIRED" || detail.status === "HUMAN_REVIEW_ACCEPTED") && (
+                          <div className="rounded-md border border-emerald-900 bg-emerald-950/20 p-3">
+                            <div className="font-semibold text-emerald-200">Customer-owned pre-verification testing</div>
+                            <p className="mt-1 text-slate-300">Authorize a short-lived, bounded guest session for this persisted job artifact. The server derives the digest, private object key, tenant, and runtime policy; this does not authorize factual verification, purchase, publication, or release.</p>
+                            <button onClick={() => void authorizeGuestTest(problem.solution_job_id as string)} disabled={guestGrantBusyJobId === problem.solution_job_id} className="mt-3 rounded-md bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">
+                              {guestGrantBusyJobId === problem.solution_job_id ? "Authorizing…" : "Authorize guest test"}
+                            </button>
+                            {(() => {
+                              const grant = guestGrantResults[problem.solution_job_id as string];
+                              const token = typeof grant?.redemptionToken === "string" ? grant.redemptionToken : "";
+                              const grantInfo = grant?.grant && typeof grant.grant === "object" ? grant.grant as ApiPayload : null;
+                              return token ? <div className="mt-3 space-y-2 rounded-md border border-emerald-800 bg-slate-950 p-3">
+                                <div className="text-xs font-semibold text-emerald-200">One-time guest redemption capability</div>
+                                <div className="break-all rounded border border-slate-700 bg-slate-900 p-2 font-mono text-[11px] text-slate-300">{token}</div>
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button onClick={() => void copyGuestToken(token)} className="rounded border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-950">Copy token</button>
+                                  <span className="text-[11px] text-slate-400">Expires {typeof grant.redemptionExpiresAt === "string" ? new Date(grant.redemptionExpiresAt).toLocaleString() : "shortly"}</span>
+                                </div>
+                                {grantInfo && <div className="break-all text-[11px] text-slate-500">Bound artifact digest: {String(grantInfo.artifactSha256 ?? "unavailable")}</div>}
+                              </div> : null;
+                            })()}
+                          </div>
+                        )}
                         <div className="text-amber-300">Independent factual verification, terminal testing, purchase, and production deployment remain separate and are not authorized by this result.</div>
                       </div>;
                     })()}
