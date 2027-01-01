@@ -264,18 +264,35 @@ async function launch(dir: string): Promise<{ child: ChildProcess; base: string 
 }
 
 /** Prevent the generic record-management scaffold from being misrepresented as a specialist media engine. */
-function unsupportedDomainCapabilities(input: UniversalProblemInput): string[] {
+export function unsupportedDomainCapabilities(input: UniversalProblemInput): string[] {
   const text = [
     input.title, input.industry, input.problem, input.description, input.underlyingProblem,
     input.requiredOutcome, ...(input.functionalRequirements ?? []), ...(input.acceptanceCriteria ?? []),
-    input.rawText,
+    input.rawText, ...(input.constraints ?? []), ...(input.nonfunctionalRequirements ?? []),
+    ...(input.performanceRequirements ?? []), ...(input.resourceRequirements ?? []),
+    ...(input.externalDependencies ?? []),
   ].filter(Boolean).join("\\n").toLowerCase();
   const capabilities: Array<{ id: string; patterns: RegExp[] }> = [
-    { id: "TEXT_TO_SONG_SYNTHESIS", patterns: [/text[- ]to[- ]audio/, /prompt[- ]to[- ]song/, /full[- ]song generation/, /song synthesis/] },
-    { id: "AUDIO_TRACK_EDITING_AND_INPAINTING", patterns: [/stem separation/, /track extension/, /section replacement/, /audio inpainting/, /track editing/] },
-    { id: "MULTI_STEM_SEPARATION_AND_EXPORT", patterns: [/multi[- ]stem/, /lossless wav/, /stem splitting/, /separate stems/] },
-    { id: "MUSIC_VIDEO_GENERATION_AND_RENDERING", patterns: [/music video generation/, /synchronized music video/, /video assembly/, /audio[- ]reactive beat/] },
+    { id: "FULL_SONG_COMPOSITION_8_MINUTES", patterns: [/full[- ]song generation/, /full[- ]length.*song/, /8\+?\s*minutes/, /up to 8/ ] },
+    { id: "VOCAL_MELODY_SYNTHESIS", patterns: [/vocal melody/, /vocal synthesis/, /generated vocals/] },
+    { id: "MULTI_INSTRUMENT_COMPOSITION", patterns: [/multi[- ]instrument/, /instrumental songs/, /instrument composition/] },
+    { id: "LYRICS_GENERATION", patterns: [/auto[- ]generated lyrics/, /lyric generation/, /custom lyrics/] },
+    { id: "TEXT_TO_SONG_SYNTHESIS", patterns: [/text[- ]to[- ]audio/, /prompt[- ]to[- ]song/, /song synthesis/] },
+    { id: "TRACK_EXTENSION_AND_SECTION_INPAINTING", patterns: [/track extension/, /section replacement/, /inpainting/] },
+    { id: "VOCAL_INSTRUMENTAL_REMASTERING", patterns: [/vocal.*remaster/, /instrumental.*remaster/, /remastering/] },
+    { id: "VOICE_PERSONA_CONSISTENCY", patterns: [/persona/, /voice[- ]style consistency/, /consistent.*voice/] },
+    { id: "MULTI_STEM_SEPARATION", patterns: [/stem separation/, /multi[- ]stem/, /stem splitting/] },
+    { id: "LOSSLESS_AUDIO_EXPORT", patterns: [/lossless wav/, /wav\/mp3/, /mp3 export/, /zero download caps/] },
+    { id: "STORYBOARD_IMAGE_GENERATION", patterns: [/storyboard image generation/, /storyboard.*image/, /image generation/] },
+    { id: "AUDIO_REACTIVE_BEAT_SYNCHRONIZATION", patterns: [/audio[- ]reactive/, /beat synchronization/, /beat sync/] },
     { id: "PHONEME_ACCURATE_LIP_SYNC", patterns: [/phoneme[- ]accurate/, /lip[- ]sync/, /viseme alignment/] },
+    { id: "FULL_LENGTH_VIDEO_RENDERING", patterns: [/full[- ]length video/, /music video generation/, /video assembly/] },
+    { id: "TEXT_IMAGE_VIDEO_PROMPT_INGESTION", patterns: [/text\/image[- ]to[- ]video/, /reference photos/, /video clips/] },
+    { id: "CLEAN_ROOM_DATA_AND_MODEL_PROVENANCE", patterns: [/clean[- ]room/, /public[- ]domain/, /cc0/, /commercial ownership/] },
+    { id: "SELF_HOSTED_OFFLINE_EXECUTION", patterns: [/self[- ]hosted/, /private infrastructure/, /without requiring persistent internet/, /offline/] },
+    { id: "ZERO_THIRD_PARTY_MODEL_AND_API_DEPENDENCIES", patterns: [/zero third[- ]party/, /zero.*api/, /no external paid api/, /no.*black[- ]box model/] },
+    { id: "SUB_REALTIME_AUDIO_PROCESSING", patterns: [/faster than real[- ]time/, /faster-than-real-time/, /near[- ]zero marginal cost/] },
+    { id: "HIGH_RESOLUTION_FRAME_ACCURATE_VIDEO", patterns: [/1080p/, /2k resolution/, /frame[- ]accurate/] },
   ];
   return capabilities.filter(capability => capability.patterns.some(pattern => pattern.test(text))).map(capability => capability.id);
 }
