@@ -115,6 +115,7 @@ END $legacy_claim_function_reset$;
 \i packages/db/migrations/0036_irs_first_retained_earnings_and_banking_capital.sql
 \i packages/db/migrations/0037_agate_node_identity_runtime.sql
 \i packages/db/migrations/0038_variable_company_node_entitlements.sql
+\i packages/db/migrations/0039_enterprise_17_section_engineering_spec.sql
 
 DO $agate_variable_entitlements$
 BEGIN
@@ -229,6 +230,23 @@ BEGIN
   END IF;
 END
 $daisy_index_policy$;
+
+DO $engineering_spec$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'solvex_enterprise'
+       AND table_name = 'problem_submissions'
+       AND column_name = 'engineering_spec'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'solvex_enterprise.problem_submissions'::regclass
+       AND conname = 'problem_submissions_engineering_spec_check'
+  ) THEN
+    RAISE EXCEPTION 'The 17-section engineering specification column or shape constraint is missing.';
+  END IF;
+END
+$engineering_spec$;
 
 DO $verify$
 BEGIN
