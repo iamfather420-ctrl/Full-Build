@@ -263,6 +263,23 @@ async function launch(dir: string): Promise<{ child: ChildProcess; base: string 
   return { child, base };
 }
 
+/** Prevent the generic record-management scaffold from being misrepresented as a specialist media engine. */
+function unsupportedDomainCapabilities(input: UniversalProblemInput): string[] {
+  const text = [
+    input.title, input.industry, input.problem, input.description, input.underlyingProblem,
+    input.requiredOutcome, ...(input.functionalRequirements ?? []), ...(input.acceptanceCriteria ?? []),
+    input.rawText,
+  ].filter(Boolean).join("\\n").toLowerCase();
+  const capabilities: Array<{ id: string; patterns: RegExp[] }> = [
+    { id: "TEXT_TO_SONG_SYNTHESIS", patterns: [/text[- ]to[- ]audio/, /prompt[- ]to[- ]song/, /full[- ]song generation/, /song synthesis/] },
+    { id: "AUDIO_TRACK_EDITING_AND_INPAINTING", patterns: [/stem separation/, /track extension/, /section replacement/, /audio inpainting/, /track editing/] },
+    { id: "MULTI_STEM_SEPARATION_AND_EXPORT", patterns: [/multi[- ]stem/, /lossless wav/, /stem splitting/, /separate stems/] },
+    { id: "MUSIC_VIDEO_GENERATION_AND_RENDERING", patterns: [/music video generation/, /synchronized music video/, /video assembly/, /audio[- ]reactive beat/] },
+    { id: "PHONEME_ACCURATE_LIP_SYNC", patterns: [/phoneme[- ]accurate/, /lip[- ]sync/, /viseme alignment/] },
+  ];
+  return capabilities.filter(capability => capability.patterns.some(pattern => pattern.test(text))).map(capability => capability.id);
+}
+
 export async function runStage22(input: {
   problem: UniversalProblemInput; submissionId?: string;
   upstream: UpstreamEvidence; outputRoot: string;
@@ -280,6 +297,14 @@ export async function runStage22(input: {
   const norm = normalizeProblem(input.problem, input.submissionId);
   if (!norm.ok) return blocked(norm.reason, norm.missing);
   const ir = norm.ir;
+  const unsupported = unsupportedDomainCapabilities(input.problem);
+  if (unsupported.length) {
+    return blocked(
+      "No implemented and independently verified domain-specific builder exists for these requested capabilities. Stage 22 refuses to substitute the generic record-management scaffold.",
+      unsupported,
+      { productType: ir.productType, generated: false, published: false },
+    );
+  }
   const gen = generateFiles(ir);
   if ("blocked" in gen) return blocked(gen.blocked, undefined, { productType: ir.productType });
 
