@@ -762,7 +762,11 @@ export async function dispatchEnterpriseSolutionJob(
         displayName: typeof value.displayName === "string" ? value.displayName : matched.label,
         version: typeof value.version === "string" ? value.version : "1.0.0",
         verification: {
-          status: assessment.integrity === "VERIFIED" ? "VERIFIED" : "NOT_VERIFIED",
+          // assessProblemSolution checks structure and traceability only; it explicitly
+          // returns factual_verdict=UNVERIFIED and cannot authorize product correctness.
+          // Keep solution verification blocked while allowing the isolated platform
+          // builder/tester to report its own bounded artifact checks.
+          status: "NOT_VERIFIED",
           contract: "PROBLEM_SOLUTION_VARIABLES",
         },
         solution: {
