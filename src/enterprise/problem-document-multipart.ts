@@ -9,7 +9,7 @@ export interface ProblemMultipartInput { fields: Record<string, string>; files: 
 export function parseProblemMultipart(req: Request): Promise<ProblemMultipartInput> {
   return new Promise((resolve, reject) => {
     let parser: ReturnType<typeof Busboy>;
-    try { parser = Busboy({ headers: req.headers, limits: { fileSize: 512 * 1024, files: 3, fields: 6, parts: 9, fieldSize: 24_000, headerPairs: 32 } }); }
+    try { parser = Busboy({ headers: req.headers, limits: { fileSize: 512 * 1024, files: 3, fields: 6, parts: 10, fieldSize: 24_000, headerPairs: 32 } }); }
     catch { reject(new TypeError("Malformed multipart request.")); return; }
     const fields: Record<string, string> = Object.create(null);
     const files: ProblemMultipartInput["files"] = [];

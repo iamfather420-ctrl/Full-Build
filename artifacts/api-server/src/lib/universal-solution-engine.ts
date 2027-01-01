@@ -388,6 +388,9 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
         ? redact(body.expected_outcome.trim())
         : (() => { throw new UniversalSubmissionError("INVALID_FIELD", "expected_outcome must be a string up to 4,000 characters"); })(),
     engineering_spec: coerceEngineeringSpec(body.engineering_spec),
+    enterpriseProblemId: typeof body.enterpriseProblemId === "string" ? body.enterpriseProblemId : undefined,
+    enterpriseJobId: typeof body.enterpriseJobId === "string" ? body.enterpriseJobId : undefined,
+    supportingDocuments: Array.isArray(body.supportingDocuments) ? body.supportingDocuments as UniversalProblemSubmission["supportingDocuments"] : undefined,
     fixtureClass: typeof body.fixtureClass === "string" ? body.fixtureClass : undefined,
     hypotheses,
   };
