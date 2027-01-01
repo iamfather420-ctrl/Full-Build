@@ -85,11 +85,11 @@ export function extractEngineeringSpecFromText(
   for (const line of lines) {
     // Accept both "Heading: value" and standalone headings followed by content.
     // Markdown bullets, hashes, and a trailing colon are presentation only.
-    const normalizedLine = line.trim().replace(/^(?:[-*•]+\\s+|#+\\s*)/, "");
-    const m = normalizedLine.match(/^(?:\\d+[.)]\\s*)?([^:\\n]{3,80}?)(?:\\s*:\\s*(.*))?$/);
+    const normalizedLine = line.trim().replace(/^(?:[-*•]+\s+|#+\s*)/, "");
+    const m = normalizedLine.match(/^(?:\\d+[.)]\s*)?([^:\n]{3,80}?)(?:\s*:\s*(.*))?$/);
     let matched: string | null = null;
     if (m) {
-      const label = m[1].trim().toLowerCase().replace(/[*#]/g, "").replace(/\\s+/g, " ");
+      const label = m[1].trim().toLowerCase().replace(/[*#]/g, "").replace(/\s+/g, " ");
       for (const field of ENGINEERING_SPEC_FIELDS) {
         if (ALIASES[field].includes(label)) { matched = field; break; }
       }
@@ -98,11 +98,11 @@ export function extractEngineeringSpecFromText(
       current = matched;
       const inlineValue = (m[2] ?? "").trim();
       if (inlineValue) {
-        found[current] = (found[current] ? found[current] + "\\n" : "") + inlineValue;
+        found[current] = (found[current] ? found[current] + "\n" : "") + inlineValue;
         extraction[current] = "heading";
       }
     } else if (current && line.trim()) {
-      found[current] = (found[current] ? found[current] + "\\n" : "") + line.trim();
+      found[current] = (found[current] ? found[current] + "\n" : "") + line.trim();
       extraction[current] = "heading";
     }
   }
