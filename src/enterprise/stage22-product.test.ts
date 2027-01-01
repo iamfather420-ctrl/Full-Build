@@ -86,53 +86,51 @@ test("stage22 generates, runtime-tests and independently verifies a web product"
   assert.equal(tampered.verdict, "FAILED");
 });
 
-test("stage22 refuses a generic web scaffold for unsupported music and video synthesis requirements", async () => {
-  const outputRoot = await mkdtemp(path.join(tmpdir(), "solvex-stage22-music-"));
+test("stage22 refuses a generic web scaffold for uploaded-audio and image music-video requirements", async () => {
+  const outputRoot = await mkdtemp(path.join(tmpdir(), "solvex-stage22-video-"));
   const result = await runStage22({
     problem: {
-      title: "Self-Hosted, Zero-Dependency End-to-End AI Music & Music Video Synthesis Platform",
-      industry: "Generative Media, Music Production, Creative Software, Entertainment Tech",
-      problem: "Creators require text-to-audio full-song generation, audio stem separation, track extension and section replacement, synchronized music video generation, and phoneme-accurate lip-sync.",
-      requiredOutcome: "Generate complete songs, separate stems, edit tracks, and render synchronized music videos.",
-      functionalRequirements: ["text-to-audio song synthesis", "multi-stem separation", "music video generation", "phoneme-accurate lip-sync"],
-      acceptanceCriteria: ["A complete generated song with separated stems and synchronized video is produced."],
+      title: "Music Video Generator from Uploaded Audio and Images",
+      industry: "Generative Media, Music Video Production, Creative Software, Entertainment Tech",
+      problem: "Creators upload an existing audio track and one or more images, then need the system to create a finished music video synchronized to that audio.",
+      requiredOutcome: "Produce a rendered music video from the user's uploaded audio and image files; do not compose or generate music.",
+      functionalRequirements: ["upload existing audio", "upload one or more images", "analyze audio beats and sections", "sequence and animate images", "synchronize visuals to the existing audio", "render and export a finished MP4 video"],
+      acceptanceCriteria: ["The exported video contains the exact uploaded audio track and user-provided images, synchronized on a video timeline."],
+      constraints: ["Never generate or replace the music audio.", "Do not use third-party paid APIs or external SaaS models."],
     },
-    upstream: { runId: "job-music", tenantId: "tenant-a", stageTraces: stages, gates, releaseAuthorization: "NOT_AUTHORIZED" },
+    upstream: { runId: "job-video", tenantId: "tenant-a", stageTraces: stages, gates, releaseAuthorization: "NOT_AUTHORIZED" },
     outputRoot,
   });
   assert.equal(result.status, "BLOCKED");
   if (result.status === "BLOCKED") {
-    assert.ok(result.missing?.includes("TEXT_TO_SONG_SYNTHESIS"));
-    assert.ok(result.missing?.includes("TRACK_EXTENSION_AND_SECTION_INPAINTING"));
-    assert.ok(result.missing?.includes("MULTI_STEM_SEPARATION"));
-    assert.ok(result.missing?.includes("FULL_LENGTH_VIDEO_RENDERING"));
-    assert.ok(result.missing?.includes("PHONEME_ACCURATE_LIP_SYNC"));
+    assert.ok(result.missing?.includes("UPLOADED_AUDIO_INGESTION"));
+    assert.ok(result.missing?.includes("UPLOADED_IMAGE_INGESTION"));
+    assert.ok(result.missing?.includes("AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION"));
+    assert.ok(result.missing?.includes("VIDEO_ENCODING_AND_RENDERING"));
     assert.equal(result.evidence?.generated, false);
   }
 });
 
-test("stage22 identifies the complete clean-room music platform capability contract", async () => {
+test("stage22 identifies the required uploaded-audio music-video capability contract", async () => {
   const result = unsupportedDomainCapabilities({
-    title: "Self-Hosted, Zero-Dependency End-to-End AI Music & Music Video Synthesis Platform",
-    industry: "Generative Media, Music Production, Creative Software, Entertainment Tech",
+    title: "Music Video Generator from Uploaded Audio and Images",
+    industry: "Generative Media, Music Video Production",
     rawText: [
-      "Full-Song Generation: Prompt-to-song synthesis up to 8+ minutes combining multi-instrument composition, vocal melody, and custom or auto-generated lyrics.",
-      "Granular Audio Editing: Track extension, section replacement/inpainting, vocal/instrumental remastering, and persona/voice-style consistency across tracks.",
-      "Stem Separation & Studio Export: Multi-stem audio splitting (vocals, drums, bass, melody/other) and lossless WAV/MP3 export with zero download caps.",
-      "Synchronized Music Video Generation: Automated storyboard image generation, audio-reactive beat synchronization, phoneme-accurate lip-syncing, and full-length video assembly from text prompts, reference photos, or video clips.",
-      "Constraints: Zero Third-Party Dependencies, no external paid APIs, proprietary SDKs, cloud SaaS wrappers, or licensed black-box model weights. Clean-room public-domain CC0 or internally generated datasets. Faster than real-time. Self-hosted offline private infrastructure, 1080p/2K frame-accurate video.",
-    ].join("\n"),
+      "Users upload existing audio and one or more images. The system analyzes the audio duration, tempo, beats and sections.",
+      "It plans a visual storyboard, sequences and animates uploaded images with motion and transitions.",
+      "It synchronizes visual scenes to the original audio timeline and renders an MP4 music video.",
+      "The product must support 1080p, aspect ratios, long-form rendering, upload validation and self-hosted offline processing.",
+      "Never generate, compose, replace, remix, or synthesize music. Use the exact uploaded audio as the soundtrack.",
+    ].join("\\n"),
   });
   for (const capability of [
-    "FULL_SONG_COMPOSITION_8_MINUTES", "VOCAL_MELODY_SYNTHESIS", "MULTI_INSTRUMENT_COMPOSITION",
-    "LYRICS_GENERATION", "TEXT_TO_SONG_SYNTHESIS", "TRACK_EXTENSION_AND_SECTION_INPAINTING",
-    "VOCAL_INSTRUMENTAL_REMASTERING", "VOICE_PERSONA_CONSISTENCY", "MULTI_STEM_SEPARATION",
-    "LOSSLESS_AUDIO_EXPORT", "STORYBOARD_IMAGE_GENERATION", "AUDIO_REACTIVE_BEAT_SYNCHRONIZATION",
-    "PHONEME_ACCURATE_LIP_SYNC", "FULL_LENGTH_VIDEO_RENDERING", "TEXT_IMAGE_VIDEO_PROMPT_INGESTION",
-    "CLEAN_ROOM_DATA_AND_MODEL_PROVENANCE", "SELF_HOSTED_OFFLINE_EXECUTION",
-    "ZERO_THIRD_PARTY_MODEL_AND_API_DEPENDENCIES", "SUB_REALTIME_AUDIO_PROCESSING",
-    "HIGH_RESOLUTION_FRAME_ACCURATE_VIDEO",
-  ]) assert.ok(result.includes(capability), `missing capability contract: ${capability}`);
+    "UPLOADED_AUDIO_INGESTION", "UPLOADED_IMAGE_INGESTION",
+    "AUDIO_DURATION_AND_METADATA_ANALYSIS", "BEAT_AND_SECTION_ANALYSIS",
+    "IMAGE_SCENE_PLANNING", "IMAGE_MOTION_AND_TRANSITIONS",
+    "AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION", "VIDEO_ENCODING_AND_RENDERING",
+    "OUTPUT_RESOLUTION_AND_ASPECT_RATIO", "LONG_FORM_RENDER_AND_RESUME",
+    "UPLOAD_STORAGE_AND_VALIDATION", "SELF_HOSTED_VIDEO_PROCESSING",
+  ]) assert.ok(result.includes(capability), `missing video capability contract: ${capability}`);
 });
 
 test("stage22 fails closed without upstream stage/gate evidence", async () => {
