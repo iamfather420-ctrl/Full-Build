@@ -464,14 +464,17 @@ export async function runCanonicalKineticProblem(
       ...(body && typeof body === "object" && !Array.isArray(body) ? body : {}),
       tenantId,
     });
+    const engineeringContext = submission.engineering_spec
+      ? Object.entries(submission.engineering_spec).map(([key, value]) => `${key}: ${value}`).join("\n\n")
+      : "";
     const routingAssessment = resolveHeuristic({
-      title: [String(submission.title), String(submission.description), "CONSTRAINTS:", ...(submission.constraints ?? [])].join("\n"),
+      title: [String(submission.title), String(submission.description), engineeringContext, "CONSTRAINTS:", ...(submission.constraints ?? [])].join("\n"),
       category: submission.category ?? "unspecified",
       entropy: 0,
       ageMs: 0,
     });
     const paradoxEater = ingestWithParadoxEater(
-      { title: submission.title, description: submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
+      { title: submission.title, description: engineeringContext || submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
       submission.hypotheses ?? [],
       resolverSelectedParadoxIds(routingAssessment),
     );
