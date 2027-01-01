@@ -373,7 +373,7 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
     description,
     category: category || undefined,
     objectives: asStringList(body.objectives, "objectives", 12),
-    constraints: asStringList(body.constraints, "constraints", 16),
+    constraints: asStringList(body.constraints, "constraints", 18),
     stakeholders: asStringList(body.stakeholders, "stakeholders", 16),
     affectedSystems: asStringList(body.affectedSystems, "affectedSystems", 16),
     knownCauses: asStringList(body.knownCauses, "knownCauses", 12),
