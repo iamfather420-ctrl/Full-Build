@@ -27,7 +27,7 @@ export interface ProblemSupportingDocumentReceipt {
   original_sha256: string; extraction_status: string; extracted_sha256: string | null;
   inclusion: "NOT_STARTED"; independent_verification: "NOT_PERFORMED"; job_id: string | null;
 }
-type ProblemInput = { title: string; description: string; industry: string; constraints: string[]; expectedOutcome?: string | null };
+type ProblemInput = { title: string; description: string; industry: string; constraints: string[]; expectedOutcome?: string | null; engineeringSpec?: Record<string, string> | null };
 
 export async function createEnterpriseProblemWithSupportingDocuments(
   principal: { tenantId: string; userId: string }, input: ProblemInput, docs: ValidatedProblemDocument[],
@@ -59,9 +59,10 @@ export async function createEnterpriseProblemWithSupportingDocuments(
     const sql = await adapters.database("runtime");
     const context = sql`SELECT set_config('app.tenant_id',${principal.tenantId},true)`;
     const problem = sql`INSERT INTO solvex_enterprise.problem_submissions
-      (id,tenant_id,submitted_by,title,description,industry,constraints,status,expected_outcome)
+      (id,tenant_id,submitted_by,title,description,industry,constraints,status,expected_outcome,engineering_spec)
       VALUES (${problemId}::uuid,${principal.tenantId},${principal.userId},${input.title},${input.description},
-      ${input.industry},${JSON.stringify(input.constraints)}::jsonb,'RECEIVED',${input.expectedOutcome ?? null})
+      ${input.industry},${JSON.stringify(input.constraints)}::jsonb,'RECEIVED',${input.expectedOutcome ?? null},
+      ${input.engineeringSpec ? JSON.stringify(input.engineeringSpec) : null}::jsonb)
       RETURNING id,title,description,industry,constraints,status,created_at`;
     const documents = docs.map((doc, index) => sql`INSERT INTO solvex_enterprise.problem_supporting_documents
       (id,tenant_id,problem_id,original_filename,detected_mime_type,file_size_bytes,original_sha256,
