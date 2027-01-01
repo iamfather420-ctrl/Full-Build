@@ -140,6 +140,16 @@ test("scoring persistence stops at the first stage that is not PASSED", () => {
   assert.deepEqual(persisted.map(item => item.stageNumber), [1, 2, 3]);
 });
 
+test("customer software is built only after all 21 pipeline stages complete and the fixture platform builder is not used by the worker", () => {
+  const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
+  const pipeline = source.indexOf("await runEnterpriseAnalysis(");
+  const productBuild = source.indexOf("softwareBuild = await buildKineticSoftwareProjectCandidate(");
+  assert.ok(pipeline >= 0, "the canonical 21-stage pipeline must be present");
+  assert.ok(productBuild > pipeline, "customer software must be built after the pipeline finishes");
+  assert.match(source, /if \(!blocked\) \{\s*softwareBuild = await buildKineticSoftwareProjectCandidate/);
+  assert.doesNotMatch(source, /runPlatformProductionLifecycle|SOLVEX_PLATFORM_PRODUCTION_HOST_TOOLCHAIN/);
+});
+
 test("the scoring worker does not verify its own output or choose the dispatch claims", () => {
   const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
   assert.match(source, /verifyEnterpriseWorkerDispatch/);
