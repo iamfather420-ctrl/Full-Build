@@ -762,7 +762,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     ...(structuredSubmission.engineering_spec ? { engineering_spec: structuredSubmission.engineering_spec } : {}),
   };
   const engineeringContext = structuredSubmission.engineering_spec
-    ? Object.entries(structuredSubmission.engineering_spec).map(([key, value]) => `${key}: ${value}`).join("\\n\\n")
+    ? Object.entries(structuredSubmission.engineering_spec).map(([key, value]) => `${key}: ${value}`).join("\n\n")
     : "";
   const input: ParadoxState = {
     title: [title, description, engineeringContext, "CONSTRAINTS:", ...constraints].join("\n"),
