@@ -778,8 +778,9 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     return;
   }
   let universalEngine;
+  let structuredSubmission: ReturnType<typeof coerceUniversalSubmission>;
   try {
-    const structuredSubmission = coerceUniversalSubmission({
+    structuredSubmission = coerceUniversalSubmission({
       ...req.body,
       title,
       description,
