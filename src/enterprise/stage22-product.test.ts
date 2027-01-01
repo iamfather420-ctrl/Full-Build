@@ -85,6 +85,31 @@ test("stage22 generates, runtime-tests and independently verifies a web product"
   assert.equal(tampered.verdict, "FAILED");
 });
 
+test("stage22 refuses a generic web scaffold for unsupported music and video synthesis requirements", async () => {
+  const outputRoot = await mkdtemp(path.join(tmpdir(), "solvex-stage22-music-"));
+  const result = await runStage22({
+    problem: {
+      title: "Self-Hosted, Zero-Dependency End-to-End AI Music & Music Video Synthesis Platform",
+      industry: "Generative Media, Music Production, Creative Software, Entertainment Tech",
+      problem: "Creators require text-to-audio full-song generation, audio stem separation, track extension and section replacement, synchronized music video generation, and phoneme-accurate lip-sync.",
+      requiredOutcome: "Generate complete songs, separate stems, edit tracks, and render synchronized music videos.",
+      functionalRequirements: ["text-to-audio song synthesis", "multi-stem separation", "music video generation", "phoneme-accurate lip-sync"],
+      acceptanceCriteria: ["A complete generated song with separated stems and synchronized video is produced."],
+    },
+    upstream: { runId: "job-music", tenantId: "tenant-a", stageTraces: stages, gates, releaseAuthorization: "NOT_AUTHORIZED" },
+    outputRoot,
+  });
+  assert.equal(result.status, "BLOCKED");
+  if (result.status === "BLOCKED") {
+    assert.ok(result.missing?.includes("TEXT_TO_SONG_SYNTHESIS"));
+    assert.ok(result.missing?.includes("AUDIO_TRACK_EDITING_AND_INPAINTING"));
+    assert.ok(result.missing?.includes("MULTI_STEM_SEPARATION_AND_EXPORT"));
+    assert.ok(result.missing?.includes("MUSIC_VIDEO_GENERATION_AND_RENDERING"));
+    assert.ok(result.missing?.includes("PHONEME_ACCURATE_LIP_SYNC"));
+    assert.equal(result.evidence?.generated, false);
+  }
+});
+
 test("stage22 fails closed without upstream stage/gate evidence", async () => {
   const outputRoot = await mkdtemp(path.join(tmpdir(), "solvex-stage22-"));
   const result = await runStage22({
