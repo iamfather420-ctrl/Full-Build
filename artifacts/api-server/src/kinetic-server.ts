@@ -25,7 +25,9 @@ export const app = express();
 app.disable("x-powered-by");
 app.use(applySecurityHeaders);
 app.use(pinoHttp({ logger }));
-app.use(express.json({ limit: "1mb", strict: true }));
+// Enterprise Kinetic receives bounded, digest-checked supporting-document text from the worker.
+// Keep a finite parser cap above the worker's 256 KiB aggregate extraction allowance.
+app.use(express.json({ limit: "2mb", strict: true }));
 app.use(cookieParser());
 
 app.get("/healthz", (_req, res) => {
