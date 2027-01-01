@@ -47,6 +47,8 @@ import {
 } from "./marketplace-catalog.js";
 import { marketplaceLifecycleRouter } from "./marketplace-lifecycle-http.js";
 import { getStage22Product, readStage22ProductBytes } from "./stage22-persistence.js";
+import { createS3EnterpriseArtifactStore } from "./artifact-store.js";
+import { verifyStage22ArtifactReadback } from "./stage22-wiring.js";
 import { extractZipStoreEntry } from "./stage22-product.js";
 import { nonprofitAdminRouter } from "./nonprofit-http.js";
 import { irsFirstAdminRouter } from "./irs-first-http.js";
@@ -1372,6 +1374,9 @@ enterpriseRouter.get("/solution-jobs/:jobId/evidence", async (req, res) => {
     }
     res.status(200).json({
       state: "CUSTOMER_EVIDENCE",
+      productId: released.productId, productUrl: released.productUrl,
+      productStatus: released.productStatus, productAvailability: released.productAvailability,
+      artifactSha256: released.artifactSha256, releaseAuthorization: released.releaseAuthorization,
       evidence: projectEnterpriseCustomerEvidence({
         id: released.job_id,
         problem_id: released.job_id,
@@ -1418,6 +1423,59 @@ enterpriseRouter.get("/products/:productId", async (req, res) => {
       publication_authorized: false, deployment_authorized: false });
   } catch (error) {
     res.status(503).json({ state: "PRODUCT_READBACK_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+
+/**
+ * Tenant-scoped artifact readback verification: loads the product record
+ * inside the caller's tenant, reads the real stored bundle bytes from the
+ * artifact store, and compares SHA-256 against the database record.
+ * MATCH / MISMATCH / BLOCKED are reported distinctly; cross-tenant
+ * products are indistinguishable from absent ones (404).
+ */
+enterpriseRouter.get("/products/:productId/verify-artifact", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const product = await getStage22Product({ tenantId: principal.tenantId }, req.params.productId);
+    if (!product) { res.status(404).json({ state: "PRODUCT_NOT_FOUND", verification: "BLOCKED" }); return; }
+    let store;
+    try {
+      store = createS3EnterpriseArtifactStore();
+    } catch {
+      res.status(200).json({
+        state: "STAGE22_ARTIFACT_VERIFICATION", verification: "BLOCKED",
+        productId: product.product_id, productUrl: `/products/${product.product_id}`,
+        productStatus: product.status, productAvailability: product.availability,
+        artifactSha256: product.artifact_sha256, releaseAuthorization: product.release_authorization,
+        expectedBundleSha256: product.bundle_sha256, actualBundleSha256: null,
+        reason: "ARTIFACT_STORE_NOT_CONFIGURED",
+        publication_authorized: false, deployment_authorized: false,
+      });
+      return;
+    }
+    const verification = await verifyStage22ArtifactReadback({
+      tenantId: principal.tenantId, record: product, store,
+    });
+    res.status(200).json({
+      state: "STAGE22_ARTIFACT_VERIFICATION",
+      verification: verification.status,
+      productId: verification.productId,
+      productUrl: verification.productId ? `/products/${verification.productId}` : null,
+      productStatus: product.status, productAvailability: product.availability,
+      artifactSha256: product.artifact_sha256,
+      releaseAuthorization: product.release_authorization,
+      expectedBundleSha256: verification.expectedBundleSha256,
+      actualBundleSha256: verification.actualBundleSha256,
+      expectedArtifactSha256: verification.expectedArtifactSha256,
+      actualArtifactSha256: verification.actualArtifactSha256,
+      sizeBytes: verification.sizeBytes,
+      reason: verification.reason,
+      publication_authorized: false, deployment_authorized: false,
+    });
+  } catch (error) {
+    res.status(503).json({ state: "PRODUCT_VERIFICATION_BLOCKED", verification: "BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
   }
 });
 

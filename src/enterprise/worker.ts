@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { buildSolvexAndroidSoftwareProject } from "../../artifacts/api-server/src/lib/solution-project-generator.js";
 import { loadEnterpriseProblemSupportingDocumentsForWorker } from "./problem-document-persistence.js";
 import { extractEnterpriseProblemDocument } from "./document-extraction.js";
@@ -14,7 +17,19 @@ import {
   type VerifiedEnterpriseWorkerDispatch,
 } from "./worker-boundary.js";
 import { runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
-import { runStage22, engineeringSpecToUniversalProblem } from "./stage22-product.js";
+import { runStage22, engineeringSpecToUniversalProblem, type Stage22Result } from "./stage22-product.js";
+import {
+  getStage22ProductForJob,
+  persistStage22Product,
+  recordStage22Blocked,
+  type Stage22DatabaseScope,
+} from "./stage22-persistence.js";
+import {
+  deriveStage22Eligibility,
+  projectStage22ProductFields,
+  STAGE22_PRODUCT_FIELDS_ABSENT,
+  type Stage22ProductFields,
+} from "./stage22-wiring.js";
 import { extractEngineeringSpecFromText } from "./problem-intake-extraction.js";
 import { validateEnterpriseEngineeringSpec } from "./persistence.js";
 import { runKineticEnterpriseCandidate, KineticEnterpriseBridgeUnavailable } from "./kinetic-bridge.js";
@@ -627,9 +642,13 @@ export async function dispatchEnterpriseSolutionJob(
       kinetic_failure_diagnostics: kineticFailure ?? null,
     });
     const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
+    const stage22 = await ensureStage22ForCompletedJob(dispatch, {
+      scope: "worker", job: blockedJob, problemId: String(work.problem_id),
+    });
     return {
       state: "SOLUTION_JOB_BLOCKED",
       block_reason: "KINETIC_CANDIDATE_UNAVAILABLE",
+      ...stage22,
       publication_authorized: false,
       marketplace_authorized: false,
       payments_enabled: false,
@@ -750,6 +769,13 @@ export async function dispatchEnterpriseSolutionJob(
   });
   const job = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
   const blocked = job?.status === "BLOCKED" || job?.status === "FAILED";
+  // Stage 22 completion wiring (Phase 3): invoked for every terminal job.
+  // REVIEW_REQUIRED + 21/21 + Stage 6 sandbox receipt + Stage 14 attestation
+  // builds and persists the product; anything else records Stage 22 BLOCKED
+  // with the exact missing prerequisite. Idempotent per job/source.
+  const stage22 = await ensureStage22ForCompletedJob(dispatch, {
+    scope: "worker", job, problemId: String(work.problem_id),
+  });
   if (!blocked) {
     softwareBuild = await buildKineticSoftwareProjectCandidate({
       project: kinetic.softwareProject,
@@ -781,7 +807,8 @@ export async function dispatchEnterpriseSolutionJob(
     business_claim_proven: false,
     independent_verification: "NOT_PERFORMED",
     legacy_pipeline_invoked: false,
-    job,
+    ...stage22,
+    job: job ? { ...job, ...stage22ProductFields(stage22) } : job,
   };
 }
 
@@ -957,6 +984,10 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
             bytes: softwareArtifactCandidate.bytes,
           })
         : null;
+      // Stage 22 runtime completion wiring: idempotent; upgrades a worker-side
+      // BLOCKED record if this process can build/persist, otherwise records
+      // BLOCKED honestly. Never fabricates a product.
+      const stage22 = await ensureStage22ForCompletedJob(completedDispatch, { scope: "runtime" });
       const {
         jit_artifact_source_base64: _privateSource,
         software_artifact_bytes_base64: _privateSoftwareArtifactBytes,
@@ -979,6 +1010,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         jit_candidate_status: "PERSISTED",
         jit_candidate_id: storedCandidate.candidateId,
         jit_candidate_sha256: storedCandidate.candidateSha256,
+        ...stage22,
         independent_verification: "NOT_PERFORMED",
       };
     } catch (error) {
@@ -1147,17 +1179,28 @@ export async function dispatchEnterpriseSoftwareArtifactBuildRemote(token: strin
  * stage22-product.ts, and nothing is published, deployed, or signed.
  * Gate evidence must be supplied by the caller from real gate evaluation;
  * this function never invents it (empty/non-PASSED gates => BLOCKED).
+ *
+ * Signed dispatch context: either the separately scoped artifact-build
+ * dispatch, or the execute dispatch already verified+consumed for this exact
+ * tenant/job/source in the completion path. Tenant/job/source/stage binding
+ * is re-checked against persisted state either way.
  */
-export async function buildStage22ProductForCompletedJob(
+async function runStage22ForCompletedJob(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   input: { gates: Array<{ gateId: string; status: string }>; outputRoot: string;
+           scope?: Stage22DatabaseScope;
            releaseAuthorization?: "AUTHORIZED" | "NOT_AUTHORIZED" | "PENDING" },
-) {
+): Promise<
+  | { status: "PASSED"; problemId: string; result: Extract<Stage22Result, { status: "PASSED" }> }
+  | { status: "BLOCKED" | "FAILED"; problemId: string; reason: string; missing?: string[] }
+> {
   const claims = dispatch.claims;
-  if (claims.scope !== "enterprise:job:artifact-build") {
-    throw new EnterpriseSolutionJobConflict("A separately scoped artifact-build dispatch is required for Stage 22.");
+  if (claims.scope !== "enterprise:job:artifact-build" && claims.scope !== "enterprise:job:execute") {
+    throw new EnterpriseSolutionJobConflict("A signed artifact-build or execute dispatch is required for Stage 22.");
   }
-  const work = await loadEnterpriseWorkItem({ tenantId: claims.tenant_id }, claims.job_id);
+  const work = await loadEnterpriseWorkItem(
+    { tenantId: claims.tenant_id }, claims.job_id, input.scope ?? "worker",
+  );
   if (!work || String(work.job_id) !== claims.job_id || work.job_status !== "REVIEW_REQUIRED") {
     throw new EnterpriseSolutionJobConflict("Stage 22 requires the exact completed tenant-scoped job.");
   }
@@ -1180,6 +1223,7 @@ export async function buildStage22ProductForCompletedJob(
   if (createHash("sha256").update(sourceArtifact).digest("hex") !== claims.source_sha256) {
     throw new EnterpriseSolutionJobConflict("Original problem source no longer matches the completed job receipt.");
   }
+  const problemId = String(work.problem_id);
   // Engineering spec: persisted 17 sections, or single-text extraction. Never invented.
   let spec;
   if (work.engineering_spec && typeof work.engineering_spec === "object") {
@@ -1189,14 +1233,13 @@ export async function buildStage22ProductForCompletedJob(
       title: String(work.title), industry: String(work.industry),
     });
     if (!extracted.ok) {
-      return { state: "STAGE22_BLOCKED", reason: extracted.reason, missing: extracted.missing,
-        job_id: claims.job_id, published: false, executionAuthorized: false };
+      return { status: "BLOCKED", problemId, reason: extracted.reason, missing: extracted.missing };
     }
     spec = extracted.spec;
   }
   const result = await runStage22({
     problem: engineeringSpecToUniversalProblem(spec),
-    submissionId: String(work.problem_id),
+    submissionId: problemId,
     upstream: {
       runId: claims.job_id, tenantId: claims.tenant_id,
       stageTraces: stages.map(stage => ({ stage: Number(stage.stage_number), status: String(stage.status) })),
@@ -1207,13 +1250,27 @@ export async function buildStage22ProductForCompletedJob(
     outputRoot: input.outputRoot,
   });
   if (result.status !== "PASSED") {
-    return { state: result.status === "BLOCKED" ? "STAGE22_BLOCKED" : "STAGE22_FAILED",
-      reason: result.reason, missing: result.missing, job_id: claims.job_id,
+    return { status: result.status, problemId, reason: result.reason, missing: result.missing };
+  }
+  return { status: "PASSED", problemId, result };
+}
+
+export async function buildStage22ProductForCompletedJob(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  input: { gates: Array<{ gateId: string; status: string }>; outputRoot: string;
+           scope?: Stage22DatabaseScope;
+           releaseAuthorization?: "AUTHORIZED" | "NOT_AUTHORIZED" | "PENDING" },
+) {
+  const outcome = await runStage22ForCompletedJob(dispatch, input);
+  if (outcome.status !== "PASSED") {
+    return { state: outcome.status === "BLOCKED" ? "STAGE22_BLOCKED" : "STAGE22_FAILED",
+      reason: outcome.reason, missing: outcome.missing, job_id: dispatch.claims.job_id,
       published: false, executionAuthorized: false };
   }
+  const result = outcome.result;
   return {
     state: "STAGE22_PRODUCT_GENERATED_VERIFIED_LOCAL",
-    job_id: claims.job_id, problem_id: String(work.problem_id),
+    job_id: dispatch.claims.job_id, problem_id: outcome.problemId,
     product_id: result.productId, product_type: result.productType,
     artifact_sha256: result.artifactSha256,
     bundle_sha256: String(result.provenance.bundleSha256),
@@ -1224,4 +1281,141 @@ export async function buildStage22ProductForCompletedJob(
     availability: result.availability, release_authorization: result.releaseAuthorization,
     published: false, executionAuthorized: false, pipelineRerun: false,
   };
+}
+
+export interface Stage22CompletionSummary extends Stage22ProductFields {
+  stage22_status: "PASSED" | "BLOCKED" | "FAILED";
+  stage22_recorded: boolean;
+  stage22_reason: string;
+  stage22_blockers: string[];
+  stage22_required: string[];
+}
+
+function stage22ProductFields(summary: Stage22CompletionSummary): Stage22ProductFields {
+  return {
+    productId: summary.productId, productUrl: summary.productUrl,
+    productStatus: summary.productStatus, productAvailability: summary.productAvailability,
+    artifactSha256: summary.artifactSha256, releaseAuthorization: summary.releaseAuthorization,
+  };
+}
+
+function stage22Summary(
+  status: Stage22CompletionSummary["stage22_status"],
+  recorded: boolean, reason: string,
+  fields: Stage22ProductFields,
+  blockers: string[] = [], required: string[] = [],
+): Stage22CompletionSummary {
+  return {
+    ...fields, stage22_status: status, stage22_recorded: recorded,
+    stage22_reason: reason, stage22_blockers: blockers, stage22_required: required,
+  };
+}
+
+/**
+ * Stage 22 completion wiring. Invoked from the worker completion path for
+ * every terminal job and again (idempotently) from the runtime completion
+ * path after artifact persistence.
+ *
+ * - REVIEW_REQUIRED + 21/21 PASSED + Stage 6 sandbox receipt
+ *   (sandbox_started=true, digest-pinned image) + Stage 14 independent
+ *   attestation ID => build, verify, store, read back, record PASSED.
+ * - Anything else => record Stage 22 BLOCKED with the exact blockers.
+ *   Current production jobs are in this state: Stage 6 receipts have
+ *   sandbox_started=false (no SOLVEX_SANDBOX_IMAGE on any service) and
+ *   Stage 14 receipts have no attestation ID. They will not produce a
+ *   product until a job runs with both prerequisites; see
+ *   docs/stage22-phase3-pr-notes.md.
+ * - Idempotent: existing PASSED row short-circuits; the
+ *   (tenant_id, solution_job_id, source_sha256) unique index (migration
+ *   0043) plus upserts prevent duplicates on retry/concurrency, and a
+ *   BLOCKED row is upgraded in place if a later attempt is eligible.
+ * - No lease/heartbeat mechanism exists for enterprise solution jobs (the
+ *   MMTI track queue has one; solution jobs do not), so none is claimed
+ *   here; the signed one-time dispatch + unique index are the guard.
+ * - Never throws into the completion path and never fabricates a product:
+ *   persistence failures return BLOCKED with stage22_recorded=false.
+ */
+export async function ensureStage22ForCompletedJob(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  options: {
+    scope?: Stage22DatabaseScope;
+    job?: { status?: unknown; problem_id?: unknown; stages?: unknown } | null;
+    problemId?: string;
+  } = {},
+): Promise<Stage22CompletionSummary> {
+  const claims = dispatch.claims;
+  const scope = options.scope ?? "worker";
+  try {
+    const existing = await getStage22ProductForJob(
+      { tenantId: claims.tenant_id }, claims.job_id, { scope },
+    ).catch(() => null);
+    if (existing && existing.status === "PASSED" && existing.source_sha256 === claims.source_sha256) {
+      return stage22Summary("PASSED", true, "STAGE22_PRODUCT_ALREADY_RECORDED",
+        projectStage22ProductFields(existing));
+    }
+    const job = options.job ?? await getEnterpriseSolutionJob(
+      { tenantId: claims.tenant_id }, claims.job_id, scope,
+    );
+    const problemId = options.problemId ?? (job?.problem_id ? String(job.problem_id) : "");
+    const eligibility = deriveStage22Eligibility({
+      jobStatus: typeof job?.status === "string" ? job.status : null,
+      stages: Array.isArray(job?.stages) ? job.stages as Array<Record<string, unknown>> : [],
+    });
+    if (!problemId) {
+      return stage22Summary("BLOCKED", false, "STAGE22_PROBLEM_BINDING_UNAVAILABLE",
+        { ...STAGE22_PRODUCT_FIELDS_ABSENT }, eligibility.blockers, eligibility.required);
+    }
+    if (!eligibility.eligible) {
+      const reason = `Stage 22 blocked: ${eligibility.blockers.join("; ")}`;
+      try {
+        const record = await recordStage22Blocked({
+          tenantId: claims.tenant_id, jobId: claims.job_id, problemId,
+          sourceSha256: claims.source_sha256, status: "BLOCKED", reason,
+          blockers: eligibility.blockers, required: eligibility.required, scope,
+        });
+        return stage22Summary("BLOCKED", true, reason,
+          projectStage22ProductFields(record), eligibility.blockers, eligibility.required);
+      } catch (error) {
+        return stage22Summary("BLOCKED", false,
+          `${reason}; blocked record could not be persisted: ${safeWorkerFailureMessage(error)}`,
+          { ...STAGE22_PRODUCT_FIELDS_ABSENT }, eligibility.blockers, eligibility.required);
+      }
+    }
+    const outputRoot = await mkdtemp(path.join(tmpdir(), "solvex-stage22-"));
+    const outcome = await runStage22ForCompletedJob(dispatch, {
+      gates: eligibility.gates, outputRoot, scope,
+    });
+    if (outcome.status !== "PASSED") {
+      const record = await recordStage22Blocked({
+        tenantId: claims.tenant_id, jobId: claims.job_id, problemId: outcome.problemId,
+        sourceSha256: claims.source_sha256, status: outcome.status,
+        reason: outcome.reason, blockers: outcome.missing ?? [], scope,
+      }).catch(() => null);
+      return stage22Summary(outcome.status, record !== null, outcome.reason,
+        record ? projectStage22ProductFields(record) : { ...STAGE22_PRODUCT_FIELDS_ABSENT },
+        outcome.missing ?? []);
+    }
+    try {
+      const record = await persistStage22Product({
+        tenantId: claims.tenant_id, jobId: claims.job_id, problemId: outcome.problemId,
+        sourceSha256: claims.source_sha256, result: outcome.result, scope,
+      });
+      return stage22Summary("PASSED", true, "STAGE22_PRODUCT_GENERATED_VERIFIED_AND_RECORDED",
+        projectStage22ProductFields(record));
+    } catch (error) {
+      const reason = `Stage 22 product built but persistence blocked: ${safeWorkerFailureMessage(error)}`;
+      const record = await recordStage22Blocked({
+        tenantId: claims.tenant_id, jobId: claims.job_id, problemId: outcome.problemId,
+        sourceSha256: claims.source_sha256, status: "BLOCKED", reason,
+        blockers: ["STAGE22_PERSISTENCE_BLOCKED"], scope,
+      }).catch(() => null);
+      return stage22Summary("BLOCKED", record !== null, reason,
+        record ? projectStage22ProductFields(record) : { ...STAGE22_PRODUCT_FIELDS_ABSENT },
+        ["STAGE22_PERSISTENCE_BLOCKED"]);
+    }
+  } catch (error) {
+    return stage22Summary("BLOCKED", false,
+      `Stage 22 completion wiring blocked: ${safeWorkerFailureMessage(error)}`,
+      { ...STAGE22_PRODUCT_FIELDS_ABSENT }, ["STAGE22_WIRING_BLOCKED"]);
+  }
 }
