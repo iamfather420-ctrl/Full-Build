@@ -46,6 +46,8 @@ import {
   setMarketplaceCandidatePrice,
 } from "./marketplace-catalog.js";
 import { marketplaceLifecycleRouter } from "./marketplace-lifecycle-http.js";
+import { getStage22Product, readStage22ProductBytes } from "./stage22-persistence.js";
+import { extractZipStoreEntry } from "./stage22-product.js";
 import { nonprofitAdminRouter } from "./nonprofit-http.js";
 import { irsFirstAdminRouter } from "./irs-first-http.js";
 
@@ -1391,6 +1393,75 @@ enterpriseRouter.get("/solution-jobs/:jobId/evidence", async (req, res) => {
   }
 });
 
+
+/** Stage 22 product readback: authenticated, tenant-scoped. Availability/release are labelled, never implied published. */
+enterpriseRouter.get("/products/:productId", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const product = await getStage22Product({ tenantId: principal.tenantId }, req.params.productId);
+    if (!product) { res.status(404).json({ state: "PRODUCT_NOT_FOUND" }); return; }
+    const { object_key: _objectKey, ...customerSafe } = product;
+    // CamelCase manifest contract consumed by solvex-terminal-ui gateway.
+    // tenantId is the verified principal tenant (record is tenant-scoped by RLS + query).
+    const manifest = {
+      productId: product.product_id, tenantId: principal.tenantId,
+      title: String((product.manifest as Record<string, unknown>)?.title ?? product.product_id),
+      productType: product.product_type, availability: product.availability,
+      releaseAuthorization: product.release_authorization,
+      artifactSha256: product.artifact_sha256, bundleSha256: product.bundle_sha256,
+      evidenceSha256: product.source_sha256, problemId: product.problem_id,
+      solutionJobId: product.solution_job_id, status: product.status,
+    };
+    res.status(200).json({ state: "TENANT_SCOPED_STAGE22_PRODUCT", product: customerSafe, manifest, ...manifest,
+      publication_authorized: false, deployment_authorized: false });
+  } catch (error) {
+    res.status(503).json({ state: "PRODUCT_READBACK_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+
+/** Open the actual generated product (web UI) full-screen. Tenant-checked server-side. */
+enterpriseRouter.get("/products/:productId/open", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const found = await readStage22ProductBytes({ tenantId: principal.tenantId }, req.params.productId);
+    if (!found) { res.status(404).json({ state: "PRODUCT_NOT_FOUND" }); return; }
+    if (found.record.product_type !== "web_app") {
+      res.status(200).json({ state: "PRODUCT_NOT_VISUAL", product_type: found.record.product_type,
+        artifact_sha256: found.record.artifact_sha256, availability: found.record.availability,
+        release_authorization: found.record.release_authorization,
+        download: `/products/${found.record.product_id}/download` });
+      return;
+    }
+    const html = extractZipStoreEntry(found.bytes, "index.html");
+    if (!html) { res.status(503).json({ state: "PRODUCT_ENTRYPOINT_MISSING" }); return; }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'");
+    res.status(200).send(html);
+  } catch (error) {
+    res.status(503).json({ state: "PRODUCT_OPEN_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
+
+/** Download the verified product bundle. Tenant-checked, digest-verified on read. */
+enterpriseRouter.get("/products/:productId/download", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  try {
+    const found = await readStage22ProductBytes({ tenantId: principal.tenantId }, req.params.productId);
+    if (!found) { res.status(404).json({ state: "PRODUCT_NOT_FOUND" }); return; }
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="${found.record.product_id}.zip"`);
+    res.setHeader("X-SOLVEX-Artifact-SHA256", found.record.artifact_sha256 ?? "");
+    res.status(200).send(found.bytes);
+  } catch (error) {
+    res.status(503).json({ state: "PRODUCT_DOWNLOAD_BLOCKED", reason: error instanceof Error ? error.message : "unknown" });
+  }
+});
 
 /** Public catalog projection: canonical published lifecycle records only. */
 enterpriseRouter.get("/marketplace/catalog", async (_req, res) => {

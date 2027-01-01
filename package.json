@@ -104,7 +104,9 @@
     "test:software-artifact-persistence": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts",
     "test:software-artifact-result": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-result.test.ts src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts",
     "test:provenance": "tsx --test --test-concurrency=1 src/provenance/timeline.test.ts src/provenance/source-acquisition.test.ts",
-    "test:slvx-val-004-adapter": "tsx --test --test-concurrency=1 scripts/slvx_val_004_adapter.test.ts"
+    "test:slvx-val-004-adapter": "tsx --test --test-concurrency=1 scripts/slvx_val_004_adapter.test.ts",
+    "test:stage22": "tsx --test --test-concurrency=1 src/enterprise/stage22-product.test.ts",
+    "test:stage22-e2e": "tsx scripts/stage22_e2e.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",

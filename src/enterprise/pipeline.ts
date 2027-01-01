@@ -19,6 +19,16 @@ export interface JitArtifactExecutionEvidence {
   invalidDurationMs: number;
 }
 
+export interface SandboxExecutionEvidence {
+  sandboxStarted: true;
+  imageDigest: string; // sha256:<64hex> digest-pinned image
+  sourceSha256: string;
+  exitCode: 0;
+  memoryLimitBytes: number;
+  cgroupMemoryPeakBytes: number;
+  cgroupOomEvents: 0;
+}
+
 export interface EnterpriseAnalysisInput {
   tenantId: string;
   problemId: string;
@@ -29,6 +39,10 @@ export interface EnterpriseAnalysisInput {
   /** Customer code is never executed. This flag requires a separate SOLVEX-generated validator receipt. */
   requireJitArtifactExecution?: boolean;
   jitArtifactExecution?: JitArtifactExecutionEvidence;
+  /** Real cleanroom sandbox receipt. Absent => Stage 6 BLOCKED (never PASS on sandbox_started=false). */
+  sandboxExecution?: SandboxExecutionEvidence;
+  /** Independent verifier attestation. Absent => Stage 14 BLOCKED (first-party evidence is not attestation). */
+  independentAttestation?: { attestationId: string; verifierId: string; sourceSha256: string; verdict: "ACCEPT" | "REJECT" };
   title: string;
   description: string;
   industry: string;
@@ -195,7 +209,26 @@ function assessStage14EngineEvidence(
     })),
   };
   const receiptSha256 = computeSha256(JSON.stringify(canonicalEvidenceValue(evidenceRecord)));
+  const att = input.independentAttestation;
+  const attestationValid = Boolean(att && att.attestationId.trim() && att.verifierId.trim() &&
+    att.sourceSha256 === sourceSha256 && att.verdict === "ACCEPT");
+  if (!attestationValid) {
+    // Live: 85 Stage 14 PASSED rows, zero attestation evidence,
+    // solution_job_verifications=0. First-party receipts are not
+    // independent attestation; BLOCK with evidence preserved.
+    return block("Independent verifier attestation absent or not bound to this source; first-party evidence is not attestation proof.", {
+      first_party_engine_evidence_verified: true,
+      evidence_receipt_schema: evidenceRecord.schema,
+      evidence_receipt_count: receipts.length,
+      evidence_receipt_sha256: receiptSha256,
+      independent_attestation_present: false,
+      factual_verdict: "UNVERIFIED", release_gate: "BLOCKED",
+      evidence_scope: "SOLVEX_FIRST_PARTY_EXECUTION_AND_INTEGRITY_ONLY",
+    });
+  }
   return pass({
+    independent_attestation_id: att!.attestationId,
+    independent_verifier_id: att!.verifierId,
     first_party_engine_evidence_verified: true,
     evidence_receipt_schema: evidenceRecord.schema,
     evidence_receipt_count: receipts.length,
@@ -357,6 +390,14 @@ export async function runEnterpriseAnalysis(
     : pass({ boundary_markers_checked: true }));
 
   await run(6, () => {
+    const sandbox = input.sandboxExecution;
+    const sandboxValid = Boolean(sandbox && sandbox.sandboxStarted === true &&
+      /^sha256:[a-f0-9]{64}$/.test(sandbox.imageDigest) &&
+      sandbox.sourceSha256 === canonical.sha256 && sandbox.exitCode === 0 &&
+      sandbox.cgroupOomEvents === 0 &&
+      Number.isFinite(sandbox.memoryLimitBytes) && sandbox.memoryLimitBytes > 0 &&
+      Number.isFinite(sandbox.cgroupMemoryPeakBytes) &&
+      sandbox.cgroupMemoryPeakBytes <= sandbox.memoryLimitBytes);
     if (codeSubmitted) {
       return block("Customer source was submitted. The enterprise worker does not execute customer-provided code.", {
         customer_code_executed: false,
@@ -388,7 +429,12 @@ export async function runEnterpriseAnalysis(
           delivery: "BLOCKED",
         });
       }
-      return pass({
+      // Live production evidence (2027-01-01): 86 Stage 6 PASSED receipts with
+      // sandbox_started=false and no digest-pinned sandbox image on any
+      // service. A JIT validator run in-process is not cleanroom sandbox
+      // isolation, so Stage 6 must BLOCK, not PASS, until a real sandbox
+      // execution receipt (sandbox_started=true) exists. Evidence is preserved.
+      if (!sandboxValid) return block("Cleanroom sandbox did not start (sandbox_started=false); in-process JIT validation is not sandbox isolation proof.", {
         customer_code_executed: false,
         sandbox_started: false,
         mode: "generated_jit_validator",
@@ -408,8 +454,15 @@ export async function runEnterpriseAnalysis(
         production_authorized: false,
         delivery: "BLOCKED",
       });
+      return pass({
+        customer_code_executed: false, sandbox_started: true,
+        sandbox_image_digest: sandbox!.imageDigest, mode: "generated_jit_validator_in_sandbox",
+        jit_artifact_execution_verified: true, jit_artifact_sha256: execution.artifactSha256,
+        production_authorized: false, delivery: "BLOCKED",
+      });
     }
-    return pass({ customer_code_executed: false, sandbox_started: false, mode: "data_only" });
+    if (sandboxValid) return pass({ customer_code_executed: false, sandbox_started: true, sandbox_image_digest: sandbox!.imageDigest, mode: "sandbox_data_only" });
+    return block("Cleanroom sandbox did not start (sandbox_started=false); data-only analysis is not sandbox isolation proof.", { customer_code_executed: false, sandbox_started: false, mode: "data_only" });
   });
 
   await run(7, () => codeSubmitted

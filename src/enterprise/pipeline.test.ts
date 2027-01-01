@@ -6,6 +6,15 @@ import { runEnterpriseAnalysis } from "./pipeline";
 import { MemorySafetyInstrumentation } from "../security/MemorySafetyInstrumentation.js";
 import { classifyZ3Failure, Z3FormalProofEngine } from "../proofs/Z3FormalProofEngine.js";
 
+
+import { createHash } from "node:crypto";
+function sandboxFixture(input: {title:string;description:string;industry:string;constraints:string[]}) {
+  const payload = JSON.stringify({ title: input.title.trim(), description: input.description.replace(/\r\n/g, "\n").trim(), industry: input.industry.trim(), constraints: input.constraints.map(i=>i.trim()) });
+  return { sandboxStarted: true as const, imageDigest: "sha256:" + "a".repeat(64),
+    sourceSha256: createHash("sha256").update(payload).digest("hex"),
+    exitCode: 0 as const, memoryLimitBytes: 268435456, cgroupMemoryPeakBytes: 1024, cgroupOomEvents: 0 as const };
+}
+
 const rootKey = "enterprise-test-root-key-32b-minimum";
 
 test("enterprise analysis does not import the legacy pipeline or marketplace", () => {
@@ -27,6 +36,7 @@ test("a business problem is scored without publishing or proving the claim", asy
       description: "Inbound transfers arrive after the promised window and the dock cannot tell which shipment is late. Contact owner@example.com.",
       industry: "logistics",
       constraints: ["No production change"],
+      sandboxExecution: sandboxFixture({ title: "Late warehouse transfers", description: "Inbound transfers arrive after the promised window and the dock cannot tell which shipment is late. Contact owner@example.com.", industry: "logistics", constraints: ["No production change"] }),
     });
     assert.equal(result.stages.length, 21);
     assert.equal(result.publicationAuthorized, false);
@@ -161,6 +171,9 @@ test("Stage 14 verifies SOLVEX first-party execution receipts without external p
       industry: "logistics",
       constraints: ["No production changes"],
       requireJitArtifactExecution: true,
+      sandboxExecution: sandboxFixture({ title: "Supplier reconciliation discrepancy", description: "SOLVEX must verify its own execution receipts without an external evidence publisher registry.", industry: "logistics", constraints: ["No production changes"] }),
+      independentAttestation: { attestationId: "att-test-1", verifierId: "independent-verifier-test", verdict: "ACCEPT" as const,
+        sourceSha256: sandboxFixture({ title: "Supplier reconciliation discrepancy", description: "SOLVEX must verify its own execution receipts without an external evidence publisher registry.", industry: "logistics", constraints: ["No production changes"] }).sourceSha256 },
       jitArtifactExecution: {
         state: "EXECUTED",
         tenantId,
@@ -247,7 +260,9 @@ test("Stage 6 records exact generated JIT acceptance and missing-field rejection
       invalidDurationMs: 1,
     },
   });
-  assert.equal(result.stages[5].status, "PASSED");
+  // sandbox_started=false must BLOCK, not PASS (live 86-receipt defect); JIT evidence preserved.
+  assert.equal(result.stages[5].status, "BLOCKED");
+  assert.equal(result.stages[5].customerEvidence.sandbox_started, false);
   assert.equal(result.stages[5].customerEvidence.jit_artifact_execution_verified, true);
   assert.equal(result.stages[5].customerEvidence.customer_code_executed, false);
   assert.equal(result.stages[5].customerEvidence.jit_artifact_valid_record_outcome, "PASS");
@@ -309,6 +324,7 @@ test("Stage 11 exposes sanitized solver diagnostics and blocks every later stage
       description: "Inbound transfers arrive after the promised window and the dock cannot tell which shipment is late.",
       industry: "logistics",
       constraints: [],
+      sandboxExecution: sandboxFixture({ title: "Late warehouse transfers", description: "Inbound transfers arrive after the promised window and the dock cannot tell which shipment is late.", industry: "logistics", constraints: [] }),
     });
     const stage11 = result.stages[10];
     assert.equal(stage11.status, "BLOCKED");
