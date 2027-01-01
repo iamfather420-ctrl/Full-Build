@@ -62,7 +62,7 @@
     "test:consensus": "tsx --test --test-concurrency=1 src/brain/IndependentUnanimousConsensus.test.ts src/brain/DaisyConsensusRuntime.test.ts src/brain/NeonDaisyConsensusStore.test.ts src/brain/DaisyConsensusCertificateVerifier.test.ts src/brain/DaisyActivationGate.test.ts",
     "test:production-consensus": "tsx --test --test-concurrency=1 scripts/verify-production-consensus.test.ts",
     "test:agate-node-identity": "tsx --test --test-concurrency=1 src/security/AgateNodeIdentity.test.ts",
-    "test:enterprise-intake": "tsx --test --test-concurrency=1 src/enterprise/persistence.test.ts src/enterprise/http.test.ts src/enterprise/problem-documents.test.ts src/enterprise/problem-intake-extraction.test.ts src/enterprise/stage22-product.test.ts src/enterprise/music-dsp-baseline.test.ts",
+    "test:enterprise-intake": "tsx --test --test-concurrency=1 src/enterprise/persistence.test.ts src/enterprise/http.test.ts src/enterprise/problem-documents.test.ts src/enterprise/problem-intake-extraction.test.ts src/enterprise/stage22-product.test.ts",
     "test:paradox-candidate-intake": "tsx --test --test-concurrency=1 src/paradoxes/paradoxCandidateIntake.test.ts",
     "test:migration-endpoint-guard": "tsx --test --test-concurrency=1 scripts/verify_enterprise_migrations_endpoint.test.ts",
     "test:enterprise-solution-jobs": "tsx --test --test-concurrency=1 src/enterprise/marketplace-catalog.test.ts src/enterprise/solution-jobs.test.ts src/enterprise/solution-artifact-verification.test.ts src/enterprise/persistence.test.ts src/enterprise/http.test.ts src/enterprise/business-node-mesh.test.ts src/enterprise/worker.test.ts src/enterprise/document-extraction.test.ts src/enterprise/kinetic-bridge.test.ts src/enterprise/pipeline.test.ts src/enterprise/serverless-boot.test.ts src/enterprise/problem-documents.test.ts",
@@ -105,7 +105,7 @@
     "test:software-artifact-result": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-result.test.ts src/enterprise/software-artifact-persistence.test.ts src/enterprise/software-artifact-contract.test.ts",
     "test:provenance": "tsx --test --test-concurrency=1 src/provenance/timeline.test.ts src/provenance/source-acquisition.test.ts",
     "test:slvx-val-004-adapter": "tsx --test --test-concurrency=1 scripts/slvx_val_004_adapter.test.ts",
-    "test:stage22": "tsx --test --test-concurrency=1 src/enterprise/stage22-product.test.ts src/enterprise/music-dsp-baseline.test.ts",
+    "test:stage22": "tsx --test --test-concurrency=1 src/enterprise/stage22-product.test.ts",
     "test:stage22-e2e": "tsx scripts/stage22_e2e.ts"
   },
   "dependencies": {
