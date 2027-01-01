@@ -8,7 +8,6 @@ import { buildSoftwareArtifactCandidate } from "./software-artifact-builder.js";
 import { buildTypedSoftwareArtifact, type TypedSoftwareBuildRequest } from "./software-production-adapters.js";
 import { matchPlatformProductionTarget } from "./platform-production-catalog.js";
 import { runPlatformProductionLifecycle } from "./platform-production-lifecycle.js";
-import { assessProblemSolution } from "./independent-verifier.js";
 import {
   createNeonEnterpriseWorkerReplayStore,
   EnterpriseWorkerDispatchRejected,
@@ -748,10 +747,6 @@ export async function dispatchEnterpriseSolutionJob(
       format: String(value.format ?? ""),
     });
     if (matched) {
-      const assessment = assessProblemSolution({
-        variables: { title: String(work.title), description: String(work.description) },
-        solution: kinetic.solution,
-      }, "solvex-problem-solution-gate");
       platformProduction = await runPlatformProductionLifecycle({
         tenantId: dispatch.claims.tenant_id,
         jobId: dispatch.claims.job_id,
