@@ -49,8 +49,11 @@ function blocked(reason: string): PlatformProductionLifecycleResult {
 }
 
 function verifiedSolutionReady(request: PlatformProductionRequest): string | null {
-  if (request.verification.contract !== "PROBLEM_SOLUTION_VARIABLES" || request.verification.status !== "VERIFIED") {
-    return "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_REQUIRED";
+  if (request.verification.contract !== "PROBLEM_SOLUTION_VARIABLES") {
+    return "PROBLEM_SOLUTION_VARIABLES_CONTRACT_REQUIRED";
+  }
+  if (request.verification.status === "FAILED") {
+    return "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_FAILED";
   }
   if (!request.solution || typeof request.solution.solutionId !== "string" || !request.solution.solutionId.trim()) {
     return "VERIFIED_SOLUTION_REQUIRED";
@@ -69,9 +72,10 @@ function verifiedSolutionReady(request: PlatformProductionRequest): string | nul
 
 /**
  * Canonical JIT platform-production lifecycle:
- * verified solution + variables -> toolchain -> isolated build -> platform test ->
- * checksum/provenance -> independent verification -> artifact return.
- * Publication remains a separate gate and stays false unless verification passed.
+ * candidate solution + variables -> toolchain -> isolated build -> platform test ->
+ * checksum/provenance -> independent artifact verification -> artifact return.
+ * Sandbox testing may run while solution correctness is UNVERIFIED; publication
+ * remains false until both solution verification and artifact verification pass.
  */
 export async function runPlatformProductionLifecycle(
   request: PlatformProductionRequest,
@@ -153,7 +157,8 @@ export async function runPlatformProductionLifecycle(
       token: built.expectedRuntimeToken,
     },
     verification,
-    publishable: verification.verdict === "PASSED" && verification.publishable === true,
+    publishable: request.verification.status === "VERIFIED" &&
+      verification.verdict === "PASSED" && verification.publishable === true,
     lifecycle: "JIT_PLATFORM_PRODUCTION",
   };
 }
