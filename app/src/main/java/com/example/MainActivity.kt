@@ -1065,7 +1065,8 @@ fun TethersTabContent(
                                 )
                                 Text(
                                     text = "STATE: " + when (node.status) {
-                                        "CONNECTED", "SYNCING" -> "AUTHENTICATED_SESSION"\n                                        "SELECTOR_PRESENT" -> "SELECTOR_FOUND_ONLY"
+                                        "CONNECTED", "SYNCING" -> "AUTHENTICATED_SESSION"
+                                        "SELECTOR_PRESENT" -> "SELECTOR_FOUND_ONLY"
                                         "UNBOUND" -> "SELECTOR_UNVERIFIED"
                                         else -> node.status
                                     },
