@@ -1,31 +1,39 @@
 # AGATE node identity integration in Full-Build
 
-## Scope
-- One AGATE identity per tenant/business and computer node (for example NODE-01).
-- A fresh 256-bit random HMAC key is generated for each provisioned node.
-- The raw node secret is returned once to the provisioning caller; it is not stored in the database or logged.
-- The database stores an AES-256-GCM-wrapped node key in the dedicated `agate` schema, isolated from the existing application tables. The wrapping key is supplied at runtime as `SOLVEX_NODE_KEY_ENCRYPTION_KEY` (32 random bytes encoded as 64 hexadecimal characters).
-- Every 380-byte header begins with `AGATE`, binds company, node, solution, key ID, timestamp and nonce, and carries an HMAC-SHA-256 authenticator.
-- Verification authenticates the header, checks tenant/company/node/solution binding and freshness, and atomically inserts the nonce. A duplicate nonce fails closed.
-- Tenant RLS is forced on both new tables.
+## License and identity model
 
-## Deployment record — 2026-11-28
-- Migration `0004` is applied to the existing Neon project `plain-lake-48931656`, production branch `br-noisy-surf-axrdle48`, database `neondb`.
-- The `agate` schema contains `agate_node_identities` and `agate_node_nonces`; both tables have forced row-level security and tenant policies.
-- Neon role `solvex_agate_runtime` was created with read/write access scoped to the `agate` schema. Its credential is not stored in this repository or exposed in this document.
-- A rollback-only live SQL test using that role inserted a row for tenant A, observed it for tenant A, observed zero rows for tenant B, and confirmed the role does not bypass RLS. The test transaction was rolled back; no test identity was retained.
+- A verified purchase entitlement binds a tenant to a company name, a SOLVEX solution ID, and an explicit purchased node count (1–999,999).
+- Node issuance is atomic: one verified purchase can be claimed once, and the complete node pack is inserted in one database transaction. Each row retains its company and solution binding.
+- The new range-returning atomic claim function returns the exact first node number allocated in that transaction, while the legacy boolean function signature remains available for existing callers. The API derives the pack's contiguous node-number range from that receipt instead of re-querying a mutable tenant-wide inventory, avoiding a concurrent-issuance response race.
+- Historical verified entitlements whose company/solution columns are NULL remain deliberately unissued. They are not guessed, auto-bound, or silently converted; they require a separately reviewed reconciliation to a known company and solution before they become eligible for node issuance.
+- Each provisioned computer node receives a separate 256-bit HMAC key. The raw key is returned once by the authenticated OWNER/ADMIN provisioning endpoint; it is not stored in the database or logged.
+- Each node/request uses its own AGATE header. The header is exactly 380 printable ASCII bytes (and therefore 380 characters), begins with `AGATE`, and binds company, node, solution, key ID, timestamp, and nonce using HMAC-SHA-256. It is not a static license certificate and does not contain the entire node list.
+- The durable license is the company + solution + purchased node count. The node headers authenticate individual provisioned nodes under that entitlement.
+- Node key material is AES-256-GCM wrapped at rest. The identity and nonce tables use forced tenant RLS; application identity operations assume the dedicated `solvex_agate_runtime` NOLOGIN/NOBYPASSRLS role.
+- The enterprise runtime can `SET LOCAL ROLE solvex_agate_runtime` explicitly. The membership is `INHERIT FALSE`, `SET TRUE`, `ADMIN FALSE`; it must not implicitly inherit AGATE table privileges or administer the role.
+- Provisioning rechecks the authoritative tenant/company/solution/node row before creating an identity. Caller-supplied company or solution values are not accepted by the provisioning route.
 
-## Remaining rollout
-1. Configure `SOLVEX_AGATE_DATABASE_URL` using the scoped runtime role and `SOLVEX_NODE_KEY_ENCRYPTION_KEY` (32 random bytes encoded as 64 hexadecimal characters) in the selected server's secret manager. Both must remain out of Git and logs.
-2. Implement and connect an authoritative license/entitlement verifier. `provisionNode` now refuses to provision when that verifier is absent; a caller-supplied boolean is not accepted. The current Neon production schema does not contain the `public.licenses` table, so entitlement lookup cannot be truthfully claimed as connected.
-3. Mount the AGATE verifier at the authenticated enterprise ingress/execution boundary. The current database and service module are not yet wired into an HTTP route or the 21-stage solution pipeline.
-4. Deliver the one-time node secret through an authenticated, encrypted enrollment flow. The client must protect it in an OS keystore/HSM; never place it in logs, browser storage, source control, or customer-visible Crystal Clear Box evidence.
-5. Use `verifyAndConsume` before authorizing node work and `revokeNode` when a device is retired, lost, or compromised.
-6. Add key rotation, nonce-retention policy, backup/restore tests, multi-instance integration tests, and an actual CI execution of the AGATE unit suite before production authorization.
+## Implemented in the feature branch
 
-## Important boundaries
-- The per-node HMAC key authenticates the node identity and header integrity. It does not encrypt the software payload or prove that a client machine is uncompromised.
-- Crystal Clear Box remains responsible for projecting only allowlisted, verified customer evidence. Proprietary source, weights, paradox logic, credentials and internal traces must remain outside that projection.
-- The existing 27-second AGATE heartbeat remains a separate liveness signal, not an identity credential.
-- The legacy 380-byte RSA/Base64 gatekeeper packet format is not silently changed by this integration. A versioned sender/receiver migration is still required before replacing that wire protocol.
-- Database-level tenant isolation and nonce-table persistence were exercised on the live production branch. The application has not yet been connected to the database, no node has been enrolled, and no live application request has demonstrated AGATE replay rejection. Do not report enterprise node authentication as operational.
+- Variable company-bound purchase intake and atomic issuance are implemented in `src/enterprise/business-node-mesh.ts`.
+- The trusted purchase-verifier endpoint requires the configured verifier bearer token and evidence SHA-256; it does not process payments.
+- The authenticated node inventory reports actual node counts and groups nodes by company + solution.
+- Mesh readiness is evaluated within one company/solution group. Node numbering may begin above 1 when a tenant has more than one licensed group; the control node is the first node in that group.
+- `POST /nodes/:nodeNumber/agate/provision` resolves the node from the authenticated tenant inventory and provisions only a node with a matching company/solution entitlement.
+- AGATE identity storage and replay nonce consumption are implemented in `src/security/AgateNodeIdentity.ts`.
+
+## Deployment and proof status
+
+- PR #585 is open as a draft. Its checks must pass before merge.
+- Canonical migrations `0037_agate_node_identity_runtime.sql` and `0038_variable_company_node_entitlements.sql` are not applied to production by this branch.
+- Configure `SOLVEX_AGATE_DATABASE_URL`, `SOLVEX_ENTERPRISE_DATABASE_URL`, and `SOLVEX_NODE_KEY_ENCRYPTION_KEY` in the Render secret manager only after the migration and runtime role have been reviewed. The key must be 32 random bytes encoded as 64 hexadecimal characters. Do not put secrets in Git or logs.
+- The AGATE identity service has a `verifyAndConsume` method that validates the 380-byte header and atomically rejects nonce replay. It is not yet mounted at the production execution boundary or wired into the 21-stage pipeline. Do not report node authentication as operational until that integration is separately implemented and proven.
+- No production migration, secret change, node provisioning, or deployment is performed by this PR.
+
+## Security boundaries
+
+- Capability is not authority, authorization, or execution. A verified purchase authorizes only the purchased node count; it does not authorize software execution, marketplace publication, or payments.
+- The HMAC header proves possession of the provisioned node key and integrity of its bound fields. It does not encrypt software payloads or prove a client machine is uncompromised.
+- The raw node secret must be stored by the client in an OS keystore/HSM. Never put it in logs, browser storage, source control, or customer-visible evidence.
+- The legacy 380-byte RSA/Base64 gatekeeper packet format is not silently changed by this integration. A versioned sender/receiver migration is required before replacing that wire protocol.
+- Key rotation, nonce-retention policy, backup/restore tests, multi-instance replay tests, and production execution-boundary integration remain separate rollout requirements.

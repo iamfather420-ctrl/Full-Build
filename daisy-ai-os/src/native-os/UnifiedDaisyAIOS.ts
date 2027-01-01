@@ -62,8 +62,8 @@ export class UnifiedDaisyAIOS {
         status: record?.status ?? 'BLOCKED',
         reason: record?.reason ?? 'No commit-bound, verified activation record is available.',
       },
-      // MMTAI is Daisy's storage-and-recursive-processing infrastructure. Legacy MMTI values remain workload lanes.
-      mmatai: {
+      // The infrastructure name is MMTAI. Legacy mmti paths and env vars remain compatibility identifiers.
+      MMTAI: {
         name: 'Modular Multi-Track Autonomous Infrastructure',
         architecture: 'DUAL_RAIL_STORAGE_AND_RECURSIVE_PROCESSING',
         rails: {

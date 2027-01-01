@@ -72,7 +72,7 @@
     "test:enterprise-verifier-boundary": "tsx --test --test-concurrency=1 src/enterprise/verifier-boundary.test.ts",
     "test:independent-verifier": "tsx --test --test-concurrency=1 src/enterprise/independent-verifier.test.ts src/enterprise/factual-evidence.test.ts",
     "test:enterprise-artifact-store": "tsx --test --test-concurrency=1 src/enterprise/artifact-store.test.ts",
-    "test:marketplace-lifecycle": "tsx --test --test-concurrency=1 src/enterprise/marketplace-lifecycle.test.ts src/enterprise/marketplace-lifecycle-http.test.ts src/enterprise/marketplace-catalog.test.ts src/enterprise/marketplace-persistence-probe.test.ts",
+    "test:marketplace-lifecycle": "tsx --test --test-concurrency=1 src/enterprise/marketplace-lifecycle.test.ts src/enterprise/marketplace-lifecycle-http.test.ts src/enterprise/marketplace-catalog.test.ts src/enterprise/marketplace-persistence-probe.test.ts src/enterprise/verified-solution-bundle.test.ts",
     "test:nonprofit-applications": "tsx --test --test-concurrency=1 src/enterprise/nonprofit-applications.test.ts",
     "test:irs-first-ledger": "tsx --test --test-concurrency=1 src/enterprise/irs-first-ledger.test.ts src/enterprise/irs-first-http.test.ts",
     "test:software-artifact-contract": "tsx --test --test-concurrency=1 src/enterprise/software-artifact-contract.test.ts",

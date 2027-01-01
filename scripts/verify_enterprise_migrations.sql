@@ -31,9 +31,10 @@ END $$;
 \i packages/db/migrations/0007_enterprise_worker_dispatch_nonces.sql
 \i packages/db/migrations/0008_enterprise_independent_verifier.sql
 
--- Remove only the AGATE SET ROLE membership left by an earlier pass on the
--- persistent disposable branch. The later AGATE migration recreates it with
--- INHERIT FALSE and SET TRUE; unrelated memberships still fail migration 0009.
+-- This script is rerun against a persistent disposable Neon branch. Remove only
+-- the AGATE SET ROLE membership left by a previous pass before rechecking the
+-- strict 0009 no-membership invariant. Migration 0037 recreates it with
+-- INHERIT FALSE and SET TRUE. Any unrelated runtime role membership still fails.
 DO $agate_membership_reset$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'solvex_agate_runtime')
@@ -81,7 +82,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA solvex_enterprise
 \i migrations/006_solvex_business_node_mesh.sql
 \i migrations/007_solvex_node_audit_chain.sql
 -- Restore the legacy boolean purchase-claim function contract on the
--- persistent disposable branch before migration 008 is replayed.
+-- persistent disposable branch before migration 008 is replayed. This is
+-- test-fixture normalization only; production migrations are not rewritten.
 DO $legacy_claim_function_reset$
 DECLARE
   claim_oid oid;
@@ -111,6 +113,97 @@ END $legacy_claim_function_reset$;
 \i packages/db/migrations/0034_irs_first_revenue_ledger.sql
 \i packages/db/migrations/0035_marketplace_canonical_lifecycle.sql
 \i packages/db/migrations/0036_irs_first_retained_earnings_and_banking_capital.sql
+\i packages/db/migrations/0037_agate_node_identity_runtime.sql
+\i packages/db/migrations/0038_variable_company_node_entitlements.sql
+
+DO $agate_variable_entitlements$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+     WHERE rolname = 'solvex_agate_runtime'
+       AND NOT rolcanlogin
+       AND NOT rolsuper
+       AND NOT rolbypassrls
+  ) THEN
+    RAISE EXCEPTION 'AGATE runtime role must be NOLOGIN, NOSUPERUSER, and NOBYPASSRLS.';
+  END IF;
+  IF NOT pg_has_role('solvex_enterprise_runtime', 'solvex_agate_runtime', 'MEMBER') THEN
+    RAISE EXCEPTION 'Enterprise runtime must be able to assume the dedicated AGATE role.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_auth_members m
+    JOIN pg_roles member_role ON member_role.oid = m.member
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    WHERE member_role.rolname = 'solvex_enterprise_runtime'
+      AND granted_role.rolname = 'solvex_agate_runtime'
+      AND m.inherit_option = false
+      AND m.set_option = true
+      AND m.admin_option = false
+  ) THEN
+    RAISE EXCEPTION 'AGATE role membership must allow explicit SET ROLE only, with no inherited or admin privileges.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'agate' AND c.relname = 'agate_node_identities'
+       AND c.relrowsecurity AND c.relforcerowsecurity
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'agate' AND c.relname = 'agate_node_nonces'
+       AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION 'AGATE identity and nonce tables must force row-level security.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname = 'agate' AND tablename = 'agate_node_identities'
+       AND policyname = 'agate_node_identities_tenant_isolation'
+       AND qual LIKE '%app.tenant_id%' AND with_check LIKE '%app.tenant_id%'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname = 'agate' AND tablename = 'agate_node_nonces'
+       AND policyname = 'agate_node_nonces_tenant_isolation'
+       AND qual LIKE '%app.tenant_id%' AND with_check LIKE '%app.tenant_id%'
+  ) THEN
+    RAISE EXCEPTION 'AGATE identity and nonce tables require tenant-scoped RLS policies.';
+  END IF;
+  IF NOT has_table_privilege('solvex_agate_runtime', 'agate.agate_node_identities', 'SELECT')
+     OR NOT has_table_privilege('solvex_agate_runtime', 'agate.agate_node_identities', 'INSERT')
+     OR NOT has_table_privilege('solvex_agate_runtime', 'agate.agate_node_identities', 'UPDATE')
+     OR NOT has_table_privilege('solvex_agate_runtime', 'agate.agate_node_nonces', 'SELECT')
+     OR NOT has_table_privilege('solvex_agate_runtime', 'agate.agate_node_nonces', 'INSERT')
+     OR has_table_privilege('solvex_agate_runtime', 'agate.agate_node_nonces', 'UPDATE')
+     OR has_table_privilege('solvex_agate_runtime', 'agate.agate_node_nonces', 'DELETE') THEN
+    RAISE EXCEPTION 'AGATE runtime grants are missing or exceed the replay-protection allowlist.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'solvex_enterprise' AND table_name = 'business_nodes'
+       AND column_name = 'company_name'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'solvex_enterprise' AND table_name = 'business_nodes'
+       AND column_name = 'solution_id'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'solvex_enterprise' AND table_name = 'software_purchase_entitlements'
+       AND column_name = 'nodes_allowed'
+  ) THEN
+    RAISE EXCEPTION 'Variable company/solution node entitlement columns are missing.';
+  END IF;
+  IF to_regprocedure('solvex_enterprise.record_verified_software_purchase(uuid,text,text,text,integer,text,bpchar,text,bpchar)') IS NULL
+     OR to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)') IS NULL
+     OR pg_get_function_result(to_regprocedure('solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)')) <> 'boolean'
+     OR to_regprocedure('solvex_enterprise.claim_business_node_purchase_with_range(uuid,text,bpchar)') IS NULL
+     OR pg_get_function_result(to_regprocedure('solvex_enterprise.claim_business_node_purchase_with_range(uuid,text,bpchar)')) <> 'integer'
+     OR NOT has_function_privilege('solvex_enterprise_runtime',
+       'solvex_enterprise.claim_business_node_purchase_with_range(uuid,text,bpchar)', 'EXECUTE')
+     OR NOT has_function_privilege('solvex_enterprise_runtime',
+       'solvex_enterprise.claim_business_node_purchase(uuid,text,bpchar)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Variable purchase verification and backward-compatible exact-range atomic issuance functions are missing or inaccessible.';
+  END IF;
+END
+$agate_variable_entitlements$;
+
 
 DO $daisy_index_policy$
 BEGIN
@@ -400,13 +493,33 @@ BEGIN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
   END IF;
 
-  IF EXISTS (
+  -- The runtime role may have exactly one narrowly scoped membership:
+  -- AGATE is available only through explicit SET ROLE, never implicit INHERIT.
+  -- Reject every other membership and verify the PostgreSQL 16+ membership flags.
+  IF NOT EXISTS (
     SELECT 1
       FROM pg_auth_members m
       JOIN pg_roles member_role ON member_role.oid = m.member
+      JOIN pg_roles granted_role ON granted_role.oid = m.roleid
      WHERE member_role.rolname = 'solvex_enterprise_runtime'
+       AND granted_role.rolname = 'solvex_agate_runtime'
+       AND m.inherit_option IS FALSE
+       AND m.set_option IS TRUE
+       AND m.admin_option IS FALSE
+  ) OR EXISTS (
+    SELECT 1
+      FROM pg_auth_members m
+      JOIN pg_roles member_role ON member_role.oid = m.member
+      JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+     WHERE member_role.rolname = 'solvex_enterprise_runtime'
+       AND NOT (
+         granted_role.rolname = 'solvex_agate_runtime'
+         AND m.inherit_option IS FALSE
+         AND m.set_option IS TRUE
+         AND m.admin_option IS FALSE
+       )
   ) THEN
-    RAISE EXCEPTION 'Runtime role inherits privileges through role membership.';
+    RAISE EXCEPTION 'Runtime role has an unexpected or implicitly inheritable role membership.';
   END IF;
 
   IF NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.solution_job_artifacts','INSERT')

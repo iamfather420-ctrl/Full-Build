@@ -158,6 +158,8 @@ jobs:
         run: bun run verify:payments-disabled
       - name: Sandbox, memory, proof persistence, and tenant crypto tests
         run: bun run test:security-controls
+      - name: AGATE per-node identity, 380-byte header, provisioning, and replay protection
+        run: bun run test:agate-node-identity
       - name: 21-stage solution pipeline execution trace
         run: bun run test:solution-pipeline
       # Dependabot and fork PR workflows do not receive repository secrets.
