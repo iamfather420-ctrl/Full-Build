@@ -1,0 +1,13 @@
+{
+  "test_id": "TEST_A",
+  "problem_id": "PROB-SLVX-001",
+  "paradox_code": "DH-P-001",
+  "required_nodes": ["DN-01", "DN-14", "DN-36", "DN-45"],
+  "injection": {
+    "fault_class": "CLASS_A_RECOVERABLE",
+    "target_stage": 14,
+    "target_node": "DN-14",
+    "trigger_condition": "TRANSIENT_CONNECTOR_TIMEOUT",
+    "offline_external_auth_bundle": null
+  }
+}
