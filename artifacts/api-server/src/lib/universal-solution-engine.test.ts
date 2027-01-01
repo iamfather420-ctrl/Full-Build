@@ -316,3 +316,45 @@ test("universal processor generates and executes a tenant-bound JIT validator in
   assert.equal(invalidResult.ok, false);
   assert.deepEqual(Array.from(invalidResult.missing), [missingKey]);
 });
+
+test("the universal engine preserves all 17 structured engineering sections in its source-bound solution", () => {
+  const engineering_spec = {
+    businessProblemTitle: "Partner Center recovery",
+    industry: "Enterprise IT",
+    completeProblemDescription: "Partner operations fail when verification and account workflows are interrupted.",
+    operatingEnvironment: "Microsoft partner tenants and authorized administrators.",
+    requiredSystemCapabilities: "Discover, diagnose, coordinate remediation, and verify outcomes.",
+    requiredInputsDataSources: "Authorized Partner Center records and partner evidence.",
+    processingDecisionLogic: "Classify the failure, map requirements, and track corrective actions.",
+    integrationInterfaceRequirements: "Use documented Partner Center APIs and approved manual workflows.",
+    securityPrivacyAuthorization: "Tenant isolation, least privilege, and explicit authorization.",
+    functionalRequirements: "Provide account diagnostics, evidence tracking, and case management.",
+    nonfunctionalRequirements: "Secure, auditable, resilient, and maintainable.",
+    constraintsProhibitedBehaviors: "Never bypass Microsoft controls or invent evidence.",
+    failureHandlingRecovery: "Preserve state and fail closed on unavailable dependencies.",
+    requiredOutputsDeliverables: "Working application, integrations, tests, and documentation.",
+    verificationAcceptanceCriteria: "Test supported workflows with evidence-backed pass/fail results.",
+    productionDeploymentRequirements: "Reproducible deployment, monitoring, backups, and rollback.",
+    finalEndResult: "A working and independently verified partner recovery system.",
+  };
+  const submission = coerceUniversalSubmission({
+    title: engineering_spec.businessProblemTitle,
+    description: engineering_spec.completeProblemDescription,
+    category: engineering_spec.industry,
+    tenantId: "tenant:17-section",
+    engineering_spec,
+  });
+  assert.deepEqual(submission.engineering_spec, engineering_spec);
+  const solved = solveUniversally(submission);
+  assert.deepEqual(solved.solution.engineeringSpecification, engineering_spec);
+  assert.match(solved.integrity.problemSha256, /^[a-f0-9]{64}$/);
+  assert.ok(solved.solution.architecture.some(item => item.includes("17-section")));
+});
+
+test("the universal engine rejects incomplete structured engineering specifications", () => {
+  assert.throws(() => coerceUniversalSubmission({
+    title: "Incomplete engineering intake",
+    description: "This submission omits required engineering sections.",
+    engineering_spec: { businessProblemTitle: "Incomplete" },
+  }), (error: unknown) => error instanceof UniversalSubmissionError && error.code === "INVALID_ENGINEERING_SPEC");
+});
