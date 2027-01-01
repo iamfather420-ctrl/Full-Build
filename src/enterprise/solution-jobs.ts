@@ -8,6 +8,12 @@ import { issueGuestTestGrantToken } from "./guest-test-grants.js";
 import { probeGuestRunnerExecutionReadiness } from "./guest-runner-readiness.js";
 import { ensureMarketplaceCandidateFromVerifiedJob } from "./marketplace-catalog.js";
 import { advanceMarketplaceLifecycle } from "./marketplace-lifecycle.js";
+import { getStage22ProductForJob } from "./stage22-persistence.js";
+import {
+  projectStage22ProductFields,
+  STAGE22_PRODUCT_FIELDS_ABSENT,
+  type Stage22ProductFields,
+} from "./stage22-wiring.js";
 import {
   attachEnterpriseProblemSupportingDocumentsToJob,
   loadEnterpriseProblemSupportingDocumentsForWorker,
@@ -508,8 +514,17 @@ export async function getEnterpriseSolutionJob(
   `);
   const job = rows[0] ?? null;
   const guestTestAvailable = job ? await guestRunnerExecutionVerified() : false;
+  // Stage 22 product readback (runtime scope only: the worker completion
+  // path merges its own Stage 22 summary and must not fail on this read).
+  // Tenant-scoped lookup; absent/unavailable => all product fields null.
+  const productFields: Stage22ProductFields = job && scope === "runtime"
+    ? await getStage22ProductForJob(principal, jobId)
+        .then(record => projectStage22ProductFields(record))
+        .catch(() => ({ ...STAGE22_PRODUCT_FIELDS_ABSENT }))
+    : { ...STAGE22_PRODUCT_FIELDS_ABSENT };
   return job ? {
     ...job,
+    ...productFields,
     guest_test_available: guestTestAvailable,
   } : null;
 }
@@ -1193,8 +1208,12 @@ export async function getEnterpriseCustomerEvidence(
      ORDER BY s.stage_number
   `);
   if (rows.length !== 21) return null;
+  const productFields: Stage22ProductFields = await getStage22ProductForJob(principal, jobId)
+    .then(record => projectStage22ProductFields(record))
+    .catch(() => ({ ...STAGE22_PRODUCT_FIELDS_ABSENT }));
   return {
     job_id: String(rows[0].job_id),
+    ...productFields,
     state: "CUSTOMER_EVIDENCE_RELEASED",
     stages: rows.map((row: Record<string, unknown>) => ({
       stage_number: Number(row.stage_number),
