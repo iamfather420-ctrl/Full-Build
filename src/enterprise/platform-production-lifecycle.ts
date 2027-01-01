@@ -55,6 +55,9 @@ function verifiedSolutionReady(request: PlatformProductionRequest): string | nul
   if (request.verification.status === "FAILED") {
     return "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_FAILED";
   }
+  if (request.verification.status !== "VERIFIED") {
+    return "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_REQUIRED";
+  }
   if (!request.solution || typeof request.solution.solutionId !== "string" || !request.solution.solutionId.trim()) {
     return "VERIFIED_SOLUTION_REQUIRED";
   }
@@ -72,10 +75,10 @@ function verifiedSolutionReady(request: PlatformProductionRequest): string | nul
 
 /**
  * Canonical JIT platform-production lifecycle:
- * candidate solution + variables -> toolchain -> isolated build -> platform test ->
- * checksum/provenance -> independent artifact verification -> artifact return.
- * Sandbox testing may run while solution correctness is UNVERIFIED; publication
- * remains false until both solution verification and artifact verification pass.
+ * independently verified solution + variables -> solution-specific toolchain ->
+ * isolated build -> real platform acceptance tests -> checksum/provenance ->
+ * independent artifact verification -> completed product.
+ * Unverified candidates never enter this production lifecycle or produce artifacts.
  */
 export async function runPlatformProductionLifecycle(
   request: PlatformProductionRequest,
@@ -144,6 +147,10 @@ export async function runPlatformProductionLifecycle(
   if (verification.verifierId === PLATFORM_BUILDER_ID || verification.verifierId !== INDEPENDENT_VERIFIER_ID) {
     return blocked("INDEPENDENT_VERIFIER_IDENTITY_INVALID");
   }
+  if (verification.verdict !== "PASSED" || verification.publishable !== true ||
+      verification.checks.functional !== "PASSED") {
+    return blocked("INDEPENDENT_ARTIFACT_VERIFICATION_FAILED");
+  }
 
   return {
     status: "COMPLETED",
@@ -157,8 +164,7 @@ export async function runPlatformProductionLifecycle(
       token: built.expectedRuntimeToken,
     },
     verification,
-    publishable: request.verification.status === "VERIFIED" &&
-      verification.verdict === "PASSED" && verification.publishable === true,
+    publishable: true,
     lifecycle: "JIT_PLATFORM_PRODUCTION",
   };
 }
