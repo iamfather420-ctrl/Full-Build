@@ -11,7 +11,7 @@ ALTER TABLE solvex_enterprise.problem_submissions
   CHECK (
     engineering_spec IS NULL OR (
       jsonb_typeof(engineering_spec) = 'object'
-      AND jsonb_object_length(engineering_spec) = 17
+      AND jsonb_array_length(jsonb_path_query_array(engineering_spec, '$.*')) = 17
       AND engineering_spec ?& ARRAY[
         'businessProblemTitle',
         'industry',
