@@ -282,10 +282,14 @@ export async function probeEnterpriseDatabase(): Promise<{ ready: boolean; reaso
       SELECT 1 AS ok,
              to_regclass('solvex_enterprise.problem_submissions') AS intake,
              to_regclass('solvex_enterprise.solution_jobs') AS jobs,
-             to_regclass('solvex_enterprise.problem_attachments') AS attachments
+             to_regclass('solvex_enterprise.problem_attachments') AS attachments,
+             EXISTS (SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'solvex_enterprise'
+                        AND table_name = 'problem_submissions'
+                        AND column_name = 'engineering_spec') AS engineering_spec_column
     `;
-    const row = rows[0] as { ok?: number; intake?: string | null; jobs?: string | null; attachments?: string | null } | undefined;
-    if (Number(row?.ok) === 1 && row?.intake && row?.jobs && row?.attachments) return { ready: true, reason: "ready" };
+    const row = rows[0] as { ok?: number; intake?: string | null; jobs?: string | null; attachments?: string | null; engineering_spec_column?: boolean } | undefined;
+    if (Number(row?.ok) === 1 && row?.intake && row?.jobs && row?.attachments && row.engineering_spec_column === true) return { ready: true, reason: "ready" };
     return { ready: false, reason: "schema_missing" };
   } catch {
     return { ready: false, reason: "probe_failed" };
