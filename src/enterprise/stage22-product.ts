@@ -273,13 +273,13 @@ export function unsupportedDomainCapabilities(input: UniversalProblemInput): str
     ...(input.externalDependencies ?? []),
   ].filter(Boolean).join("\\n").toLowerCase();
   const capabilities: Array<{ id: string; patterns: RegExp[] }> = [
-    { id: "UPLOADED_AUDIO_INGESTION", patterns: [/uploaded audio/, /audio upload/, /user[- ]provided audio/, /existing audio track/] },
-    { id: "UPLOADED_IMAGE_INGESTION", patterns: [/uploaded image/, /image upload/, /user[- ]provided image/, /uploaded photos?/] },
+    { id: "UPLOADED_AUDIO_INGESTION", patterns: [/uploaded audio/, /audio upload/, /upload.*audio/, /audio.*upload/, /user[- ]provided audio/, /existing audio track/] },
+    { id: "UPLOADED_IMAGE_INGESTION", patterns: [/uploaded image/, /image upload/, /upload.*images?/, /images?.*upload/, /user[- ]provided image/, /uploaded photos?/] },
     { id: "AUDIO_DURATION_AND_METADATA_ANALYSIS", patterns: [/audio duration/, /audio metadata/, /read audio file/, /audio file analysis/] },
     { id: "BEAT_AND_SECTION_ANALYSIS", patterns: [/beat detection/, /beat analysis/, /tempo detection/, /music section detection/, /beat[- ]synchronized/] },
     { id: "IMAGE_SCENE_PLANNING", patterns: [/scene planning/, /visual storyboard/, /image sequence/, /select.*image.*scene/] },
     { id: "IMAGE_MOTION_AND_TRANSITIONS", patterns: [/image animation/, /image motion/, /ken burns/, /visual transitions/, /pan and zoom/] },
-    { id: "AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION", patterns: [/audio[- ]video synchronization/, /synchronized music video/, /sync.*visuals.*audio/, /timeline synchronization/] },
+    { id: "AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION", patterns: [/audio[- ]video synchronization/, /synchronized music video/, /synchroniz.*visuals?.*audio/, /sync.*visuals?.*audio/, /timeline synchronization/] },
     { id: "VIDEO_ENCODING_AND_RENDERING", patterns: [/render.*video/, /video rendering/, /export.*mp4/, /encode.*video/, /finished music video/] },
     { id: "OUTPUT_RESOLUTION_AND_ASPECT_RATIO", patterns: [/1080p/, /4k/, /aspect ratio/, /vertical video/, /horizontal video/, /frame rate/] },
     { id: "LONG_FORM_RENDER_AND_RESUME", patterns: [/long[- ]form video/, /resume.*render/, /render checkpoint/, /large video upload/] },
