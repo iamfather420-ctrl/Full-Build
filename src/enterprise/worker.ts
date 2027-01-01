@@ -637,6 +637,15 @@ export async function dispatchEnterpriseSolutionJob(
       job: blockedJob,
     };
   }
+  const remoteVerifierAssessment = kinetic.remoteVerifier.assessment;
+  const problemSolutionVerificationPassed =
+    kinetic.remoteVerifier.submitted === true &&
+    kinetic.remoteVerifier.accepted === true &&
+    remoteVerifierAssessment?.state === "ASSESSMENT_COMPLETE" &&
+    remoteVerifierAssessment?.integrity === "VERIFIED" &&
+    remoteVerifierAssessment?.factual_verdict === "VERIFIED" &&
+    remoteVerifierAssessment?.release_authorization === "AUTHORIZED" &&
+    remoteVerifierAssessment?.attestation === "ISSUED";
   let softwareBuild = await buildKineticSoftwareProjectCandidate({
     project: kinetic.softwareProject,
     tenantId: dispatch.claims.tenant_id,
@@ -688,7 +697,14 @@ export async function dispatchEnterpriseSolutionJob(
         jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
         paradox_eater_receipt: kinetic.paradoxEaterReceipt,
         tether_summary: kinetic.tetherSummary,
-        verification_status: "NOT_VERIFIED",
+        remote_verifier_submitted: kinetic.remoteVerifier.submitted,
+        remote_verifier_accepted: kinetic.remoteVerifier.accepted,
+        ...(typeof kinetic.remoteVerifier.httpStatus === "number" ? { remote_verifier_http_status: kinetic.remoteVerifier.httpStatus } : {}),
+        ...(typeof remoteVerifierAssessment?.state === "string" ? { remote_verifier_state: remoteVerifierAssessment.state } : {}),
+        ...(typeof remoteVerifierAssessment?.factual_verdict === "string" ? { remote_verifier_factual_verdict: remoteVerifierAssessment.factual_verdict } : {}),
+        ...(typeof remoteVerifierAssessment?.release_authorization === "string" ? { remote_verifier_release_authorization: remoteVerifierAssessment.release_authorization } : {}),
+        ...(typeof remoteVerifierAssessment?.attestation === "string" ? { remote_verifier_attestation: remoteVerifierAssessment.attestation } : {}),
+        verification_status: problemSolutionVerificationPassed ? "VERIFIED" : "NOT_VERIFIED",
       } : stage.customerEvidence;
       let finalCustomerEvidence = customerEvidence;
       if (stage.stageNumber === 14) {
@@ -759,9 +775,10 @@ export async function dispatchEnterpriseSolutionJob(
         verification: {
           // assessProblemSolution checks structure and traceability only; it explicitly
           // returns factual_verdict=UNVERIFIED and cannot authorize product correctness.
-          // Keep solution verification blocked while allowing the isolated platform
-          // builder/tester to report its own bounded artifact checks.
-          status: "NOT_VERIFIED",
+          // Only the independently returned, strict PROBLEM_SOLUTION_VARIABLES
+          // verifier contract can authorize the production lifecycle. The local
+          // stage pipeline and artifact checks cannot self-certify solution correctness.
+          status: problemSolutionVerificationPassed ? "VERIFIED" : "NOT_VERIFIED",
           contract: "PROBLEM_SOLUTION_VARIABLES",
         },
         solution: {
