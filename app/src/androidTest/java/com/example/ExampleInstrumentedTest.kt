@@ -3,6 +3,7 @@ package com.example
 import androidx.test.core.app.ActivityScenario
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.ViewGroup
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -44,51 +45,63 @@ class ExampleInstrumentedTest {
 
     @Test
     fun browserLoadsLiveHttpsPageAndVerifiesCssSelectorOnDevice() {
-        val appContext = InstrumentationRegistry.getInstrumentation().targetContext
         val loadedUrl = AtomicReference<String?>(null)
         val selectorPresent = AtomicReference<String?>(null)
         val finished = CountDownLatch(1)
         lateinit var webView: WebView
 
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            webView = WebView(appContext).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: android.webkit.WebResourceRequest?
-                    ): Boolean {
-                        return com.example.browser.DaisyBrowserUrl.normalize(
-                            request?.url?.toString().orEmpty()
-                        ) == null
-                    }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                webView = WebView(activity).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: android.webkit.WebResourceRequest?
+                        ): Boolean {
+                            return com.example.browser.DaisyBrowserUrl.normalize(
+                                request?.url?.toString().orEmpty()
+                            ) == null
+                        }
 
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        loadedUrl.set(url)
-                        view?.evaluateJavascript("document.querySelector('body') !== null") {
-                            selectorPresent.set(it)
-                            finished.countDown()
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            loadedUrl.set(url)
+                            view?.evaluateJavascript("document.querySelector('body') !== null") {
+                                selectorPresent.set(it)
+                                finished.countDown()
+                            }
                         }
                     }
+                    loadUrl("https://example.com/")
                 }
-                loadUrl("https://example.com/")
+                activity.findViewById<ViewGroup>(android.R.id.content).addView(
+                    webView,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+
+            try {
+                assertTrue("Live HTTPS page did not finish loading in WebView", finished.await(30, TimeUnit.SECONDS))
+                assertEquals("https://example.com/", loadedUrl.get()?.trimEnd('/').plus("/"))
+                assertEquals("true", selectorPresent.get())
+                assertFalse(
+                    "External page must not receive first-party native workspace state",
+                    com.example.browser.DaisyBrowserUrl.isTrustedDataSyncOrigin(loadedUrl.get())
+                )
+            } finally {
+                scenario.onActivity { activity ->
+                    activity.findViewById<ViewGroup>(android.R.id.content).removeView(webView)
+                    webView.destroy()
+                }
             }
         }
-
-        try {
-            assertTrue("Live HTTPS page did not finish loading in WebView", finished.await(30, TimeUnit.SECONDS))
-            assertEquals("https://example.com/", loadedUrl.get()?.trimEnd('/').plus("/"))
-            assertEquals("true", selectorPresent.get())
-            assertFalse(
-                "External page must not receive first-party native workspace state",
-                com.example.browser.DaisyBrowserUrl.isTrustedDataSyncOrigin(loadedUrl.get())
-            )
-        } finally {
-            InstrumentationRegistry.getInstrumentation().runOnMainSync { webView.destroy() }
-        }
     }
+
 }
