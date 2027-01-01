@@ -1,6 +1,11 @@
 package com.example
 
 import androidx.test.core.app.ActivityScenario
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -34,6 +39,56 @@ class ExampleInstrumentedTest {
                 assertNotNull("MainActivity did not create a window", activity.window)
                 assertTrue("Activity decor view is not visible", activity.window.decorView.isShown)
             }
+        }
+    }
+
+    @Test
+    fun browserLoadsLiveHttpsPageAndVerifiesCssSelectorOnDevice() {
+        val appContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val loadedUrl = AtomicReference<String?>(null)
+        val selectorPresent = AtomicReference<String?>(null)
+        val finished = CountDownLatch(1)
+        lateinit var webView: WebView
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            webView = WebView(appContext).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: android.webkit.WebResourceRequest?
+                    ): Boolean {
+                        return com.example.browser.DaisyBrowserUrl.normalize(
+                            request?.url?.toString().orEmpty()
+                        ) == null
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        loadedUrl.set(url)
+                        view?.evaluateJavascript("document.querySelector('body') !== null") {
+                            selectorPresent.set(it)
+                            finished.countDown()
+                        }
+                    }
+                }
+                loadUrl("https://example.com/")
+            }
+        }
+
+        try {
+            assertTrue("Live HTTPS page did not finish loading in WebView", finished.await(30, TimeUnit.SECONDS))
+            assertEquals("https://example.com/", loadedUrl.get()?.trimEnd('/').plus("/"))
+            assertEquals("true", selectorPresent.get())
+            assertFalse(
+                "External page must not receive first-party native workspace state",
+                com.example.browser.DaisyBrowserUrl.isTrustedDataSyncOrigin(loadedUrl.get())
+            )
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { webView.destroy() }
         }
     }
 }
