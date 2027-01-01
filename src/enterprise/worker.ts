@@ -14,6 +14,9 @@ import {
   type VerifiedEnterpriseWorkerDispatch,
 } from "./worker-boundary.js";
 import { runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
+import { runStage22, engineeringSpecToUniversalProblem } from "./stage22-product.js";
+import { extractEngineeringSpecFromText } from "./problem-intake-extraction.js";
+import { validateEnterpriseEngineeringSpec } from "./persistence.js";
 import { runKineticEnterpriseCandidate, KineticEnterpriseBridgeUnavailable } from "./kinetic-bridge.js";
 import {
   EnterpriseSolutionJobConflict,
@@ -922,6 +925,8 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         industry: String(source.industry),
         constraints: asConstraints(source.constraints),
         expected_outcome: source.expected_outcome == null ? null : String(source.expected_outcome),
+        engineering_spec: source.engineering_spec && typeof source.engineering_spec === "object"
+          ? source.engineering_spec as Record<string, string> : null,
         supporting_documents: source.supporting_documents as Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>,
       });
       storedArtifact = await storeEnterpriseJobArtifact(completedDispatch, sourceArtifact, "application/json");
@@ -1048,6 +1053,8 @@ export async function buildEnterpriseSoftwareArtifactForCompletedJob(dispatch: V
   const sourceArtifact = serializeEnterpriseSourceArtifact({
     title: String(work.title), description: String(work.description), industry: String(work.industry),
     constraints: asConstraints(work.constraints), expected_outcome: work.expected_outcome ?? null,
+    engineering_spec: work.engineering_spec && typeof work.engineering_spec === "object"
+      ? work.engineering_spec as Record<string, string> : null,
     supporting_documents: (work.supporting_documents ?? []) as Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>,
   });
   const currentSourceSha256 = createHash("sha256").update(sourceArtifact).digest("hex");
@@ -1130,4 +1137,91 @@ export async function dispatchEnterpriseSoftwareArtifactBuildRemote(token: strin
     throw new EnterpriseSolutionJobUnavailable("Android builder response failed the private artifact contract.");
   }
   return result;
+}
+
+/**
+ * Stage 22 for an already-completed (REVIEW_REQUIRED, 21/21 PASSED) job.
+ * Distinct from the 21-stage lifecycle and from the Motorola-pinned artifact
+ * build above: product type is classified from the persisted engineering
+ * spec, generation/runtime-test/independent-verification happen in
+ * stage22-product.ts, and nothing is published, deployed, or signed.
+ * Gate evidence must be supplied by the caller from real gate evaluation;
+ * this function never invents it (empty/non-PASSED gates => BLOCKED).
+ */
+export async function buildStage22ProductForCompletedJob(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  input: { gates: Array<{ gateId: string; status: string }>; outputRoot: string;
+           releaseAuthorization?: "AUTHORIZED" | "NOT_AUTHORIZED" | "PENDING" },
+) {
+  const claims = dispatch.claims;
+  if (claims.scope !== "enterprise:job:artifact-build") {
+    throw new EnterpriseSolutionJobConflict("A separately scoped artifact-build dispatch is required for Stage 22.");
+  }
+  const work = await loadEnterpriseWorkItem({ tenantId: claims.tenant_id }, claims.job_id);
+  if (!work || String(work.job_id) !== claims.job_id || work.job_status !== "REVIEW_REQUIRED") {
+    throw new EnterpriseSolutionJobConflict("Stage 22 requires the exact completed tenant-scoped job.");
+  }
+  if (work.source_sha256 !== claims.source_sha256) {
+    throw new EnterpriseSolutionJobConflict("Completed job source no longer matches the signed dispatch.");
+  }
+  const stages = Array.isArray(work.stages) ? (work.stages as Array<Record<string, unknown>>)
+    .slice().sort((a, b) => Number(a.stage_number) - Number(b.stage_number)) : [];
+  if (stages.length !== 21 || stages.some((stage, index) =>
+      Number(stage.stage_number) !== index + 1 || stage.status !== "PASSED")) {
+    throw new EnterpriseSolutionJobConflict("Stage 22 requires all 21 original stage receipts to remain passed.");
+  }
+  const sourceArtifact = serializeEnterpriseSourceArtifact({
+    title: String(work.title), description: String(work.description), industry: String(work.industry),
+    constraints: asConstraints(work.constraints), expected_outcome: work.expected_outcome ?? null,
+    engineering_spec: work.engineering_spec && typeof work.engineering_spec === "object"
+      ? work.engineering_spec as Record<string, string> : null,
+    supporting_documents: (work.supporting_documents ?? []) as Awaited<ReturnType<typeof loadEnterpriseProblemSupportingDocumentsForWorker>>,
+  });
+  if (createHash("sha256").update(sourceArtifact).digest("hex") !== claims.source_sha256) {
+    throw new EnterpriseSolutionJobConflict("Original problem source no longer matches the completed job receipt.");
+  }
+  // Engineering spec: persisted 17 sections, or single-text extraction. Never invented.
+  let spec;
+  if (work.engineering_spec && typeof work.engineering_spec === "object") {
+    spec = validateEnterpriseEngineeringSpec(work.engineering_spec);
+  } else {
+    const extracted = extractEngineeringSpecFromText(String(work.description), {
+      title: String(work.title), industry: String(work.industry),
+    });
+    if (!extracted.ok) {
+      return { state: "STAGE22_BLOCKED", reason: extracted.reason, missing: extracted.missing,
+        job_id: claims.job_id, published: false, executionAuthorized: false };
+    }
+    spec = extracted.spec;
+  }
+  const result = await runStage22({
+    problem: engineeringSpecToUniversalProblem(spec),
+    submissionId: String(work.problem_id),
+    upstream: {
+      runId: claims.job_id, tenantId: claims.tenant_id,
+      stageTraces: stages.map(stage => ({ stage: Number(stage.stage_number), status: String(stage.status) })),
+      gates: input.gates,
+      releaseAuthorization: input.releaseAuthorization ?? "NOT_AUTHORIZED",
+      verificationRefs: [`source_sha256:${claims.source_sha256}`],
+    },
+    outputRoot: input.outputRoot,
+  });
+  if (result.status !== "PASSED") {
+    return { state: result.status === "BLOCKED" ? "STAGE22_BLOCKED" : "STAGE22_FAILED",
+      reason: result.reason, missing: result.missing, job_id: claims.job_id,
+      published: false, executionAuthorized: false };
+  }
+  return {
+    state: "STAGE22_PRODUCT_GENERATED_VERIFIED_LOCAL",
+    job_id: claims.job_id, problem_id: String(work.problem_id),
+    product_id: result.productId, product_type: result.productType,
+    artifact_sha256: result.artifactSha256,
+    bundle_sha256: String(result.provenance.bundleSha256),
+    artifact_bytes_base64: result.artifactBytes.toString("base64"),
+    provenance: result.provenance, sbom: result.sbom,
+    independent_verification: result.independentVerification,
+    functional_tests: result.functionalTests, security_tests: result.securityTests,
+    availability: result.availability, release_authorization: result.releaseAuthorization,
+    published: false, executionAuthorized: false, pipelineRerun: false,
+  };
 }
