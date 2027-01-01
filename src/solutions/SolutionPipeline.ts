@@ -16,6 +16,7 @@ import { PersistentProofStore } from '../security/PersistentProofStore';
 import { TenantCrypto } from '../security/TenantCrypto';
 import { execFileSync } from 'node:child_process';
 import { verifyStaticTyping } from './StaticTypingVerifier';
+import { buildStage14TestFaultOutcome, isStage14TestFaultInjectionEnabled, shouldHaltAfterStageOutcome, type Stage14TestFault } from './Stage14FaultInjection';
 
 export type PipelineStageStatus = 'PASSED' | 'FAILED' | 'BLOCKED';
 export interface PipelineExecutionResult {
@@ -101,7 +102,7 @@ export class SolutionPipeline {
     return SolutionPipeline.instance;
   }
 
-  public async runPipeline(paradoxCode: string, codeSolution: string, options: { continueAfterFailure?: boolean; continueAfterProviderRequired?: boolean; externalOracleEnabled?: boolean } = {}): Promise<PipelineExecutionResult> {
+  public async runPipeline(paradoxCode: string, codeSolution: string, options: { continueAfterFailure?: boolean; continueAfterProviderRequired?: boolean; externalOracleEnabled?: boolean; testOnlyStage14Fault?: Stage14TestFault } = {}): Promise<PipelineExecutionResult> {
     const traces: PipelineExecutionResult['stage_traces'] = [];
     const started = Date.now();
     const normalizedCode = typeof codeSolution === 'string' ? codeSolution.replace(/\r\n/g, '\n').trim() : '';
@@ -127,8 +128,13 @@ export class SolutionPipeline {
         catch (error) { outcome = { status: 'FAILED', reason: error instanceof Error ? error.message : String(error) }; }
       }
       traces.push({ stage, name: this.STAGES[stage - 1], status: outcome.status, duration_ms: Math.max(0, Date.now() - t), evidence: outcome.evidence, reason: outcome.reason });
-      const deferredProviderBoundary = options.continueAfterProviderRequired === true && stage === 14 && outcome.status === 'BLOCKED';
-      if (outcome.status !== 'PASSED' && haltedAt === undefined && options.continueAfterFailure !== true && !deferredProviderBoundary) haltedAt = stage;
+      if (haltedAt === undefined && shouldHaltAfterStageOutcome({
+        stage,
+        status: outcome.status,
+        continueAfterFailure: options.continueAfterFailure,
+        continueAfterProviderRequired: options.continueAfterProviderRequired,
+        evidence: outcome.evidence
+      })) haltedAt = stage;
       return outcome;
     };
     const pass = (evidence: Record<string, unknown>): StageOutcome => ({ status: 'PASSED', evidence });
@@ -233,6 +239,14 @@ export class SolutionPipeline {
         : fail('Normalized source replay diverged.');
     });
     await runStage(14, async () => {
+      if (options.testOnlyStage14Fault) {
+        if (!isStage14TestFaultInjectionEnabled(process.env)) {
+          return fail('Stage 14 test-only fault injection is disabled outside an explicitly enabled test process.', {
+            test_only_fault_injection_rejected: true
+          });
+        }
+        return buildStage14TestFaultOutcome(options.testOnlyStage14Fault);
+      }
       if (options.externalOracleEnabled !== true) {
         return block('Independent oracle provider is required; external probes are disabled.', {
           independent_oracle_count: 0,
