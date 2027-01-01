@@ -727,11 +727,6 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     documentTextBytes += Buffer.byteLength(text, "utf8");
     if (documentTextBytes > 256 * 1024) { res.status(413).json({ error: "supporting document text exceeds supported bounds" }); return; }
   }
-  const problem = {
-    title, description, category, constraints: constraints as string[],
-    ...(req.body?.engineering_spec && typeof req.body.engineering_spec === "object" && !Array.isArray(req.body.engineering_spec)
-      ? { engineering_spec: req.body.engineering_spec } : {}),
-  };
   const rawHypotheses = req.body?.hypotheses;
   if (rawHypotheses !== undefined && (!Array.isArray(rawHypotheses) || rawHypotheses.length < 2 || rawHypotheses.length > 8 || rawHypotheses.some((h: any) =>
     !h || typeof h.id !== "string" || typeof h.label !== "string" || typeof h.statement !== "string" ||
@@ -743,13 +738,42 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     return;
   }
   const hypotheses = (rawHypotheses ?? []) as Array<{ id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string }>;
-  const input: ParadoxState = { title: [title, description, "CONSTRAINTS:", ...constraints].join("\n"), category, entropy: 0, ageMs: 0 };
-  const heuristic = resolveHeuristic(input);
-  const paradoxEater = ingestWithParadoxEater(problem, hypotheses, resolverSelectedParadoxIds(heuristic));
-  const tetherNetwork = paradoxEater.tetherNetwork;
   const tenantId = req.path === "/kinetic/solve"
     ? String(req.tenantClaims?.tenant_id ?? "")
     : typeof req.body?.tenantId === "string" ? req.body.tenantId : "";
+  let structuredSubmission: ReturnType<typeof coerceUniversalSubmission>;
+  try {
+    structuredSubmission = coerceUniversalSubmission({
+      ...req.body, title, description, category, tenantId,
+      enterpriseProblemId: enterpriseProblemId || undefined,
+      enterpriseJobId: enterpriseJobId || undefined,
+      expected_outcome, constraints: constraints.length ? constraints : undefined,
+      supportingDocuments: documents, hypotheses,
+    });
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({ error: error.message, state: error.code });
+      return;
+    }
+    throw error;
+  }
+  const problem = {
+    title, description, category, constraints: constraints as string[],
+    ...(structuredSubmission.engineering_spec ? { engineering_spec: structuredSubmission.engineering_spec } : {}),
+  };
+  const engineeringContext = structuredSubmission.engineering_spec
+    ? Object.entries(structuredSubmission.engineering_spec).map(([key, value]) => `${key}: ${value}`).join("\\n\\n")
+    : "";
+  const input: ParadoxState = {
+    title: [title, description, engineeringContext, "CONSTRAINTS:", ...constraints].join("\n"),
+    category, entropy: 0, ageMs: 0,
+  };
+  const heuristic = resolveHeuristic(input);
+  const paradoxEater = ingestWithParadoxEater(
+    { title, description: engineeringContext || description, category, constraints: constraints as string[] },
+    hypotheses, resolverSelectedParadoxIds(heuristic),
+  );
+  const tetherNetwork = paradoxEater.tetherNetwork;
   const paradoxExecution = await executeActivatedParadoxes(tenantId, tetherNetwork);
   if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
     res.status(409).json({
@@ -778,21 +802,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     return;
   }
   let universalEngine;
-  let structuredSubmission: ReturnType<typeof coerceUniversalSubmission>;
   try {
-    structuredSubmission = coerceUniversalSubmission({
-      ...req.body,
-      title,
-      description,
-      category,
-      tenantId,
-      enterpriseProblemId: enterpriseProblemId || undefined,
-      enterpriseJobId: enterpriseJobId || undefined,
-      expected_outcome,
-      constraints: constraints.length ? constraints : undefined,
-      supportingDocuments: documents,
-      hypotheses,
-    });
     universalEngine = solveUniversally(structuredSubmission, paradoxEater);
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
