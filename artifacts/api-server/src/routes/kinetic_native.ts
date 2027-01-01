@@ -727,7 +727,11 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     documentTextBytes += Buffer.byteLength(text, "utf8");
     if (documentTextBytes > 256 * 1024) { res.status(413).json({ error: "supporting document text exceeds supported bounds" }); return; }
   }
-  const problem = { title, description, category, constraints: constraints as string[] };
+  const problem = {
+    title, description, category, constraints: constraints as string[],
+    ...(req.body?.engineering_spec && typeof req.body.engineering_spec === "object" && !Array.isArray(req.body.engineering_spec)
+      ? { engineering_spec: req.body.engineering_spec } : {}),
+  };
   const rawHypotheses = req.body?.hypotheses;
   if (rawHypotheses !== undefined && (!Array.isArray(rawHypotheses) || rawHypotheses.length < 2 || rawHypotheses.length > 8 || rawHypotheses.some((h: any) =>
     !h || typeof h.id !== "string" || typeof h.label !== "string" || typeof h.statement !== "string" ||
@@ -775,27 +779,20 @@ const handleKineticExecution = async (req: Request, res: Response) => {
   }
   let universalEngine;
   try {
-    universalEngine = solveUniversally({
+    const structuredSubmission = coerceUniversalSubmission({
+      ...req.body,
       title,
       description,
       category,
       tenantId,
       enterpriseProblemId: enterpriseProblemId || undefined,
       enterpriseJobId: enterpriseJobId || undefined,
-      objectives: Array.isArray(req.body?.objectives) ? req.body.objectives : undefined,
-      constraints: constraints.length ? constraints : undefined,
       expected_outcome,
+      constraints: constraints.length ? constraints : undefined,
       supportingDocuments: documents,
-      stakeholders: Array.isArray(req.body?.stakeholders) ? req.body.stakeholders : undefined,
-      affectedSystems: Array.isArray(req.body?.affectedSystems) ? req.body.affectedSystems : undefined,
-      knownCauses: Array.isArray(req.body?.knownCauses) ? req.body.knownCauses : undefined,
-      unknowns: Array.isArray(req.body?.unknowns) ? req.body.unknowns : undefined,
-      evidenceReferences: Array.isArray(req.body?.evidenceReferences) ? req.body.evidenceReferences : undefined,
-      financialImpact: typeof req.body?.financialImpact === "string" ? req.body.financialImpact : undefined,
-      complianceConstraints: Array.isArray(req.body?.complianceConstraints) ? req.body.complianceConstraints : undefined,
-      desiredOutcomes: Array.isArray(req.body?.desiredOutcomes) ? req.body.desiredOutcomes : undefined,
       hypotheses,
-    }, paradoxEater);
+    });
+    universalEngine = solveUniversally(structuredSubmission, paradoxEater);
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
       res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({ error: error.message, state: error.code });
@@ -929,7 +926,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
   const sandboxVerification = executed
     ? await verifySolutionOnly(universalSandboxPacket(problem, solution, universalEngine.decomposition.unknowns, universalEngine.decomposition.capabilitiesRequired))
     : sandboxSkipped("PARADOX_ENGINE_DID_NOT_EXECUTE");
-  const remoteVerifier = await submitConfiguredVerifier(problem, { solution });
+  const remoteVerifier = await submitConfiguredVerifier(structuredSubmission, { solution });
   const learningBubbleCapture = captureLearningBubbleFromParadoxRun({
     tenantId: universalEngine.tenantId,
     problemId: universalEngine.problemId,
