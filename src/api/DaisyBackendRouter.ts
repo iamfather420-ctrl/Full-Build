@@ -319,6 +319,12 @@ router.get('/os/status', async (req, res) => {
         osName: snapshot.os_name,
         packageMode: snapshot.package_mode,
         activation: snapshot.activation_gate.status,
+        MMTAI: {
+          name: snapshot.MMTAI?.name ?? 'Modular Multi-Track Autonomous Infrastructure',
+          architecture: snapshot.MMTAI?.architecture ?? 'UNKNOWN',
+          readiness: snapshot.MMTAI?.readiness ?? 'UNKNOWN',
+          executionAuthorized: snapshot.MMTAI?.execution_boundary?.queue_admission_is_execution_authorization === true,
+        },
         mmti: {
           mode: snapshot.mmti.mode,
           status: snapshot.mmti.status,

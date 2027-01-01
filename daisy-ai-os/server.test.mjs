@@ -9,6 +9,12 @@ function snapshot() {
     os_name: 'Daisy AI OS',
     package_mode: 'APPLICATION_SHELL',
     activation_gate: { status: 'BLOCKED' },
+    MMTAI: {
+      name: 'Modular Multi-Track Autonomous Infrastructure',
+      architecture: 'DUAL_RAIL_STORAGE_AND_RECURSIVE_PROCESSING',
+      readiness: 'PARTIALLY_CONFIGURED',
+      execution_boundary: { queue_admission_is_execution_authorization: false },
+    },
     mmti: {
       mode: 'DUAL_TRACK_SHARED_ENGINE',
       status: 'ADMISSION_COORDINATION_ONLY',
@@ -41,6 +47,8 @@ test('Daisy OS status proxy requires the first-party shared secret and returns a
     assert.equal(allowed.status, 200);
     const payload = await allowed.json();
     assert.equal(payload.success, true);
+    assert.equal(payload.data.MMTAI.name, 'Modular Multi-Track Autonomous Infrastructure');
+    assert.equal(payload.data.MMTAI.executionAuthorized, false);
     assert.equal(payload.data.mmti.status, 'ADMISSION_COORDINATION_ONLY');
     assert.equal(payload.data.mmti.tracks.length, 2);
     assert.equal(payload.data.memory.durability, 'NOT_ATTESTED');
