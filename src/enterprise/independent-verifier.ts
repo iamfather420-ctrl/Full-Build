@@ -7,6 +7,35 @@ const SHA256 = /^[a-f0-9]{64}$/;
 
 const IMAGE_DIGEST = /^[a-z0-9][a-z0-9./:_-]+@sha256:[a-f0-9]{64}$/i;
 const RECEIPT_KEYS = new Set(["stageNumber", "status", "durationMs", "sourceSha256", "customerEvidence", "reason"]);
+const ENGINEERING_SPEC_FIELDS = [
+  "businessProblemTitle", "industry", "completeProblemDescription", "operatingEnvironment",
+  "requiredSystemCapabilities", "requiredInputsDataSources", "processingDecisionLogic",
+  "integrationInterfaceRequirements", "securityPrivacyAuthorization", "functionalRequirements",
+  "nonfunctionalRequirements", "constraintsProhibitedBehaviors", "failureHandlingRecovery",
+  "requiredOutputsDeliverables", "verificationAcceptanceCriteria", "productionDeploymentRequirements",
+  "finalEndResult",
+] as const;
+
+function verifyEngineeringSpecification(bytes: Uint8Array): boolean {
+  let source: unknown;
+  try { source = JSON.parse(Buffer.from(bytes).toString("utf8")); }
+  catch { return false; }
+  if (!record(source) || !record(source.engineering_spec)) return false;
+  const spec = source.engineering_spec;
+  const keys = Object.keys(spec);
+  if (keys.length !== ENGINEERING_SPEC_FIELDS.length ||
+      keys.some(key => !(ENGINEERING_SPEC_FIELDS as readonly string[]).includes(key))) return false;
+  let total = 0;
+  for (const field of ENGINEERING_SPEC_FIELDS) {
+    const value = spec[field];
+    if (typeof value !== "string" || !value.trim() || value.length > 12_000) return false;
+    total += value.trim().length;
+  }
+  return total <= 20_000 &&
+    spec.businessProblemTitle === source.title &&
+    typeof source.industry === "string" && spec.industry.startsWith(source.industry) &&
+    spec.completeProblemDescription === source.description;
+}
 
 export interface EnterpriseIndependentIntegrityInput {
   source: Uint8Array;
@@ -223,6 +252,7 @@ export function assessEnterpriseVerificationInput(
     input_shape: "NOT_RUN",
     tenant_job_binding: "NOT_RUN",
     source_artifact_digest: "NOT_RUN",
+    engineering_spec_integrity: "NOT_RUN",
     jit_candidate_digest: "NOT_RUN",
     customer_stage4_test: "NOT_RUN",
     evidence_bundle_digest: "NOT_RUN",
@@ -290,6 +320,14 @@ export function assessEnterpriseVerificationInput(
     return blocked(["SOURCE_ARTIFACT_DIGEST_OR_SIZE_MISMATCH"]);
   }
   checks.source_artifact_digest = "PASSED";
+  const engineeringSpecValid = verifyEngineeringSpecification(artifactBytes);
+  checks.engineering_spec_integrity = engineeringSpecValid ? "PASSED" : "FAILED";
+  if (!engineeringSpecValid) {
+    return blocked(["ENGINEERING_SPEC_MISSING_OR_INVALID"], {
+      job_id: String(bundle.job_id),
+      source_sha256: String(bundle.source_sha256),
+    });
+  }
   let jitCandidateBytes: Buffer;
   try {
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(input.jit_candidate_base64)) {
