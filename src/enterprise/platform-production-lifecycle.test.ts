@@ -66,13 +66,28 @@ test("recorded CI evidence can mark a platform DEMONSTRATED only with checksum a
   }
 });
 
-test("lifecycle fails closed without PROBLEM_SOLUTION_VARIABLES verification", async () => {
+test("lifecycle may test an unverified candidate in isolation but cannot mark it publishable", async (t) => {
+  if (process.platform !== "linux" || !(await commandExists("gcc"))) {
+    t.skip("Linux gcc is required for the isolated CLI candidate test");
+    return;
+  }
   const result = await runPlatformProductionLifecycle(request({
     verification: { status: "NOT_VERIFIED", contract: "PROBLEM_SOLUTION_VARIABLES" },
   }));
+  assert.equal(result.status, "COMPLETED");
+  if (result.status !== "COMPLETED") return;
+  assert.equal(result.verification.verdict, "PASSED");
+  assert.equal(result.platformTests.passed, true);
+  assert.equal(result.publishable, false);
+});
+
+test("lifecycle blocks a candidate whose problem-solution verification has failed", async () => {
+  const result = await runPlatformProductionLifecycle(request({
+    verification: { status: "FAILED", contract: "PROBLEM_SOLUTION_VARIABLES" },
+  }));
   assert.deepEqual(result, {
     status: "BUILD_BLOCKED",
-    reason: "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_REQUIRED",
+    reason: "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_FAILED",
     publishable: false,
   });
 });
