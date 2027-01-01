@@ -634,8 +634,8 @@ router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) =>
     res.status(400).json({ error: "title and description are required" });
     return;
   }
-  if (title.length > 300 || description.length > 12000) {
-    res.status(413).json({ error: "problem input exceeds supported length" });
+  if (title.length > 300 || description.length > 20000) {
+    res.status(413).json({ error: "problem input exceeds supported length (description 20,000 characters)" });
     return;
   }
   try {
@@ -689,8 +689,8 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     res.status(400).json({ error: "title and description are required" });
     return;
   }
-  if (title.length > 300 || description.length > 12000) {
-    res.status(413).json({ error: "problem input exceeds supported length" });
+  if (title.length > 300 || description.length > 20000) {
+    res.status(413).json({ error: "problem input exceeds supported length (description 20,000 characters)" });
     return;
   }
 
