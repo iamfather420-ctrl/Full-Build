@@ -158,7 +158,7 @@ export function enterpriseWorkerDataReadinessGaps(worker: Record<string, unknown
   if (worker?.role_name !== "solvex_enterprise_worker") missing.push("WORKER_DATA_ROLE_NAME");
   if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists ||
       !worker?.supporting_documents_table_exists || !worker?.attachments_table_exists ||
-      !worker?.jit_candidates_table_exists) missing.push("WORKER_DATA_SCHEMA");
+      !worker?.jit_candidates_table_exists || worker?.engineering_spec_column_exists !== true) missing.push("WORKER_DATA_SCHEMA");
   if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
   if (worker?.queue_track_policy_isolated !== true) missing.push("WORKER_DATA_QUEUE_TRACK_POLICY");
   if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true ||
@@ -291,6 +291,10 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL AS supporting_documents_table_exists,
           to_regclass('solvex_enterprise.problem_attachments') IS NOT NULL AS attachments_table_exists,
           to_regclass('solvex_enterprise.solution_job_jit_candidates') IS NOT NULL AS jit_candidates_table_exists,
+          EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'solvex_enterprise'
+                     AND table_name = 'problem_submissions'
+                     AND column_name = 'engineering_spec') AS engineering_spec_column_exists,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
               AND to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL
               AND to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
