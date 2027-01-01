@@ -191,7 +191,9 @@ export async function runKineticEnterpriseCandidate(input: {
   tenantId: string;
   enterpriseProblemId?: string;
   enterpriseJobId?: string;
-  industry?: string; constraints?: string[]; expected_outcome?: string | null; documents?: Array<{id:string;problemId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;extractionStatus:string;extractedSha256:string|null;text:string}>;
+  industry?: string; constraints?: string[]; expected_outcome?: string | null;
+  engineering_spec?: Record<string, string>;
+  documents?: Array<{id:string;problemId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;extractionStatus:string;extractedSha256:string|null;text:string}>;
 }): Promise<KineticEnterpriseCandidate> {
   const base = baseUrl();
   const token = executionToken();
