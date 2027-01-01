@@ -291,6 +291,8 @@ export async function submitConfiguredVerifier(
       knownCauses: variables.knownCauses ?? [], unknowns: variables.unknowns ?? [],
       evidenceReferences: variables.evidenceReferences ?? [], financialImpact: variables.financialImpact ?? null,
       complianceConstraints: variables.complianceConstraints ?? [], desiredOutcomes: variables.desiredOutcomes ?? [],
+      expected_outcome: variables.expected_outcome ?? null,
+      engineering_spec: variables.engineering_spec ?? null,
     },
     solution: receipt.solution,
   };
@@ -301,7 +303,13 @@ export async function submitConfiguredVerifier(
     });
     let assessment: Record<string, unknown> | null = null;
     try { assessment = await response.json() as Record<string, unknown>; } catch { assessment = null; }
-    return { submitted: true, accepted: response.ok, httpStatus: response.status, assessment };
+    const accepted = response.ok &&
+      assessment?.state === "ASSESSMENT_COMPLETE" &&
+      assessment?.integrity === "VERIFIED" &&
+      assessment?.factual_verdict === "VERIFIED" &&
+      assessment?.release_authorization === "AUTHORIZED" &&
+      assessment?.attestation === "ISSUED";
+    return { submitted: true, accepted, httpStatus: response.status, assessment };
   } catch { return { submitted: false, accepted: false, reason: "VERIFIER_UNREACHABLE" }; }
 }
 
