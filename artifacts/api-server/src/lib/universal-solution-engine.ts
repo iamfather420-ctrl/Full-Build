@@ -40,6 +40,7 @@ export interface UniversalProblemSubmission {
   tenantId?: string;
   desiredOutcomes?: string[];
   expected_outcome?: string | null;
+  engineering_spec?: Record<string, string>;
   enterpriseProblemId?: string;
   enterpriseJobId?: string;
   supportingDocuments?: Array<{id:string;problemId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;extractionStatus:string;extractedSha256:string;text:string}>;
@@ -48,6 +49,38 @@ export interface UniversalProblemSubmission {
 }
 
 type DomainId = "GENERAL_PURPOSE";
+
+const ENGINEERING_SPEC_FIELDS = [
+  "businessProblemTitle", "industry", "completeProblemDescription", "operatingEnvironment",
+  "requiredSystemCapabilities", "requiredInputsDataSources", "processingDecisionLogic",
+  "integrationInterfaceRequirements", "securityPrivacyAuthorization", "functionalRequirements",
+  "nonfunctionalRequirements", "constraintsProhibitedBehaviors", "failureHandlingRecovery",
+  "requiredOutputsDeliverables", "verificationAcceptanceCriteria", "productionDeploymentRequirements",
+  "finalEndResult",
+] as const;
+
+function coerceEngineeringSpec(value: unknown): Record<string, string> | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new UniversalSubmissionError("INVALID_ENGINEERING_SPEC", "engineering_spec must be an object containing all 17 sections");
+  }
+  const record = value as Record<string, unknown>;
+  const allowed = new Set<string>(ENGINEERING_SPEC_FIELDS);
+  if (Object.keys(record).some(key => !allowed.has(key)) ||
+      ENGINEERING_SPEC_FIELDS.some(key => typeof record[key] !== "string" || !(record[key] as string).trim())) {
+    throw new UniversalSubmissionError("INVALID_ENGINEERING_SPEC", "engineering_spec must contain exactly the 17 non-empty canonical sections");
+  }
+  const result: Record<string, string> = {};
+  let total = 0;
+  for (const key of ENGINEERING_SPEC_FIELDS) {
+    const item = (record[key] as string).trim();
+    if (item.length > 12_000) throw new UniversalSubmissionError("INVALID_ENGINEERING_SPEC", `${key} exceeds 12,000 characters`);
+    total += item.length;
+    result[key] = item;
+  }
+  if (total > 20_000) throw new UniversalSubmissionError("INVALID_ENGINEERING_SPEC", "combined engineering_spec exceeds 20,000 characters");
+  return result;
+}
 
 const memoryReceipts = new Map<string, UniversalSolutionReceipt>();
 
@@ -311,8 +344,8 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
   const description = typeof body.description === "string" ? redact(body.description.trim()) : "";
   const category = typeof body.category === "string" ? redact(body.category.trim()) : "";
   if (!title || !description) throw new UniversalSubmissionError("INVALID_SUBMISSION", "title and description are required");
-  if (title.length > 300 || description.length > 12000) {
-    throw new UniversalSubmissionError("INPUT_TOO_LARGE", "problem input exceeds supported length");
+  if (title.length > 300 || description.length > 20000) {
+    throw new UniversalSubmissionError("INPUT_TOO_LARGE", "problem input exceeds supported length (title 300, description 20,000)");
   }
   const tenantId = body.tenantId === undefined ? "tenant:unspecified" : body.tenantId;
   if (typeof tenantId !== "string" || !/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId)) {
@@ -346,6 +379,7 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
       typeof body.expected_outcome === "string" && body.expected_outcome.trim().length <= 4000
         ? redact(body.expected_outcome.trim())
         : (() => { throw new UniversalSubmissionError("INVALID_FIELD", "expected_outcome must be a string up to 4,000 characters"); })(),
+    engineering_spec: coerceEngineeringSpec(body.engineering_spec),
     fixtureClass: typeof body.fixtureClass === "string" ? body.fixtureClass : undefined,
     hypotheses,
   };
@@ -382,6 +416,7 @@ function canonical(submission: UniversalProblemSubmission): string {
     enterpriseJobId: submission.enterpriseJobId ?? null,
     desiredOutcomes: submission.desiredOutcomes ?? [],
     expected_outcome: submission.expected_outcome ?? null,
+    engineering_spec: submission.engineering_spec ?? null,
     supportingDocuments: (submission.supportingDocuments ?? []).map(({id,problemId,filename,mimeType,sizeBytes,sha256,extractionStatus,extractedSha256})=>({id,problemId,filename,mimeType,sizeBytes,sha256,extractionStatus,extractedSha256})),
   });
 }
@@ -583,6 +618,7 @@ export function solveUniversally(
     // Preserve the exact customer submission so the independent verifier can
     // establish traceability without inferring facts or changing problem scope.
     problemRestatement: { title: submission.title, description: submission.description },
+    engineeringSpecification: submission.engineering_spec ?? null,
     rootCauseAnalysis: submission.knownCauses?.length
       ? "Submitted causes are recorded as hypotheses. They are not established root causes."
       : "No cause was established. Symptom observations remain separate from root-cause hypotheses.",
@@ -611,6 +647,7 @@ export function solveUniversally(
       "Financial or operational figures supplied with the problem are not realized results.",
     ],
     verificationCriteria: [
+      ...(submission.engineering_spec ? ["All 17 engineering specification sections are preserved and bound to the generated solution source."] : []),
       "The original problem statement is unchanged and traceable to this problem identifier.",
       "Every accepted record satisfies the generated validator or is quarantined.",
       "Rollback restores the prior state in the pilot environment.",
