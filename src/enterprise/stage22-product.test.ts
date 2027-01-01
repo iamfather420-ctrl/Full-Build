@@ -110,6 +110,30 @@ test("stage22 refuses a generic web scaffold for unsupported music and video syn
   }
 });
 
+test("stage22 identifies the complete clean-room music platform capability contract", async () => {
+  const result = unsupportedDomainCapabilities({
+    title: "Self-Hosted, Zero-Dependency End-to-End AI Music & Music Video Synthesis Platform",
+    industry: "Generative Media, Music Production, Creative Software, Entertainment Tech",
+    rawText: [
+      "Full-Song Generation: Prompt-to-song synthesis up to 8+ minutes combining multi-instrument composition, vocal melody, and custom or auto-generated lyrics.",
+      "Granular Audio Editing: Track extension, section replacement/inpainting, vocal/instrumental remastering, and persona/voice-style consistency across tracks.",
+      "Stem Separation & Studio Export: Multi-stem audio splitting (vocals, drums, bass, melody/other) and lossless WAV/MP3 export with zero download caps.",
+      "Synchronized Music Video Generation: Automated storyboard image generation, audio-reactive beat synchronization, phoneme-accurate lip-syncing, and full-length video assembly from text prompts, reference photos, or video clips.",
+      "Constraints: Zero Third-Party Dependencies, no external paid APIs, proprietary SDKs, cloud SaaS wrappers, or licensed black-box model weights. Clean-room public-domain CC0 or internally generated datasets. Faster than real-time. Self-hosted offline private infrastructure, 1080p/2K frame-accurate video.",
+    ].join("\\n"),
+  });
+  for (const capability of [
+    "FULL_SONG_COMPOSITION_8_MINUTES", "VOCAL_MELODY_SYNTHESIS", "MULTI_INSTRUMENT_COMPOSITION",
+    "LYRICS_GENERATION", "TEXT_TO_SONG_SYNTHESIS", "TRACK_EXTENSION_AND_SECTION_INPAINTING",
+    "VOCAL_INSTRUMENTAL_REMASTERING", "VOICE_PERSONA_CONSISTENCY", "MULTI_STEM_SEPARATION",
+    "LOSSLESS_AUDIO_EXPORT", "STORYBOARD_IMAGE_GENERATION", "AUDIO_REACTIVE_BEAT_SYNCHRONIZATION",
+    "PHONEME_ACCURATE_LIP_SYNC", "FULL_LENGTH_VIDEO_RENDERING", "TEXT_IMAGE_VIDEO_PROMPT_INGESTION",
+    "CLEAN_ROOM_DATA_AND_MODEL_PROVENANCE", "SELF_HOSTED_OFFLINE_EXECUTION",
+    "ZERO_THIRD_PARTY_MODEL_AND_API_DEPENDENCIES", "SUB_REALTIME_AUDIO_PROCESSING",
+    "HIGH_RESOLUTION_FRAME_ACCURATE_VIDEO",
+  ]) assert.ok(result.includes(capability), `missing capability contract: ${capability}`);
+});
+
 test("stage22 fails closed without upstream stage/gate evidence", async () => {
   const outputRoot = await mkdtemp(path.join(tmpdir(), "solvex-stage22-"));
   const result = await runStage22({
