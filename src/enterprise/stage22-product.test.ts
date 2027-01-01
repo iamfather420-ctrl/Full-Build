@@ -103,9 +103,9 @@ test("stage22 refuses a generic web scaffold for unsupported music and video syn
   assert.equal(result.status, "BLOCKED");
   if (result.status === "BLOCKED") {
     assert.ok(result.missing?.includes("TEXT_TO_SONG_SYNTHESIS"));
-    assert.ok(result.missing?.includes("AUDIO_TRACK_EDITING_AND_INPAINTING"));
-    assert.ok(result.missing?.includes("MULTI_STEM_SEPARATION_AND_EXPORT"));
-    assert.ok(result.missing?.includes("MUSIC_VIDEO_GENERATION_AND_RENDERING"));
+    assert.ok(result.missing?.includes("TRACK_EXTENSION_AND_SECTION_INPAINTING"));
+    assert.ok(result.missing?.includes("MULTI_STEM_SEPARATION"));
+    assert.ok(result.missing?.includes("FULL_LENGTH_VIDEO_RENDERING"));
     assert.ok(result.missing?.includes("PHONEME_ACCURATE_LIP_SYNC"));
     assert.equal(result.evidence?.generated, false);
   }
@@ -121,7 +121,7 @@ test("stage22 identifies the complete clean-room music platform capability contr
       "Stem Separation & Studio Export: Multi-stem audio splitting (vocals, drums, bass, melody/other) and lossless WAV/MP3 export with zero download caps.",
       "Synchronized Music Video Generation: Automated storyboard image generation, audio-reactive beat synchronization, phoneme-accurate lip-syncing, and full-length video assembly from text prompts, reference photos, or video clips.",
       "Constraints: Zero Third-Party Dependencies, no external paid APIs, proprietary SDKs, cloud SaaS wrappers, or licensed black-box model weights. Clean-room public-domain CC0 or internally generated datasets. Faster than real-time. Self-hosted offline private infrastructure, 1080p/2K frame-accurate video.",
-    ].join("\\n"),
+    ].join("\n"),
   });
   for (const capability of [
     "FULL_SONG_COMPOSITION_8_MINUTES", "VOCAL_MELODY_SYNTHESIS", "MULTI_INSTRUMENT_COMPOSITION",
