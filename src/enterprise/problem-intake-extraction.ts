@@ -86,7 +86,7 @@ export function extractEngineeringSpecFromText(
     // Accept both "Heading: value" and standalone headings followed by content.
     // Markdown bullets, hashes, and a trailing colon are presentation only.
     const normalizedLine = line.trim().replace(/^(?:[-*•]+\s+|#+\s*)/, "");
-    const m = normalizedLine.match(/^(?:\\d+[.)]\s*)?([^:\n]{3,80}?)(?:\s*:\s*(.*))?$/);
+    const m = normalizedLine.match(/^(?:\d+[.)]\s*)?([^:\n]{3,80}?)(?:\s*:\s*(.*))?$/);
     let matched: string | null = null;
     if (m) {
       const label = m[1].trim().toLowerCase().replace(/[*#]/g, "").replace(/\s+/g, " ");
