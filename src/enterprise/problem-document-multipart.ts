@@ -2,14 +2,14 @@ import Busboy from "busboy";
 import type { Request } from "express";
 
 export const MULTIPART_REQUEST_MAX_BYTES = 768 * 1024;
-const FIELD_LIMITS: Record<string, number> = { title: 160, industry: 120, description: 20_000, expected_outcome: 4_000, constraints: 12_000 };
+const FIELD_LIMITS: Record<string, number> = { title: 160, industry: 120, description: 20_000, expected_outcome: 4_000, constraints: 12_000, engineering_spec: 24_000 };
 export interface ProblemMultipartInput { fields: Record<string, string>; files: Array<{ filename: string; declaredMime: string; bytes: Buffer }> }
 
 /** Consume only authenticated requests. Busboy bounds fields, files, parts and total input before buffering each capped file. */
 export function parseProblemMultipart(req: Request): Promise<ProblemMultipartInput> {
   return new Promise((resolve, reject) => {
     let parser: ReturnType<typeof Busboy>;
-    try { parser = Busboy({ headers: req.headers, limits: { fileSize: 512 * 1024, files: 3, fields: 5, parts: 8, fieldSize: 20_000, headerPairs: 32 } }); }
+    try { parser = Busboy({ headers: req.headers, limits: { fileSize: 512 * 1024, files: 3, fields: 6, parts: 9, fieldSize: 24_000, headerPairs: 32 } }); }
     catch { reject(new TypeError("Malformed multipart request.")); return; }
     const fields: Record<string, string> = Object.create(null);
     const files: ProblemMultipartInput["files"] = [];
