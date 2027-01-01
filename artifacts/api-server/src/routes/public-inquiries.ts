@@ -8,6 +8,7 @@ const INQUIRY_TYPES = new Set([
   "Partnership inquiry",
   "Commercial inquiry",
   "Marketplace inquiry",
+  "Government procurement inquiry",
 ]);
 
 export function validatePublicInquiry(value: unknown): {
