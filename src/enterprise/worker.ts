@@ -518,6 +518,8 @@ export async function dispatchEnterpriseSolutionJob(
     title: String(work.title), description: String(work.description), industry: String(work.industry),
     constraints: asConstraints(work.constraints),
     expected_outcome: work.expected_outcome == null ? null : String(work.expected_outcome),
+    engineering_spec: work.engineering_spec && typeof work.engineering_spec === "object"
+      ? work.engineering_spec as Record<string, string> : null,
     supporting_documents: supportingDocuments,
   });
   const currentSourceSha256 = createHash("sha256").update(sourceArtifact).digest("hex");
@@ -564,6 +566,8 @@ export async function dispatchEnterpriseSolutionJob(
       industry: String(work.industry),
       constraints: asConstraints(work.constraints),
       expected_outcome: work.expected_outcome == null ? null : String(work.expected_outcome),
+      engineering_spec: work.engineering_spec && typeof work.engineering_spec === "object"
+        ? work.engineering_spec as Record<string, string> : undefined,
       documents: supportingDocuments.filter(document => document.extractionStatus === "EXTRACTED").map(document => ({
         id: document.id, problemId: document.problemId, filename: document.filename, mimeType: document.mimeType,
         sizeBytes: document.sizeBytes, sha256: document.sha256, extractionStatus: document.extractionStatus,
