@@ -32,9 +32,9 @@ function verifyEngineeringSpecification(bytes: Uint8Array): boolean {
     total += value.trim().length;
   }
   return total <= 20_000 &&
-    spec.businessProblemTitle === source.title &&
-    typeof source.industry === "string" && spec.industry.startsWith(source.industry) &&
-    spec.completeProblemDescription === source.description;
+    typeof spec.businessProblemTitle === "string" && spec.businessProblemTitle === source.title &&
+    typeof spec.industry === "string" && typeof source.industry === "string" && spec.industry.startsWith(source.industry) &&
+    typeof spec.completeProblemDescription === "string" && spec.completeProblemDescription === source.description;
 }
 
 export interface EnterpriseIndependentIntegrityInput {
