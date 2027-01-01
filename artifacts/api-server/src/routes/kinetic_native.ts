@@ -464,14 +464,17 @@ export async function runCanonicalKineticProblem(
       ...(body && typeof body === "object" && !Array.isArray(body) ? body : {}),
       tenantId,
     });
+    const engineeringContext = submission.engineering_spec
+      ? Object.entries(submission.engineering_spec).map(([key, value]) => `${key}: ${value}`).join("\n\n")
+      : "";
     const routingAssessment = resolveHeuristic({
-      title: [String(submission.title), String(submission.description), "CONSTRAINTS:", ...(submission.constraints ?? [])].join("\n"),
+      title: [String(submission.title), String(submission.description), engineeringContext, "CONSTRAINTS:", ...(submission.constraints ?? [])].join("\n"),
       category: submission.category ?? "unspecified",
       entropy: 0,
       ageMs: 0,
     });
     const paradoxEater = ingestWithParadoxEater(
-      { title: submission.title, description: submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
+      { title: submission.title, description: engineeringContext || submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
       submission.hypotheses ?? [],
       resolverSelectedParadoxIds(routingAssessment),
     );
@@ -631,8 +634,8 @@ router.post("/kinetic/proof-terminal", requireTenantSession, async (req, res) =>
     res.status(400).json({ error: "title and description are required" });
     return;
   }
-  if (title.length > 300 || description.length > 12000) {
-    res.status(413).json({ error: "problem input exceeds supported length" });
+  if (title.length > 300 || description.length > 20000) {
+    res.status(413).json({ error: "problem input exceeds supported length (description 20,000 characters)" });
     return;
   }
   try {
@@ -686,8 +689,8 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     res.status(400).json({ error: "title and description are required" });
     return;
   }
-  if (title.length > 300 || description.length > 12000) {
-    res.status(413).json({ error: "problem input exceeds supported length" });
+  if (title.length > 300 || description.length > 20000) {
+    res.status(413).json({ error: "problem input exceeds supported length (description 20,000 characters)" });
     return;
   }
 
@@ -727,7 +730,6 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     documentTextBytes += Buffer.byteLength(text, "utf8");
     if (documentTextBytes > 256 * 1024) { res.status(413).json({ error: "supporting document text exceeds supported bounds" }); return; }
   }
-  const problem = { title, description, category, constraints: constraints as string[] };
   const rawHypotheses = req.body?.hypotheses;
   if (rawHypotheses !== undefined && (!Array.isArray(rawHypotheses) || rawHypotheses.length < 2 || rawHypotheses.length > 8 || rawHypotheses.some((h: any) =>
     !h || typeof h.id !== "string" || typeof h.label !== "string" || typeof h.statement !== "string" ||
@@ -739,13 +741,42 @@ const handleKineticExecution = async (req: Request, res: Response) => {
     return;
   }
   const hypotheses = (rawHypotheses ?? []) as Array<{ id: string; label: string; statement: string; evidenceTokens: string[]; provenance: string; evidenceUnit: string; disputedFeature: string }>;
-  const input: ParadoxState = { title: [title, description, "CONSTRAINTS:", ...constraints].join("\n"), category, entropy: 0, ageMs: 0 };
-  const heuristic = resolveHeuristic(input);
-  const paradoxEater = ingestWithParadoxEater(problem, hypotheses, resolverSelectedParadoxIds(heuristic));
-  const tetherNetwork = paradoxEater.tetherNetwork;
   const tenantId = req.path === "/kinetic/solve"
     ? String(req.tenantClaims?.tenant_id ?? "")
     : typeof req.body?.tenantId === "string" ? req.body.tenantId : "";
+  let structuredSubmission: ReturnType<typeof coerceUniversalSubmission>;
+  try {
+    structuredSubmission = coerceUniversalSubmission({
+      ...req.body, title, description, category, tenantId,
+      enterpriseProblemId: enterpriseProblemId || undefined,
+      enterpriseJobId: enterpriseJobId || undefined,
+      expected_outcome, constraints: constraints.length ? constraints : undefined,
+      supportingDocuments: documents, hypotheses,
+    });
+  } catch (error) {
+    if (error instanceof UniversalSubmissionError) {
+      res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({ error: error.message, state: error.code });
+      return;
+    }
+    throw error;
+  }
+  const problem = {
+    title, description, category, constraints: constraints as string[],
+    ...(structuredSubmission.engineering_spec ? { engineering_spec: structuredSubmission.engineering_spec } : {}),
+  };
+  const engineeringContext = structuredSubmission.engineering_spec
+    ? Object.entries(structuredSubmission.engineering_spec).map(([key, value]) => `${key}: ${value}`).join("\n\n")
+    : "";
+  const input: ParadoxState = {
+    title: [title, description, engineeringContext, "CONSTRAINTS:", ...constraints].join("\n"),
+    category, entropy: 0, ageMs: 0,
+  };
+  const heuristic = resolveHeuristic(input);
+  const paradoxEater = ingestWithParadoxEater(
+    { title, description: engineeringContext || description, category, constraints: constraints as string[] },
+    hypotheses, resolverSelectedParadoxIds(heuristic),
+  );
+  const tetherNetwork = paradoxEater.tetherNetwork;
   const paradoxExecution = await executeActivatedParadoxes(tenantId, tetherNetwork);
   if (paradoxExecution.status !== "PARADOX_EXECUTION_COMPLETE") {
     res.status(409).json({
@@ -775,27 +806,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
   }
   let universalEngine;
   try {
-    universalEngine = solveUniversally({
-      title,
-      description,
-      category,
-      tenantId,
-      enterpriseProblemId: enterpriseProblemId || undefined,
-      enterpriseJobId: enterpriseJobId || undefined,
-      objectives: Array.isArray(req.body?.objectives) ? req.body.objectives : undefined,
-      constraints: constraints.length ? constraints : undefined,
-      expected_outcome,
-      supportingDocuments: documents,
-      stakeholders: Array.isArray(req.body?.stakeholders) ? req.body.stakeholders : undefined,
-      affectedSystems: Array.isArray(req.body?.affectedSystems) ? req.body.affectedSystems : undefined,
-      knownCauses: Array.isArray(req.body?.knownCauses) ? req.body.knownCauses : undefined,
-      unknowns: Array.isArray(req.body?.unknowns) ? req.body.unknowns : undefined,
-      evidenceReferences: Array.isArray(req.body?.evidenceReferences) ? req.body.evidenceReferences : undefined,
-      financialImpact: typeof req.body?.financialImpact === "string" ? req.body.financialImpact : undefined,
-      complianceConstraints: Array.isArray(req.body?.complianceConstraints) ? req.body.complianceConstraints : undefined,
-      desiredOutcomes: Array.isArray(req.body?.desiredOutcomes) ? req.body.desiredOutcomes : undefined,
-      hypotheses,
-    }, paradoxEater);
+    universalEngine = solveUniversally(structuredSubmission, paradoxEater);
   } catch (error) {
     if (error instanceof UniversalSubmissionError) {
       res.status(error.code === "INPUT_TOO_LARGE" ? 413 : 400).json({ error: error.message, state: error.code });
@@ -929,7 +940,7 @@ const handleKineticExecution = async (req: Request, res: Response) => {
   const sandboxVerification = executed
     ? await verifySolutionOnly(universalSandboxPacket(problem, solution, universalEngine.decomposition.unknowns, universalEngine.decomposition.capabilitiesRequired))
     : sandboxSkipped("PARADOX_ENGINE_DID_NOT_EXECUTE");
-  const remoteVerifier = await submitConfiguredVerifier(problem, { solution });
+  const remoteVerifier = await submitConfiguredVerifier(structuredSubmission, { solution });
   const learningBubbleCapture = captureLearningBubbleFromParadoxRun({
     tenantId: universalEngine.tenantId,
     problemId: universalEngine.problemId,

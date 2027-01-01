@@ -37,6 +37,42 @@ test("multipart parser accepts bounded supporting documents and ordinary problem
   assert.equal(parsed.files[0].bytes.toString(), "supplier mismatch");
 });
 
+test("multipart parser accepts all six engineering intake fields and three supporting documents", async () => {
+  const engineering_spec = JSON.stringify({
+    businessProblemTitle: "Test problem", industry: "Operations",
+    completeProblemDescription: "A complete problem description.",
+    operatingEnvironment: "Test environment.", requiredSystemCapabilities: "Required capabilities.",
+    requiredInputsDataSources: "Required inputs.", processingDecisionLogic: "Processing logic.",
+    integrationInterfaceRequirements: "Integration requirements.", securityPrivacyAuthorization: "Security requirements.",
+    functionalRequirements: "Functional requirements.", nonfunctionalRequirements: "Nonfunctional requirements.",
+    constraintsProhibitedBehaviors: "Constraints.", failureHandlingRecovery: "Failure handling.",
+    requiredOutputsDeliverables: "Deliverables.", verificationAcceptanceCriteria: "Acceptance criteria.",
+    productionDeploymentRequirements: "Deployment requirements.", finalEndResult: "Final result.",
+  });
+  const parsed = await parseProblemMultipart(request(
+    [
+      { filename: "one.txt", body: Buffer.from("one") },
+      { filename: "two.txt", body: Buffer.from("two") },
+      { filename: "three.txt", body: Buffer.from("three") },
+    ],
+    [
+      ["title", "Test problem"], ["industry", "Operations"],
+      ["description", "A complete problem description."], ["constraints", "[]"],
+      ["expected_outcome", "Final result."], ["engineering_spec", engineering_spec],
+    ],
+  ));
+  assert.equal(parsed.files.length, 3);
+  assert.equal(JSON.parse(parsed.fields.engineering_spec).businessProblemTitle, "Test problem");
+  assert.equal(parsed.fields.expected_outcome, "Final result.");
+});
+
+test("multipart parser rejects an oversized structured engineering field", async () => {
+  await assert.rejects(
+    parseProblemMultipart(request([], [["engineering_spec", "x".repeat(24_001)]])),
+    /Unexpected or oversized form field/,
+  );
+});
+
 test("multipart parser rejects a file larger than 512 KiB while streaming", async () => {
   await assert.rejects(
     parseProblemMultipart(request([{ filename: "oversized.txt", body: Buffer.alloc(512 * 1024 + 1, 0x61) }])),

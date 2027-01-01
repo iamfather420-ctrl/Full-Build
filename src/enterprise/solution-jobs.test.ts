@@ -91,6 +91,7 @@ test("source artifact serialization is deterministic and binds the exact persist
     industry: "technology",
     constraints: ["tenant isolation", "human approval"],
     expected_outcome: "Restore supplier traceability",
+    engineering_spec: null,
   };
   const first = serializeEnterpriseSourceArtifact(input);
   const second = serializeEnterpriseSourceArtifact(input);

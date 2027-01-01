@@ -6,6 +6,13 @@ export interface KineticEnterpriseCandidate {
   paradoxEaterReceipt: Record<string, unknown> | null;
   tetherSummary: Record<string, unknown> | null;
   engineStatus: string;
+  remoteVerifier: {
+    submitted: boolean;
+    accepted: boolean;
+    httpStatus?: number;
+    assessment?: Record<string, unknown> | null;
+    reason?: string;
+  };
   kineticProblemId: string;
   kineticJobId: string;
   jitArtifactSha256: string;
@@ -191,7 +198,9 @@ export async function runKineticEnterpriseCandidate(input: {
   tenantId: string;
   enterpriseProblemId?: string;
   enterpriseJobId?: string;
-  industry?: string; constraints?: string[]; expected_outcome?: string | null; documents?: Array<{id:string;problemId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;extractionStatus:string;extractedSha256:string|null;text:string}>;
+  industry?: string; constraints?: string[]; expected_outcome?: string | null;
+  engineering_spec?: Record<string, string>;
+  documents?: Array<{id:string;problemId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;extractionStatus:string;extractedSha256:string|null;text:string}>;
 }): Promise<KineticEnterpriseCandidate> {
   const base = baseUrl();
   const token = executionToken();
@@ -364,6 +373,18 @@ export async function runKineticEnterpriseCandidate(input: {
     invalidDurationMs: Number(invalidExecution.durationMs),
   };
 
+  const remoteVerifierRecord = result.remoteVerifier && typeof result.remoteVerifier === "object" && !Array.isArray(result.remoteVerifier)
+    ? result.remoteVerifier as Record<string, unknown> : null;
+  const remoteVerifierAssessment = remoteVerifierRecord?.assessment && typeof remoteVerifierRecord.assessment === "object" && !Array.isArray(remoteVerifierRecord.assessment)
+    ? remoteVerifierRecord.assessment as Record<string, unknown> : null;
+  const remoteVerifier: KineticEnterpriseCandidate["remoteVerifier"] = {
+    submitted: remoteVerifierRecord?.submitted === true,
+    accepted: remoteVerifierRecord?.accepted === true,
+    ...(typeof remoteVerifierRecord?.httpStatus === "number" ? { httpStatus: remoteVerifierRecord.httpStatus } : {}),
+    ...(remoteVerifierRecord && Object.prototype.hasOwnProperty.call(remoteVerifierRecord, "assessment")
+      ? { assessment: remoteVerifierAssessment } : {}),
+    ...(typeof remoteVerifierRecord?.reason === "string" ? { reason: remoteVerifierRecord.reason.slice(0, 200) } : {}),
+  };
   const paradoxEaterReceipt = result.paradoxEater && typeof result.paradoxEater === "object" && !Array.isArray(result.paradoxEater)
     ? result.paradoxEater as Record<string, unknown> : null;
   const tether = result.tetherNetwork && typeof result.tetherNetwork === "object" && !Array.isArray(result.tetherNetwork)
@@ -382,6 +403,7 @@ export async function runKineticEnterpriseCandidate(input: {
     tetherSummary,
     engineStatus: typeof (result.engine as Record<string, unknown> | undefined)?.status === "string"
       ? String((result.engine as Record<string, unknown>).status) : "UNKNOWN",
+    remoteVerifier,
     kineticProblemId,
     kineticJobId,
     jitArtifactSha256,

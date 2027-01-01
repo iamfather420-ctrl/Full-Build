@@ -90,7 +90,7 @@ test("worker data readiness requires tenant-isolated supporting-document read ac
   const complete = {
     role_name: "solvex_enterprise_worker", jobs_table_exists: true, problems_table_exists: true,
     stages_table_exists: true, supporting_documents_table_exists: true,
-    attachments_table_exists: true, jit_candidates_table_exists: true, data_rls_forced: true,
+    attachments_table_exists: true, jit_candidates_table_exists: true, engineering_spec_column_exists: true, data_rls_forced: true,
     queue_track_policy_isolated: true,
     can_read_jobs: true, can_read_problems: true, can_read_stages: true,
     can_read_supporting_documents: true, can_read_attachments: true,

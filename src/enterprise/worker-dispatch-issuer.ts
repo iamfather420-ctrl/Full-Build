@@ -13,6 +13,7 @@ export interface EnterpriseWorkerDispatchWorkItem {
   industry: string;
   constraints: unknown;
   expected_outcome?: string | null;
+  engineering_spec?: Record<string, string> | null;
   supporting_documents?: Array<{ id: string; problemId: string; filename: string; mimeType: string; sizeBytes: number; sha256: string; extractionStatus: string; extractedSha256: string | null }>;
   source_sha256?: string;
   stages?: Array<{ stage_number: number; status: string }>;
@@ -63,6 +64,7 @@ export function createEnterpriseWorkerDispatchToken(input: {
     industry: String(input.workItem.industry || "business"),
     constraints,
     expected_outcome: input.workItem.expected_outcome ?? null,
+    engineering_spec: input.workItem.engineering_spec ?? null,
     supporting_documents: input.workItem.supporting_documents ?? [],
   });
   const now = Math.floor(Date.now() / 1000);
@@ -131,6 +133,7 @@ export function createEnterpriseArtifactBuildDispatchToken(input: {
     title: String(input.workItem.title), description: String(input.workItem.description),
     industry: String(input.workItem.industry || "business"), constraints,
     expected_outcome: input.workItem.expected_outcome ?? null,
+    engineering_spec: input.workItem.engineering_spec ?? null,
     supporting_documents: input.workItem.supporting_documents ?? [],
   });
   const sourceSha256 = createHash("sha256").update(source).digest("hex");

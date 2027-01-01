@@ -155,7 +155,7 @@ export function enterpriseWorkerDataReadinessGaps(worker: Record<string, unknown
   if (worker?.role_name !== "solvex_enterprise_worker") missing.push("WORKER_DATA_ROLE_NAME");
   if (!worker?.jobs_table_exists || !worker?.problems_table_exists || !worker?.stages_table_exists ||
       !worker?.supporting_documents_table_exists || !worker?.attachments_table_exists ||
-      !worker?.jit_candidates_table_exists) missing.push("WORKER_DATA_SCHEMA");
+      !worker?.jit_candidates_table_exists || worker?.engineering_spec_column_exists !== true) missing.push("WORKER_DATA_SCHEMA");
   if (worker?.data_rls_forced !== true) missing.push("WORKER_DATA_RLS");
   if (worker?.queue_track_policy_isolated !== true) missing.push("WORKER_DATA_QUEUE_TRACK_POLICY");
   if (worker?.can_read_jobs !== true || worker?.can_read_problems !== true ||
@@ -288,6 +288,10 @@ export async function probeEnterpriseWorkerDatabases(): Promise<{
           to_regclass('solvex_enterprise.problem_supporting_documents') IS NOT NULL AS supporting_documents_table_exists,
           to_regclass('solvex_enterprise.problem_attachments') IS NOT NULL AS attachments_table_exists,
           to_regclass('solvex_enterprise.solution_job_jit_candidates') IS NOT NULL AS jit_candidates_table_exists,
+          EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'solvex_enterprise'
+                     AND table_name = 'problem_submissions'
+                     AND column_name = 'engineering_spec') AS engineering_spec_column_exists,
           CASE WHEN to_regclass('solvex_enterprise.solution_jobs') IS NOT NULL
               AND to_regclass('solvex_enterprise.problem_submissions') IS NOT NULL
               AND to_regclass('solvex_enterprise.solution_job_stage_evidence') IS NOT NULL
@@ -515,6 +519,8 @@ export async function dispatchEnterpriseSolutionJob(
     title: String(work.title), description: String(work.description), industry: String(work.industry),
     constraints: asConstraints(work.constraints),
     expected_outcome: work.expected_outcome == null ? null : String(work.expected_outcome),
+    engineering_spec: work.engineering_spec && typeof work.engineering_spec === "object"
+      ? work.engineering_spec as Record<string, string> : null,
     supporting_documents: supportingDocuments,
   });
   const currentSourceSha256 = createHash("sha256").update(sourceArtifact).digest("hex");
@@ -561,6 +567,8 @@ export async function dispatchEnterpriseSolutionJob(
       industry: String(work.industry),
       constraints: asConstraints(work.constraints),
       expected_outcome: work.expected_outcome == null ? null : String(work.expected_outcome),
+      engineering_spec: work.engineering_spec && typeof work.engineering_spec === "object"
+        ? work.engineering_spec as Record<string, string> : undefined,
       documents: supportingDocuments.filter(document => document.extractionStatus === "EXTRACTED").map(document => ({
         id: document.id, problemId: document.problemId, filename: document.filename, mimeType: document.mimeType,
         sizeBytes: document.sizeBytes, sha256: document.sha256, extractionStatus: document.extractionStatus,
@@ -627,6 +635,15 @@ export async function dispatchEnterpriseSolutionJob(
       job: blockedJob,
     };
   }
+  const remoteVerifierAssessment = kinetic.remoteVerifier.assessment;
+  const problemSolutionVerificationPassed =
+    kinetic.remoteVerifier.submitted === true &&
+    kinetic.remoteVerifier.accepted === true &&
+    remoteVerifierAssessment?.state === "ASSESSMENT_COMPLETE" &&
+    remoteVerifierAssessment?.integrity === "VERIFIED" &&
+    remoteVerifierAssessment?.factual_verdict === "VERIFIED" &&
+    remoteVerifierAssessment?.release_authorization === "AUTHORIZED" &&
+    remoteVerifierAssessment?.attestation === "ISSUED";
   // The customer product is built only after the complete 21-stage run passes.
   // A candidate assembled before the pipeline completes must never be presented as its result.
   let softwareBuild: Awaited<ReturnType<typeof buildKineticSoftwareProjectCandidate>> | null = null;
@@ -675,7 +692,14 @@ export async function dispatchEnterpriseSolutionJob(
         jit_artifact_source_sha256: kinetic.jitArtifactSourceSha256,
         paradox_eater_receipt: kinetic.paradoxEaterReceipt,
         tether_summary: kinetic.tetherSummary,
-        verification_status: "NOT_VERIFIED",
+        remote_verifier_submitted: kinetic.remoteVerifier.submitted,
+        remote_verifier_accepted: kinetic.remoteVerifier.accepted,
+        ...(typeof kinetic.remoteVerifier.httpStatus === "number" ? { remote_verifier_http_status: kinetic.remoteVerifier.httpStatus } : {}),
+        ...(typeof remoteVerifierAssessment?.state === "string" ? { remote_verifier_state: remoteVerifierAssessment.state } : {}),
+        ...(typeof remoteVerifierAssessment?.factual_verdict === "string" ? { remote_verifier_factual_verdict: remoteVerifierAssessment.factual_verdict } : {}),
+        ...(typeof remoteVerifierAssessment?.release_authorization === "string" ? { remote_verifier_release_gate: remoteVerifierAssessment.release_authorization } : {}),
+        ...(typeof remoteVerifierAssessment?.attestation === "string" ? { remote_verifier_attestation: remoteVerifierAssessment.attestation } : {}),
+        verification_status: problemSolutionVerificationPassed ? "VERIFIED" : "NOT_VERIFIED",
       } : stage.customerEvidence;
       let finalCustomerEvidence = customerEvidence;
       if (stage.stageNumber === 14) {

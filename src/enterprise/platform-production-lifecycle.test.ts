@@ -66,13 +66,24 @@ test("recorded CI evidence can mark a platform DEMONSTRATED only with checksum a
   }
 });
 
-test("lifecycle fails closed without PROBLEM_SOLUTION_VARIABLES verification", async () => {
+test("lifecycle blocks unverified solutions before building or returning a product", async () => {
   const result = await runPlatformProductionLifecycle(request({
     verification: { status: "NOT_VERIFIED", contract: "PROBLEM_SOLUTION_VARIABLES" },
   }));
   assert.deepEqual(result, {
     status: "BUILD_BLOCKED",
     reason: "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_REQUIRED",
+    publishable: false,
+  });
+});
+
+test("lifecycle blocks a candidate whose problem-solution verification has failed", async () => {
+  const result = await runPlatformProductionLifecycle(request({
+    verification: { status: "FAILED", contract: "PROBLEM_SOLUTION_VARIABLES" },
+  }));
+  assert.deepEqual(result, {
+    status: "BUILD_BLOCKED",
+    reason: "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_FAILED",
     publishable: false,
   });
 });

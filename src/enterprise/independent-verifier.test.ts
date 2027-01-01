@@ -6,7 +6,26 @@ import { assessEnterpriseVerificationInput, assessProblemSolution, canonicalEnte
 const sha = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 
 function fixture() {
-  const artifact = Buffer.from(JSON.stringify({ title: "Candidate", financialAssessment: {
+  const engineering_spec = {
+    businessProblemTitle: "Candidate",
+    industry: "test",
+    completeProblemDescription: "Candidate source description",
+    operatingEnvironment: "Synthetic verifier test environment.",
+    requiredSystemCapabilities: "Validate source-bound intake requirements.",
+    requiredInputsDataSources: "Synthetic fixture records.",
+    processingDecisionLogic: "Check the exact structured specification.",
+    integrationInterfaceRequirements: "No external integrations.",
+    securityPrivacyAuthorization: "Tenant-scoped test only.",
+    functionalRequirements: "Preserve all required fields.",
+    nonfunctionalRequirements: "Deterministic and bounded.",
+    constraintsProhibitedBehaviors: "Do not infer factual proof.",
+    failureHandlingRecovery: "Block missing sections.",
+    requiredOutputsDeliverables: "Structured verifier receipt.",
+    verificationAcceptanceCriteria: "All 17 sections are present.",
+    productionDeploymentRequirements: "Test-only fixture.",
+    finalEndResult: "A passing synthetic verifier fixture.",
+  };
+  const artifact = Buffer.from(JSON.stringify({ title: "Candidate", description: "Candidate source description", industry: "test", engineering_spec, financialAssessment: {
     customerProvided: { stuckAnnualContractUsd: 150000, estimatedInternalDevelopmentCostUsd: 50000, estimatedBottleneckWeeks: 6 },
     proposedCommercialModel: { upfrontUsd: 15000, monthlyUsd: 2500, firstYearTotalUsd: 45000 },
     arithmetic: { firstYearTotalUsd: 45000, firstYearPriceVsInternalBuildEstimateDifferenceUsd: 5000, firstYearPriceAsPercentOfAtRiskArr: 30 }
@@ -122,6 +141,7 @@ test("independent verifier recomputes bundle and artifact digests but never upgr
   assert.equal(result.factual_verdict, "UNVERIFIED");
   assert.equal(result.release_authorization, "BLOCKED");
   assert.equal(result.attestation, "NOT_ISSUED");
+  assert.equal(result.checks.engineering_spec_integrity, "PASSED");
   assert.equal(result.checks.jit_candidate_digest, "PASSED");
   assert.equal(result.checks.customer_stage4_test, "PASSED");
   assert.equal(result.jit_candidate_sha256, sha(Buffer.from("export default async function(input) { return { ok: true, value: input.value }; }")));
@@ -261,4 +281,20 @@ test("rejects verifier payloads with fields beyond variables and solution", () =
   const result = assessProblemSolution({ variables: { title: "Test", description: "Test" }, solution: {}, tenant_id: "extra" }, "verifier-a");
   assert.equal(result.state, "ASSESSMENT_BLOCKED");
   assert.ok(result.blockers.includes("REQUEST_MUST_CONTAIN_ONLY_VARIABLES_AND_SOLUTION"));
+});
+
+test("independent verifier blocks a source artifact that omits any 17-section engineering specification", () => {
+  const input = fixture();
+  const artifact = JSON.parse(Buffer.from(input.source_artifact_base64, "base64").toString("utf8"));
+  delete artifact.engineering_spec;
+  const bytes = Buffer.from(JSON.stringify(artifact));
+  const sourceSha256 = sha(bytes);
+  input.source_artifact_base64 = bytes.toString("base64");
+  input.bundle.source_sha256 = sourceSha256;
+  input.bundle.artifact.artifact_sha256 = sourceSha256;
+  input.bundle.artifact.size_bytes = bytes.length;
+  const result = assessEnterpriseVerificationInput(input, "verifier-a");
+  assert.equal(result.state, "ASSESSMENT_BLOCKED");
+  assert.equal(result.checks.engineering_spec_integrity, "FAILED");
+  assert.ok(result.blockers.includes("ENGINEERING_SPEC_MISSING_OR_INVALID"));
 });

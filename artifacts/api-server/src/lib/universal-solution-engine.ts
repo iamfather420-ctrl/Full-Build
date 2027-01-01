@@ -40,6 +40,7 @@ export interface UniversalProblemSubmission {
   tenantId?: string;
   desiredOutcomes?: string[];
   expected_outcome?: string | null;
+  engineering_spec?: Record<string, string>;
   enterpriseProblemId?: string;
   enterpriseJobId?: string;
   supportingDocuments?: Array<{id:string;problemId:string;filename:string;mimeType:string;sizeBytes:number;sha256:string;extractionStatus:string;extractedSha256:string;text:string}>;
@@ -48,6 +49,38 @@ export interface UniversalProblemSubmission {
 }
 
 type DomainId = "GENERAL_PURPOSE";
+
+const ENGINEERING_SPEC_FIELDS = [
+  "businessProblemTitle", "industry", "completeProblemDescription", "operatingEnvironment",
+  "requiredSystemCapabilities", "requiredInputsDataSources", "processingDecisionLogic",
+  "integrationInterfaceRequirements", "securityPrivacyAuthorization", "functionalRequirements",
+  "nonfunctionalRequirements", "constraintsProhibitedBehaviors", "failureHandlingRecovery",
+  "requiredOutputsDeliverables", "verificationAcceptanceCriteria", "productionDeploymentRequirements",
+  "finalEndResult",
+] as const;
+
+function coerceEngineeringSpec(value: unknown): Record<string, string> | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new UniversalSubmissionError("INVALID_ENGINEERING_SPEC", "engineering_spec must be an object containing all 17 sections");
+  }
+  const record = value as Record<string, unknown>;
+  const allowed = new Set<string>(ENGINEERING_SPEC_FIELDS);
+  if (Object.keys(record).some(key => !allowed.has(key)) ||
+      ENGINEERING_SPEC_FIELDS.some(key => typeof record[key] !== "string" || !(record[key] as string).trim())) {
+    throw new UniversalSubmissionError("INVALID_ENGINEERING_SPEC", "engineering_spec must contain exactly the 17 non-empty canonical sections");
+  }
+  const result: Record<string, string> = {};
+  let total = 0;
+  for (const key of ENGINEERING_SPEC_FIELDS) {
+    const item = (record[key] as string).trim();
+    if (item.length > 12_000) throw new UniversalSubmissionError("INVALID_ENGINEERING_SPEC", `${key} exceeds 12,000 characters`);
+    total += item.length;
+    result[key] = item;
+  }
+  if (total > 20_000) throw new UniversalSubmissionError("INVALID_ENGINEERING_SPEC", "combined engineering_spec exceeds 20,000 characters");
+  return result;
+}
 
 const memoryReceipts = new Map<string, UniversalSolutionReceipt>();
 
@@ -258,6 +291,8 @@ export async function submitConfiguredVerifier(
       knownCauses: variables.knownCauses ?? [], unknowns: variables.unknowns ?? [],
       evidenceReferences: variables.evidenceReferences ?? [], financialImpact: variables.financialImpact ?? null,
       complianceConstraints: variables.complianceConstraints ?? [], desiredOutcomes: variables.desiredOutcomes ?? [],
+      expected_outcome: variables.expected_outcome ?? null,
+      engineering_spec: variables.engineering_spec ?? null,
     },
     solution: receipt.solution,
   };
@@ -268,7 +303,13 @@ export async function submitConfiguredVerifier(
     });
     let assessment: Record<string, unknown> | null = null;
     try { assessment = await response.json() as Record<string, unknown>; } catch { assessment = null; }
-    return { submitted: true, accepted: response.ok, httpStatus: response.status, assessment };
+    const accepted = response.ok &&
+      assessment?.state === "ASSESSMENT_COMPLETE" &&
+      assessment?.integrity === "VERIFIED" &&
+      assessment?.factual_verdict === "VERIFIED" &&
+      assessment?.release_authorization === "AUTHORIZED" &&
+      assessment?.attestation === "ISSUED";
+    return { submitted: true, accepted, httpStatus: response.status, assessment };
   } catch { return { submitted: false, accepted: false, reason: "VERIFIER_UNREACHABLE" }; }
 }
 
@@ -311,8 +352,8 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
   const description = typeof body.description === "string" ? redact(body.description.trim()) : "";
   const category = typeof body.category === "string" ? redact(body.category.trim()) : "";
   if (!title || !description) throw new UniversalSubmissionError("INVALID_SUBMISSION", "title and description are required");
-  if (title.length > 300 || description.length > 12000) {
-    throw new UniversalSubmissionError("INPUT_TOO_LARGE", "problem input exceeds supported length");
+  if (title.length > 300 || description.length > 20000) {
+    throw new UniversalSubmissionError("INPUT_TOO_LARGE", "problem input exceeds supported length (title 300, description 20,000)");
   }
   const tenantId = body.tenantId === undefined ? "tenant:unspecified" : body.tenantId;
   if (typeof tenantId !== "string" || !/^[A-Za-z0-9:_-]{1,80}$/.test(tenantId)) {
@@ -332,7 +373,7 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
     description,
     category: category || undefined,
     objectives: asStringList(body.objectives, "objectives", 12),
-    constraints: asStringList(body.constraints, "constraints", 16),
+    constraints: asStringList(body.constraints, "constraints", 18),
     stakeholders: asStringList(body.stakeholders, "stakeholders", 16),
     affectedSystems: asStringList(body.affectedSystems, "affectedSystems", 16),
     knownCauses: asStringList(body.knownCauses, "knownCauses", 12),
@@ -346,6 +387,10 @@ export function coerceUniversalSubmission(input: unknown): UniversalProblemSubmi
       typeof body.expected_outcome === "string" && body.expected_outcome.trim().length <= 4000
         ? redact(body.expected_outcome.trim())
         : (() => { throw new UniversalSubmissionError("INVALID_FIELD", "expected_outcome must be a string up to 4,000 characters"); })(),
+    engineering_spec: coerceEngineeringSpec(body.engineering_spec),
+    enterpriseProblemId: typeof body.enterpriseProblemId === "string" ? body.enterpriseProblemId : undefined,
+    enterpriseJobId: typeof body.enterpriseJobId === "string" ? body.enterpriseJobId : undefined,
+    supportingDocuments: Array.isArray(body.supportingDocuments) ? body.supportingDocuments as UniversalProblemSubmission["supportingDocuments"] : undefined,
     fixtureClass: typeof body.fixtureClass === "string" ? body.fixtureClass : undefined,
     hypotheses,
   };
@@ -382,6 +427,7 @@ function canonical(submission: UniversalProblemSubmission): string {
     enterpriseJobId: submission.enterpriseJobId ?? null,
     desiredOutcomes: submission.desiredOutcomes ?? [],
     expected_outcome: submission.expected_outcome ?? null,
+    engineering_spec: submission.engineering_spec ?? null,
     supportingDocuments: (submission.supportingDocuments ?? []).map(({id,problemId,filename,mimeType,sizeBytes,sha256,extractionStatus,extractedSha256})=>({id,problemId,filename,mimeType,sizeBytes,sha256,extractionStatus,extractedSha256})),
   });
 }
@@ -534,11 +580,14 @@ export function solveUniversally(
   const problemDigest = sha256(canonical(submission));
   const problemId = `PRB-${problemDigest.slice(0, 24)}`;
   const jobId = `JOB-${sha256(`job:${problemDigest}`).slice(0, 24)}`;
-  const text = [submission.title, submission.description, submission.category ?? "", ...(submission.affectedSystems ?? []), ...(submission.constraints ?? [])].join(" ");
+  const engineeringContext = submission.engineering_spec
+    ? ENGINEERING_SPEC_FIELDS.map(field => `${field}: ${submission.engineering_spec?.[field] ?? ""}`).join("\n\n")
+    : "";
+  const text = [submission.title, submission.description, engineeringContext, submission.category ?? "", ...(submission.affectedSystems ?? []), ...(submission.constraints ?? [])].join(" ");
   const classification = classify(text);
-  const extracted = contradictions([`${submission.title}. ${submission.description}`, ...(submission.constraints ?? [])].join(". "));
+  const extracted = contradictions([`${submission.title}. ${submission.description}. ${engineeringContext}`, ...(submission.constraints ?? [])].join(". "));
   const bundle = precomputed ?? ingestWithParadoxEater(
-    { title: submission.title, description: submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
+    { title: submission.title, description: engineeringContext || submission.description, category: submission.category ?? "unspecified", constraints: submission.constraints ?? [] },
     submission.hypotheses ?? [],
   );
   const tether = bundle.tetherNetwork as {
@@ -583,11 +632,13 @@ export function solveUniversally(
     // Preserve the exact customer submission so the independent verifier can
     // establish traceability without inferring facts or changing problem scope.
     problemRestatement: { title: submission.title, description: submission.description },
+    engineeringSpecification: submission.engineering_spec ?? null,
     rootCauseAnalysis: submission.knownCauses?.length
       ? "Submitted causes are recorded as hypotheses. They are not established root causes."
       : "No cause was established. Symptom observations remain separate from root-cause hypotheses.",
     architecture: [
       "Tenant-scoped problem record and evidence references.",
+      ...(submission.engineering_spec ? ["Structured 17-section engineering specification preserved and supplied to solution reasoning."] : []),
       "Measurement ledger for the verification criteria below.",
       "Change proposal with an explicit rollback.",
       noiseSolution ? "Environmental noise and vibration evidence-ledger design; no site measurements or compliance results are asserted." : "No problem-specific adapter is part of this candidate.",
@@ -611,6 +662,7 @@ export function solveUniversally(
       "Financial or operational figures supplied with the problem are not realized results.",
     ],
     verificationCriteria: [
+      ...(submission.engineering_spec ? ["All 17 engineering specification sections are preserved and bound to the generated solution source."] : []),
       "The original problem statement is unchanged and traceable to this problem identifier.",
       "Every accepted record satisfies the generated validator or is quarantined.",
       "Rollback restores the prior state in the pilot environment.",

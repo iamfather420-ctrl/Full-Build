@@ -49,7 +49,13 @@ function blocked(reason: string): PlatformProductionLifecycleResult {
 }
 
 function verifiedSolutionReady(request: PlatformProductionRequest): string | null {
-  if (request.verification.contract !== "PROBLEM_SOLUTION_VARIABLES" || request.verification.status !== "VERIFIED") {
+  if (request.verification.contract !== "PROBLEM_SOLUTION_VARIABLES") {
+    return "PROBLEM_SOLUTION_VARIABLES_CONTRACT_REQUIRED";
+  }
+  if (request.verification.status === "FAILED") {
+    return "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_FAILED";
+  }
+  if (request.verification.status !== "VERIFIED") {
     return "PROBLEM_SOLUTION_VARIABLES_VERIFICATION_REQUIRED";
   }
   if (!request.solution || typeof request.solution.solutionId !== "string" || !request.solution.solutionId.trim()) {
@@ -69,9 +75,10 @@ function verifiedSolutionReady(request: PlatformProductionRequest): string | nul
 
 /**
  * Canonical JIT platform-production lifecycle:
- * verified solution + variables -> toolchain -> isolated build -> platform test ->
- * checksum/provenance -> independent verification -> artifact return.
- * Publication remains a separate gate and stays false unless verification passed.
+ * independently verified solution + variables -> solution-specific toolchain ->
+ * isolated build -> real platform acceptance tests -> checksum/provenance ->
+ * independent artifact verification -> completed product.
+ * Unverified candidates never enter this production lifecycle or produce artifacts.
  */
 export async function runPlatformProductionLifecycle(
   request: PlatformProductionRequest,
@@ -140,6 +147,10 @@ export async function runPlatformProductionLifecycle(
   if (verification.verifierId === PLATFORM_BUILDER_ID || verification.verifierId !== INDEPENDENT_VERIFIER_ID) {
     return blocked("INDEPENDENT_VERIFIER_IDENTITY_INVALID");
   }
+  if (verification.verdict !== "PASSED" || verification.publishable !== true ||
+      verification.checks.functional !== "PASSED") {
+    return blocked("INDEPENDENT_ARTIFACT_VERIFICATION_FAILED");
+  }
 
   return {
     status: "COMPLETED",
@@ -153,7 +164,7 @@ export async function runPlatformProductionLifecycle(
       token: built.expectedRuntimeToken,
     },
     verification,
-    publishable: verification.verdict === "PASSED" && verification.publishable === true,
+    publishable: true,
     lifecycle: "JIT_PLATFORM_PRODUCTION",
   };
 }

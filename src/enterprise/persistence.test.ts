@@ -16,6 +16,7 @@ test("accepts a bounded business problem submission", () => {
     industry: "Professional services",
     constraints: ["Must retain existing accounting system"],
     attachments: [],
+    engineeringSpec: null,
   });
 });
 
@@ -134,4 +135,50 @@ test("rejects spoofed attachment types, digest mismatches, and excessive attachm
   assert.throws(() => validateEnterpriseProblem({
     ...base, attachments: Array.from({ length: 4 }, () => ({ fileName: "x.txt", contentType: "text/plain", contentBase64: bytes.toString("base64"), sha256 })),
   }), /at most 3/);
+});
+
+test("accepts exactly 17 non-empty engineering specification sections and preserves them", () => {
+  const engineering_spec = {
+    businessProblemTitle: "Partner Center recovery",
+    industry: "Enterprise IT",
+    completeProblemDescription: "Partner operations fail when verification and account workflows are interrupted.",
+    operatingEnvironment: "Microsoft partner tenants and authorized administrators.",
+    requiredSystemCapabilities: "Discover, diagnose, coordinate remediation, and verify outcomes.",
+    requiredInputsDataSources: "Authorized Partner Center records and partner evidence.",
+    processingDecisionLogic: "Classify the failure, map requirements, and track corrective actions.",
+    integrationInterfaceRequirements: "Use documented Partner Center APIs and approved manual workflows.",
+    securityPrivacyAuthorization: "Tenant isolation, least privilege, and explicit authorization.",
+    functionalRequirements: "Provide account diagnostics, evidence tracking, and case management.",
+    nonfunctionalRequirements: "Secure, auditable, resilient, and maintainable.",
+    constraintsProhibitedBehaviors: "Never bypass Microsoft controls or invent evidence.",
+    failureHandlingRecovery: "Preserve state and fail closed on unavailable dependencies.",
+    requiredOutputsDeliverables: "Working application, integrations, tests, and documentation.",
+    verificationAcceptanceCriteria: "Test all supported workflows with evidence-backed pass/fail results.",
+    productionDeploymentRequirements: "Reproducible deployment, monitoring, backups, and rollback.",
+    finalEndResult: "A working and independently verified partner recovery system.",
+  };
+  const result = validateEnterpriseProblem({
+    title: "Partner Center recovery",
+    description: engineering_spec.completeProblemDescription,
+    industry: "Enterprise IT",
+    constraints: ["Never bypass Microsoft controls or invent evidence."],
+    engineering_spec,
+  });
+  assert.deepEqual(result.engineeringSpec, engineering_spec);
+});
+
+test("rejects incomplete 17-section engineering specifications", () => {
+  const engineering_spec = Object.fromEntries([
+    "businessProblemTitle", "industry", "completeProblemDescription", "operatingEnvironment",
+    "requiredSystemCapabilities", "requiredInputsDataSources", "processingDecisionLogic",
+    "integrationInterfaceRequirements", "securityPrivacyAuthorization", "functionalRequirements",
+    "nonfunctionalRequirements", "constraintsProhibitedBehaviors", "failureHandlingRecovery",
+    "requiredOutputsDeliverables", "verificationAcceptanceCriteria", "productionDeploymentRequirements",
+  ].map(key => [key, "present"]));
+  assert.throws(() => validateEnterpriseProblem({
+    title: "Partner Center recovery",
+    description: "A sufficiently detailed business problem statement.",
+    industry: "Enterprise IT",
+    engineering_spec,
+  }), /finalEndResult/);
 });
