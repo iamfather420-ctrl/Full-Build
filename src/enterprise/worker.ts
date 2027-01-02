@@ -532,7 +532,7 @@ export async function readIntakeAttachments(value: unknown): Promise<{
  */
 async function dispatchEnterpriseSolutionJobInner(
   dispatch: VerifiedEnterpriseWorkerDispatch,
-  options: { alreadyStarted?: boolean; lease?: EnterpriseJobLeaseFence; leaseLost?: () => boolean } = {},
+  options: { alreadyStarted?: boolean; lease: EnterpriseJobLeaseFence; leaseLost?: () => boolean },
 ) {
   const assertLease = () => { if (options.leaseLost?.()) throw new EnterpriseSolutionJobConflict('Job lease lost; stale worker execution cancelled.'); };
   if (dispatch.claims.scope !== "enterprise:job:execute") {
@@ -800,7 +800,7 @@ async function dispatchEnterpriseSolutionJobInner(
   // builds and persists the product; anything else records Stage 22 BLOCKED
   // with the exact missing prerequisite. Idempotent per job/source.
   assertLease();
-  if (options.lease) await assertEnterpriseJobLeaseCurrent(dispatch, options.lease);
+  await assertEnterpriseJobLeaseCurrent(dispatch, options.lease);
   const stage22 = await ensureStage22ForCompletedJob(dispatch, {
     scope: "worker", job, problemId: String(work.problem_id),
   });

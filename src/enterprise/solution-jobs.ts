@@ -1373,9 +1373,10 @@ export interface EnterpriseJobLeaseFence { owner: string; fencingToken: number }
 export async function markEnterpriseStageStarted(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   stageNumber: number,
-  lease?: EnterpriseJobLeaseFence,
+  lease: EnterpriseJobLeaseFence,
 ) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  if (!lease?.owner || !Number.isInteger(lease.fencingToken)) throw new EnterpriseSolutionJobConflict("Valid job lease fence required for stage writes.");
   if (!Number.isInteger(stageNumber) || stageNumber < 1 || stageNumber > 21) {
     throw new TypeError("stageNumber must be an integer from 1 through 21.");
   }
@@ -1395,7 +1396,7 @@ export async function markEnterpriseStageStarted(
          AND j.status = 'RUNNING'
          AND j.source_sha256 = ${claims.source_sha256}
          AND j.worker_id = ${claims.worker_id}
-         AND (${lease?.owner ?? null}::text IS NULL OR (j.lease_owner = ${lease?.owner ?? null} AND j.lease_fencing_token = ${lease?.fencingToken ?? -1} AND j.lease_expires_at > NOW()))
+         AND j.lease_owner = ${lease.owner} AND j.lease_fencing_token = ${lease.fencingToken} AND j.lease_expires_at > NOW()
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${stageNumber}
@@ -1432,9 +1433,10 @@ export async function markEnterpriseStageStarted(
 export async function recordEnterpriseStageEvidence(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   input: unknown,
-  lease?: EnterpriseJobLeaseFence,
+  lease: EnterpriseJobLeaseFence,
 ) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  if (!lease?.owner || !Number.isInteger(lease.fencingToken)) throw new EnterpriseSolutionJobConflict("Valid job lease fence required for stage writes.");
   const receiptInput = validateEnterpriseStageReceipt(input);
   if (receiptInput.sourceSha256 !== claims.source_sha256) {
     throw new EnterpriseSolutionJobUnavailable("Stage receipt source digest does not match the signed worker dispatch.");
@@ -1457,7 +1459,7 @@ export async function recordEnterpriseStageEvidence(
          AND j.id = ${claims.job_id}::uuid AND j.status = 'RUNNING'
          AND j.source_sha256 = ${receiptInput.sourceSha256}
          AND j.worker_id = ${claims.worker_id}
-         AND (${lease?.owner ?? null}::text IS NULL OR (j.lease_owner = ${lease?.owner ?? null} AND j.lease_fencing_token = ${lease?.fencingToken ?? -1} AND j.lease_expires_at > NOW()))
+         AND j.lease_owner = ${lease.owner} AND j.lease_fencing_token = ${lease.fencingToken} AND j.lease_expires_at > NOW()
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${receiptInput.stageNumber}
@@ -1505,7 +1507,7 @@ export async function recordEnterpriseStageEvidence(
        WHERE j.tenant_id = tenant_context.tenant_id
          AND j.id = ${claims.job_id}::uuid AND j.status = 'RUNNING'
          AND j.worker_id = ${claims.worker_id}
-         AND (${lease?.owner ?? null}::text IS NULL OR (j.lease_owner = ${lease?.owner ?? null} AND j.lease_fencing_token = ${lease?.fencingToken ?? -1}))
+         AND j.lease_owner = ${lease.owner} AND j.lease_fencing_token = ${lease.fencingToken} AND j.lease_expires_at > NOW()
          AND EXISTS (SELECT 1 FROM receipt)
       RETURNING j.status
     )
@@ -1903,7 +1905,7 @@ export async function renewEnterpriseJobLease(
   const sql = await database("worker");
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
     UPDATE solvex_enterprise.solution_jobs
-       SET lease_expires_at = CASE WHEN status='RUNNING' THEN NOW() + make_interval(secs => ${ttlSeconds}) ELSE lease_expires_at END,
+       SET lease_expires_at = NOW() + make_interval(secs => ${ttlSeconds}),
            last_heartbeat_at = NOW()
      WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
        AND status IN ('RUNNING','REVIEW_REQUIRED') AND lease_owner = ${owner}
@@ -1923,6 +1925,7 @@ export async function assertEnterpriseJobLeaseCurrent(
     SELECT id FROM solvex_enterprise.solution_jobs
      WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
        AND lease_owner = ${lease.owner} AND lease_fencing_token = ${lease.fencingToken}
+       AND lease_expires_at > NOW()
        AND status IN ('RUNNING','REVIEW_REQUIRED','BLOCKED','FAILED')`);
   if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Job lease lost; stale worker must not persist consequential writes.");
 }
