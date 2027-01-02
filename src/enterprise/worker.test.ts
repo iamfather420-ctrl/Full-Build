@@ -123,7 +123,7 @@ test("Kinetic failure receipt starts Stage 1 before recording BLOCKED and preser
   const catchEnd = source.indexOf("const blockedJob = await getEnterpriseSolutionJob", catchStart);
   assert.ok(catchStart >= 0 && catchEnd > catchStart);
   const failurePath = source.slice(catchStart, catchEnd);
-  assert.ok(failurePath.indexOf("await markEnterpriseStageStarted(dispatch, 1)") <
+  assert.ok(failurePath.indexOf("await markEnterpriseStageStarted(dispatch, 1, options.lease)") <
     failurePath.indexOf("await recordEnterpriseStageEvidence(dispatch"));
   assert.match(failurePath, /kinetic_failure_diagnostics/);
   assert.match(failurePath, /original_error_message: originalFailureMessage/);
@@ -284,4 +284,14 @@ test("Kinetic worker recognizes the tested service source-package recipe using s
     if (previous === undefined) delete process.env[key];
     else process.env[key] = previous;
   }
+});
+
+test("worker carries the current lease fence into Stage 22 and control-plane artifact writes", () => {
+  const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
+  assert.match(source, /return \{ \.\.\.result, lease_fence: \{ owner: lease\.owner, fencingToken: lease\.fencingToken \} \}/);
+  assert.match(source, /scope: "worker", lease: options\.lease/);
+  assert.match(source, /storeEnterpriseJobArtifact\(completedDispatch, sourceArtifact, "application\/json", leaseFence\)/);
+  assert.match(source, /storeEnterpriseJobJitCandidate\([\s\S]*?leaseFence/);
+  assert.match(source, /persistEnterpriseSoftwareArtifactCandidate\([\s\S]*?leaseFence/);
+  assert.match(source, /ensureStage22ForCompletedJob\(completedDispatch, \{ scope: "runtime", lease: leaseFence \}\)/);
 });
