@@ -43,3 +43,19 @@ test("heartbeat loop reports fencing loss once", async () => {
   await new Promise(r => setTimeout(r, 30)); h.stop();
   assert.equal(lost, 1); assert.equal(h.lost(), true);
 });
+test("heartbeat stops after loss and after repeated renew errors", async () => {
+  let calls = 0;
+  const h = startJobHeartbeat({ renew: async () => { calls++; throw new Error("db down"); }, intervalMs: 5 });
+  await new Promise(r => setTimeout(r, 60));
+  assert.equal(h.lost(), true); assert.ok(calls >= 3 && calls <= 5, String(calls));
+});
+test("A loses lease, B acquires, A renew/write-predicate fails, B current", () => {
+  const s = new InMemoryJobLeaseStore(); s.seed("j");
+  const tA = s.acquire("j", "A", 0, 10)!;
+  const tB = s.acquire("j", "B", 11_000)!;
+  assert.ok(tB > tA);
+  assert.equal(s.renew("j", "A", tA, 11_000), false);
+  assert.equal(leaseIsCurrent(s.get("j")!, "A", tA, 11_000), false);
+  assert.equal(leaseIsCurrent(s.get("j")!, "B", tB, 11_000), true);
+  assert.equal(s.renew("j", "B", tB, 12_000), true);
+});

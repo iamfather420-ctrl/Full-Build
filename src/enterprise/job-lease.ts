@@ -69,11 +69,17 @@ export function startJobHeartbeat(opts: {
   onLost?: () => void;
   log?: (msg: string) => void;
 }): { stop: () => void; lost: () => boolean } {
-  let lost = false;
+  let lost = false, inFlight = false, errors = 0;
   const timer = setInterval(() => {
+    if (lost || inFlight) return;
+    inFlight = true;
     opts.renew().then(ok => {
-      if (!ok && !lost) { lost = true; opts.log?.("job_lease_lost"); opts.onLost?.(); }
-    }).catch(() => { /* transient; next tick retries, expiry fails closed */ });
+      errors = 0;
+      if (!ok && !lost) { lost = true; clearInterval(timer); opts.log?.("job_lease_lost"); opts.onLost?.(); }
+    }).catch(() => {
+      // Bounded retries: repeated renew failure is fencing loss, not health.
+      if (++errors >= 3 && !lost) { lost = true; clearInterval(timer); opts.log?.("job_lease_lost"); opts.onLost?.(); }
+    }).finally(() => { inFlight = false; });
   }, opts.intervalMs ?? JOB_HEARTBEAT_INTERVAL_MS);
   timer.unref?.();
   return { stop: () => clearInterval(timer), lost: () => lost };

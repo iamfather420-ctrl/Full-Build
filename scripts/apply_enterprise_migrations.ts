@@ -16,6 +16,12 @@ export function planMigrationRun(
   files: readonly { name: string; sha256: string }[],
   ledger: readonly { migration_name: string; sha256: string | null }[],
 ): { apply: string[]; skip: string[] } {
+  const known = new Set(files.map(f => f.name));
+  for (const r of ledger) {
+    if (!known.has(r.migration_name)) {
+      throw new Error(`Ledger contains unknown migration ${r.migration_name}; fail closed.`);
+    }
+  }
   const byName = new Map(ledger.map(r => [r.migration_name, r.sha256]));
   const apply: string[] = [], skip: string[] = [];
   for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
@@ -38,7 +44,7 @@ export function assertTransactional(rawSql: string, name: string): void {
 
 async function main(): Promise<void> {
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "packages/db/migrations");
-  const names = (await readdir(dir)).filter(n => /^\d{4}_.*\.sql$/.test(n) && n >= '0041') // ledger exists from 0042; earlier migrations are historical.sort();
+  const names = (await readdir(dir)).filter(n => /^\d{4}_.*\.sql$/.test(n) && n >= '0041').sort();
   const files = await Promise.all(names.map(async name => {
     const bytes = await readFile(path.join(dir, name));
     assertTransactional(bytes.toString("utf8"), name);
@@ -53,21 +59,63 @@ async function main(): Promise<void> {
   if (process.env.SOLVEX_MIGRATION_CONFIRM !== "APPLY_ENTERPRISE_MIGRATIONS") {
     throw new Error("Set SOLVEX_MIGRATION_CONFIRM=APPLY_ENTERPRISE_MIGRATIONS to apply.");
   }
-  const { neon } = await import("@neondatabase/serverless");
-  const sql = neon(url);
-  const ledger = await sql`SELECT migration_name, sha256 FROM solvex_enterprise.migration_ledger`
-    .catch(() => [] as Array<{ migration_name: string; sha256: string | null }>);
-  const plan = planMigrationRun(files, ledger as Array<{ migration_name: string; sha256: string | null }>);
-  for (const name of plan.skip) console.log("skip (ledger SHA match)", name);
-  for (const name of plan.apply) {
-    const f = files.find(x => x.name === name)!;
-    await sql.transaction([
-      sql.query(f.sql),
-      sql`INSERT INTO solvex_enterprise.migration_ledger (migration_name, sha256, evidence)
-          VALUES (${name}, ${f.sha256}, 'APPLIED_BY_RUNNER')
-          ON CONFLICT (migration_name) DO UPDATE SET sha256 = EXCLUDED.sha256`,
-    ]);
-    console.log("applied", name, f.sha256);
+  // Pool (WebSocket) gives real BEGIN/COMMIT and multi-statement simple
+  // query semantics; the HTTP sql.transaction() batch does not document
+  // multi-statement migration files. Fail closed on any ledger error
+  // except a genuinely absent ledger table (pre-0042), which is then
+  // bootstrapped with 0042's exact shape before 0041 is recorded.
+  const { Pool } = await import("@neondatabase/serverless");
+  const pool = new Pool({ connectionString: url });
+  const client = await pool.connect();
+  try {
+    let ledger: Array<{ migration_name: string; sha256: string | null }>;
+    try {
+      const r = await client.query(
+        "SELECT migration_name, sha256 FROM solvex_enterprise.migration_ledger");
+      ledger = r.rows;
+    } catch (e) {
+      if ((e as { code?: string }).code !== "42P01") throw e;
+      await client.query("BEGIN");
+      try {
+        await client.query(`CREATE SCHEMA IF NOT EXISTS solvex_enterprise`);
+        await client.query(`CREATE TABLE IF NOT EXISTS solvex_enterprise.migration_ledger (
+          migration_name TEXT PRIMARY KEY,
+          sha256 TEXT CHECK (sha256 IS NULL OR sha256 ~ '^[a-f0-9]{64}$'),
+          applied_at TIMESTAMPTZ, applied_by TEXT,
+          evidence TEXT NOT NULL DEFAULT 'UNVERIFIED_BACKFILL_REQUIRED'
+            CHECK (evidence IN ('APPLIED_OBSERVED','UNVERIFIED_BACKFILL_REQUIRED','APPLIED_BY_RUNNER')),
+          recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+        await client.query("ALTER TABLE solvex_enterprise.migration_ledger ENABLE ROW LEVEL SECURITY");
+        await client.query("ALTER TABLE solvex_enterprise.migration_ledger FORCE ROW LEVEL SECURITY");
+        await client.query("COMMIT");
+      } catch (err) { await client.query("ROLLBACK"); throw err; }
+      ledger = [];
+    }
+    // Full plan (incl. SHA mismatch / unknown ledger rows) validated
+    // before any migration write.
+    const plan = planMigrationRun(files, ledger);
+    for (const name of plan.skip) console.log("skip (ledger SHA match)", name);
+    for (const name of plan.apply) {
+      const f = files.find(x => x.name === name)!;
+      await client.query("BEGIN");
+      try {
+        await client.query(f.sql);
+        await client.query(
+          `INSERT INTO solvex_enterprise.migration_ledger (migration_name, sha256, evidence)
+           VALUES ($1, $2, 'APPLIED_BY_RUNNER')
+           ON CONFLICT (migration_name) DO UPDATE
+             SET sha256 = EXCLUDED.sha256, evidence = 'APPLIED_BY_RUNNER'`,
+          [name, f.sha256]);
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw new Error(`Migration ${name} failed and was rolled back; not recorded applied.`, { cause: err });
+      }
+      console.log("applied", name, f.sha256);
+    }
+  } finally {
+    client.release();
+    await pool.end();
   }
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

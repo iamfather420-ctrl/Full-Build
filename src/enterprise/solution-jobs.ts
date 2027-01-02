@@ -1368,9 +1368,12 @@ export async function startEnterpriseSolutionJob(dispatch: VerifiedEnterpriseWor
 }
 
 /** Persist the start of exactly the next eligible stage before executing it. */
+export interface EnterpriseJobLeaseFence { owner: string; fencingToken: number }
+
 export async function markEnterpriseStageStarted(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   stageNumber: number,
+  lease?: EnterpriseJobLeaseFence,
 ) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   if (!Number.isInteger(stageNumber) || stageNumber < 1 || stageNumber > 21) {
@@ -1392,6 +1395,7 @@ export async function markEnterpriseStageStarted(
          AND j.status = 'RUNNING'
          AND j.source_sha256 = ${claims.source_sha256}
          AND j.worker_id = ${claims.worker_id}
+         AND (${lease?.owner ?? null}::text IS NULL OR (j.lease_owner = ${lease?.owner ?? null} AND j.lease_fencing_token = ${lease?.fencingToken ?? -1} AND j.lease_expires_at > NOW()))
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${stageNumber}
@@ -1428,6 +1432,7 @@ export async function markEnterpriseStageStarted(
 export async function recordEnterpriseStageEvidence(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   input: unknown,
+  lease?: EnterpriseJobLeaseFence,
 ) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const receiptInput = validateEnterpriseStageReceipt(input);
@@ -1452,6 +1457,7 @@ export async function recordEnterpriseStageEvidence(
          AND j.id = ${claims.job_id}::uuid AND j.status = 'RUNNING'
          AND j.source_sha256 = ${receiptInput.sourceSha256}
          AND j.worker_id = ${claims.worker_id}
+         AND (${lease?.owner ?? null}::text IS NULL OR (j.lease_owner = ${lease?.owner ?? null} AND j.lease_fencing_token = ${lease?.fencingToken ?? -1} AND j.lease_expires_at > NOW()))
        WHERE s.tenant_id = tenant_context.tenant_id
          AND s.solution_job_id = j.id
          AND s.stage_number = ${receiptInput.stageNumber}
@@ -1497,7 +1503,9 @@ export async function recordEnterpriseStageEvidence(
          END
         FROM tenant_context
        WHERE j.tenant_id = tenant_context.tenant_id
-         AND j.id = ${claims.job_id}::uuid
+         AND j.id = ${claims.job_id}::uuid AND j.status = 'RUNNING'
+         AND j.worker_id = ${claims.worker_id}
+         AND (${lease?.owner ?? null}::text IS NULL OR (j.lease_owner = ${lease?.owner ?? null} AND j.lease_fencing_token = ${lease?.fencingToken ?? -1}))
          AND EXISTS (SELECT 1 FROM receipt)
       RETURNING j.status
     )
@@ -1865,43 +1873,58 @@ export async function reapStaleEnterpriseSolutionJob(input: {
     : { reaped: false, status: null };
 }
 
-/** Lease acquire (0045). Best-effort pre-migration: returns null token. */
+/** Lease acquire (0045). Owner is per-execution (workerId:executionId).
+ * Throws on DB error (fail closed); null only on contention/not-running. */
 export async function acquireEnterpriseJobLease(
-  dispatch: VerifiedEnterpriseWorkerDispatch, ttlSeconds = 300,
+  dispatch: VerifiedEnterpriseWorkerDispatch, owner: string, ttlSeconds = 300,
 ): Promise<number | null> {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
-  try {
-    const sql = await database("worker");
-    const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
-      UPDATE solvex_enterprise.solution_jobs
-         SET lease_owner = ${claims.worker_id},
-             lease_expires_at = NOW() + make_interval(secs => ${ttlSeconds}),
-             lease_fencing_token = lease_fencing_token + 1,
-             last_heartbeat_at = NOW()
-       WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
-         AND status = 'RUNNING' AND worker_id = ${claims.worker_id}
-         AND (lease_owner IS NULL OR lease_owner = ${claims.worker_id}
-              OR lease_expires_at < NOW())
-      RETURNING lease_fencing_token`);
-    return rows.length === 1 ? Number((rows[0] as Record<string, unknown>).lease_fencing_token) : null;
-  } catch { return null; }
+  const sql = await database("worker");
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    UPDATE solvex_enterprise.solution_jobs
+       SET lease_owner = ${owner},
+           lease_expires_at = NOW() + make_interval(secs => ${ttlSeconds}),
+           lease_fencing_token = lease_fencing_token + 1,
+           last_heartbeat_at = NOW()
+     WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
+       AND status = 'RUNNING' AND worker_id = ${claims.worker_id}
+       AND (lease_owner IS NULL OR lease_owner = ${owner}
+            OR lease_expires_at IS NULL OR lease_expires_at < NOW())
+    RETURNING lease_fencing_token`);
+  return rows.length === 1 ? Number((rows[0] as Record<string, unknown>).lease_fencing_token) : null;
 }
 
-/** Heartbeat renew; false = fencing lost (stale worker must stop). */
+/** Heartbeat renew; false = fencing lost (stale worker must stop).
+ * Terminal REVIEW_REQUIRED with same owner/token is completion, not loss. */
 export async function renewEnterpriseJobLease(
-  dispatch: VerifiedEnterpriseWorkerDispatch, fencingToken: number, ttlSeconds = 300,
+  dispatch: VerifiedEnterpriseWorkerDispatch, owner: string, fencingToken: number, ttlSeconds = 300,
 ): Promise<boolean> {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
   const sql = await database("worker");
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
     UPDATE solvex_enterprise.solution_jobs
-       SET lease_expires_at = NOW() + make_interval(secs => ${ttlSeconds}),
+       SET lease_expires_at = CASE WHEN status='RUNNING' THEN NOW() + make_interval(secs => ${ttlSeconds}) ELSE lease_expires_at END,
            last_heartbeat_at = NOW()
      WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
-       AND status = 'RUNNING' AND lease_owner = ${claims.worker_id}
-       AND lease_fencing_token = ${fencingToken} AND lease_expires_at > NOW()
+       AND status IN ('RUNNING','REVIEW_REQUIRED') AND lease_owner = ${owner}
+       AND lease_fencing_token = ${fencingToken}
+       AND (status <> 'RUNNING' OR lease_expires_at > NOW())
     RETURNING id`);
   return rows.length === 1;
+}
+
+/** Fence check before consequential terminal writes (Stage 22/artifacts). */
+export async function assertEnterpriseJobLeaseCurrent(
+  dispatch: VerifiedEnterpriseWorkerDispatch, lease: EnterpriseJobLeaseFence,
+): Promise<void> {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  const sql = await database("worker");
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    SELECT id FROM solvex_enterprise.solution_jobs
+     WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
+       AND lease_owner = ${lease.owner} AND lease_fencing_token = ${lease.fencingToken}
+       AND status IN ('RUNNING','REVIEW_REQUIRED','BLOCKED','FAILED')`);
+  if (rows.length !== 1) throw new EnterpriseSolutionJobConflict("Job lease lost; stale worker must not persist consequential writes.");
 }
 
 /** Cross-tenant reaper via 0045 SECURITY DEFINER fn. Degraded pre-migration. */
