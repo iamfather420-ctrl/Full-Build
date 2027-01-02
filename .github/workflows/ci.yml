@@ -74,8 +74,8 @@ jobs:
           set -euo pipefail
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           IMAGE="ghcr.io/iamfather420-ctrl/solvex-sandbox:ci-$GITHUB_SHA"
-          # Multi-arch index base (amd64+arm64) so the Oracle ARM64 Stage 6 host can pull by digest.
-          NODE_BASE_IMAGE="node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214"
+          # Multi-arch Node 22 index base (amd64+arm64); Node 26 breaks Kinetic candidate .ts handling.
+          NODE_BASE_IMAGE="node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e"
           sudo apt-get update && sudo apt-get install -y qemu-user-binfmt binfmt-support || sudo apt-get install -y qemu-user-static binfmt-support
           docker buildx create --name solvex-multiarch --driver docker-container --use >/dev/null 2>&1 || docker buildx use solvex-multiarch
           docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false --build-arg NODE_BASE_IMAGE="$NODE_BASE_IMAGE" -f sandbox/Dockerfile -t "$IMAGE" --metadata-file /tmp/sandbox-build-metadata.json --push sandbox
