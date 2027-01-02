@@ -11,6 +11,8 @@ export interface SandboxLimits {
   fileSizeBytes?: number;
   openFilesLimit?: number;
   dockerProfile?: "default" | "android" | "ios";
+  /** Stage 6: remote mTLS Docker is mandatory; local socket never counts. */
+  requireRemoteDockerTls?: boolean;
 }
 export interface SandboxResult {
   passed: boolean;
@@ -21,6 +23,7 @@ export interface SandboxResult {
   memoryLimitBytes: number;
   output: string;
   error?: string;
+  errorCode?: string;
 }
 
 /** Executes only in a digest-pinned, networkless, read-only Docker container.
@@ -67,8 +70,27 @@ export class IsolatedExecutionSandbox {
     if ((androidProfile || iosProfile) && (!dockerHost?.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
       throw new Error('Android builder requires its own tcp:// Docker endpoint and dedicated mutual-TLS certificate directory.');
     }
+    if (limits.requireRemoteDockerTls && !dockerHost) {
+      const e = new Error('Remote Docker host is not configured.') as Error & { code?: string };
+      e.code = 'DOCKER_HOST_MISSING'; throw e;
+    }
     if (dockerHost && (!dockerHost.startsWith('tcp://') || dockerTlsVerify !== '1' || !dockerCertPath?.trim())) {
-      throw new Error('Remote Docker requires tcp:// with mutual TLS verification and a certificate directory.');
+      const e = new Error('Remote Docker requires tcp:// with mutual TLS verification and a certificate directory.') as Error & { code?: string };
+      e.code = !dockerHost.startsWith('tcp://') ? 'DOCKER_HOST_INVALID'
+        : dockerTlsVerify !== '1' ? 'DOCKER_TLS_VERIFY_MISSING' : 'TLS_CERT_MISSING';
+      throw e;
+    }
+    if (dockerHost && dockerCertPath) {
+      const { existsSync, statSync } = await import('node:fs');
+      const { join } = await import('node:path');
+      const ok = ['ca.pem', 'cert.pem', 'key.pem'].every(f => {
+        try { const st = statSync(join(dockerCertPath, f)); return st.isFile() && st.size > 0; }
+        catch { return false; }
+      });
+      if (!ok || !existsSync(dockerCertPath)) {
+        const e = new Error('Docker TLS certificate bundle is missing or incomplete.') as Error & { code?: string };
+        e.code = 'TLS_CERT_MISSING'; throw e;
+      }
     }
     if ((androidProfile || iosProfile) && workspaceBytes < 1) {
       throw new Error('Android builder requires a bounded writable workspace.');
@@ -108,7 +130,7 @@ export class IsolatedExecutionSandbox {
       });
     } catch (error) {
       return { passed: false, containerId: name, exitCode, timedOut, oomKilled: false, memoryLimitBytes: memoryBytes, output,
-        error: error instanceof Error ? error.message : String(error) };
+        error: error instanceof Error ? error.message : String(error), errorCode: 'DOCKER_UNREACHABLE' };
     }
     let oomKilled = false;
     try {

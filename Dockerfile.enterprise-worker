@@ -1,6 +1,6 @@
 # Run the enterprise worker on Node.js: z3-solver's production WASM backend
 # relies on Node worker_threads. Kinetic remains on its existing Bun runtime.
-FROM node:22-slim
+FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 
 # Bun is used only for the repository's frozen dependency installation.
 COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun

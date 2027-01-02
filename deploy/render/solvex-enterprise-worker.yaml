@@ -1,0 +1,65 @@
+# SOLVEX enterprise worker (Stage 1-22 pipeline executor).
+# Separate from root render.yaml so the Kinetic blueprint cannot create
+# this service by accident. autoDeploy stays false until the Oracle
+# Docker host, TLS certs, and database roles are installed out of band.
+#
+# Docker sandbox (Stage 6): remote daemon over mutual TLS.
+# Cert bundle options (either):
+#   a) Render secret files named solvex-docker-ca.pem /
+#      solvex-docker-cert.pem / solvex-docker-key.pem (mounted at
+#      /etc/secrets; materialized to a private tmp dir at boot), or
+#   b) PEM env vars SOLVEX_DOCKER_CA_PEM / SOLVEX_DOCKER_CERT_PEM /
+#      SOLVEX_DOCKER_KEY_PEM, or
+#   c) DOCKER_CERT_PATH pointing at a pre-mounted ca/cert/key dir.
+# Health: GET /livez liveness; GET /healthz readiness incl. sandbox
+# status field (degraded sandbox never fakes a Stage 6 pass).
+services:
+  - type: pserv
+    name: solvex-enterprise-worker
+    runtime: docker
+    repo: https://github.com/iamfather420-ctrl/Full-Build
+    branch: main
+    plan: starter
+    region: ohio
+    dockerfilePath: ./Dockerfile.enterprise-worker
+    dockerContext: .
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: "10001"
+      - key: DOCKER_TLS_VERIFY
+        value: "1"
+      - key: DOCKER_HOST
+        sync: false
+      - key: SOLVEX_SANDBOX_IMAGE
+        sync: false
+      - key: SOLVEX_DOCKER_CA_PEM
+        sync: false
+      - key: SOLVEX_DOCKER_CERT_PEM
+        sync: false
+      - key: SOLVEX_DOCKER_KEY_PEM
+        sync: false
+      - key: SOLVEX_KINETIC_URL
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_ID
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_PROFILE
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_EXECUTION_TOKEN
+        sync: false
+      - key: SOLVEX_TENANT_ROOT_KEY
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_DISPATCH_ISSUER
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_DISPATCH_AUDIENCE
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_DISPATCH_PUBLIC_KEYS
+        sync: false
+      - key: SOLVEX_ENTERPRISE_SANDBOX_POLICY_SHA256
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_ALLOWED_PROFILES
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_CONTROL_DATABASE_URL
+        sync: false
+      - key: SOLVEX_ENTERPRISE_WORKER_DATABASE_URL
+        sync: false

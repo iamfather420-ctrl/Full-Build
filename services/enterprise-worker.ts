@@ -1,7 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { initializeDockerSandbox, validateDockerSandboxConfig } from "../src/enterprise/docker-sandbox-config.js";
 import { authorizeEnterpriseDispatch, buildEnterpriseSoftwareArtifactForCompletedJob, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, enterpriseWorkerTrustGaps, probeEnterpriseWorkerDatabases, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
 
 const port = Number(process.env.PORT ?? 10001);
+// Materialize Docker TLS certs (Render secret files / PEM env) + validate.
+// Degraded, never crash: Stage 6 BLOCKED with exact blocker until ready.
+const dockerSandboxBoot = initializeDockerSandbox();
 const workerId = process.env.SOLVEX_ENTERPRISE_WORKER_ID?.trim() ?? "";
 const workerProfile = process.env.SOLVEX_ENTERPRISE_WORKER_PROFILE?.trim() ?? "";
 
@@ -49,8 +53,13 @@ const server = createServer(async (req, res) => {
   let failureStage = "REQUEST_ROUTING";
   let dispatchedJobId: string | undefined;
   try {
+    if (req.method === "GET" && req.url === "/livez") {
+      return json(res, 200, { status: "alive", service: "enterprise-worker" });
+    }
     if (req.method === "GET" && req.url === "/healthz") {
-      if (!configured()) return json(res, 503, { status: "blocked", reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE", missing: trustGaps() });
+      const sandbox = validateDockerSandboxConfig(process.env, dockerSandboxBoot.certSource);
+      const sandboxStatus = { status: sandbox.ready ? "ready" : "blocked", blocker: sandbox.blocker, missing: sandbox.missing };
+      if (!configured()) return json(res, 503, { status: "blocked", reason: "WORKER_IDENTITY_OR_DISPATCH_TRUST_UNAVAILABLE", missing: trustGaps(), sandbox: sandboxStatus });
       const databaseReadiness = await probeEnterpriseWorkerDatabases();
       if (!databaseReadiness.ready) {
         return json(res, 503, {
@@ -59,7 +68,7 @@ const server = createServer(async (req, res) => {
           missing: databaseReadiness.missing,
         });
       }
-      return json(res, 200, { status: "configured", readiness: "LIVE_DATABASE_VERIFIED", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile });
+      return json(res, 200, { status: "configured", readiness: "LIVE_DATABASE_VERIFIED", service: "enterprise-worker", worker_id: workerId, worker_profile: workerProfile, sandbox: sandboxStatus });
     }
     if (req.method !== "POST" || !["/execute", "/build-artifact"].includes(req.url ?? "")) return json(res, 404, { state: "NOT_FOUND" });
     failureStage = "WORKER_CONFIGURATION";
