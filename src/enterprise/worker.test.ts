@@ -303,3 +303,15 @@ test("isolated worker does not run runtime-credential maintenance; dedicated pro
   assert.match(maintenanceService, /SOLVEX_ENTERPRISE_DATABASE_URL/);
   assert.match(maintenanceService, /startJobMaintenanceLoop/);
 });
+
+test("artifact, JIT, software, and Stage 22 writes carry database-checked owner/token/expiry fences", () => {
+  const jobs = readFileSync(new URL("./solution-jobs.ts", import.meta.url), "utf8");
+  const software = readFileSync(new URL("./software-artifact-persistence.ts", import.meta.url), "utf8");
+  const stage22 = readFileSync(new URL("./stage22-persistence.ts", import.meta.url), "utf8");
+  for (const source of [jobs, software, stage22]) {
+    assert.match(source, /lease_owner =/);
+    assert.match(source, /lease_fencing_token =/);
+    assert.match(source, /lease_expires_at > NOW\(\)/);
+    assert.match(source, /FOR UPDATE OF j/);
+  }
+});
