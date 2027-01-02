@@ -263,7 +263,27 @@ async function launch(dir: string): Promise<{ child: ChildProcess; base: string 
   return { child, base };
 }
 
-/** Prevent the generic record-management scaffold from being misrepresented as a specialist media engine. */
+/**
+ * Fail closed for specialist music-video requests until a real media builder is
+ * registered and independently verified. This is deliberately intent-based:
+ * once the request is a music-video product, Stage 22 requires the complete
+ * capability contract instead of relying on fragile per-feature keyword hits.
+ */
+export const MUSIC_VIDEO_REQUIRED_CAPABILITIES = [
+  "UPLOADED_AUDIO_INGESTION",
+  "UPLOADED_IMAGE_INGESTION",
+  "AUDIO_DURATION_AND_METADATA_ANALYSIS",
+  "BEAT_AND_SECTION_ANALYSIS",
+  "IMAGE_SCENE_PLANNING",
+  "IMAGE_MOTION_AND_TRANSITIONS",
+  "AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION",
+  "VIDEO_ENCODING_AND_RENDERING",
+  "OUTPUT_RESOLUTION_AND_ASPECT_RATIO",
+  "LONG_FORM_RENDER_AND_RESUME",
+  "UPLOAD_STORAGE_AND_VALIDATION",
+  "SELF_HOSTED_VIDEO_PROCESSING",
+] as const;
+
 export function unsupportedDomainCapabilities(input: UniversalProblemInput): string[] {
   const text = [
     input.title, input.industry, input.problem, input.description, input.underlyingProblem,
@@ -272,21 +292,17 @@ export function unsupportedDomainCapabilities(input: UniversalProblemInput): str
     ...(input.performanceRequirements ?? []), ...(input.resourceRequirements ?? []),
     ...(input.externalDependencies ?? []),
   ].filter(Boolean).join("\\n").toLowerCase();
-  const capabilities: Array<{ id: string; patterns: RegExp[] }> = [
-    { id: "UPLOADED_AUDIO_INGESTION", patterns: [/uploaded audio/, /audio upload/, /upload.*audio/, /audio.*upload/, /user[- ]provided audio/, /existing audio track/] },
-    { id: "UPLOADED_IMAGE_INGESTION", patterns: [/uploaded image/, /image upload/, /upload.*images?/, /images?.*upload/, /user[- ]provided image/, /uploaded photos?/] },
-    { id: "AUDIO_DURATION_AND_METADATA_ANALYSIS", patterns: [/audio duration/, /audio metadata/, /read audio file/, /audio file analysis/] },
-    { id: "BEAT_AND_SECTION_ANALYSIS", patterns: [/beat detection/, /beat analysis/, /tempo detection/, /music section detection/, /beat[- ]synchronized/] },
-    { id: "IMAGE_SCENE_PLANNING", patterns: [/scene planning/, /visual storyboard/, /image sequence/, /select.*image.*scene/] },
-    { id: "IMAGE_MOTION_AND_TRANSITIONS", patterns: [/image animation/, /image motion/, /animat.*images?/, /images?.*motion/, /ken burns/, /visual transitions/, /pan and zoom/] },
-    { id: "AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION", patterns: [/audio[- ]video synchronization/, /synchronized music video/, /synchroniz.*visuals?.*audio/, /sync.*visuals?.*audio/, /timeline synchronization/] },
-    { id: "VIDEO_ENCODING_AND_RENDERING", patterns: [/render.*video/, /video rendering/, /export.*mp4/, /encode.*video/, /finished music video/] },
-    { id: "OUTPUT_RESOLUTION_AND_ASPECT_RATIO", patterns: [/1080p/, /4k/, /aspect ratio/, /vertical video/, /horizontal video/, /frame rate/] },
-    { id: "LONG_FORM_RENDER_AND_RESUME", patterns: [/long[- ]form video/, /long[- ]form rendering/, /resume.*render/, /render checkpoint/, /large video upload/] },
-    { id: "UPLOAD_STORAGE_AND_VALIDATION", patterns: [/upload.*storage/, /validate.*audio.*image/, /upload.*validat/, /file type validation/, /upload limits/] },
-    { id: "SELF_HOSTED_VIDEO_PROCESSING", patterns: [/self[- ]hosted/, /offline processing/, /private infrastructure/, /zero third[- ]party/, /no external paid api/] },
-  ];
-  return capabilities.filter(capability => capability.patterns.some(pattern => pattern.test(text))).map(capability => capability.id);
+
+  const musicVideoIntent =
+    /music[ -]videos?/.test(text) ||
+    /videos? (?:from|using|with) (?:uploaded |existing )?(?:audio|music)/.test(text) ||
+    /(?:uploaded|user[- ]provided|existing) audio.{0,120}(?:images?|visuals?)/.test(text) ||
+    /(?:images?|visuals?).{0,120}(?:uploaded|user[- ]provided|existing) audio/.test(text) ||
+    /synchroni[sz].{0,80}(?:visuals?|scenes?).{0,80}(?:audio|track)/.test(text);
+
+  // Until a specialist builder exists, return the full contract. Do not claim
+  // partial capability detection means the generic scaffold can satisfy it.
+  return musicVideoIntent ? [...MUSIC_VIDEO_REQUIRED_CAPABILITIES] : [];
 }
 
 export async function runStage22(input: {
