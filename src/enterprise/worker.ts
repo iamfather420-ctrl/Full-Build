@@ -53,6 +53,7 @@ import {
   reapExpiredEnterpriseSolutionJobs,
   listStage22ReconcileCandidates,
   assertEnterpriseJobLeaseCurrent,
+  getCurrentEnterpriseJobLeaseFence,
   type EnterpriseJobLeaseFence,
 } from "./solution-jobs.js";
 import { startJobHeartbeat } from "./job-lease.js";
@@ -962,15 +963,6 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
     throw new EnterpriseSolutionJobUnavailable("Remote worker response failed the fail-closed result contract.");
   }
   if (result.state === "SOLUTION_JOB_SCORED") {
-    const rawLeaseFence = result.lease_fence && typeof result.lease_fence === "object"
-      ? result.lease_fence as Record<string, unknown> : null;
-    const leaseFence: EnterpriseJobLeaseFence = {
-      owner: typeof rawLeaseFence?.owner === "string" ? rawLeaseFence.owner : "",
-      fencingToken: Number(rawLeaseFence?.fencingToken),
-    };
-    if (!leaseFence.owner || !Number.isSafeInteger(leaseFence.fencingToken) || leaseFence.fencingToken < 1) {
-      throw new EnterpriseSolutionJobUnavailable("REMOTE_WORKER_LEASE_FENCE_MISSING_OR_INVALID");
-    }
     let storedArtifact: Awaited<ReturnType<typeof storeEnterpriseJobArtifact>> | null = null;
     let completedDispatch: VerifiedEnterpriseWorkerDispatch | null = null;
     try {
@@ -978,6 +970,8 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       if (completedDispatch.claims.job_id !== jobId) {
         throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_JOB_MISMATCH");
       }
+      const leaseFence = await getCurrentEnterpriseJobLeaseFence(completedDispatch);
+      if (!leaseFence) throw new EnterpriseSolutionJobUnavailable("ACTIVE_JOB_LEASE_REQUIRED_FOR_ARTIFACT_PERSISTENCE");
       const source = await loadEnterpriseWorkItem(
         { tenantId: completedDispatch.claims.tenant_id },
         completedDispatch.claims.job_id,
@@ -1029,7 +1023,6 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       // BLOCKED honestly. Never fabricates a product.
       const stage22 = await ensureStage22ForCompletedJob(completedDispatch, { scope: "runtime", lease: leaseFence });
       const {
-        lease_fence: _leaseFence,
         jit_artifact_source_base64: _privateSource,
         software_artifact_bytes_base64: _privateSoftwareArtifactBytes,
         software_artifact_manifest: _privateSoftwareArtifactManifest,
@@ -1550,7 +1543,7 @@ export async function dispatchEnterpriseSolutionJob(
   try {
     const result = await dispatchEnterpriseSolutionJobInner(dispatch,
       { alreadyStarted: true, lease, leaseLost: () => heartbeat.lost() });
-    return { ...result, lease_fence: { owner: lease.owner, fencingToken: lease.fencingToken } };
+    return result;
   } finally { heartbeat.stop(); }
 }
 
