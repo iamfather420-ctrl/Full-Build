@@ -301,10 +301,10 @@ test("worker Stage 22 and control-plane artifact writes use authoritative lease 
 
 test("isolated worker does not run runtime-credential maintenance; dedicated process owns the sweep", () => {
   const workerService = readFileSync(new URL("../../services/enterprise-worker.ts", import.meta.url), "utf8");
-  const maintenanceService = readFileSync(new URL("../../services/enterprise-maintenance.ts", import.meta.url), "utf8");
+  const kineticServer = readFileSync(new URL("../../artifacts/api-server/src/kinetic-server.ts", import.meta.url), "utf8");
   assert.doesNotMatch(workerService, /startJobMaintenanceLoop/);
-  assert.match(maintenanceService, /SOLVEX_ENTERPRISE_DATABASE_URL/);
-  assert.match(maintenanceService, /startJobMaintenanceLoop/);
+  assert.match(kineticServer, /SOLVEX_ENTERPRISE_DATABASE_URL/);
+  assert.match(kineticServer, /startJobMaintenanceLoop/);
 });
 
 test("artifact, JIT, software, and Stage 22 writes carry database-checked owner/token/expiry fences", () => {
