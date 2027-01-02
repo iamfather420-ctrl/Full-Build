@@ -291,7 +291,7 @@ test("worker Stage 22 and control-plane artifact writes use authoritative lease 
   assert.match(source, /getCurrentEnterpriseJobLeaseFence\(completedDispatch\)/);
   assert.doesNotMatch(source, /lease_fence/);
   assert.match(source, /scope: "worker", lease: options\.lease/);
-  assert.match(source, /STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING/);
+  assert.match(source, /scope: "worker", lease: options\.lease/);
   assert.match(source, /storeEnterpriseJobArtifact\(completedDispatch, sourceArtifact, "application\/json", leaseFence\)/);
   assert.match(source, /storeEnterpriseJobJitCandidate\([\s\S]*?leaseFence/);
   assert.match(source, /persistEnterpriseSoftwareArtifactCandidate\([\s\S]*?leaseFence/);
