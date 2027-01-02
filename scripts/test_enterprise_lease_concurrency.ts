@@ -133,7 +133,12 @@ async function cleanup(): Promise<void> {
   }));
 }
 
+let lockClient: Client | null = null;
 try {
+  lockClient = await pool.connect();
+  // Same session lock as verify_enterprise_migrations.sql: serialize this
+  // real race test against schema migrations and other disposable CI runs.
+  await lockClient.query("SELECT pg_advisory_lock(74102026, 1)");
   await createFixture();
   const [tokenA, tokenB] = await Promise.all([acquire(ownerA, 120), acquire(ownerB, 120)]);
   assert.equal(Number(tokenA !== null) + Number(tokenB !== null), 1, "exactly one simultaneous acquisition must win");
@@ -174,5 +179,11 @@ try {
   console.log("PASS: real PostgreSQL simultaneous acquisition, takeover, stale-write rejection, acquisition/reaper race, and reaper fencing.");
 } finally {
   try { await cleanup(); }
-  finally { await pool.end(); }
+  finally {
+    if (lockClient) {
+      try { await lockClient.query("SELECT pg_advisory_unlock(74102026, 1)"); }
+      finally { lockClient.release(); }
+    }
+    await pool.end();
+  }
 }
