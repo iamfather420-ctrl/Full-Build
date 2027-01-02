@@ -161,6 +161,7 @@ export async function advanceMarketplaceLifecycle(
     currency: previousPublished ? previousPublished.currency : null,
     licenseClass: previousPublished ? previousPublished.licenseClass : null,
     publicationBlockedReasons: previousPublished ? previousPublished.publicationBlockedReasons : [],
+    publishedAt: previousPublished ? (previousPublished.publishedAt ?? null) : null,
     versionHistory: existing?.versionHistory ?? [],
     versionArtifacts: {
       ...(existing?.versionArtifacts ?? {}),
@@ -306,10 +307,14 @@ export async function advanceMarketplaceLifecycle(
   await persistRecord(record);
 
   if (record.state === "ELIGIBLE" && record.verdict?.verdict === "VERIFIED") {
+    const publishedAt = new Date().toISOString();
     record = {
       ...record,
       state: "PUBLISHED",
-      updatedAt: new Date().toISOString(),
+      // Real publication time, persisted in record_json; the catalog
+      // projection emits this and never substitutes updatedAt.
+      publishedAt: record.publishedAt ?? publishedAt,
+      updatedAt: publishedAt,
     };
     await persistRecord(record);
   } else if (previousPublished && record.state !== "PUBLISHED") {

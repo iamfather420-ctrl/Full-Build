@@ -12,7 +12,10 @@
  * Secret values are never logged or returned.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync, closeSync, constants as fsConstants, existsSync, fchmodSync,
+  lstatSync, mkdirSync, openSync, readFileSync, statSync, writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -49,10 +52,13 @@ export function sandboxImageDigest(image: string): string | null {
 
 function certDirValid(dir: string): boolean {
   try {
+    // Fail closed on symlinks: a symlinked cert dir/file could point the
+    // private key at an attacker-chosen location.
+    const dirStat = lstatSync(dir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return false;
     return CERT_FILES.every(f => {
-      const p = join(dir, f);
-      const st = statSync(p);
-      return st.isFile() && st.size > 0;
+      const st = lstatSync(join(dir, f));
+      return !st.isSymbolicLink() && st.isFile() && st.size > 0;
     });
   } catch { return false; }
 }
@@ -80,11 +86,48 @@ export function materializeDockerCerts(env: NodeJS.ProcessEnv = process.env): Do
   if (!contents) return "none";
   const source = contents === fromFiles ? "secret_files" as const : "pem_env" as const;
   const dir = join(tmpdir(), "solvex-docker-certs");
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  CERT_FILES.forEach((f, i) => {
-    writeFileSync(join(dir, f), contents[i].endsWith("\n") ? contents[i] : contents[i] + "\n",
-      { mode: f === "key.pem" ? 0o400 : 0o444 });
-  });
+  try {
+    // Refuse a pre-planted symlink (or non-directory) at the destination:
+    // following it would write the private key outside the private dir.
+    try {
+      const existingDir = lstatSync(dir);
+      if (existingDir.isSymbolicLink() || !existingDir.isDirectory()) return "none";
+    } catch { /* absent: created below */ }
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    // mkdir mode applies only on creation; enforce on pre-existing dirs too.
+    chmodSync(dir, 0o700);
+    // Pre-check every destination before writing any of them, so a
+    // planted symlink refuses the whole materialization untouched.
+    for (const f of CERT_FILES) {
+      try {
+        const existingFile = lstatSync(join(dir, f));
+        if (existingFile.isSymbolicLink() || !existingFile.isFile()) return "none";
+      } catch { /* absent: created by the write below */ }
+    }
+    for (const [i, f] of CERT_FILES.entries()) {
+      const target = join(dir, f);
+      try {
+        // A previous materialization left files read-only; make writable
+        // for the rewrite, then chmod to the final mode after writing
+        // (open mode applies only on creation).
+        chmodSync(target, 0o600);
+      } catch { /* absent: created by the write below */ }
+      // O_NOFOLLOW closes the check/write race: if the destination was
+      // swapped for a symlink after the pre-check, the open fails closed
+      // instead of writing the key through the link.
+      const fd = openSync(target,
+        fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | fsConstants.O_NOFOLLOW,
+        0o600);
+      try {
+        writeSync(fd, contents[i].endsWith("\n") ? contents[i] : contents[i] + "\n");
+        fchmodSync(fd, f === "key.pem" ? 0o400 : 0o444);
+      } finally {
+        closeSync(fd);
+      }
+    }
+  } catch {
+    return "none";
+  }
   env.DOCKER_CERT_PATH = dir;
   return source;
 }

@@ -157,7 +157,7 @@ test("Android mobile_app selects the pinned Android family with native Gradle re
         assert.equal(limits?.openFilesLimit, 1024);
         assert.equal(limits?.dockerProfile, "android");
         return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
-          memoryLimitBytes: 1, output: JSON.stringify(androidWorkerOutput(req, bytes)) };
+          memoryLimitBytes: 1, output: JSON.stringify(androidWorkerOutput(req, bytes)), stdout: JSON.stringify(androidWorkerOutput(req, bytes)), stderr: "" };
       },
     });
     assert.equal(result.status, "BUILT");
@@ -203,7 +203,7 @@ test("dependency-free cloud service source package dispatches to pinned services
         assert.equal(payload.policy.customerArtifactExecutionAllowed, false);
         assert.equal(limits?.memoryBytes, 2 * 1024 ** 3);
         return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
-          memoryLimitBytes: 1, output: JSON.stringify(workerOutput(req, bytes)) };
+          memoryLimitBytes: 1, output: JSON.stringify(workerOutput(req, bytes)), stdout: JSON.stringify(workerOutput(req, bytes)), stderr: "" };
       },
     });
     assert.equal(result.status, "BUILT");
@@ -258,7 +258,7 @@ test("typed adapter rejects forged worker claims", async () => {
     forged.customerArtifactExecuted = true;
     const rejected = await buildTypedSoftwareArtifact({ request: request(),
       runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false,
-        oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(forged) }) });
+        oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(forged), stdout: JSON.stringify(forged), stderr: "" }) });
     assert.deepEqual(rejected, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_CONTRACT_REJECTED" });
   } finally { restore(); }
 });
@@ -270,7 +270,7 @@ test("typed adapter rejects output bytes that do not match the worker digest", a
     output.artifactSha256 = "f".repeat(64);
     const result = await buildTypedSoftwareArtifact({ request: request(),
       runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false,
-        oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output) }) });
+        oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output), stdout: JSON.stringify(output), stderr: "" }) });
     assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_ARTIFACT_INTEGRITY_FAILED" });
   } finally { restore(); }
 });
@@ -282,7 +282,7 @@ test("typed adapter rejects a worker that reports a different pinned image", asy
     output.toolchainImageDigest = "ghcr.io/solvex/other-image@sha256:" + "d".repeat(64);
     const result = await buildTypedSoftwareArtifact({ request: request(),
       runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false,
-        oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output) }) });
+        oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output), stdout: JSON.stringify(output), stderr: "" }) });
     assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_CONTRACT_REJECTED" });
   } finally { restore(); }
 });
@@ -367,7 +367,7 @@ test("iOS IPA accepts a valid Payload/*.app archive and keeps physicalDeviceVeri
         assert.equal(limits?.dockerProfile, "ios");
         return {
           passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
-          memoryLimitBytes: 1, output: JSON.stringify(iosWorkerOutput(req, bytes)),
+          memoryLimitBytes: 1, output: JSON.stringify(iosWorkerOutput(req, bytes)), stdout: JSON.stringify(iosWorkerOutput(req, bytes)), stderr: "",
         };
       },
     });
@@ -396,7 +396,7 @@ test("iOS IPA rejects a worker that claims physical-device verification without 
       request: req,
       runSandbox: async () => ({
         passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false,
-        memoryLimitBytes: 1, output: JSON.stringify(forged),
+        memoryLimitBytes: 1, output: JSON.stringify(forged), stdout: JSON.stringify(forged), stderr: "",
       }),
     });
     assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "IOS_BUILD_RECEIPT_REJECTED" });

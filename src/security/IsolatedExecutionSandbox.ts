@@ -21,6 +21,11 @@ export interface SandboxResult {
   timedOut: boolean;
   oomKilled: boolean;
   memoryLimitBytes: number;
+  /** Container stdout only. Machine-readable receipts are parsed from here. */
+  stdout: string;
+  /** Container stderr only. Never parsed as a receipt. */
+  stderr: string;
+  /** Combined stdout+stderr for diagnostics only; never parse receipts from it. */
   output: string;
   error?: string;
   errorCode?: string;
@@ -102,7 +107,8 @@ export class IsolatedExecutionSandbox {
       '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m',
       ...(workspaceBytes > 0 ? ['--tmpfs', `/workspace:rw,exec,nosuid,nodev,uid=65534,gid=65534,mode=0700,size=${workspaceBytes}`] : []),
       '--pull=never', image, ...argv];
-    let output = '';
+    let stdout = '';
+    let stderr = '';
     let timedOut = false;
     let overflow = false;
     let exitCode: number | null = null;
@@ -118,18 +124,21 @@ export class IsolatedExecutionSandbox {
           killer.on('close', () => child.kill('SIGKILL'));
         };
         const timer = setTimeout(() => { timedOut = true; terminateContainer(); }, timeoutMs);
-        const append = (chunk: Buffer) => {
-          if (Buffer.byteLength(output) + chunk.length > maxOutputBytes) { overflow = true; terminateContainer(); return; }
-          output += chunk.toString('utf8');
+        const append = (stream: 'stdout' | 'stderr') => (chunk: Buffer) => {
+          if (Buffer.byteLength(stdout) + Buffer.byteLength(stderr) + chunk.length > maxOutputBytes) {
+            overflow = true; terminateContainer(); return;
+          }
+          if (stream === 'stdout') stdout += chunk.toString('utf8');
+          else stderr += chunk.toString('utf8');
         };
-        child.stdout.on('data', append);
-        child.stderr.on('data', append);
+        child.stdout.on('data', append('stdout'));
+        child.stderr.on('data', append('stderr'));
         child.on('error', error => { clearTimeout(timer); reject(error); });
         child.on('close', code => { clearTimeout(timer); exitCode = code; resolve(); });
         child.stdin.end(input);
       });
     } catch (error) {
-      return { passed: false, containerId: name, exitCode, timedOut, oomKilled: false, memoryLimitBytes: memoryBytes, output,
+      return { passed: false, containerId: name, exitCode, timedOut, oomKilled: false, memoryLimitBytes: memoryBytes, stdout, stderr, output: stdout + stderr,
         error: error instanceof Error ? error.message : String(error), errorCode: 'DOCKER_UNREACHABLE' };
     }
     let oomKilled = false;
@@ -146,7 +155,7 @@ export class IsolatedExecutionSandbox {
       child.on('error', () => resolve()); child.on('close', () => resolve());
     });
     const passed = exitCode === 0 && !timedOut && !oomKilled && !overflow;
-    return { passed, containerId: name, exitCode, timedOut, oomKilled, memoryLimitBytes: memoryBytes, output,
+    return { passed, containerId: name, exitCode, timedOut, oomKilled, memoryLimitBytes: memoryBytes, stdout, stderr, output: stdout + stderr,
       ...(!passed ? { error: timedOut ? 'Sandbox timeout' : oomKilled ? 'Sandbox memory limit exceeded' : overflow ? 'Sandbox output limit exceeded' : 'Sandbox command failed' } : {}) };
   }
 }

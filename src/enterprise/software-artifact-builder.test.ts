@@ -48,7 +48,7 @@ test("builder packages a bounded Kinetic project and binds its manifest to signe
         assert.deepEqual(argv, []);
         assert.deepEqual(JSON.parse(input), { kind: "web_app", target: "browser", files: project.files });
         assert.equal(limits?.timeoutMs, 30_000);
-        return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output) };
+        return { passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false, memoryLimitBytes: 1, output: JSON.stringify(output), stdout: JSON.stringify(output), stderr: "" };
       },
     });
     assert.equal(result.status, "BUILT");
@@ -82,7 +82,7 @@ test("builder rejects authority-bearing or malformed project output and digest m
     const result = await buildSoftwareArtifactCandidate({
       project, tenantId: "tenant-a", jobId, sourceSha256,
       runSandbox: async () => ({ passed: true, containerId: "test", exitCode: 0, timedOut: false, oomKilled: false, memoryLimitBytes: 1,
-        output: JSON.stringify({ ...output, executionPerformed: true }) }),
+        output: JSON.stringify({ ...output, executionPerformed: true }), stdout: JSON.stringify({ ...output, executionPerformed: true }), stderr: "" }),
     });
     assert.deepEqual(result, { status: "BUILD_BLOCKED", reason: "BUILDER_OUTPUT_CONTRACT_REJECTED" });
     await assert.rejects(buildSoftwareArtifactCandidate({

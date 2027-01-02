@@ -41,6 +41,9 @@ export interface Stage6SandboxReceipt {
 
 export type Stage6SandboxRunner = typeof IsolatedExecutionSandbox.execute;
 
+/** The exact container memory limit Stage 6 requests; receipts must match. */
+export const STAGE6_SANDBOX_MEMORY_BYTES = 256 * 1024 * 1024;
+
 /** Pure receipt validation, exported for tests. Returns evidence or null. */
 export function sandboxEvidenceFromReceipt(input: {
   receipt: Stage6SandboxReceipt;
@@ -50,6 +53,10 @@ export function sandboxEvidenceFromReceipt(input: {
   containerPassed: boolean;
   containerExitCode: number | null;
   containerOomKilled: boolean;
+  /** Memory limit requested from the sandbox; the receipt's cgroup limit
+   * must equal it exactly, so a receipt from a differently-limited (or
+   * unlimited) container cannot pass as Stage 6 evidence. */
+  expectedMemoryLimitBytes: number;
 }): SandboxExecutionEvidence | null {
   const r = input.receipt;
   const peak = typeof r.cgroup_memory_peak_bytes === "number" ? r.cgroup_memory_peak_bytes : NaN;
@@ -61,6 +68,8 @@ export function sandboxEvidenceFromReceipt(input: {
   if (!/^[a-f0-9]{64}$/.test(input.canonicalSourceSha256)) return null;
   if (r.cgroup_oom_events !== 0) return null;
   if (!Number.isFinite(peak) || peak < 0 || !Number.isFinite(limit) || limit <= 0 || peak > limit) return null;
+  if (!Number.isSafeInteger(input.expectedMemoryLimitBytes) || input.expectedMemoryLimitBytes <= 0) return null;
+  if (limit !== input.expectedMemoryLimitBytes) return null;
   return {
     sandboxStarted: true,
     imageDigest: input.imageDigest,
@@ -105,7 +114,7 @@ export async function runStage6SandboxDetailed(input: {
   try {
     result = await run(image, ["/opt/solvex-sandbox/verify-source.mjs"], input.jitArtifactSource, {
       timeoutMs: 30_000,
-      memoryBytes: 256 * 1024 * 1024,
+      memoryBytes: STAGE6_SANDBOX_MEMORY_BYTES,
       cpuCount: 1,
       pidsLimit: 64,
       requireRemoteDockerTls: !input.runSandbox,
@@ -123,7 +132,7 @@ export async function runStage6SandboxDetailed(input: {
   }
   let receipt: Stage6SandboxReceipt;
   try {
-    receipt = JSON.parse(result.output.trim()) as Stage6SandboxReceipt;
+    receipt = JSON.parse(result.stdout.trim()) as Stage6SandboxReceipt;
   } catch {
     return { blocker: "RECEIPT_INVALID" };
   }
@@ -135,7 +144,12 @@ export async function runStage6SandboxDetailed(input: {
     containerPassed: result.passed,
     containerExitCode: result.exitCode,
     containerOomKilled: result.oomKilled,
+    expectedMemoryLimitBytes: STAGE6_SANDBOX_MEMORY_BYTES,
   });
+  // The runner-reported limit must also be the requested one.
+  if (evidence && result.memoryLimitBytes !== STAGE6_SANDBOX_MEMORY_BYTES) {
+    return { blocker: "RECEIPT_INVALID" };
+  }
   return evidence ? { evidence } : { blocker: "RECEIPT_INVALID" };
 }
 

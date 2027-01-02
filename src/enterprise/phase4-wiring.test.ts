@@ -57,11 +57,17 @@ test("stage6 sandbox receipt validation is fail-closed", async () => {
   const base = {
     imageDigest: "sha256:" + "a".repeat(64), canonicalSourceSha256: "b".repeat(64),
     expectedInputSha256: sha, containerPassed: true, containerExitCode: 0, containerOomKilled: false,
+    expectedMemoryLimitBytes: 268435456,
   };
   assert.ok(sandboxEvidenceFromReceipt({ receipt: good, ...base }));
   assert.equal(sandboxEvidenceFromReceipt({ receipt: { ...good, cgroup_oom_events: 1 }, ...base }), null);
   assert.equal(sandboxEvidenceFromReceipt({ receipt: { ...good, input_sha256: "c".repeat(64) }, ...base }), null);
   assert.equal(sandboxEvidenceFromReceipt({ receipt: { ...good, cgroup_memory_peak_bytes: null }, ...base }), null);
+  // Receipt cgroup limit must equal the requested limit exactly: a larger
+  // (or smaller) limit means a differently-limited container ran.
+  assert.equal(sandboxEvidenceFromReceipt({ receipt: { ...good, cgroup_memory_limit_bytes: 536870912 }, ...base }), null);
+  assert.equal(sandboxEvidenceFromReceipt({ receipt: { ...good, cgroup_memory_limit_bytes: 134217728 }, ...base }), null);
+  assert.equal(sandboxEvidenceFromReceipt({ receipt: good, ...base, expectedMemoryLimitBytes: 0 }), null);
   // Unpinned image never invokes the runner.
   let invoked = false;
   const none = await runStage6Sandbox({
@@ -77,11 +83,36 @@ test("stage6 sandbox receipt validation is fail-closed", async () => {
     image: "ghcr.io/example/solvex-sandbox@sha256:" + "a".repeat(64),
     runSandbox: async () => ({
       passed: true, containerId: "x", exitCode: 0, timedOut: false, oomKilled: false,
-      memoryLimitBytes: 268435456, output: JSON.stringify(good),
+      memoryLimitBytes: 268435456,
+      stdout: JSON.stringify(good), stderr: "docker: warning noise\n",
+      output: JSON.stringify(good) + "docker: warning noise\n",
     }),
   });
   assert.equal(evidence?.sandboxStarted, true);
   assert.equal(evidence?.inputSha256, sha);
+  // Receipt JSON is parsed from stdout only: a receipt that appears only
+  // on stderr (stdout empty) is invalid, however well-formed.
+  const stderrOnly = await runStage6Sandbox({
+    jitArtifactSource: source, jitArtifactSha256: sha, canonicalSourceSha256: "b".repeat(64),
+    image: "ghcr.io/example/solvex-sandbox@sha256:" + "a".repeat(64),
+    runSandbox: async () => ({
+      passed: true, containerId: "x", exitCode: 0, timedOut: false, oomKilled: false,
+      memoryLimitBytes: 268435456,
+      stdout: "", stderr: JSON.stringify(good), output: JSON.stringify(good),
+    }),
+  });
+  assert.equal(stderrOnly, undefined);
+  // Runner-reported memory limit differing from the requested limit fails.
+  const wrongLimit = await runStage6Sandbox({
+    jitArtifactSource: source, jitArtifactSha256: sha, canonicalSourceSha256: "b".repeat(64),
+    image: "ghcr.io/example/solvex-sandbox@sha256:" + "a".repeat(64),
+    runSandbox: async () => ({
+      passed: true, containerId: "x", exitCode: 0, timedOut: false, oomKilled: false,
+      memoryLimitBytes: 536870912,
+      stdout: JSON.stringify(good), stderr: "", output: JSON.stringify(good),
+    }),
+  });
+  assert.equal(wrongLimit, undefined);
 });
 
 test("stage14 passes first-party evidence without attestation; release stays blocked", async () => {

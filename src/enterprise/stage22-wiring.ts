@@ -4,10 +4,14 @@
  * Pure, testable logic shared by the worker completion path, the runtime
  * completion path, job/evidence readback, and the artifact readback
  * verification endpoint. Nothing here invents evidence:
- * - Eligibility is derived only from persisted stage receipts. A legacy
- *   Stage 6 PASSED receipt with sandbox_started=false, or a Stage 14 PASSED
- *   receipt with no independent attestation ID, is NOT sufficient evidence
- *   and yields Stage 22 BLOCKED with the exact missing prerequisite.
+ * - Eligibility is derived only from persisted stage receipts plus the
+ *   persisted independent attestation record. A legacy Stage 6 PASSED
+ *   receipt with sandbox_started=false, or a Stage 14 PASSED receipt
+ *   carrying a bare independent_attestation_id string, is NOT sufficient
+ *   evidence and yields Stage 22 BLOCKED with the exact missing
+ *   prerequisite: the attestation must be the persisted
+ *   solution_job_verifications record (verdict VERIFIED) bound to the job
+ *   source digest, and the source digest itself must be present.
  * - Gate evidence passed to runStage22 is exactly those two evidence gates.
  *   The 46-gate catalog is not evaluated per enterprise job, so no
  *   GATE-01..46 PASSED claims are fabricated here.
@@ -100,10 +104,12 @@ function evidenceOf(stage: Stage22StageReceiptLike | undefined): Record<string, 
  * Decide whether Stage 22 may build for a completed job, from receipts only.
  * Current production state (2027-01-01): Stage 6 receipts are PASSED with
  * sandbox_started=false (superseded by migration 0042 corrections) and
- * Stage 14 receipts carry no independent_attestation_id, so existing jobs
+ * Stage 14 receipts carry no independent attestation, so existing jobs
  * are BLOCKED here until a job runs with a real digest-pinned sandbox
- * receipt (sandbox_started=true + sandbox_image_digest) and a real
- * independent attestation ID bound to the source.
+ * receipt (sandbox_started=true + sandbox_image_digest) and a persisted
+ * independent attestation record (verdict VERIFIED) bound to the source
+ * digest. A bare independent_attestation_id inside a Stage 14 receipt is
+ * never accepted: it is first-party, unverifiable, and not source-bound.
  */
 export interface Stage22AttestationRecordLike {
   id?: unknown;
@@ -157,20 +163,24 @@ export function deriveStage22Eligibility(input: {
     );
   }
 
-  const stage14 = evidenceOf(byNumber.get(14));
-  const receiptAttestationId = text(stage14.independent_attestation_id);
+  // SECURITY: only the persisted attestation record counts. There is no
+  // fallback to a bare independent_attestation_id in the Stage 14 receipt,
+  // and source-binding is mandatory: a missing/malformed job source digest
+  // fails closed instead of skipping the binding check.
   const record = input.attestation ?? null;
   const recordSource = text(record?.source_sha256) ?? text(record?.sourceSha256);
-  const recordAttestationId = record && record.verdict === "VERIFIED" &&
-    (!input.sourceSha256 || recordSource === input.sourceSha256)
+  const sourceSha256 = typeof input.sourceSha256 === "string" &&
+    /^[a-f0-9]{64}$/.test(input.sourceSha256) ? input.sourceSha256 : null;
+  const independentAttestationId = record && record.verdict === "VERIFIED" &&
+    sourceSha256 !== null && recordSource === sourceSha256
     ? text(record.id) : null;
-  const independentAttestationId = recordAttestationId ?? receiptAttestationId;
   const attestationOk = byNumber.get(14)?.status === "PASSED" && independentAttestationId !== null;
   if (!attestationOk) {
     blockers.push("STAGE14_INDEPENDENT_ATTESTATION_MISSING");
     required.push(
       "Stage 22 needs a persisted signed independent verifier attestation " +
-      "(solution_job_verifications, verdict VERIFIED) bound to the job source digest. " +
+      "(solution_job_verifications, verdict VERIFIED) bound to the job source digest, " +
+      "and the job source digest must be present to bind against. " +
       "First-party Stage 14 evidence alone is not independent proof; request the " +
       "independent assessment after the job reaches REVIEW_REQUIRED.",
     );

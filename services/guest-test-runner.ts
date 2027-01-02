@@ -320,7 +320,7 @@ async function collectReadiness(): Promise<{ ready: boolean; missing: string[]; 
         probePacket,
         { timeoutMs: 8000, memoryBytes: 256 * 1024 * 1024, cpuCount: 1, pidsLimit: 32, maxOutputBytes: 4096 },
       );
-      const output = JSON.parse(probe.output) as { state?: string; result?: { echo?: string; isolated?: boolean } };
+      const output = JSON.parse(probe.stdout) as { state?: string; result?: { echo?: string; isolated?: boolean } };
       sandboxExecutionVerified = probe.passed &&
         output.state === "GUEST_ARTIFACT_EXECUTED" &&
         output.result?.echo === "solvex-runner-readiness-probe" &&

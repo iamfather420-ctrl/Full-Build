@@ -224,7 +224,7 @@ async function execute(source: string, label: string, expectPass: boolean) {
   const sourceSha256 = createHash("sha256").update(source, "utf8").digest("hex");
   const result = await IsolatedExecutionSandbox.execute(image, argv, source, limits);
   let receipt: Record<string, unknown>;
-  try { receipt = JSON.parse(result.output.trim()) as Record<string, unknown>; }
+  try { receipt = JSON.parse(result.stdout.trim()) as Record<string, unknown>; }
   catch { throw new Error(label + " sandbox did not return a parseable execution receipt: " + (result.error ?? "no receipt")); }
   const noResourceFailure = receipt.timed_out === false && receipt.cgroup_oom_events === 0;
   const receiptBound = receipt.input_sha256 === sourceSha256 && /^[a-f0-9]{64}$/.test(String(receipt.input_sha256));

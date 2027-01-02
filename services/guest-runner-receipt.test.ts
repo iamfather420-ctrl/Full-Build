@@ -38,6 +38,12 @@ test("guest execution receipt redacts raw input and never implies independent ve
       timedOut: false,
       oomKilled: false,
       memoryLimitBytes: 256 * 1024 * 1024,
+      stdout: JSON.stringify({
+        state: "GUEST_ARTIFACT_EXECUTED",
+        result: { ok: true },
+        independentVerification: "VERIFIED",
+      }),
+      stderr: "",
       output: JSON.stringify({
         state: "GUEST_ARTIFACT_EXECUTED",
         result: { ok: true },

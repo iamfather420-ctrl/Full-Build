@@ -2,10 +2,23 @@ import { productPageUrl, verificationPageUrl } from "./marketplace-customer-surf
 import type { MarketplaceLifecycleRecord } from "./marketplace-lifecycle-store.js";
 import { chargeForTenant } from "./nonprofit-applications.js";
 
+/** Real recorded publication time only; never derived from updatedAt. */
+function publishedAtOf(record: MarketplaceLifecycleRecord): string | null {
+  if (record.state !== "PUBLISHED") return null;
+  const value = record.publishedAt;
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
 export function projectPublicMarketplaceProduct(record: MarketplaceLifecycleRecord) {
   return {
     id: record.productId,
     slug: record.slug,
+    // marketplace_canonical_products.job_id: the solution job this product
+    // was generated from. publishedAt is the timestamp recorded at the
+    // PUBLISHED transition (record_json); legacy records without one emit
+    // null rather than a fabricated date.
+    solutionJobId: record.jobId,
+    publishedAt: publishedAtOf(record),
     name: record.artifact.displayName,
     description: record.artifact.description,
     category: record.artifact.category,
