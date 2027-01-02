@@ -26,7 +26,7 @@ export type IntakeExtractionResult =
 const ALIASES: Record<string, string[]> = {
   businessProblemTitle: ["business problem title", "title", "problem title"],
   industry: ["industry", "sector", "domain"],
-  completeProblemDescription: ["complete problem description", "problem description", "description", "the problem", "problem"],
+  completeProblemDescription: ["business problem description", "complete problem description", "problem description", "description", "the problem", "problem"],
   operatingEnvironment: ["operating environment", "environment", "where it runs", "deployment environment"],
   requiredSystemCapabilities: ["required system capabilities", "system capabilities", "capabilities", "what it must do"],
   requiredInputsDataSources: ["required inputs/data sources", "inputs/data sources", "data sources", "inputs", "input data"],
@@ -40,7 +40,7 @@ const ALIASES: Record<string, string[]> = {
   requiredOutputsDeliverables: ["required outputs/deliverables", "outputs/deliverables", "deliverables", "outputs", "what we get"],
   verificationAcceptanceCriteria: ["verification/acceptance criteria", "acceptance criteria", "verification", "how we know it works", "success criteria"],
   productionDeploymentRequirements: ["production deployment requirements", "deployment requirements", "deployment", "hosting", "go live"],
-  finalEndResult: ["final end result", "end result", "required outcome", "outcome", "goal", "final result"],
+  finalEndResult: ["final end result", "end result", "required outcome", "desired outcome", "desired outcomes", "outcome", "goal", "final result"],
 };
 
 const KEYWORDS: Record<string, string[]> = {
@@ -83,17 +83,24 @@ export function extractEngineeringSpecFromText(
   const lines = original.replace(/\r\n/g, "\n").split("\n");
   let current: string | null = null;
   for (const line of lines) {
-    const m = line.match(/^\s*(?:\d+[.)]\s*)?([^:\n]{3,60}):\s*(.*)$/);
+    // Accept both "Heading: value" and standalone headings followed by content.
+    // Markdown bullets, hashes, and a trailing colon are presentation only.
+    const normalizedLine = line.trim().replace(/^(?:[-*•]+\s+|#+\s*)/, "");
+    const m = normalizedLine.match(/^(?:\d+[.)]\s*)?([^:\n]{3,80}?)(?:\s*:\s*(.*))?$/);
     let matched: string | null = null;
     if (m) {
-      const label = m[1].trim().toLowerCase().replace(/[*#]/g, "");
+      const label = m[1].trim().toLowerCase().replace(/[*#]/g, "").replace(/\s+/g, " ");
       for (const field of ENGINEERING_SPEC_FIELDS) {
         if (ALIASES[field].includes(label)) { matched = field; break; }
       }
     }
     if (matched && m) {
       current = matched;
-      if (m[2].trim()) { found[current] = (found[current] ? found[current] + "\n" : "") + m[2].trim(); extraction[current] = "heading"; }
+      const inlineValue = (m[2] ?? "").trim();
+      if (inlineValue) {
+        found[current] = (found[current] ? found[current] + "\n" : "") + inlineValue;
+        extraction[current] = "heading";
+      }
     } else if (current && line.trim()) {
       found[current] = (found[current] ? found[current] + "\n" : "") + line.trim();
       extraction[current] = "heading";

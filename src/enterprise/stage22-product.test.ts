@@ -6,8 +6,10 @@ import test from "node:test";
 import { extractEngineeringSpecFromText } from "./problem-intake-extraction.js";
 import {
   engineeringSpecToUniversalProblem,
+  MUSIC_VIDEO_REQUIRED_CAPABILITIES,
   extractZipStoreEntry,
   runStage22,
+  unsupportedDomainCapabilities,
   verifyStage22ArtifactIndependently,
 } from "./stage22-product.js";
 
@@ -83,6 +85,61 @@ test("stage22 generates, runtime-tests and independently verifies a web product"
     manifest: { artifactSha256: result.artifactSha256 }, files: result.files,
   });
   assert.equal(tampered.verdict, "FAILED");
+});
+
+test("stage22 refuses a generic web scaffold for uploaded-audio and image music-video requirements", async () => {
+  const outputRoot = await mkdtemp(path.join(tmpdir(), "solvex-stage22-video-"));
+  const result = await runStage22({
+    problem: {
+      title: "Music Video Generator from Uploaded Audio and Images",
+      industry: "Generative Media, Music Video Production, Creative Software, Entertainment Tech",
+      problem: "Creators upload an existing audio track and one or more images, then need the system to create a finished music video synchronized to that audio.",
+      requiredOutcome: "Produce a rendered music video from the user's uploaded audio and image files; do not compose or generate music.",
+      functionalRequirements: ["upload existing audio", "upload one or more images", "analyze audio beats and sections", "sequence and animate images", "synchronize visuals to the existing audio", "render and export a finished MP4 video"],
+      acceptanceCriteria: ["The exported video contains the exact uploaded audio track and user-provided images, synchronized on a video timeline."],
+      constraints: ["Never generate or replace the music audio.", "Do not use third-party paid APIs or external SaaS models."],
+    },
+    upstream: { runId: "job-video", tenantId: "tenant-a", stageTraces: stages, gates, releaseAuthorization: "NOT_AUTHORIZED" },
+    outputRoot,
+  });
+  assert.equal(result.status, "BLOCKED");
+  if (result.status === "BLOCKED") {
+    assert.ok(result.missing?.includes("UPLOADED_AUDIO_INGESTION"));
+    assert.ok(result.missing?.includes("UPLOADED_IMAGE_INGESTION"));
+    assert.ok(result.missing?.includes("AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION"));
+    assert.ok(result.missing?.includes("VIDEO_ENCODING_AND_RENDERING"));
+    assert.equal(result.evidence?.generated, false);
+  }
+});
+
+test("stage22 applies the complete fail-closed contract to broadly phrased music-video requests", () => {
+  const result = unsupportedDomainCapabilities({
+    title: "A platform for producing music videos",
+    problem: "Creators need to turn their own media into finished visual releases.",
+  });
+  assert.deepEqual(result, [...MUSIC_VIDEO_REQUIRED_CAPABILITIES]);
+});
+
+test("stage22 identifies the required uploaded-audio music-video capability contract", async () => {
+  const result = unsupportedDomainCapabilities({
+    title: "Music Video Generator from Uploaded Audio and Images",
+    industry: "Generative Media, Music Video Production",
+    rawText: [
+      "Users upload existing audio and one or more images. The system analyzes the audio duration, tempo, beats and sections.",
+      "It plans a visual storyboard, sequences and animates uploaded images with motion and transitions.",
+      "It synchronizes visual scenes to the original audio timeline and renders an MP4 music video.",
+      "The product must support 1080p, aspect ratios, long-form rendering, upload validation and self-hosted offline processing.",
+      "Never generate, compose, replace, remix, or synthesize music. Use the exact uploaded audio as the soundtrack.",
+    ].join("\\n"),
+  });
+  for (const capability of [
+    "UPLOADED_AUDIO_INGESTION", "UPLOADED_IMAGE_INGESTION",
+    "AUDIO_DURATION_AND_METADATA_ANALYSIS", "BEAT_AND_SECTION_ANALYSIS",
+    "IMAGE_SCENE_PLANNING", "IMAGE_MOTION_AND_TRANSITIONS",
+    "AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION", "VIDEO_ENCODING_AND_RENDERING",
+    "OUTPUT_RESOLUTION_AND_ASPECT_RATIO", "LONG_FORM_RENDER_AND_RESUME",
+    "UPLOAD_STORAGE_AND_VALIDATION", "SELF_HOSTED_VIDEO_PROCESSING",
+  ]) assert.ok(result.includes(capability), `missing video capability contract: ${capability}`);
 });
 
 test("stage22 fails closed without upstream stage/gate evidence", async () => {

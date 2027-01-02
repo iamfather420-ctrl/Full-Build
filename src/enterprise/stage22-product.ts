@@ -263,6 +263,48 @@ async function launch(dir: string): Promise<{ child: ChildProcess; base: string 
   return { child, base };
 }
 
+/**
+ * Fail closed for specialist music-video requests until a real media builder is
+ * registered and independently verified. This is deliberately intent-based:
+ * once the request is a music-video product, Stage 22 requires the complete
+ * capability contract instead of relying on fragile per-feature keyword hits.
+ */
+export const MUSIC_VIDEO_REQUIRED_CAPABILITIES = [
+  "UPLOADED_AUDIO_INGESTION",
+  "UPLOADED_IMAGE_INGESTION",
+  "AUDIO_DURATION_AND_METADATA_ANALYSIS",
+  "BEAT_AND_SECTION_ANALYSIS",
+  "IMAGE_SCENE_PLANNING",
+  "IMAGE_MOTION_AND_TRANSITIONS",
+  "AUDIO_VIDEO_TIMELINE_SYNCHRONIZATION",
+  "VIDEO_ENCODING_AND_RENDERING",
+  "OUTPUT_RESOLUTION_AND_ASPECT_RATIO",
+  "LONG_FORM_RENDER_AND_RESUME",
+  "UPLOAD_STORAGE_AND_VALIDATION",
+  "SELF_HOSTED_VIDEO_PROCESSING",
+] as const;
+
+export function unsupportedDomainCapabilities(input: UniversalProblemInput): string[] {
+  const text = [
+    input.title, input.industry, input.problem, input.description, input.underlyingProblem,
+    input.requiredOutcome, ...(input.functionalRequirements ?? []), ...(input.acceptanceCriteria ?? []),
+    input.rawText, ...(input.constraints ?? []), ...(input.nonfunctionalRequirements ?? []),
+    ...(input.performanceRequirements ?? []), ...(input.resourceRequirements ?? []),
+    ...(input.externalDependencies ?? []),
+  ].filter(Boolean).join("\\n").toLowerCase();
+
+  const musicVideoIntent =
+    /music[ -]videos?/.test(text) ||
+    /videos? (?:from|using|with) (?:uploaded |existing )?(?:audio|music)/.test(text) ||
+    /(?:uploaded|user[- ]provided|existing) audio.{0,120}(?:images?|visuals?)/.test(text) ||
+    /(?:images?|visuals?).{0,120}(?:uploaded|user[- ]provided|existing) audio/.test(text) ||
+    /synchroni[sz].{0,80}(?:visuals?|scenes?).{0,80}(?:audio|track)/.test(text);
+
+  // Until a specialist builder exists, return the full contract. Do not claim
+  // partial capability detection means the generic scaffold can satisfy it.
+  return musicVideoIntent ? [...MUSIC_VIDEO_REQUIRED_CAPABILITIES] : [];
+}
+
 export async function runStage22(input: {
   problem: UniversalProblemInput; submissionId?: string;
   upstream: UpstreamEvidence; outputRoot: string;
@@ -280,6 +322,14 @@ export async function runStage22(input: {
   const norm = normalizeProblem(input.problem, input.submissionId);
   if (!norm.ok) return blocked(norm.reason, norm.missing);
   const ir = norm.ir;
+  const unsupported = unsupportedDomainCapabilities(input.problem);
+  if (unsupported.length) {
+    return blocked(
+      "No implemented and independently verified domain-specific builder exists for these requested capabilities. Stage 22 refuses to substitute the generic record-management scaffold.",
+      unsupported,
+      { productType: ir.productType, generated: false, published: false },
+    );
+  }
   const gen = generateFiles(ir);
   if ("blocked" in gen) return blocked(gen.blocked, undefined, { productType: ir.productType });
 
