@@ -5,7 +5,10 @@
 # Default NODE_BASE_IMAGE is digest-pinned Node 26 LTS (multi-arch; arm64 selected on Oracle):
 #   node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 # Result: dockerd on tcp://0.0.0.0:2376 with mutual TLS ONLY (2375 never opened),
-# client bundle in /root/solvex-docker-client/{ca,cert,key}.pem, sandbox image built + digest printed.
+# client bundle in /root/solvex-docker-client/{ca,cert,key}.pem, sandbox image built, pushed to
+# GHCR, and the real registry RepoDigest printed. Requires GHCR_TOKEN (write:packages) +
+# GHCR_USER (default iamfather420-ctrl) unless SKIP_PUSH=1 with
+# PREPUSHED_SANDBOX_IMAGE=ghcr.io/iamfather420-ctrl/solvex-sandbox@sha256:<manifest-digest>.
 # Idempotent: existing certs are reused, never silently rotated (FORCE_REGEN_CERTS=1 to rotate).
 set -euo pipefail
 
@@ -81,20 +84,45 @@ EOF
 chmod +x /usr/local/bin/solvex-keepalive.sh
 printf '17 * * * * root /usr/local/bin/solvex-keepalive.sh >>/var/log/solvex-keepalive.log 2>&1\n' > /etc/cron.d/solvex-keepalive
 
-# Build the Stage 6 sandbox image (skip with SKIP_BUILD=1; or load a prebuilt tar:
-#   docker load -i solvex-sandbox-stage6-arm64.tar)
-IMAGE_ID=""
-if [ "${SKIP_BUILD:-0}" != 1 ]; then
+# Build the Stage 6 sandbox image, push to GHCR, pin by real registry RepoDigest.
+# A locally built image has NO RepoDigests entry; its config ID ({{.Id}}) is NOT a
+# manifest digest and name@sha256:<config-id> does not resolve. Never emit it.
+# SKIP_PUSH=1 is allowed only with an explicit pre-pushed digest reference:
+#   PREPUSHED_SANDBOX_IMAGE=ghcr.io/iamfather420-ctrl/solvex-sandbox@sha256:<64hex>
+GHCR_IMAGE="${GHCR_IMAGE:-ghcr.io/iamfather420-ctrl/solvex-sandbox}"
+SANDBOX_IMAGE_REF=""
+if [ "${SKIP_PUSH:-0}" = 1 ]; then
+  case "${PREPUSHED_SANDBOX_IMAGE:-}" in
+    "$GHCR_IMAGE"@sha256:[a-f0-9][a-f0-9]*) SANDBOX_IMAGE_REF="$PREPUSHED_SANDBOX_IMAGE";;
+    *) echo "SKIP_PUSH=1 requires PREPUSHED_SANDBOX_IMAGE=$GHCR_IMAGE@sha256:<manifest-digest> (fail-closed)" >&2; exit 1;;
+  esac
+  docker pull "$SANDBOX_IMAGE_REF"
+  docker image inspect "$SANDBOX_IMAGE_REF" --format 'arch={{.Architecture}} entrypoint={{.Config.Entrypoint}} user={{.Config.User}}'
+elif [ "${SKIP_BUILD:-0}" != 1 ]; then
   SRC="${FULL_BUILD_DIR:-/opt/Full-Build}"
   if [ ! -d "$SRC/.git" ]; then git clone https://github.com/iamfather420-ctrl/Full-Build.git "$SRC";
   elif [ -z "$(git -C "$SRC" status --porcelain)" ]; then git -C "$SRC" pull --ff-only || true; fi
   grep -q NODE_BASE_IMAGE "$SRC/sandbox/Dockerfile" && grep -q verify-source "$SRC/sandbox/Dockerfile" \
     || { echo "sandbox/Dockerfile sanity check failed" >&2; exit 1; }
+  [ -n "${GHCR_TOKEN:-}" ] || { echo "GHCR_TOKEN (write:packages) required to push sandbox image; or SKIP_PUSH=1 + PREPUSHED_SANDBOX_IMAGE (fail-closed)" >&2; exit 1; }
+  GHCR_TAG="${GHCR_TAG:-stage6-$(git -C "$SRC" rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M%S)}"
   docker build --provenance=false --sbom=false \
     --build-arg NODE_BASE_IMAGE="$NODE_BASE_IMAGE" \
-    -f "$SRC/sandbox/Dockerfile" -t solvex-sandbox:stage6 "$SRC/sandbox"
-  IMAGE_ID=$(docker image inspect solvex-sandbox:stage6 --format '{{.Id}}')
-  docker image inspect solvex-sandbox:stage6 --format 'arch={{.Architecture}} entrypoint={{.Config.Entrypoint}} user={{.Config.User}}'
+    -f "$SRC/sandbox/Dockerfile" -t "$GHCR_IMAGE:$GHCR_TAG" "$SRC/sandbox"
+  docker image inspect "$GHCR_IMAGE:$GHCR_TAG" --format 'arch={{.Architecture}} entrypoint={{.Config.Entrypoint}} user={{.Config.User}}'
+  printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${GHCR_USER:-iamfather420-ctrl}" --password-stdin
+  docker push "$GHCR_IMAGE:$GHCR_TAG"
+  REPO_DIGEST=$(docker image inspect "$GHCR_IMAGE:$GHCR_TAG" --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+    | awk -v prefix="$GHCR_IMAGE@" 'index($0,prefix)==1 { sub(prefix,""); print; exit }')
+  case "$REPO_DIGEST" in sha256:[a-f0-9][a-f0-9]*) ;; *) echo "Could not extract GHCR RepoDigest after push (fail-closed; config ID is not a substitute)" >&2; exit 1;; esac
+  [ "${#REPO_DIGEST}" = 71 ] || { echo "RepoDigest malformed: $REPO_DIGEST" >&2; exit 1; }
+  SANDBOX_IMAGE_REF="$GHCR_IMAGE@$REPO_DIGEST"
+  # Verify the exact digest reference resolves/pulls on this host.
+  docker pull "$SANDBOX_IMAGE_REF"
+  docker image inspect "$SANDBOX_IMAGE_REF" --format 'verified arch={{.Architecture}} digest={{index .RepoDigests 0}}'
+  docker logout ghcr.io >/dev/null 2>&1 || true
+else
+  echo "SKIP_BUILD=1 without SKIP_PUSH/PREPUSHED_SANDBOX_IMAGE: no digest-pinned image (fail-closed)" >&2; exit 1
 fi
 
 cat <<EOF
@@ -106,7 +134,7 @@ Render enterprise worker env (certs via secret files, no secret values here):
   DOCKER_HOST=tcp://$HOST:2376
   DOCKER_TLS_VERIFY=1
   DOCKER_CERT_PATH=<dir containing ca.pem cert.pem key.pem>
-  SOLVEX_SANDBOX_IMAGE=solvex-sandbox@${IMAGE_ID:-sha256:<docker image inspect solvex-sandbox:stage6 --format {{.Id}}>}
+  SOLVEX_SANDBOX_IMAGE=$SANDBOX_IMAGE_REF
 Verify (positive, must succeed):
   DOCKER_HOST=tcp://$HOST:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=$BUNDLE docker version
 Verify (negative, both must FAIL):
@@ -116,6 +144,6 @@ Sandbox smoke test (receipt accepted=true, cgroup fields populated on a real Doc
   printf 'const x: number = 41; console.log(x+1);\\n' | docker run -i --rm --network=none --read-only \\
     --memory 268435456 --memory-swap 268435456 --cpus 1 --pids-limit 64 --user 65534:65534 \\
     --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \\
-    --pull=never solvex-sandbox@${IMAGE_ID:-sha256:<digest>} /opt/solvex-sandbox/verify-source.mjs
+    --pull=never $SANDBOX_IMAGE_REF /opt/solvex-sandbox/verify-source.mjs
 Certs expire in 825 days; rotation = FORCE_REGEN_CERTS=1 + redeploy bundle.
 EOF
