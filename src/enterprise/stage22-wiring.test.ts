@@ -265,10 +265,10 @@ test("regression: Stage 22 builder is invoked from both completion paths", () =>
   const worker = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
   const workerCalls = worker.match(/ensureStage22ForCompletedJob\(dispatch/g) ?? [];
   const remoteCalls = worker.match(/ensureStage22ForCompletedJob\(completedDispatch/g) ?? [];
-  assert.equal(workerCalls.length, 0, "isolated worker must not write Stage 22 with its restricted database role");
-  assert.equal(remoteCalls.length, 1, "runtime remote completion must invoke Stage 22 under the active lease");
+  assert.ok(workerCalls.length >= 2, "worker completion and Kinetic-blocked paths must invoke fenced Stage 22");
+  assert.equal(remoteCalls.length, 1, "runtime remote completion must recheck and reconcile Stage 22");
+  assert.ok(worker.includes("runStage22ForJobContext(context"), "ensure must reach the Stage 22 builder");
   assert.ok(worker.includes("ensureStage22ForVerifiedJob"), "runtime reconciliation must handle terminal jobs");
-  assert.ok(worker.includes("runStage22ForJobContext(context"), "runtime ensure must reach the Stage 22 builder");
   const http = readFileSync(new URL("./http.ts", import.meta.url), "utf8");
   assert.ok(http.includes('"/products/:productId/verify-artifact"'));
 });
