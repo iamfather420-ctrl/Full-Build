@@ -290,7 +290,8 @@ test("worker carries the current lease fence into Stage 22 and control-plane art
   const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
   assert.match(source, /getCurrentEnterpriseJobLeaseFence\(completedDispatch\)/);
   assert.doesNotMatch(source, /lease_fence/);
-  assert.match(source, /scope: "worker", lease: options\.lease/);
+  assert.doesNotMatch(source, /scope: "worker", lease: options\.lease/);
+  assert.match(source, /STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING/);
   assert.match(source, /storeEnterpriseJobArtifact\(completedDispatch, sourceArtifact, "application\/json", leaseFence\)/);
   assert.match(source, /storeEnterpriseJobJitCandidate\([\s\S]*?leaseFence/);
   assert.match(source, /persistEnterpriseSoftwareArtifactCandidate\([\s\S]*?leaseFence/);
