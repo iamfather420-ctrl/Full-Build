@@ -13,6 +13,7 @@ on:
     paths:
       - "sandbox/**"
       - ".github/workflows/stage6-sandbox-image.yml"
+      - ".github/workflows/ci.yml"
   workflow_dispatch:
 
 permissions:
@@ -28,6 +29,8 @@ jobs:
     name: Build, smoke-test, and publish sandbox image
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      published_image: ${{ steps.publish.outputs.image }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -81,12 +84,16 @@ jobs:
         shell: bash
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/solvex-sandbox
+          NODE_BASE_IMAGE: ${{ steps.base.outputs.image }}
         run: |
           set -euo pipefail
           image_tag="$IMAGE:stage6-$GITHUB_SHA"
-          docker tag solvex-sandbox:stage6 "$image_tag"
-          docker push "$image_tag"
-          digest="$(docker image inspect "$image_tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | awk -v prefix="$IMAGE@" 'index($0,prefix)==1 { sub(prefix,""); print; exit }')"
+          sudo apt-get update && sudo apt-get install -y qemu-user-static binfmt-support
+          docker buildx create --name solvex-multiarch --driver docker-container --use >/dev/null 2>&1 || docker buildx use solvex-multiarch
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false --build-arg "NODE_BASE_IMAGE=$NODE_BASE_IMAGE" -f sandbox/Dockerfile -t "$image_tag" --metadata-file /tmp/sandbox-build-metadata.json --push sandbox
+          digest="$(node -e 'const m=require("/tmp/sandbox-build-metadata.json"); process.stdout.write(m["containerimage.digest"]||"")')"
+          docker buildx imagetools inspect "$IMAGE@$digest" | tee /tmp/sandbox-index.txt
+          grep -q 'linux/amd64' /tmp/sandbox-index.txt && grep -q 'linux/arm64' /tmp/sandbox-index.txt
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Published image digest could not be verified" >&2; exit 1; }
           echo "image=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
           echo "PUBLISHED_IMAGE=$IMAGE@$digest"
