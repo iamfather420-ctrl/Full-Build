@@ -88,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           image_tag="$IMAGE:stage6-$GITHUB_SHA"
-          sudo apt-get update && sudo apt-get install -y qemu-user-static binfmt-support
+          sudo apt-get update && sudo apt-get install -y qemu-user-binfmt binfmt-support || sudo apt-get install -y qemu-user-static binfmt-support
           docker buildx create --name solvex-multiarch --driver docker-container --use >/dev/null 2>&1 || docker buildx use solvex-multiarch
           docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false --build-arg "NODE_BASE_IMAGE=$NODE_BASE_IMAGE" -f sandbox/Dockerfile -t "$image_tag" --metadata-file /tmp/sandbox-build-metadata.json --push sandbox
           digest="$(node -e 'const m=require("/tmp/sandbox-build-metadata.json"); process.stdout.write(m["containerimage.digest"]||"")')"
