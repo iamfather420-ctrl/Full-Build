@@ -1864,3 +1864,59 @@ export async function reapStaleEnterpriseSolutionJob(input: {
     ? { reaped: true, status: String((rows[0] as Record<string, unknown>).status) }
     : { reaped: false, status: null };
 }
+
+/** Lease acquire (0045). Best-effort pre-migration: returns null token. */
+export async function acquireEnterpriseJobLease(
+  dispatch: VerifiedEnterpriseWorkerDispatch, ttlSeconds = 300,
+): Promise<number | null> {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  try {
+    const sql = await database("worker");
+    const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+      UPDATE solvex_enterprise.solution_jobs
+         SET lease_owner = ${claims.worker_id},
+             lease_expires_at = NOW() + make_interval(secs => ${ttlSeconds}),
+             lease_fencing_token = lease_fencing_token + 1,
+             last_heartbeat_at = NOW()
+       WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
+         AND status = 'RUNNING' AND worker_id = ${claims.worker_id}
+         AND (lease_owner IS NULL OR lease_owner = ${claims.worker_id}
+              OR lease_expires_at < NOW())
+      RETURNING lease_fencing_token`);
+    return rows.length === 1 ? Number((rows[0] as Record<string, unknown>).lease_fencing_token) : null;
+  } catch { return null; }
+}
+
+/** Heartbeat renew; false = fencing lost (stale worker must stop). */
+export async function renewEnterpriseJobLease(
+  dispatch: VerifiedEnterpriseWorkerDispatch, fencingToken: number, ttlSeconds = 300,
+): Promise<boolean> {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  const sql = await database("worker");
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    UPDATE solvex_enterprise.solution_jobs
+       SET lease_expires_at = NOW() + make_interval(secs => ${ttlSeconds}),
+           last_heartbeat_at = NOW()
+     WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
+       AND status = 'RUNNING' AND lease_owner = ${claims.worker_id}
+       AND lease_fencing_token = ${fencingToken} AND lease_expires_at > NOW()
+    RETURNING id`);
+  return rows.length === 1;
+}
+
+/** Cross-tenant reaper via 0045 SECURITY DEFINER fn. Degraded pre-migration. */
+export async function reapExpiredEnterpriseSolutionJobs(limit = 50):
+  Promise<Array<{ tenantId: string; jobId: string }>> {
+  const sql = await database("runtime");
+  const rows = await sql`SELECT tenant_id, job_id FROM solvex_enterprise.reap_expired_solution_jobs(${limit})`;
+  return (rows as Array<Record<string, unknown>>).map(r => ({
+    tenantId: String(r.tenant_id), jobId: String(r.job_id) }));
+}
+
+export async function listStage22ReconcileCandidates(limit = 50):
+  Promise<Array<{ tenantId: string; jobId: string }>> {
+  const sql = await database("runtime");
+  const rows = await sql`SELECT tenant_id, job_id FROM solvex_enterprise.list_stage22_reconcile_candidates(${limit})`;
+  return (rows as Array<Record<string, unknown>>).map(r => ({
+    tenantId: String(r.tenant_id), jobId: String(r.job_id) }));
+}

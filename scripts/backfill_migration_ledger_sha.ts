@@ -1,6 +1,6 @@
 /**
  * Backfill solvex_enterprise.migration_ledger.sha256 for migrations
- * 0041/0042/0043/0044 from the repository files.
+ * 0041..0046 from the repository files.
  *
  * Production state (2027-01-01): 0041/0042 were applied by a runner that
  * recorded APPLIED_BY_RUNNER rows with sha256 NULL. This script computes
@@ -26,6 +26,8 @@ export const LEDGER_BACKFILL_MIGRATIONS = [
   "0042_stage6_corrections_owner_bypass_migration_ledger.sql",
   "0043_stage22_wiring_ledger_sha.sql",
   "0044_solution_job_heartbeat.sql",
+  "0045_solution_job_lease.sql",
+  "0046_migration_rerun_safety.sql",
 ] as const;
 
 export interface LedgerRow {

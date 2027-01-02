@@ -48,7 +48,12 @@ import {
   createEnterpriseCompletedJobDispatchConfirmationStore,
   blockEnterpriseSolutionJobArtifactPersistence,
   getEnterpriseVerifierAttestationForJob,
+  acquireEnterpriseJobLease,
+  renewEnterpriseJobLease,
+  reapExpiredEnterpriseSolutionJobs,
+  listStage22ReconcileCandidates,
 } from "./solution-jobs.js";
+import { startJobHeartbeat } from "./job-lease.js";
 
 /** Kinetic accepts categories up to 80 characters. Industry labels are descriptive metadata,
  * so remove the common field prefix and bound the value without altering the source problem.
@@ -523,7 +528,7 @@ export async function readIntakeAttachments(value: unknown): Promise<{
  * Synthesize one queued job using the existing Kinetic/Tether-Bubble kernel and signed dispatch.
  * This is not an independent verifier and it does not authorize publication.
  */
-export async function dispatchEnterpriseSolutionJob(
+async function dispatchEnterpriseSolutionJobInner(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   options: { alreadyStarted?: boolean } = {},
 ) {
@@ -1488,4 +1493,56 @@ async function ensureStage22ForJobContext(
       `Stage 22 completion wiring blocked: ${safeWorkerFailureMessage(error)}`,
       { ...STAGE22_PRODUCT_FIELDS_ABSENT }, ["STAGE22_WIRING_BLOCKED"]);
   }
+}
+
+
+/** Lease + periodic heartbeat around job execution (0045, best-effort
+ * pre-migration). Fencing loss is logged; stage writes remain guarded by
+ * status/worker predicates, and the reaper BLOCKs expired jobs. */
+export async function dispatchEnterpriseSolutionJob(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+  options: { alreadyStarted?: boolean } = {},
+) {
+  let token = await acquireEnterpriseJobLease(dispatch).catch(() => null);
+  const heartbeat = startJobHeartbeat({
+    renew: async () => {
+      // Job may still be QUEUED at wrapper entry; acquire once RUNNING.
+      if (token === null) token = await acquireEnterpriseJobLease(dispatch).catch(() => null);
+      return token === null ? true : renewEnterpriseJobLease(dispatch, token);
+    },
+    log: () => console.error("[SOLVEX-ENTERPRISE] job lease lost", { job_id: dispatch.claims.job_id }),
+  });
+  try {
+    return await dispatchEnterpriseSolutionJobInner(dispatch, options);
+  } finally { heartbeat?.stop(); }
+}
+
+/** Reaper + Stage 22 reconciler sweep. Degraded-never-crash, no secrets
+ * in logs. Reaped jobs get a Stage 22 BLOCKED record via the reconciler
+ * candidate list on this or the next sweep. */
+export async function runJobMaintenanceSweep(): Promise<{ reaped: number; reconciled: number; degraded: boolean }> {
+  try {
+    const reaped = await reapExpiredEnterpriseSolutionJobs(50);
+    const candidates = await listStage22ReconcileCandidates(50);
+    let reconciled = 0;
+    for (const c of candidates) {
+      const r = await ensureStage22ForVerifiedJob({ tenantId: c.tenantId, jobId: c.jobId }).catch(() => null);
+      if (r) reconciled += 1;
+    }
+    if (reaped.length || reconciled) {
+      console.log("[SOLVEX-ENTERPRISE] job maintenance sweep", { reaped: reaped.length, reconciled });
+    }
+    return { reaped: reaped.length, reconciled, degraded: false };
+  } catch (error) {
+    console.error("[SOLVEX-ENTERPRISE] job maintenance sweep degraded",
+      { error_name: error instanceof Error ? error.name : "UnknownError" });
+    return { reaped: 0, reconciled: 0, degraded: true };
+  }
+}
+
+export function startJobMaintenanceLoop(intervalMs = 5 * 60_000): { stop: () => void } {
+  const tick = () => { void runJobMaintenanceSweep(); };
+  const timer = setInterval(tick, intervalMs); timer.unref?.();
+  tick();
+  return { stop: () => clearInterval(timer) };
 }

@@ -116,6 +116,13 @@ END $legacy_claim_function_reset$;
 \i packages/db/migrations/0037_agate_node_identity_runtime.sql
 \i packages/db/migrations/0038_variable_company_node_entitlements.sql
 \i packages/db/migrations/0039_enterprise_17_section_engineering_spec.sql
+\i packages/db/migrations/0040_government_procurement_inquiry_type.sql
+\i packages/db/migrations/0041_stage22_products.sql
+\i packages/db/migrations/0042_stage6_corrections_owner_bypass_migration_ledger.sql
+\i packages/db/migrations/0043_stage22_wiring_ledger_sha.sql
+\i packages/db/migrations/0044_solution_job_heartbeat.sql
+\i packages/db/migrations/0045_solution_job_lease.sql
+\i packages/db/migrations/0046_migration_rerun_safety.sql
 
 DO $agate_variable_entitlements$
 BEGIN
@@ -943,3 +950,33 @@ BEGIN
   END IF;
 END
 $irs_first_ledger$;
+
+DO $stage22_lease_contract$
+BEGIN
+  IF to_regclass('solvex_enterprise.stage22_products') IS NULL
+     OR to_regclass('solvex_enterprise.migration_ledger') IS NULL THEN
+    RAISE EXCEPTION '0041/0042 tables missing.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='solvex_enterprise' AND c.relname='stage22_products'
+      AND c.relrowsecurity AND c.relforcerowsecurity) THEN
+    RAISE EXCEPTION 'stage22_products must force RLS.';
+  END IF;
+  IF to_regclass('solvex_enterprise.stage22_products_job_source_unique') IS NULL THEN
+    RAISE EXCEPTION '0043 unique index missing.';
+  END IF;
+  IF NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.stage22_products','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.stage22_products','UPDATE') THEN
+    RAISE EXCEPTION '0043/0046 stage22 grants missing (0041 re-run revocation not repaired).';
+  END IF;
+  IF (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema='solvex_enterprise' AND table_name='solution_jobs'
+         AND column_name IN ('last_heartbeat_at','lease_owner','lease_expires_at','lease_fencing_token')) <> 4 THEN
+    RAISE EXCEPTION '0044/0045 heartbeat/lease columns missing.';
+  END IF;
+  IF to_regprocedure('solvex_enterprise.reap_expired_solution_jobs(integer)') IS NULL
+     OR to_regprocedure('solvex_enterprise.list_stage22_reconcile_candidates(integer)') IS NULL THEN
+    RAISE EXCEPTION '0045 reaper/reconciler functions missing.';
+  END IF;
+END
+$stage22_lease_contract$;

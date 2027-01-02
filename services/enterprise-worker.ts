@@ -1,11 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { initializeDockerSandbox, validateDockerSandboxConfig } from "../src/enterprise/docker-sandbox-config.js";
-import { authorizeEnterpriseDispatch, buildEnterpriseSoftwareArtifactForCompletedJob, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, enterpriseWorkerTrustGaps, probeEnterpriseWorkerDatabases, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
+import { authorizeEnterpriseDispatch, buildEnterpriseSoftwareArtifactForCompletedJob, dispatchEnterpriseSolutionJob, enterpriseWorkerConfigured, enterpriseWorkerTrustGaps, probeEnterpriseWorkerDatabases, startJobMaintenanceLoop, workerAuthorityBodyRejected, workerRequestJobIdMatches } from "../src/enterprise/worker.js";
 
 const port = Number(process.env.PORT ?? 10001);
 // Materialize Docker TLS certs (Render secret files / PEM env) + validate.
 // Degraded, never crash: Stage 6 BLOCKED with exact blocker until ready.
 const dockerSandboxBoot = initializeDockerSandbox();
+// Lease reaper + Stage 22 reconciler (0045). Degraded-never-crash.
+startJobMaintenanceLoop();
 const workerId = process.env.SOLVEX_ENTERPRISE_WORKER_ID?.trim() ?? "";
 const workerProfile = process.env.SOLVEX_ENTERPRISE_WORKER_PROFILE?.trim() ?? "";
 
