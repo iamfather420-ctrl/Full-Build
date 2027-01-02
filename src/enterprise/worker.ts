@@ -655,10 +655,11 @@ async function dispatchEnterpriseSolutionJobInner(
       kinetic_failure_diagnostics: kineticFailure ?? null,
     });
     const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
-    // The worker role has no Stage 22 table privileges by design. Runtime
-    // reconciliation records this terminal BLOCKED outcome after dispatch.
-    const stage22 = stage22Summary("BLOCKED", false, "STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING",
-      { ...STAGE22_PRODUCT_FIELDS_ABSENT }, ["STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING"]);
+    // Migration 0046 grants the isolated worker only the Stage 22 table
+    // operations it needs; the INSERT is still fenced by owner/token/expiry.
+    const stage22 = await ensureStage22ForCompletedJob(dispatch, {
+      scope: "worker", lease: options.lease, job: blockedJob, problemId: String(work.problem_id),
+    });
     return {
       state: "SOLUTION_JOB_BLOCKED",
       block_reason: "KINETIC_CANDIDATE_UNAVAILABLE",
@@ -799,13 +800,15 @@ async function dispatchEnterpriseSolutionJobInner(
   const blocked = job?.status === "BLOCKED" || job?.status === "FAILED";
   // Stage 22 completion wiring (Phase 3): invoked for every terminal job.
   // REVIEW_REQUIRED + 21/21 + Stage 6 sandbox receipt + Stage 14 attestation
-  // The isolated worker computes candidates only. Stage 22 database
-  // persistence belongs to the runtime control plane, which re-reads the
-  // active lease and applies owner/token/expiry predicates transactionally.
+  // Stage 22 writes use the worker's explicitly scoped table grants from
+  // migration 0046 and are fenced transactionally by owner/token/expiry.
+  // The runtime control plane independently rechecks the lease and can
+  // upgrade a worker-side BLOCKED record after verifier attestation.
   assertLease();
   await assertEnterpriseJobLeaseCurrent(dispatch, options.lease);
-  const stage22 = stage22Summary("BLOCKED", false, "STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING",
-    { ...STAGE22_PRODUCT_FIELDS_ABSENT }, ["STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING"]);
+  const stage22 = await ensureStage22ForCompletedJob(dispatch, {
+    scope: "worker", lease: options.lease, job, problemId: String(work.problem_id),
+  });
   assertLease();
   if (!blocked) {
     softwareBuild = await buildKineticSoftwareProjectCandidate({
