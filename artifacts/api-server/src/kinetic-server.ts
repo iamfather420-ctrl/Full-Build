@@ -6,6 +6,7 @@ import { logger } from "./lib/logger";
 import { authMiddleware } from "./middlewares/authMiddleware";
 import authRouter from "./routes/auth_native";
 import { enterpriseRouter } from "../../../src/enterprise/http.js";
+import { startJobMaintenanceLoop } from "../../../src/enterprise/worker.js";
 import { createUniversalOperatorRouter } from "../../../src/enterprise/universal-operator-router.js";
 import kineticRouter from "./routes/kinetic_native";
 import guestPreviewRouter from "./routes/guest-preview";
@@ -123,7 +124,22 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 if (process.env.KINETIC_TEST_MODE !== "true") {
   const server = createServer(app);
   attachDaisySessionServer(server);
+  let maintenanceLoop: ReturnType<typeof startJobMaintenanceLoop> | null = null;
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => {
+      maintenanceLoop?.stop();
+      server.close(() => process.exit(0));
+    });
+  }
   server.listen(port, "0.0.0.0", () => {
+    // Kinetic is the runtime control plane and already owns the runtime DB
+    // credential. The isolated worker does not receive that credential.
+    if (process.env.SOLVEX_ENTERPRISE_DATABASE_URL?.trim()) {
+      maintenanceLoop = startJobMaintenanceLoop();
+      console.log("[SOLVEX-ENTERPRISE-MAINTENANCE] runtime lease reaper and Stage 22 reconciler started");
+    } else {
+      console.error("[SOLVEX-ENTERPRISE-MAINTENANCE] disabled: runtime database credential is missing");
+    }
     if (shouldInitializeTetherNodes()) initializeWorkerPool();
     console.log(`[SOLVEX-KINETIC] listening on 0.0.0.0:${port}; payments disabled; Tether node grid ${shouldInitializeTetherNodes() ? "explicitly enabled" : "disabled"}`);
     if (shouldRunB2bBootExecution()) {
