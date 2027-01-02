@@ -108,6 +108,7 @@
     "test:phase4-wiring": "tsx --test --test-concurrency=1 src/enterprise/phase4-wiring.test.ts",
     "test:slvx-val-004-adapter": "tsx --test --test-concurrency=1 scripts/slvx_val_004_adapter.test.ts",
     "test:stage22": "tsx --test --test-concurrency=1 src/enterprise/stage22-product.test.ts src/enterprise/stage22-wiring.test.ts scripts/backfill_migration_ledger_sha.test.ts",
+    "test:enterprise-lease-concurrency": "tsx scripts/test_enterprise_lease_concurrency.ts",
     "test:stage22-e2e": "tsx scripts/stage22_e2e.ts",
     "test:phase4-e2e": "tsx scripts/phase4_local_e2e.ts",
     "verify:docker-sandbox-smoke": "tsx scripts/docker_sandbox_smoke.ts",
