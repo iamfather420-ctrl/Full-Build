@@ -94,6 +94,7 @@ jobs:
           digest="$(node -e 'const m=require("/tmp/sandbox-build-metadata.json"); process.stdout.write(m["containerimage.digest"]||"")')"
           docker buildx imagetools inspect "$IMAGE@$digest" | tee /tmp/sandbox-index.txt
           grep -q 'linux/amd64' /tmp/sandbox-index.txt && grep -q 'linux/arm64' /tmp/sandbox-index.txt
+          docker pull "$IMAGE@$digest"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Published image digest could not be verified" >&2; exit 1; }
           echo "image=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
           echo "PUBLISHED_IMAGE=$IMAGE@$digest"
