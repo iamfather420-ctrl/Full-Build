@@ -271,3 +271,10 @@ test("regression: Stage 22 builder is invoked from both completion paths", () =>
   const http = readFileSync(new URL("./http.ts", import.meta.url), "utf8");
   assert.ok(http.includes('"/products/:productId/verify-artifact"'));
 });
+
+test("worker Stage 22 writes reject a missing lease fence before touching the database", async () => {
+  await assert.rejects(recordStage22Blocked({
+    tenantId: "tenant-a", jobId: JOB_ID, problemId: PROBLEM_ID,
+    sourceSha256: SOURCE_SHA, reason: "must fail closed", scope: "worker",
+  }), /valid lease owner and fencing token/);
+});
