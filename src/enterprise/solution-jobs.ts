@@ -1410,6 +1410,17 @@ export async function markEnterpriseStageStarted(
   if (rows.length !== 1) {
     throw new EnterpriseSolutionJobConflict("Stage start rejected: prior stage receipts are incomplete, job is not running, or tenant context does not match.");
   }
+  // Worker heartbeat (migration 0044): best-effort so a pre-migration
+  // database cannot fail stage execution; the reaper falls back to
+  // started_at until the column exists.
+  try {
+    await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+      UPDATE solvex_enterprise.solution_jobs
+         SET last_heartbeat_at = NOW()
+       WHERE tenant_id = ${claims.tenant_id} AND id = ${claims.job_id}::uuid
+         AND status = 'RUNNING' AND worker_id = ${claims.worker_id}
+    `);
+  } catch { /* heartbeat column not migrated yet */ }
   return { ...rows[0], stage_name: stageName };
 }
 
@@ -1773,4 +1784,83 @@ export async function blockEnterpriseSolutionJobArtifactPersistence(input: {
     `,
   );
   return rows.length === 1;
+}
+
+/** Tenant-scoped signed independent attestation for a job, or null.
+ * Runtime scope only: the worker credential has no grant on verifications,
+ * and Stage 22 upgrades after attestation happen in the control plane. */
+export async function getEnterpriseVerifierAttestationForJob(
+  principal: { tenantId: string },
+  jobId: string,
+): Promise<{ id: string; verdict: string; source_sha256: string; verifier_id: string } | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) return null;
+  const sql = await database("runtime");
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${principal.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${principal.tenantId}, true) AS tenant_id
+    )
+    SELECT v.id, v.verdict, v.source_sha256, v.verifier_id
+      FROM solvex_enterprise.solution_job_verifications v
+      CROSS JOIN tenant_context
+      JOIN solvex_enterprise.solution_jobs j
+        ON j.tenant_id = v.tenant_id AND j.id = v.solution_job_id
+       AND j.source_sha256 = v.source_sha256
+     WHERE v.tenant_id = tenant_context.tenant_id
+       AND v.solution_job_id = ${jobId}::uuid
+       AND v.verdict = 'VERIFIED'
+       AND v.verifier_id <> j.worker_id
+     LIMIT 1
+  `);
+  const row = rows[0] as Record<string, unknown> | undefined;
+  return row ? {
+    id: String(row.id), verdict: String(row.verdict),
+    source_sha256: String(row.source_sha256), verifier_id: String(row.verifier_id),
+  } : null;
+}
+
+/** Pure stale predicate for the RUNNING-job reaper (Phase 4 lease wiring). */
+export function isStaleRunningJob(input: {
+  status: string;
+  startedAt: string | Date | null | undefined;
+  lastHeartbeatAt?: string | Date | null | undefined;
+  nowMs: number;
+  staleAfterSeconds: number;
+}): boolean {
+  if (input.status !== "RUNNING") return false;
+  const heartbeat = input.lastHeartbeatAt ? new Date(input.lastHeartbeatAt).getTime() : NaN;
+  const started = input.startedAt ? new Date(input.startedAt).getTime() : NaN;
+  const last = Number.isFinite(heartbeat) ? heartbeat : started;
+  if (!Number.isFinite(last)) return false;
+  return input.nowMs - last > input.staleAfterSeconds * 1000;
+}
+
+/**
+ * Fail-closed reaper: a RUNNING job whose worker heartbeat (migration 0044)
+ * or start time is older than the lease window is moved to BLOCKED so it
+ * cannot sit RUNNING forever after a worker crash. Never marks work passed,
+ * never deletes receipts. Tenant-scoped, reviewer-invoked.
+ */
+export async function reapStaleEnterpriseSolutionJob(input: {
+  tenantId: string;
+  jobId: string;
+  staleAfterSeconds?: number;
+}): Promise<{ reaped: boolean; status: string | null }> {
+  const staleAfterSeconds = Math.min(86_400, Math.max(300, Math.floor(input.staleAfterSeconds ?? 1800)));
+  const sql = await database("runtime");
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
+    )
+    UPDATE solvex_enterprise.solution_jobs j
+       SET status = 'BLOCKED', finished_at = NOW()
+      FROM tenant_context
+     WHERE j.tenant_id = tenant_context.tenant_id
+       AND j.id = ${input.jobId}::uuid
+       AND j.status = 'RUNNING'
+       AND COALESCE(j.last_heartbeat_at, j.started_at) < NOW() - make_interval(secs => ${staleAfterSeconds})
+    RETURNING j.id, j.status
+  `);
+  return rows.length === 1
+    ? { reaped: true, status: String((rows[0] as Record<string, unknown>).status) }
+    : { reaped: false, status: null };
 }

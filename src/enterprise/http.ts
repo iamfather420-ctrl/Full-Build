@@ -31,13 +31,15 @@ import {
   getEnterpriseSourceArtifactForVerifier,
   recordEnterpriseIntegrityAssessment,
   recordEnterpriseVerifierAttestation,
+  reapStaleEnterpriseSolutionJob,
 } from "./solution-jobs.js";
 import {
   createNeonEnterpriseVerifierReplayStore,
   verifyEnterpriseVerifierAttestation,
   type EnterpriseVerifierTrust,
 } from "./verifier-boundary.js";
-import { dispatchEnterpriseSolutionJobRemote, enterpriseWorkerRemoteConfigured, probeEnterpriseWorkerReadiness, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
+import { dispatchEnterpriseSolutionJobRemote, ensureStage22ForVerifiedJob, enterpriseWorkerRemoteConfigured, probeEnterpriseWorkerReadiness, workerAuthorityBodyRejected, EnterpriseRemoteWorkerDispatchError } from "./worker.js";
+import { extractEngineeringSpecFromText } from "./problem-intake-extraction.js";
 import { createEnterpriseWorkerDispatchToken } from "./worker-dispatch-issuer.js";
 import {
   approveMarketplaceCandidatePublication,
@@ -82,6 +84,53 @@ export function resolveEnterprisePrincipal(req: Request): EnterprisePrincipal | 
   return { userId: userId!, tenantId, role };
 }
 
+/**
+ * Single-text intake (Phase 4 wiring): one natural-language submission is
+ * extracted into the 17-section engineering spec deterministically; missing
+ * essential content is a 400 clarification request naming the exact missing
+ * sections, never invented. Also attaches an extracted spec to a
+ * title/description/industry submission when the description carries the
+ * content, because the independent verifier requires the spec inside the
+ * source artifact. Title/description are normalized to the spec's exact
+ * values, which the verifier binds byte-for-byte.
+ */
+export function normalizeEnterpriseIntakeBody(body: unknown): unknown {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+  const value = { ...(body as Record<string, unknown>) };
+  const singleText = [value.submission_text, value.problem_text, value.text]
+    .find(item => typeof item === "string" && item.trim().length > 0) as string | undefined;
+  if (singleText && !value.engineering_spec) {
+    const extracted = extractEngineeringSpecFromText(singleText, {
+      title: typeof value.title === "string" ? value.title : undefined,
+      industry: typeof value.industry === "string" ? value.industry : undefined,
+    });
+    if (!extracted.ok) {
+      throw new TypeError(
+        `Clarification required; essential content missing for: ${extracted.missing.join(", ")}. ${extracted.reason}`);
+    }
+    value.engineering_spec = extracted.spec;
+  } else if (!value.engineering_spec &&
+      typeof value.description === "string" && typeof value.title === "string" &&
+      typeof value.industry === "string") {
+    const extracted = extractEngineeringSpecFromText(value.description, {
+      title: value.title, industry: value.industry,
+    });
+    if (extracted.ok) value.engineering_spec = extracted.spec;
+  }
+  const spec = value.engineering_spec;
+  if (spec && typeof spec === "object" && !Array.isArray(spec)) {
+    const record = spec as Record<string, unknown>;
+    if (typeof record.businessProblemTitle === "string") value.title = record.businessProblemTitle;
+    if (typeof record.completeProblemDescription === "string") value.description = record.completeProblemDescription;
+    if (typeof record.industry === "string" &&
+        (typeof value.industry !== "string" || !record.industry.startsWith(value.industry))) {
+      value.industry = record.industry.slice(0, 120);
+    }
+  }
+  delete value.submission_text; delete value.problem_text; delete value.text;
+  return value;
+}
+
 export type EnterpriseProblemIntakeDependencies = {
   resolvePrincipal: typeof resolveEnterprisePrincipal;
   parseMultipart: typeof parseProblemMultipart;
@@ -123,7 +172,7 @@ export function createEnterpriseProblemIntakeHandler(
         if (!Array.isArray(constraints) || constraints.some(item => typeof item !== "string")) {
           throw new TypeError("Constraints must be a JSON array of strings.");
         }
-        const input = dependencies.validateProblem({ ...parsed.fields, constraints });
+        const input = dependencies.validateProblem(normalizeEnterpriseIntakeBody({ ...parsed.fields, constraints }));
         dependencies.validateDocumentBatch(parsed.files);
         const docs = await Promise.all(parsed.files.map(file => dependencies.prepareDocument(file)));
         const saved = await dependencies.createWithDocuments(
@@ -138,7 +187,7 @@ export function createEnterpriseProblemIntakeHandler(
         });
         return;
       }
-      const input = dependencies.validateProblem(req.body);
+      const input = dependencies.validateProblem(normalizeEnterpriseIntakeBody(req.body));
       const problem = await dependencies.createProblem(
         { tenantId: principal.tenantId, userId: principal.userId }, input,
       );
@@ -1034,7 +1083,29 @@ enterpriseRouter.post("/problems/:problemId/solution-jobs", async (req, res) => 
       jobId: String(job.id),
       workItem: workItem as Parameters<typeof createEnterpriseWorkerDispatchToken>[0]["workItem"],
     });
-    const execution = await dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id));
+    // Phase 4 wiring fix: the worker service executes with alreadyStarted
+    // semantics and requires the job reserved RUNNING with this worker/source
+    // binding (as the customer-trial path already did). Without the
+    // reservation every reviewer-dispatched job was rejected by the worker.
+    await reserveEnterpriseSolutionJobDispatch({
+      tenantId: principal.tenantId,
+      jobId: String(job.id),
+      workerId: dispatch.claims.worker_id,
+      workerProfile: dispatch.claims.worker_profile,
+      sourceSha256: dispatch.claims.source_sha256,
+    });
+    let execution;
+    try {
+      execution = await dispatchEnterpriseSolutionJobRemote(dispatch.token, String(job.id));
+    } catch (dispatchError) {
+      await blockEnterpriseSolutionJobDispatch({
+        tenantId: principal.tenantId,
+        jobId: String(job.id),
+        workerId: dispatch.claims.worker_id,
+        sourceSha256: dispatch.claims.source_sha256,
+      }).catch(() => null);
+      throw dispatchError;
+    }
     res.status(200).json({
       state: "SOLUTION_JOB_DISPATCHED",
       job_id: job.id,
@@ -1172,6 +1243,12 @@ enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req
       const signedRecord = await recordEnterpriseVerifierAttestation(verified);
       signedVerification = { status: "PERSISTED", id: signedRecord.id, verdict: signedRecord.verdict };
     }
+    // Stage 22 becomes eligible only now (signed attestation persisted);
+    // upgrade the BLOCKED completion record idempotently. Never throws.
+    const stage22 = signedVerification.status === "PERSISTED"
+      ? await ensureStage22ForVerifiedJob({ tenantId: principal.tenantId, jobId: req.params.jobId })
+          .catch(() => null)
+      : null;
     res.status(200).json({
       state: "INDEPENDENT_INTEGRITY_ASSESSMENT_COMPLETE",
       assessment: verifierResult.assessment,
@@ -1180,6 +1257,12 @@ enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req
       factual_verification: "UNVERIFIED",
       release_authorization: "BLOCKED",
       production_signature: signedVerification.status === "PERSISTED" ? "INTEGRITY_ATTESTATION_ISSUED" : "NOT_ISSUED",
+      stage22_status: stage22?.stage22_status ?? null,
+      productId: stage22?.productId ?? null,
+      productUrl: stage22?.productUrl ?? null,
+      productStatus: stage22?.productStatus ?? null,
+      artifactSha256: stage22?.artifactSha256 ?? null,
+      stage22_blockers: stage22?.stage22_blockers ?? [],
     });
   } catch (error) {
     if (error instanceof EnterpriseSolutionJobUnavailable) {
@@ -1195,6 +1278,27 @@ enterpriseRouter.post("/solution-jobs/:jobId/independent-assessment", async (req
 });
 
 /** Customer-safe evidence is withheld until source artifact, independent verifier, and human review gates pass. */
+/** Reviewer-invoked fail-closed reaper for RUNNING jobs whose worker died. */
+enterpriseRouter.post("/solution-jobs/:jobId/reap-stale", async (req, res) => {
+  const principal = resolveEnterprisePrincipal(req);
+  res.setHeader("Cache-Control", "no-store");
+  if (!principal) { res.status(401).json({ state: "AUTHORIZATION_REQUIRED" }); return; }
+  if (!isEnterpriseSolutionReviewer(principal.role)) {
+    res.status(403).json({ state: "REAPER_AUTHORITY_REQUIRED" }); return;
+  }
+  if (!RESOURCE_ID.test(req.params.jobId)) {
+    res.status(400).json({ state: "INVALID_SOLUTION_JOB_ID" }); return;
+  }
+  try {
+    const result = await reapStaleEnterpriseSolutionJob({
+      tenantId: principal.tenantId, jobId: req.params.jobId,
+    });
+    res.status(200).json({ state: result.reaped ? "STALE_JOB_BLOCKED" : "JOB_NOT_STALE", ...result });
+  } catch {
+    res.status(503).json({ state: "REAPER_NOT_CONFIRMED", reason: "Migration 0044 heartbeat column may not be applied yet." });
+  }
+});
+
 enterpriseRouter.get("/solution-jobs/:jobId/customer-evidence", async (req, res) => {
   const principal = resolveEnterprisePrincipal(req);
   res.setHeader("Cache-Control", "no-store");

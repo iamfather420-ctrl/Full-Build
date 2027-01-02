@@ -16,7 +16,8 @@ import {
   type EnterpriseWorkerDispatchTrust,
   type VerifiedEnterpriseWorkerDispatch,
 } from "./worker-boundary.js";
-import { runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
+import { enterpriseCanonicalProblemSha256, runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
+import { runStage6Sandbox } from "./stage6-sandbox.js";
 import { runStage22, engineeringSpecToUniversalProblem, type Stage22Result } from "./stage22-product.js";
 import {
   getStage22ProductForJob,
@@ -46,6 +47,7 @@ import {
   storeEnterpriseJobJitCandidate,
   createEnterpriseCompletedJobDispatchConfirmationStore,
   blockEnterpriseSolutionJobArtifactPersistence,
+  getEnterpriseVerifierAttestationForJob,
 } from "./solution-jobs.js";
 
 /** Kinetic accepts categories up to 80 characters. Industry labels are descriptive metadata,
@@ -676,6 +678,17 @@ export async function dispatchEnterpriseSolutionJob(
     customerEvidence: Record<string, unknown>;
     reason?: string;
   }> = [];
+  // Stage 6 cleanroom sandbox: execute the generated JIT validator source in
+  // the digest-pinned networkless container. Unconfigured image/Docker =>
+  // undefined => Stage 6 BLOCKED honestly (never PASS on sandbox_started=false).
+  const sandboxExecution = await runStage6Sandbox({
+    jitArtifactSource: kinetic.jitArtifactSource,
+    jitArtifactSha256: kinetic.jitArtifactSha256,
+    canonicalSourceSha256: enterpriseCanonicalProblemSha256({
+      title: String(work.title), description: enrichedDescription,
+      industry: String(work.industry), constraints: asConstraints(work.constraints),
+    }),
+  }).catch(() => undefined);
   await runEnterpriseAnalysis({
     tenantId: dispatch.claims.tenant_id,
     problemId: String(work.problem_id),
@@ -686,6 +699,7 @@ export async function dispatchEnterpriseSolutionJob(
     constraints: asConstraints(work.constraints),
     requireJitArtifactExecution: true,
     jitArtifactExecution: kinetic.jitArtifactExecution,
+    sandboxExecution,
   }, {
     onStageStarted: async stageNumber => {
       await markEnterpriseStageStarted(dispatch, stageNumber);
@@ -1185,8 +1199,24 @@ export async function dispatchEnterpriseSoftwareArtifactBuildRemote(token: strin
  * tenant/job/source in the completion path. Tenant/job/source/stage binding
  * is re-checked against persisted state either way.
  */
+interface Stage22JobContext { tenantId: string; jobId: string; sourceSha256: string }
+
 async function runStage22ForCompletedJob(
   dispatch: VerifiedEnterpriseWorkerDispatch,
+  input: { gates: Array<{ gateId: string; status: string }>; outputRoot: string;
+           scope?: Stage22DatabaseScope;
+           releaseAuthorization?: "AUTHORIZED" | "NOT_AUTHORIZED" | "PENDING" },
+) {
+  const claims = dispatch.claims;
+  if (claims.scope !== "enterprise:job:artifact-build" && claims.scope !== "enterprise:job:execute") {
+    throw new EnterpriseSolutionJobConflict("A signed artifact-build or execute dispatch is required for Stage 22.");
+  }
+  return runStage22ForJobContext(
+    { tenantId: claims.tenant_id, jobId: claims.job_id, sourceSha256: claims.source_sha256 }, input);
+}
+
+async function runStage22ForJobContext(
+  context: Stage22JobContext,
   input: { gates: Array<{ gateId: string; status: string }>; outputRoot: string;
            scope?: Stage22DatabaseScope;
            releaseAuthorization?: "AUTHORIZED" | "NOT_AUTHORIZED" | "PENDING" },
@@ -1194,14 +1224,12 @@ async function runStage22ForCompletedJob(
   | { status: "PASSED"; problemId: string; result: Extract<Stage22Result, { status: "PASSED" }> }
   | { status: "BLOCKED" | "FAILED"; problemId: string; reason: string; missing?: string[] }
 > {
-  const claims = dispatch.claims;
-  if (claims.scope !== "enterprise:job:artifact-build" && claims.scope !== "enterprise:job:execute") {
-    throw new EnterpriseSolutionJobConflict("A signed artifact-build or execute dispatch is required for Stage 22.");
-  }
+  const claims = { tenant_id: context.tenantId, job_id: context.jobId, source_sha256: context.sourceSha256 };
   const work = await loadEnterpriseWorkItem(
     { tenantId: claims.tenant_id }, claims.job_id, input.scope ?? "worker",
   );
-  if (!work || String(work.job_id) !== claims.job_id || work.job_status !== "REVIEW_REQUIRED") {
+  if (!work || String(work.job_id) !== claims.job_id ||
+      (work.job_status !== "REVIEW_REQUIRED" && work.job_status !== "HUMAN_REVIEW_ACCEPTED")) {
     throw new EnterpriseSolutionJobConflict("Stage 22 requires the exact completed tenant-scoped job.");
   }
   if (work.source_sha256 !== claims.source_sha256) {
@@ -1343,7 +1371,42 @@ export async function ensureStage22ForCompletedJob(
     problemId?: string;
   } = {},
 ): Promise<Stage22CompletionSummary> {
-  const claims = dispatch.claims;
+  return ensureStage22ForJobContext(
+    { tenantId: dispatch.claims.tenant_id, jobId: dispatch.claims.job_id, sourceSha256: dispatch.claims.source_sha256 },
+    options);
+}
+
+/**
+ * Stage 22 after the signed independent attestation is persisted. The
+ * attestation bundle requires 21/21 PASSED receipts, so this control-plane
+ * (runtime scope) invocation is the first moment Stage 22 can become
+ * eligible; it upgrades the BLOCKED record written at job completion.
+ * Tenant identity comes only from the verified principal at the call site.
+ */
+export async function ensureStage22ForVerifiedJob(input: {
+  tenantId: string; jobId: string;
+}): Promise<Stage22CompletionSummary> {
+  const job = await getEnterpriseSolutionJob({ tenantId: input.tenantId }, input.jobId, "runtime")
+    .catch(() => null);
+  const sourceSha256 = typeof job?.source_sha256 === "string" ? job.source_sha256 : "";
+  if (!job || !/^[a-f0-9]{64}$/.test(sourceSha256)) {
+    return stage22Summary("BLOCKED", false, "STAGE22_JOB_BINDING_UNAVAILABLE",
+      { ...STAGE22_PRODUCT_FIELDS_ABSENT }, ["STAGE22_JOB_BINDING_UNAVAILABLE"]);
+  }
+  return ensureStage22ForJobContext(
+    { tenantId: input.tenantId, jobId: input.jobId, sourceSha256 },
+    { scope: "runtime", job, problemId: job.problem_id ? String(job.problem_id) : undefined });
+}
+
+async function ensureStage22ForJobContext(
+  context: Stage22JobContext,
+  options: {
+    scope?: Stage22DatabaseScope;
+    job?: { status?: unknown; problem_id?: unknown; stages?: unknown } | null;
+    problemId?: string;
+  } = {},
+): Promise<Stage22CompletionSummary> {
+  const claims = { tenant_id: context.tenantId, job_id: context.jobId, source_sha256: context.sourceSha256 };
   const scope = options.scope ?? "worker";
   try {
     const existing = await getStage22ProductForJob(
@@ -1357,9 +1420,14 @@ export async function ensureStage22ForCompletedJob(
       { tenantId: claims.tenant_id }, claims.job_id, scope,
     );
     const problemId = options.problemId ?? (job?.problem_id ? String(job.problem_id) : "");
+    const attestation = scope === "runtime"
+      ? await getEnterpriseVerifierAttestationForJob({ tenantId: claims.tenant_id }, claims.job_id).catch(() => null)
+      : null;
     const eligibility = deriveStage22Eligibility({
       jobStatus: typeof job?.status === "string" ? job.status : null,
       stages: Array.isArray(job?.stages) ? job.stages as Array<Record<string, unknown>> : [],
+      attestation,
+      sourceSha256: claims.source_sha256,
     });
     if (!problemId) {
       return stage22Summary("BLOCKED", false, "STAGE22_PROBLEM_BINDING_UNAVAILABLE",
@@ -1382,7 +1450,7 @@ export async function ensureStage22ForCompletedJob(
       }
     }
     const outputRoot = await mkdtemp(path.join(tmpdir(), "solvex-stage22-"));
-    const outcome = await runStage22ForCompletedJob(dispatch, {
+    const outcome = await runStage22ForJobContext(context, {
       gates: eligibility.gates, outputRoot, scope,
     });
     if (outcome.status !== "PASSED") {

@@ -22,7 +22,10 @@ export interface JitArtifactExecutionEvidence {
 export interface SandboxExecutionEvidence {
   sandboxStarted: true;
   imageDigest: string; // sha256:<64hex> digest-pinned image
+  /** Canonical enterprise-problem payload digest (see enterpriseCanonicalProblemSha256). */
   sourceSha256: string;
+  /** Digest of the exact bytes executed in the sandbox (generated JIT validator source). */
+  inputSha256?: string;
   exitCode: 0;
   memoryLimitBytes: number;
   cgroupMemoryPeakBytes: number;
@@ -41,7 +44,11 @@ export interface EnterpriseAnalysisInput {
   jitArtifactExecution?: JitArtifactExecutionEvidence;
   /** Real cleanroom sandbox receipt. Absent => Stage 6 BLOCKED (never PASS on sandbox_started=false). */
   sandboxExecution?: SandboxExecutionEvidence;
-  /** Independent verifier attestation. Absent => Stage 14 BLOCKED (first-party evidence is not attestation). */
+  /** Independent verifier attestation, if one already exists. Stage 14 is
+   * first-party engine-evidence verification; the signed independent
+   * attestation is a post-pipeline gate (its evidence bundle requires all
+   * 21 PASSED receipts), so requiring it here deadlocks the pipeline.
+   * Absence is recorded honestly and still blocks Stage 22/marketplace. */
   independentAttestation?: { attestationId: string; verifierId: string; sourceSha256: string; verdict: "ACCEPT" | "REJECT" };
   title: string;
   description: string;
@@ -212,23 +219,20 @@ function assessStage14EngineEvidence(
   const att = input.independentAttestation;
   const attestationValid = Boolean(att && att.attestationId.trim() && att.verifierId.trim() &&
     att.sourceSha256 === sourceSha256 && att.verdict === "ACCEPT");
-  if (!attestationValid) {
-    // Live: 85 Stage 14 PASSED rows, zero attestation evidence,
-    // solution_job_verifications=0. First-party receipts are not
-    // independent attestation; BLOCK with evidence preserved.
-    return block("Independent verifier attestation absent or not bound to this source; first-party evidence is not attestation proof.", {
-      first_party_engine_evidence_verified: true,
-      evidence_receipt_schema: evidenceRecord.schema,
-      evidence_receipt_count: receipts.length,
-      evidence_receipt_sha256: receiptSha256,
-      independent_attestation_present: false,
-      factual_verdict: "UNVERIFIED", release_gate: "BLOCKED",
-      evidence_scope: "SOLVEX_FIRST_PARTY_EXECUTION_AND_INTEGRITY_ONLY",
-    });
-  }
+  // Phase 4 wiring fix: Stage 14's own name/contract is first-party engine
+  // evidence verification. The signed independent attestation cannot exist
+  // yet: getEnterpriseEvidenceBundleForVerifier + the verifier require all
+  // 21 PASSED receipts (including this one) plus the guest-test receipt.
+  // Blocking here therefore deadlocked every job at 14/21 and made a real
+  // attestation impossible. Pass only the first-party check that actually
+  // ran, record attestation absence explicitly, and keep release BLOCKED;
+  // Stage 22 eligibility separately requires the persisted signed
+  // attestation record bound to tenant/job/source.
   return pass({
-    independent_attestation_id: att!.attestationId,
-    independent_verifier_id: att!.verifierId,
+    independent_attestation_present: attestationValid,
+    independent_attestation_id: attestationValid ? att!.attestationId : null,
+    independent_verifier_id: attestationValid ? att!.verifierId : null,
+    independent_attestation_required_for_release: true,
     first_party_engine_evidence_verified: true,
     evidence_receipt_schema: evidenceRecord.schema,
     evidence_receipt_count: receipts.length,
@@ -245,6 +249,13 @@ function assessStage14EngineEvidence(
     human_release_authorized: false,
     evidence_scope: "SOLVEX_FIRST_PARTY_EXECUTION_AND_INTEGRITY_ONLY",
   });
+}
+
+/** Digest Stage 6 sandbox evidence must bind to for this exact input. */
+export function enterpriseCanonicalProblemSha256(input: {
+  title: string; description: string; industry: string; constraints: string[];
+}): string {
+  return canonicalProblem(input as EnterpriseAnalysisInput).sha256;
 }
 
 function referencePrice(): { finalPriceCents: number; calculationSha256: string } {
@@ -457,7 +468,24 @@ export async function runEnterpriseAnalysis(
       return pass({
         customer_code_executed: false, sandbox_started: true,
         sandbox_image_digest: sandbox!.imageDigest, mode: "generated_jit_validator_in_sandbox",
-        jit_artifact_execution_verified: true, jit_artifact_sha256: execution.artifactSha256,
+        sandbox_input_sha256: sandbox!.inputSha256 ?? null,
+        sandbox_exit_code: sandbox!.exitCode,
+        sandbox_memory_limit_bytes: sandbox!.memoryLimitBytes,
+        sandbox_cgroup_memory_peak_bytes: sandbox!.cgroupMemoryPeakBytes,
+        sandbox_cgroup_oom_events: sandbox!.cgroupOomEvents,
+        jit_artifact_execution_verified: true,
+        jit_artifact_execution_state: execution.state,
+        jit_artifact_sha256: execution.artifactSha256,
+        jit_artifact_problem_id: execution.problemId,
+        jit_artifact_execution_boundary: execution.executionBoundary,
+        jit_artifact_valid_record_outcome: execution.validRecordOutcome,
+        jit_artifact_invalid_record_outcome: execution.invalidRecordOutcome,
+        jit_artifact_required_entity_count: execution.requiredEntityCount,
+        jit_artifact_missing_field_rejected: execution.missingFieldRejected,
+        jit_artifact_valid_duration_ms: execution.validDurationMs,
+        jit_artifact_invalid_duration_ms: execution.invalidDurationMs,
+        factual_verification: "UNVERIFIED",
+        independent_verification: "UNVERIFIED",
         production_authorized: false, delivery: "BLOCKED",
       });
     }
