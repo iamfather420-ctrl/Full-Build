@@ -316,6 +316,10 @@ jobs:
         run: bun run test:production-consensus
       - name: Enterprise tenant intake and solution-job boundary tests
         run: bun run test:enterprise-solution-jobs
+      - name: Stage 22 product persistence and eligibility tests
+        run: bun run test:stage22
+      - name: Phase 4 wiring regression tests
+        run: bun run test:phase4-wiring
       - name: Marketplace lifecycle, catalog contract, and publication-gate tests
         run: bun run test:marketplace-lifecycle
       - name: IRS-First revenue ledger sequestration and true-up tests
