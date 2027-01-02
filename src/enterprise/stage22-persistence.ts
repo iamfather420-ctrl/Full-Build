@@ -39,7 +39,7 @@ async function database(scope: Stage22DatabaseScope = "runtime"): Promise<Stage2
 export interface Stage22LeaseFence { owner: string; fencingToken: number }
 
 function assertStage22WriteFence(scope: Stage22DatabaseScope | undefined, fence: Stage22LeaseFence | undefined): void {
-  if (scope !== "worker" && fence === undefined) return;
+  if (scope === "runtime" && fence === undefined) return;
   if (!fence?.owner || !Number.isSafeInteger(fence.fencingToken) || fence.fencingToken < 1) {
     throw new Stage22PersistenceUnavailable("Worker Stage 22 writes require a valid lease owner and fencing token.");
   }
@@ -139,7 +139,7 @@ export async function persistStage22Product(input: {
        WHERE j.tenant_id = tenant_context.tenant_id
          AND j.id = ${input.jobId}::uuid
          AND j.source_sha256 = ${input.sourceSha256}
-         AND (${(input.scope !== "worker" && input.leaseFence === undefined)} OR (
+         AND (${(input.scope === "runtime" && input.leaseFence === undefined)} OR (
            j.lease_owner = ${input.leaseFence?.owner ?? ""}
            AND j.lease_fencing_token = ${input.leaseFence?.fencingToken ?? -1}
            AND j.lease_expires_at > NOW()
