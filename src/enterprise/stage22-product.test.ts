@@ -6,6 +6,7 @@ import test from "node:test";
 import { extractEngineeringSpecFromText } from "./problem-intake-extraction.js";
 import {
   engineeringSpecToUniversalProblem,
+  MUSIC_VIDEO_REQUIRED_CAPABILITIES,
   extractZipStoreEntry,
   runStage22,
   unsupportedDomainCapabilities,
@@ -109,6 +110,14 @@ test("stage22 refuses a generic web scaffold for uploaded-audio and image music-
     assert.ok(result.missing?.includes("VIDEO_ENCODING_AND_RENDERING"));
     assert.equal(result.evidence?.generated, false);
   }
+});
+
+test("stage22 applies the complete fail-closed contract to broadly phrased music-video requests", () => {
+  const result = unsupportedDomainCapabilities({
+    title: "A platform for producing music videos",
+    problem: "Creators need to turn their own media into finished visual releases.",
+  });
+  assert.deepEqual(result, [...MUSIC_VIDEO_REQUIRED_CAPABILITIES]);
 });
 
 test("stage22 identifies the required uploaded-audio music-video capability contract", async () => {
