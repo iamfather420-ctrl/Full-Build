@@ -183,7 +183,7 @@ test("recordStage22Blocked upserts a deterministic BLOCKED row", async () => {
   const record = await recordStage22Blocked({
     tenantId: "tenant-a", jobId: JOB_ID, problemId: PROBLEM_ID, sourceSha256: SOURCE_SHA,
     reason: "Stage 22 blocked: STAGE6_SANDBOX_RECEIPT_MISSING",
-    blockers: ["STAGE6_SANDBOX_RECEIPT_MISSING"], sql,
+    blockers: ["STAGE6_SANDBOX_RECEIPT_MISSING"], scope: "runtime", sql,
   });
   assert.equal(record.status, "BLOCKED");
   assert.equal(record.product_id, stage22BlockedProductId(JOB_ID, SOURCE_SHA));
