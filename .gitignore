@@ -9,3 +9,6 @@ coverage/
 .sovereign_data/
 artifacts/platform-production/
 .backup-work/
+
+# Phase 4 local E2E output (labelled local substitutes, not evidence to commit)
+.phase4-e2e/
