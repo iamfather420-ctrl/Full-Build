@@ -1529,8 +1529,12 @@ export async function storeEnterpriseJobArtifact(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   content: Uint8Array,
   contentType: EnterpriseArtifactContentType,
+  lease: EnterpriseJobLeaseFence,
 ) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  if (!lease?.owner || !Number.isSafeInteger(lease.fencingToken) || lease.fencingToken < 1) {
+    throw new EnterpriseSolutionJobConflict("A valid lease fence is required to persist the source artifact.");
+  }
   const sql = await database();
   const eligible = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
     WITH tenant_context AS MATERIALIZED (
@@ -1544,6 +1548,9 @@ export async function storeEnterpriseJobArtifact(
        AND j.status = 'REVIEW_REQUIRED'
        AND j.worker_id = ${claims.worker_id}
        AND j.source_sha256 = ${claims.source_sha256}
+       AND j.lease_owner = ${lease.owner}
+       AND j.lease_fencing_token = ${lease.fencingToken}
+       AND j.lease_expires_at > NOW()
        AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id AND s.status = 'PASSED') = 21
        AND NOT EXISTS (
          SELECT 1 FROM solvex_enterprise.solution_job_artifacts a
@@ -1565,6 +1572,20 @@ export async function storeEnterpriseJobArtifact(
       const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${metadata.tenantId}, true)`, sql`
         WITH tenant_context AS MATERIALIZED (
           SELECT set_config('app.tenant_id', ${metadata.tenantId}, true) AS tenant_id
+        ),
+        locked_job AS MATERIALIZED (
+          SELECT j.tenant_id, j.id
+            FROM solvex_enterprise.solution_jobs j
+            CROSS JOIN tenant_context
+           WHERE j.tenant_id = tenant_context.tenant_id
+             AND j.id = ${metadata.jobId}::uuid
+             AND j.status = 'REVIEW_REQUIRED'
+             AND j.worker_id = ${metadata.workerId}
+             AND j.source_sha256 = ${metadata.sourceSha256}
+             AND j.lease_owner = ${lease.owner}
+             AND j.lease_fencing_token = ${lease.fencingToken}
+             AND j.lease_expires_at > NOW()
+           FOR UPDATE OF j
         )
         INSERT INTO solvex_enterprise.solution_job_artifacts
           (id, tenant_id, solution_job_id, object_key, storage_profile,
@@ -1572,13 +1593,7 @@ export async function storeEnterpriseJobArtifact(
         SELECT ${randomUUID()}::uuid, j.tenant_id, j.id, ${metadata.objectKey},
                ${metadata.storageProfile}, ${metadata.artifactSha256},
                ${metadata.contentType}, ${metadata.sizeBytes}, ${metadata.workerId}
-          FROM solvex_enterprise.solution_jobs j
-          CROSS JOIN tenant_context
-         WHERE j.tenant_id = tenant_context.tenant_id
-           AND j.id = ${metadata.jobId}::uuid
-           AND j.status = 'REVIEW_REQUIRED'
-           AND j.worker_id = ${metadata.workerId}
-           AND j.source_sha256 = ${metadata.sourceSha256}
+          FROM locked_job j
         ON CONFLICT (tenant_id, solution_job_id) DO NOTHING
         RETURNING id
       `);
@@ -1596,8 +1611,12 @@ export async function storeEnterpriseJobJitCandidate(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   content: Uint8Array,
   expectedCandidateSha256: string,
+  lease: EnterpriseJobLeaseFence,
 ) {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  if (!lease?.owner || !Number.isSafeInteger(lease.fencingToken) || lease.fencingToken < 1) {
+    throw new EnterpriseSolutionJobConflict("A valid lease fence is required to persist the JIT candidate.");
+  }
   const candidateSha256 = createHash("sha256").update(content).digest("hex");
   if (content.length < 1 || content.length > 192 * 1024 ||
       !/^[a-f0-9]{64}$/.test(expectedCandidateSha256) ||
@@ -1621,6 +1640,9 @@ export async function storeEnterpriseJobJitCandidate(
        AND j.status = 'REVIEW_REQUIRED'
        AND j.worker_id = ${claims.worker_id}
        AND j.source_sha256 = ${claims.source_sha256}
+       AND j.lease_owner = ${lease.owner}
+       AND j.lease_fencing_token = ${lease.fencingToken}
+       AND j.lease_expires_at > NOW()
        AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
              WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
                AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
@@ -1646,6 +1668,27 @@ export async function storeEnterpriseJobJitCandidate(
     WITH tenant_context AS MATERIALIZED (
       SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
     ),
+    locked_job AS MATERIALIZED (
+      SELECT j.tenant_id, j.id, j.source_sha256
+        FROM solvex_enterprise.solution_jobs j
+        CROSS JOIN tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${claims.job_id}::uuid
+         AND j.status = 'REVIEW_REQUIRED'
+         AND j.worker_id = ${claims.worker_id}
+         AND j.source_sha256 = ${claims.source_sha256}
+         AND j.lease_owner = ${lease.owner}
+         AND j.lease_fencing_token = ${lease.fencingToken}
+         AND j.lease_expires_at > NOW()
+         AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+               WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                 AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+         AND NOT EXISTS (
+           SELECT 1 FROM solvex_enterprise.solution_job_jit_candidates c
+            WHERE c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
+         )
+       FOR UPDATE OF j
+    ),
     inserted AS (
       INSERT INTO solvex_enterprise.solution_job_jit_candidates
         (id, tenant_id, solution_job_id, source_sha256, candidate_sha256,
@@ -1655,20 +1698,7 @@ export async function storeEnterpriseJobJitCandidate(
              ${candidateSha256}, ${metadata.objectKey}, ${metadata.storageProfile},
              'text/plain', 'node-esm-default-function-v1', ${policySha256},
              ${metadata.sizeBytes}, ${claims.worker_id}
-        FROM solvex_enterprise.solution_jobs j
-        CROSS JOIN tenant_context
-       WHERE j.tenant_id = tenant_context.tenant_id
-         AND j.id = ${claims.job_id}::uuid
-         AND j.status = 'REVIEW_REQUIRED'
-         AND j.worker_id = ${claims.worker_id}
-         AND j.source_sha256 = ${claims.source_sha256}
-         AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
-               WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
-                 AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
-         AND NOT EXISTS (
-           SELECT 1 FROM solvex_enterprise.solution_job_jit_candidates c
-            WHERE c.tenant_id = j.tenant_id AND c.solution_job_id = j.id
-         )
+        FROM locked_job j
       RETURNING id
     )
     SELECT id FROM inserted
