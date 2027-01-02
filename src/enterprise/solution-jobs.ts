@@ -1952,8 +1952,12 @@ export async function renewEnterpriseJobLease(
 /** Read the authoritative active fence for a completed job in the control plane. */
 export async function getCurrentEnterpriseJobLeaseFence(
   dispatch: VerifiedEnterpriseWorkerDispatch,
+  expectedFence?: EnterpriseJobLeaseFence,
 ): Promise<EnterpriseJobLeaseFence | null> {
   const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  if (expectedFence !== undefined && (!expectedFence.owner || !Number.isSafeInteger(expectedFence.fencingToken) || expectedFence.fencingToken < 1)) {
+    return null;
+  }
   const sql = await database("runtime");
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
     SELECT lease_owner, lease_fencing_token
@@ -1966,6 +1970,10 @@ export async function getCurrentEnterpriseJobLeaseFence(
        AND lease_owner IS NOT NULL
        AND lease_fencing_token > 0
        AND lease_expires_at > NOW()
+       AND (${expectedFence === undefined} OR (
+         lease_owner = ${expectedFence?.owner ?? ""}
+         AND lease_fencing_token = ${expectedFence?.fencingToken ?? -1}
+       ))
      LIMIT 1
   `);
   const row = rows[0] as Record<string, unknown> | undefined;
