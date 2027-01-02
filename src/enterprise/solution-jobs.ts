@@ -1585,6 +1585,9 @@ export async function storeEnterpriseJobArtifact(
              AND j.lease_owner = ${lease.owner}
              AND j.lease_fencing_token = ${lease.fencingToken}
              AND j.lease_expires_at > NOW()
+             AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+                   WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                     AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
            FOR UPDATE OF j
         )
         INSERT INTO solvex_enterprise.solution_job_artifacts
