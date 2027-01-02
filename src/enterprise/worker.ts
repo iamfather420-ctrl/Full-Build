@@ -1384,9 +1384,9 @@ function stage22Summary(
  *   (tenant_id, solution_job_id, source_sha256) unique index (migration
  *   0043) plus upserts prevent duplicates on retry/concurrency, and a
  *   BLOCKED row is upgraded in place if a later attempt is eligible.
- * - No lease/heartbeat mechanism exists for enterprise solution jobs (the
- *   MMTI track queue has one; solution jobs do not), so none is claimed
- *   here; the signed one-time dispatch + unique index are the guard.
+ * - Worker-scope Stage 22 writes require the execution lease fence in the
+ *   INSERT transaction. Runtime-scope reconciliation is a separate
+ *   privileged control-plane path and must be selected explicitly.
  * - Never throws into the completion path and never fabricates a product:
  *   persistence failures return BLOCKED with stage22_recorded=false.
  */
