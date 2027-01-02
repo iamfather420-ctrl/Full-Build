@@ -974,8 +974,17 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
       if (completedDispatch.claims.job_id !== jobId) {
         throw new EnterpriseSolutionJobUnavailable("COMPLETED_DISPATCH_JOB_MISMATCH");
       }
-      const leaseFence = await getCurrentEnterpriseJobLeaseFence(completedDispatch);
-      if (!leaseFence) throw new EnterpriseSolutionJobUnavailable("ACTIVE_JOB_LEASE_REQUIRED_FOR_ARTIFACT_PERSISTENCE");
+      const rawFence = result.lease_fence && typeof result.lease_fence === "object"
+        ? result.lease_fence as Record<string, unknown> : null;
+      const expectedFence: EnterpriseJobLeaseFence = {
+        owner: typeof rawFence?.owner === "string" ? rawFence.owner : "",
+        fencingToken: Number(rawFence?.fencingToken),
+      };
+      if (!expectedFence.owner || !Number.isSafeInteger(expectedFence.fencingToken) || expectedFence.fencingToken < 1) {
+        throw new EnterpriseSolutionJobUnavailable("REMOTE_WORKER_LEASE_FENCE_MISSING_OR_INVALID");
+      }
+      const leaseFence = await getCurrentEnterpriseJobLeaseFence(completedDispatch, expectedFence);
+      if (!leaseFence) throw new EnterpriseSolutionJobUnavailable("REMOTE_WORKER_LEASE_FENCE_STALE_OR_EXPIRED");
       const source = await loadEnterpriseWorkItem(
         { tenantId: completedDispatch.claims.tenant_id },
         completedDispatch.claims.job_id,
@@ -1029,6 +1038,7 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
         jit_artifact_source_base64: _privateSource,
         software_artifact_bytes_base64: _privateSoftwareArtifactBytes,
         software_artifact_manifest: _privateSoftwareArtifactManifest,
+        lease_fence: _privateLeaseFence,
         ...customerSafeResult
       } = result;
       return {
@@ -1546,7 +1556,9 @@ export async function dispatchEnterpriseSolutionJob(
   try {
     const result = await dispatchEnterpriseSolutionJobInner(dispatch,
       { alreadyStarted: true, lease, leaseLost: () => heartbeat.lost() });
-    return result;
+    // Return the execution's fence as a claim; the control plane must match
+    // it against authoritative DB state before accepting any consequential write.
+    return { ...result, lease_fence: { owner: lease.owner, fencingToken: lease.fencingToken } };
   } finally { heartbeat.stop(); }
 }
 
