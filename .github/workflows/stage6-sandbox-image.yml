@@ -127,3 +127,57 @@ jobs:
           path: stage6-build-evidence.txt
           if-no-files-found: error
           retention-days: 90
+
+    arm64-native-validation:
+    name: Native ARM64 pull, execution, and Docker mTLS validation
+    needs: build-test-publish
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Confirm native ARM64 runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -m | tee /tmp/arch.txt
+          grep -qx 'aarch64' /tmp/arch.txt
+          echo "NATIVE_ARM64_RUNNER=PASS"
+      - name: Pull published image by exact digest and execute entrypoint
+        shell: bash
+        env:
+          PUBLISHED_IMAGE: ${{ needs.build-test-publish.outputs.published_image }}
+        run: |
+          set -euo pipefail
+          [[ "$PUBLISHED_IMAGE" =~ ^ghcr\.io/iamfather420-ctrl/solvex-sandbox@sha256:[0-9a-f]{64}$ ]]
+          docker pull "$PUBLISHED_IMAGE"
+          docker image inspect "$PUBLISHED_IMAGE" --format 'ARCH={{.Architecture}} OS={{.Os}} ID={{.Id}}'
+          receipt="$(printf '%s' "process.stdout.write(JSON.stringify({sandbox_smoke_test:'PASS'}))" | docker run --rm --interactive --network=none --read-only --user=65534:65534 --tmpfs /tmp:rw,noexec,nosuid,size=16m --memory=256m --memory-swap=256m --cpus=0.5 --pids-limit=64 --security-opt=no-new-privileges --cap-drop=ALL "$PUBLISHED_IMAGE")"
+          echo "ARM64_SANDBOX_RECEIPT=$receipt"
+          node -e 'const r=JSON.parse(process.argv[1]); if(r.accepted!==true || !/^[a-f0-9]{64}$/.test(r.input_sha256) || r.exit_code!==0 || r.timed_out!==false) process.exit(1); console.log("ARM64_NATIVE_EXECUTION=PASS")' "$receipt"
+      - name: Docker mTLS positive and negative tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          TLS=/tmp/solvex-mtls; mkdir -p "$TLS"; cd "$TLS"
+          openssl genrsa -out ca-key.pem 4096
+          openssl req -new -x509 -days 2 -key ca-key.pem -sha256 -out ca.pem -subj "/CN=solvex-test-ca" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+          openssl genrsa -out server-key.pem 4096
+          openssl req -new -key server-key.pem -out server.csr -subj "/CN=127.0.0.1"
+          printf "subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n" > server-ext.cnf
+          openssl x509 -req -days 2 -sha256 -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out server-cert.pem -extfile server-ext.cnf
+          openssl genrsa -out key.pem 4096
+          openssl req -new -key key.pem -out client.csr -subj "/CN=solvex-worker"
+          printf "extendedKeyUsage=clientAuth\n" > client-ext.cnf
+          openssl x509 -req -days 2 -sha256 -in client.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out cert.pem -extfile client-ext.cnf
+          openssl genrsa -out bad-ca-key.pem 4096
+          openssl req -new -x509 -days 2 -key bad-ca-key.pem -sha256 -out bad-ca.pem -subj "/CN=bad-ca" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+          sudo dockerd --host=unix:///tmp/solvex-docker.sock --host=tcp://127.0.0.1:2376 --tlsverify --tlscacert="$TLS/ca.pem" --tlscert="$TLS/server-cert.pem" --tlskey="$TLS/server-key.pem" --data-root=/tmp/solvex-docker-data --exec-root=/tmp/solvex-docker-exec --pidfile=/tmp/solvex-docker.pid > /tmp/solvex-dockerd.log 2>&1 &
+          for i in $(seq 1 30); do docker --tlsverify --tlscacert="$TLS/ca.pem" --tlscert="$TLS/cert.pem" --tlskey="$TLS/key.pem" -H tcp://127.0.0.1:2376 version >/dev/null 2>&1 && break; sleep 2; done
+          docker --tlsverify --tlscacert="$TLS/ca.pem" --tlscert="$TLS/cert.pem" --tlskey="$TLS/key.pem" -H tcp://127.0.0.1:2376 version
+          echo "MTLS_POSITIVE=PASS"
+          if docker -H tcp://127.0.0.1:2376 version >/dev/null 2>&1; then echo "unauthenticated access unexpectedly succeeded" >&2; exit 1; fi
+          echo "MTLS_NO_CERT_NEGATIVE=PASS"
+          if docker --tlsverify --tlscacert="$TLS/bad-ca.pem" --tlscert="$TLS/cert.pem" --tlskey="$TLS/key.pem" -H tcp://127.0.0.1:2376 version >/dev/null 2>&1; then echo "invalid CA unexpectedly succeeded" >&2; exit 1; fi
+          echo "MTLS_INVALID_CA_NEGATIVE=PASS"
+          if timeout 3 bash -c 'exec 3<>/dev/tcp/127.0.0.1/2375' 2>/dev/null; then echo "port 2375 unexpectedly open" >&2; exit 1; fi
+          echo "PORT_2375_CLOSED=PASS"
+          sudo kill "$(cat /tmp/solvex-docker.pid)" || true
