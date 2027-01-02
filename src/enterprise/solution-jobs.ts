@@ -1946,6 +1946,32 @@ export async function renewEnterpriseJobLease(
 }
 
 /** Fence check before consequential terminal writes (Stage 22/artifacts). */
+/** Read the authoritative active fence for a completed job in the control plane. */
+export async function getCurrentEnterpriseJobLeaseFence(
+  dispatch: VerifiedEnterpriseWorkerDispatch,
+): Promise<EnterpriseJobLeaseFence | null> {
+  const claims = assertVerifiedEnterpriseWorkerDispatch(dispatch);
+  const sql = await database("runtime");
+  const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${claims.tenant_id}, true)`, sql`
+    SELECT lease_owner, lease_fencing_token
+      FROM solvex_enterprise.solution_jobs
+     WHERE tenant_id = ${claims.tenant_id}
+       AND id = ${claims.job_id}::uuid
+       AND worker_id = ${claims.worker_id}
+       AND source_sha256 = ${claims.source_sha256}
+       AND status = 'REVIEW_REQUIRED'
+       AND lease_owner IS NOT NULL
+       AND lease_fencing_token > 0
+       AND lease_expires_at > NOW()
+     LIMIT 1
+  `);
+  const row = rows[0] as Record<string, unknown> | undefined;
+  if (!row || typeof row.lease_owner !== "string") return null;
+  const fencingToken = Number(row.lease_fencing_token);
+  if (!Number.isSafeInteger(fencingToken) || fencingToken < 1) return null;
+  return { owner: row.lease_owner, fencingToken };
+}
+
 export async function assertEnterpriseJobLeaseCurrent(
   dispatch: VerifiedEnterpriseWorkerDispatch, lease: EnterpriseJobLeaseFence,
 ): Promise<void> {
