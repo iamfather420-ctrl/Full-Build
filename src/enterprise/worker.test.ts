@@ -286,7 +286,7 @@ test("Kinetic worker recognizes the tested service source-package recipe using s
   }
 });
 
-test("worker carries the current lease fence into Stage 22 and control-plane artifact writes", () => {
+test("control plane reads the current lease fence for artifact and Stage 22 writes", () => {
   const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
   assert.match(source, /getCurrentEnterpriseJobLeaseFence\(completedDispatch\)/);
   assert.doesNotMatch(source, /lease_fence/);
