@@ -288,7 +288,8 @@ test("Kinetic worker recognizes the tested service source-package recipe using s
 
 test("worker carries the current lease fence into Stage 22 and control-plane artifact writes", () => {
   const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
-  assert.match(source, /return \{ \.\.\.result, lease_fence: \{ owner: lease\.owner, fencingToken: lease\.fencingToken \} \}/);
+  assert.match(source, /getCurrentEnterpriseJobLeaseFence\(completedDispatch\)/);
+  assert.doesNotMatch(source, /lease_fence/);
   assert.match(source, /scope: "worker", lease: options\.lease/);
   assert.match(source, /storeEnterpriseJobArtifact\(completedDispatch, sourceArtifact, "application\/json", leaseFence\)/);
   assert.match(source, /storeEnterpriseJobJitCandidate\([\s\S]*?leaseFence/);
