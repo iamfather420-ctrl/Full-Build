@@ -295,3 +295,11 @@ test("worker carries the current lease fence into Stage 22 and control-plane art
   assert.match(source, /persistEnterpriseSoftwareArtifactCandidate\([\s\S]*?leaseFence/);
   assert.match(source, /ensureStage22ForCompletedJob\(completedDispatch, \{ scope: "runtime", lease: leaseFence \}\)/);
 });
+
+test("isolated worker does not run runtime-credential maintenance; dedicated process owns the sweep", () => {
+  const workerService = readFileSync(new URL("../../services/enterprise-worker.ts", import.meta.url), "utf8");
+  const maintenanceService = readFileSync(new URL("../../services/enterprise-maintenance.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(workerService, /startJobMaintenanceLoop/);
+  assert.match(maintenanceService, /SOLVEX_ENTERPRISE_DATABASE_URL/);
+  assert.match(maintenanceService, /startJobMaintenanceLoop/);
+});
