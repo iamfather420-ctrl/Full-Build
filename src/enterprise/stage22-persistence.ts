@@ -38,6 +38,7 @@ async function database(scope: Stage22DatabaseScope = "runtime"): Promise<Stage2
 
 export interface Stage22LeaseFence { owner: string; fencingToken: number }
 
+/** Runtime-without-fence is reserved for privileged verifier/reaper reconciliation; worker writes never bypass fencing. */
 function assertStage22WriteFence(scope: Stage22DatabaseScope | undefined, fence: Stage22LeaseFence | undefined): void {
   if (scope === "runtime" && fence === undefined) return;
   if (!fence?.owner || !Number.isSafeInteger(fence.fencingToken) || fence.fencingToken < 1) {
