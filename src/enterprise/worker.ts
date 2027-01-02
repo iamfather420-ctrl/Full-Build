@@ -655,9 +655,10 @@ async function dispatchEnterpriseSolutionJobInner(
       kinetic_failure_diagnostics: kineticFailure ?? null,
     });
     const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
-    const stage22 = await ensureStage22ForCompletedJob(dispatch, {
-      scope: "worker", lease: options.lease, job: blockedJob, problemId: String(work.problem_id),
-    });
+    // The worker role has no Stage 22 table privileges by design. Runtime
+    // reconciliation records this terminal BLOCKED outcome after dispatch.
+    const stage22 = stage22Summary("BLOCKED", false, "STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING",
+      { ...STAGE22_PRODUCT_FIELDS_ABSENT }, ["STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING"]);
     return {
       state: "SOLUTION_JOB_BLOCKED",
       block_reason: "KINETIC_CANDIDATE_UNAVAILABLE",
@@ -798,13 +799,13 @@ async function dispatchEnterpriseSolutionJobInner(
   const blocked = job?.status === "BLOCKED" || job?.status === "FAILED";
   // Stage 22 completion wiring (Phase 3): invoked for every terminal job.
   // REVIEW_REQUIRED + 21/21 + Stage 6 sandbox receipt + Stage 14 attestation
-  // builds and persists the product; anything else records Stage 22 BLOCKED
-  // with the exact missing prerequisite. Idempotent per job/source.
+  // The isolated worker computes candidates only. Stage 22 database
+  // persistence belongs to the runtime control plane, which re-reads the
+  // active lease and applies owner/token/expiry predicates transactionally.
   assertLease();
   await assertEnterpriseJobLeaseCurrent(dispatch, options.lease);
-  const stage22 = await ensureStage22ForCompletedJob(dispatch, {
-    scope: "worker", lease: options.lease, job, problemId: String(work.problem_id),
-  });
+  const stage22 = stage22Summary("BLOCKED", false, "STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING",
+    { ...STAGE22_PRODUCT_FIELDS_ABSENT }, ["STAGE22_CONTROL_PLANE_PERSISTENCE_PENDING"]);
   assertLease();
   if (!blocked) {
     softwareBuild = await buildKineticSoftwareProjectCandidate({
@@ -1018,9 +1019,8 @@ export async function dispatchEnterpriseSolutionJobRemote(token: string, jobId: 
             leaseFence,
           })
         : null;
-      // Stage 22 runtime completion wiring: idempotent; upgrades a worker-side
-      // BLOCKED record if this process can build/persist, otherwise records
-      // BLOCKED honestly. Never fabricates a product.
+      // Stage 22 persistence is control-plane-only. It rechecks the active
+      // lease from the database and writes under runtime scope with a row lock.
       const stage22 = await ensureStage22ForCompletedJob(completedDispatch, { scope: "runtime", lease: leaseFence });
       const {
         jit_artifact_source_base64: _privateSource,
