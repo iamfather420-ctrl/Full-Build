@@ -105,9 +105,23 @@ function evidenceOf(stage: Stage22StageReceiptLike | undefined): Record<string, 
  * receipt (sandbox_started=true + sandbox_image_digest) and a real
  * independent attestation ID bound to the source.
  */
+export interface Stage22AttestationRecordLike {
+  id?: unknown;
+  verdict?: unknown;
+  source_sha256?: unknown;
+  sourceSha256?: unknown;
+  verifier_id?: unknown;
+}
+
 export function deriveStage22Eligibility(input: {
   jobStatus: string | null | undefined;
   stages: readonly Stage22StageReceiptLike[] | null | undefined;
+  /** Persisted signed independent attestation (solution_job_verifications),
+   * bound to the job source digest. This is the normal path: the attestation
+   * bundle requires 21/21 PASSED receipts, so it can only exist after the
+   * pipeline completes and cannot be inside the Stage 14 receipt. */
+  attestation?: Stage22AttestationRecordLike | null;
+  sourceSha256?: string | null;
 }): Stage22Eligibility {
   const blockers: string[] = [];
   const required: string[] = [];
@@ -116,9 +130,9 @@ export function deriveStage22Eligibility(input: {
   );
   const byNumber = new Map(stages.map(stage => [Number(stage.stage_number ?? stage.stageNumber), stage]));
 
-  if (input.jobStatus !== "REVIEW_REQUIRED") {
+  if (input.jobStatus !== "REVIEW_REQUIRED" && input.jobStatus !== "HUMAN_REVIEW_ACCEPTED") {
     blockers.push(`JOB_NOT_REVIEW_REQUIRED:${input.jobStatus ?? "UNKNOWN"}`);
-    required.push("Job must reach REVIEW_REQUIRED with all 21 stage receipts PASSED.");
+    required.push("Job must reach REVIEW_REQUIRED (or HUMAN_REVIEW_ACCEPTED) with all 21 stage receipts PASSED.");
   }
   const notPassed = Array.from({ length: 21 }, (_, i) => i + 1)
     .filter(n => byNumber.get(n)?.status !== "PASSED");
@@ -144,14 +158,21 @@ export function deriveStage22Eligibility(input: {
   }
 
   const stage14 = evidenceOf(byNumber.get(14));
-  const independentAttestationId = text(stage14.independent_attestation_id);
+  const receiptAttestationId = text(stage14.independent_attestation_id);
+  const record = input.attestation ?? null;
+  const recordSource = text(record?.source_sha256) ?? text(record?.sourceSha256);
+  const recordAttestationId = record && record.verdict === "VERIFIED" &&
+    (!input.sourceSha256 || recordSource === input.sourceSha256)
+    ? text(record.id) : null;
+  const independentAttestationId = recordAttestationId ?? receiptAttestationId;
   const attestationOk = byNumber.get(14)?.status === "PASSED" && independentAttestationId !== null;
   if (!attestationOk) {
     blockers.push("STAGE14_INDEPENDENT_ATTESTATION_MISSING");
     required.push(
-      "Stage 14 needs an independent verifier attestation ID (independent_attestation_id) " +
-      "bound to the job source digest. Current production receipts are first-party evidence " +
-      "only, with no attestation, so they are not independent proof.",
+      "Stage 22 needs a persisted signed independent verifier attestation " +
+      "(solution_job_verifications, verdict VERIFIED) bound to the job source digest. " +
+      "First-party Stage 14 evidence alone is not independent proof; request the " +
+      "independent assessment after the job reaches REVIEW_REQUIRED.",
     );
   }
 

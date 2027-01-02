@@ -67,7 +67,7 @@ test("eligibility: legacy prod receipts (sandbox_started=false, no attestation) 
   assert.ok(result.blockers.includes("STAGE6_SANDBOX_RECEIPT_MISSING"));
   assert.ok(result.blockers.includes("STAGE14_INDEPENDENT_ATTESTATION_MISSING"));
   assert.ok(result.required.some(r => r.includes("sandbox_started=true")));
-  assert.ok(result.required.some(r => r.includes("independent_attestation_id")));
+  assert.ok(result.required.some(r => r.includes("solution_job_verifications")));
   assert.ok(result.gates.every(g => g.status === "BLOCKED"));
 });
 
