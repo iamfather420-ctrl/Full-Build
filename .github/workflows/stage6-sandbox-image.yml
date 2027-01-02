@@ -128,7 +128,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-    arm64-native-validation:
+  arm64-native-validation:
     name: Native ARM64 pull, execution, and Docker mTLS validation
     needs: build-test-publish
     runs-on: ubuntu-24.04-arm
