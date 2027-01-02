@@ -191,6 +191,14 @@ jobs:
         env:
           SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
         run: bash scripts/verify_enterprise_migrations.sh
+      - name: Prove lease acquisition, takeover, and reaper races on disposable Neon
+        if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL != '' }}
+        env:
+          SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
+        run: bun run test:enterprise-lease-concurrency
+      - name: Report blocked real lease concurrency proof
+        if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL == '' }}
+        run: echo "BLOCKED: real lease/reaper concurrency proof was not run because the pinned disposable Neon migration URL is unavailable."
       - name: Report secret-restricted Neon integration context
         if: ${{ github.actor == 'dependabot[bot]' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
         run: echo "Neon secret-dependent integration tests were skipped because GitHub does not expose repository secrets to Dependabot or fork pull-request workflows. They remain required on trusted main-branch and authorized non-fork runs."
