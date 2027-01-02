@@ -48,14 +48,52 @@ test("product fields fail closed when absent, productUrl derived when present", 
   assert.equal(projectStage22ProductFields({ product_id: "../etc" }).productId, null);
 });
 
-test("eligibility: REVIEW_REQUIRED 21/21 with sandbox receipt + attestation is eligible", () => {
-  const result = deriveStage22Eligibility({ jobStatus: "REVIEW_REQUIRED", stages: stages(GOOD_EVIDENCE) });
+test("eligibility: REVIEW_REQUIRED 21/21 with sandbox receipt + persisted attestation is eligible", () => {
+  const result = deriveStage22Eligibility({
+    jobStatus: "REVIEW_REQUIRED", stages: stages(GOOD_EVIDENCE),
+    attestation: { id: "att-123", verdict: "VERIFIED", source_sha256: SOURCE_SHA },
+    sourceSha256: SOURCE_SHA,
+  });
   assert.equal(result.eligible, true);
   assert.deepEqual(result.blockers, []);
+  assert.equal(result.independentAttestationId, "att-123");
   assert.deepEqual(result.gates, [
     { gateId: "STAGE6_SANDBOX_RECEIPT", status: "PASSED" },
     { gateId: "STAGE14_INDEPENDENT_ATTESTATION", status: "PASSED" },
   ]);
+});
+
+test("eligibility SECURITY: bare receipt independent_attestation_id never suffices", () => {
+  // GOOD_EVIDENCE stage 14 carries independent_attestation_id "att-123" but
+  // no persisted attestation record is supplied: must BLOCK, not fall back.
+  const bare = deriveStage22Eligibility({
+    jobStatus: "REVIEW_REQUIRED", stages: stages(GOOD_EVIDENCE), sourceSha256: SOURCE_SHA,
+  });
+  assert.equal(bare.eligible, false);
+  assert.equal(bare.independentAttestationId, null);
+  assert.ok(bare.blockers.includes("STAGE14_INDEPENDENT_ATTESTATION_MISSING"));
+  // Source-binding is mandatory: a VERIFIED record with no job source
+  // digest to bind against fails closed.
+  const noSource = deriveStage22Eligibility({
+    jobStatus: "REVIEW_REQUIRED", stages: stages(GOOD_EVIDENCE),
+    attestation: { id: "att-123", verdict: "VERIFIED", source_sha256: SOURCE_SHA },
+  });
+  assert.equal(noSource.eligible, false);
+  assert.equal(noSource.independentAttestationId, null);
+  // Malformed source digest, wrong-source record, and non-VERIFIED verdict
+  // all fail closed.
+  for (const input of [
+    { attestation: { id: "att-123", verdict: "VERIFIED", source_sha256: SOURCE_SHA }, sourceSha256: "not-a-digest" },
+    { attestation: { id: "att-123", verdict: "VERIFIED", source_sha256: "d".repeat(64) }, sourceSha256: SOURCE_SHA },
+    { attestation: { id: "att-123", verdict: "REJECTED", source_sha256: SOURCE_SHA }, sourceSha256: SOURCE_SHA },
+    { attestation: { verdict: "VERIFIED", source_sha256: SOURCE_SHA }, sourceSha256: SOURCE_SHA },
+  ]) {
+    const result = deriveStage22Eligibility({
+      jobStatus: "REVIEW_REQUIRED", stages: stages(GOOD_EVIDENCE), ...input,
+    });
+    assert.equal(result.eligible, false, JSON.stringify(input));
+    assert.equal(result.independentAttestationId, null);
+  }
 });
 
 test("eligibility: legacy prod receipts (sandbox_started=false, no attestation) BLOCK", () => {

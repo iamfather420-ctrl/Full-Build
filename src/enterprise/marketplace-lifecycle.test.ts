@@ -95,6 +95,10 @@ test("lifecycle verifies a real artifact, computes price, and waits for policy a
   assert.equal(record.artifact.provenance.sourceDigest, "b".repeat(64));
   assert.equal(record.versionHistory.length, 1);
   const projected = projectPublicMarketplaceProduct(record);
+  assert.equal(projected.solutionJobId, JOB);
+  // Not published yet: publishedAt is null, never derived from updatedAt.
+  assert.equal(projected.publishedAt, null);
+  assert.equal(record.publishedAt ?? null, null);
   assert.equal(projected.productPageUrl.startsWith("https://uarefake.com/"), true);
   assert.equal(projected.verificationPageUrl.startsWith("https://uarefake.space/"), true);
   assert.equal(JSON.stringify(projected).includes("Full-Build"), false);

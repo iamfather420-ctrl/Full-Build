@@ -106,9 +106,42 @@ export async function listTenantMarketplaceCandidates(tenantId: string) {
   `);
 }
 
+/**
+ * Project one read_published_marketplace_catalog() row (migration 0022,
+ * backed by marketplace_listing_candidates.published_at /
+ * solution_job_id columns) to the public catalog shape. Values come only
+ * from the row: a missing/invalid published_at or solution_job_id emits
+ * null, never a fabricated substitute.
+ */
+export function projectPublishedMarketplaceCatalogRow(row: Record<string, unknown>) {
+  const publishedAtRaw = row.published_at;
+  const publishedAt = publishedAtRaw instanceof Date && Number.isFinite(publishedAtRaw.getTime())
+    ? publishedAtRaw.toISOString()
+    : typeof publishedAtRaw === "string" && Number.isFinite(Date.parse(publishedAtRaw))
+      ? new Date(publishedAtRaw).toISOString()
+      : null;
+  const solutionJobId = typeof row.solution_job_id === "string" && row.solution_job_id.length > 0
+    ? row.solution_job_id : null;
+  return {
+    id: row.id == null ? null : String(row.id),
+    slug: row.slug == null ? null : String(row.slug),
+    name: row.name == null ? null : String(row.name),
+    category: row.category == null ? null : String(row.category),
+    shortDescription: row.short_description == null ? null : String(row.short_description),
+    description: row.description == null ? null : String(row.description),
+    priceCents: row.price_cents == null ? null : Number(row.price_cents),
+    currency: row.currency == null ? null : String(row.currency),
+    artifactSha256: row.artifact_sha256 == null ? null : String(row.artifact_sha256),
+    evidenceBundleSha256: row.evidence_bundle_sha256 == null ? null : String(row.evidence_bundle_sha256),
+    publishedAt,
+    solutionJobId,
+  };
+}
+
 export async function listPublishedMarketplaceCatalog() {
   const sql = await runtimeDatabase();
-  return sql`SELECT * FROM solvex_enterprise.read_published_marketplace_catalog()`;
+  const rows = await sql`SELECT * FROM solvex_enterprise.read_published_marketplace_catalog()`;
+  return (rows as Array<Record<string, unknown>>).map(projectPublishedMarketplaceCatalogRow);
 }
 
 export async function setMarketplaceCandidatePrice(input: {

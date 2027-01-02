@@ -62,7 +62,35 @@ test("apply: unconfirmed update fails closed", async () => {
   );
 });
 
-test("file hashes match independent SHA-256 of 0041/0042/0043 migration files", async () => {
+test("backfill covers 0044 everywhere (list, plan, file hashes)", async () => {
+  assert.deepEqual([...LEDGER_BACKFILL_MIGRATIONS], [
+    "0041_stage22_products.sql",
+    "0042_stage6_corrections_owner_bypass_migration_ledger.sql",
+    "0043_stage22_wiring_ledger_sha.sql",
+    "0044_solution_job_heartbeat.sql",
+  ]);
+  // 0044 inserts its own ledger row with sha256 NULL, so it plans as
+  // UPDATE_SHA; a mismatched recorded 0044 hash still fails closed.
+  const hashes = await readMigrationFileHashes(migrationsDir);
+  const actions = planLedgerBackfill(
+    [{ migration_name: "0044_solution_job_heartbeat.sql", sha256: null, evidence: "UNVERIFIED_BACKFILL_REQUIRED" }],
+    hashes,
+  );
+  assert.equal(actions.find(a => a.migrationName.startsWith("0044"))?.kind, "UPDATE_SHA");
+  assert.throws(
+    () => planLedgerBackfill(
+      [{ migration_name: "0044_solution_job_heartbeat.sql", sha256: "b".repeat(64) }],
+      new Map([["0044_solution_job_heartbeat.sql", HASH]]),
+    ),
+    LedgerBackfillMismatch,
+  );
+  // The script's ledger SELECTs must name every backfill migration,
+  // including 0044 (index 3), in both the plan and readback queries.
+  const source = readFileSync(path.join(repoRoot, "scripts/backfill_migration_ledger_sha.ts"), "utf8");
+  assert.equal(source.match(/LEDGER_BACKFILL_MIGRATIONS\[3\]/g)?.length, 2);
+});
+
+test("file hashes match independent SHA-256 of 0041/0042/0043/0044 migration files", async () => {
   const hashes = await readMigrationFileHashes(migrationsDir);
   assert.deepEqual([...hashes.keys()], [...LEDGER_BACKFILL_MIGRATIONS]);
   for (const name of LEDGER_BACKFILL_MIGRATIONS) {

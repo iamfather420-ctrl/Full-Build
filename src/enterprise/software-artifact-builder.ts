@@ -107,7 +107,7 @@ export async function buildSoftwareArtifactCandidate(input: {
   });
   if (!result.passed) return { status: "BUILD_BLOCKED", reason: result.error ?? "ISOLATED_BUILDER_FAILED" };
   let output: unknown;
-  try { output = JSON.parse(result.output); }
+  try { output = JSON.parse(result.stdout); }
   catch { return { status: "BUILD_BLOCKED", reason: "BUILDER_OUTPUT_INVALID_JSON" }; }
   if (!record(output) || output.state !== "SOFTWARE_ARTIFACT_BUILT" ||
       output.kind !== project.kind || output.target !== project.target || output.format !== "zip" ||

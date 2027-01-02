@@ -191,12 +191,19 @@ if (notPassed.length) {
 job.status = "REVIEW_REQUIRED"; // local-store transition label; production does this in DB
 await persistJob();
 
-// 4) Real eligibility derivation from receipts.
+// 4) Real eligibility derivation from receipts. The attestation input is
+// the labelled double shaped as the persisted solution_job_verifications
+// record (verdict VERIFIED, source-bound); a bare receipt
+// independent_attestation_id is not accepted.
 const eligibility = deriveStage22Eligibility({
   jobStatus: "REVIEW_REQUIRED",
   stages: analysis.stages.map((s) => ({
     stageNumber: s.stageNumber, status: s.status, customerEvidence: s.customerEvidence,
   })),
+  attestation: {
+    id: attestationDouble.attestationId, verdict: "VERIFIED", source_sha256: sourceSha256,
+  },
+  sourceSha256,
 });
 evidence.eligibility = eligibility;
 console.log(`eligibility eligible=${eligibility.eligible} gates=${eligibility.gates.map((g) => `${g.gateId}:${g.status}`).join(",")}`);

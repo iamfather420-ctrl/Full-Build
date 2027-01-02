@@ -166,7 +166,7 @@ export async function verifySolutionOnly(packet: SandboxPacket): Promise<Solutio
       return closed("SANDBOX_FAILED", packet, error instanceof Error ? error.message : "sandbox execution failed", "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER");
     }
     try {
-      const receipt = JSON.parse(result.output.trim()) as { accepted?: boolean; input_sha256?: string; stdout?: string };
+      const receipt = JSON.parse(result.stdout.trim()) as { accepted?: boolean; input_sha256?: string; stdout?: string };
       return fromReceipt(packet, receipt, "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER", !result.passed && receipt.accepted !== false);
     } catch {
       return closed("SANDBOX_FAILED", packet, result.error ?? "Sandbox did not return a receipt.", "STAGE6_NETWORKLESS_SANDBOX", "DIGEST_PINNED_NETWORKLESS_CONTAINER");

@@ -66,6 +66,13 @@ export interface MarketplaceLifecycleRecord {
   currency: string | null;
   licenseClass: string | null;
   publicationBlockedReasons: string[];
+  /**
+   * Real publication timestamp, recorded at the ELIGIBLE -> PUBLISHED
+   * transition and persisted in marketplace_canonical_products.record_json.
+   * Null/absent for unpublished and legacy published records; never
+   * derived from updatedAt.
+   */
+  publishedAt?: string | null;
   versionHistory: Array<{
     version: number;
     artifactSha256: string;

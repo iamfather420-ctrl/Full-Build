@@ -265,7 +265,7 @@ export async function buildTypedSoftwareArtifact(input: {
   });
   if (!result.passed) return { status: "BUILD_BLOCKED", reason: result.error ?? "TYPED_BUILDER_FAILED" };
   let output: unknown;
-  try { output = JSON.parse(result.output); }
+  try { output = JSON.parse(result.stdout); }
   catch { return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_INVALID_JSON" }; }
   if (!output || typeof output !== "object" || Array.isArray(output)) {
     return { status: "BUILD_BLOCKED", reason: "TYPED_BUILDER_OUTPUT_INVALID" };
