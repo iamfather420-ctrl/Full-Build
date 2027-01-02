@@ -655,7 +655,7 @@ async function dispatchEnterpriseSolutionJobInner(
     });
     const blockedJob = await getEnterpriseSolutionJob({ tenantId: dispatch.claims.tenant_id }, dispatch.claims.job_id, "worker");
     const stage22 = await ensureStage22ForCompletedJob(dispatch, {
-      scope: "worker", job: blockedJob, problemId: String(work.problem_id),
+      scope: "worker", lease: options.lease, job: blockedJob, problemId: String(work.problem_id),
     });
     return {
       state: "SOLUTION_JOB_BLOCKED",
@@ -802,7 +802,7 @@ async function dispatchEnterpriseSolutionJobInner(
   assertLease();
   await assertEnterpriseJobLeaseCurrent(dispatch, options.lease);
   const stage22 = await ensureStage22ForCompletedJob(dispatch, {
-    scope: "worker", job, problemId: String(work.problem_id),
+    scope: "worker", lease: options.lease, job, problemId: String(work.problem_id),
   });
   assertLease();
   if (!blocked) {
@@ -1382,6 +1382,7 @@ export async function ensureStage22ForCompletedJob(
   dispatch: VerifiedEnterpriseWorkerDispatch,
   options: {
     scope?: Stage22DatabaseScope;
+    lease?: EnterpriseJobLeaseFence;
     job?: { status?: unknown; problem_id?: unknown; stages?: unknown } | null;
     problemId?: string;
   } = {},
@@ -1417,12 +1418,17 @@ async function ensureStage22ForJobContext(
   context: Stage22JobContext,
   options: {
     scope?: Stage22DatabaseScope;
+    lease?: EnterpriseJobLeaseFence;
     job?: { status?: unknown; problem_id?: unknown; stages?: unknown } | null;
     problemId?: string;
   } = {},
 ): Promise<Stage22CompletionSummary> {
   const claims = { tenant_id: context.tenantId, job_id: context.jobId, source_sha256: context.sourceSha256 };
   const scope = options.scope ?? "worker";
+  if (scope === "worker" && (!options.lease?.owner || !Number.isSafeInteger(options.lease.fencingToken) || options.lease.fencingToken < 1)) {
+    return stage22Summary("BLOCKED", false, "STAGE22_WORKER_LEASE_FENCE_REQUIRED",
+      { ...STAGE22_PRODUCT_FIELDS_ABSENT }, ["STAGE22_WORKER_LEASE_FENCE_REQUIRED"]);
+  }
   try {
     const existing = await getStage22ProductForJob(
       { tenantId: claims.tenant_id }, claims.job_id, { scope },
@@ -1454,7 +1460,7 @@ async function ensureStage22ForJobContext(
         const record = await recordStage22Blocked({
           tenantId: claims.tenant_id, jobId: claims.job_id, problemId,
           sourceSha256: claims.source_sha256, status: "BLOCKED", reason,
-          blockers: eligibility.blockers, required: eligibility.required, scope,
+          blockers: eligibility.blockers, required: eligibility.required, scope, leaseFence: options.lease,
         });
         return stage22Summary("BLOCKED", true, reason,
           projectStage22ProductFields(record), eligibility.blockers, eligibility.required);
@@ -1472,7 +1478,7 @@ async function ensureStage22ForJobContext(
       const record = await recordStage22Blocked({
         tenantId: claims.tenant_id, jobId: claims.job_id, problemId: outcome.problemId,
         sourceSha256: claims.source_sha256, status: outcome.status,
-        reason: outcome.reason, blockers: outcome.missing ?? [], scope,
+        reason: outcome.reason, blockers: outcome.missing ?? [], scope, leaseFence: options.lease,
       }).catch(() => null);
       return stage22Summary(outcome.status, record !== null, outcome.reason,
         record ? projectStage22ProductFields(record) : { ...STAGE22_PRODUCT_FIELDS_ABSENT },
@@ -1481,7 +1487,7 @@ async function ensureStage22ForJobContext(
     try {
       const record = await persistStage22Product({
         tenantId: claims.tenant_id, jobId: claims.job_id, problemId: outcome.problemId,
-        sourceSha256: claims.source_sha256, result: outcome.result, scope,
+        sourceSha256: claims.source_sha256, result: outcome.result, scope, leaseFence: options.lease,
       });
       return stage22Summary("PASSED", true, "STAGE22_PRODUCT_GENERATED_VERIFIED_AND_RECORDED",
         projectStage22ProductFields(record));
@@ -1490,7 +1496,7 @@ async function ensureStage22ForJobContext(
       const record = await recordStage22Blocked({
         tenantId: claims.tenant_id, jobId: claims.job_id, problemId: outcome.problemId,
         sourceSha256: claims.source_sha256, status: "BLOCKED", reason,
-        blockers: ["STAGE22_PERSISTENCE_BLOCKED"], scope,
+        blockers: ["STAGE22_PERSISTENCE_BLOCKED"], scope, leaseFence: options.lease,
       }).catch(() => null);
       return stage22Summary("BLOCKED", record !== null, reason,
         record ? projectStage22ProductFields(record) : { ...STAGE22_PRODUCT_FIELDS_ABSENT },
