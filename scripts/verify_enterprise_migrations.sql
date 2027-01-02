@@ -97,6 +97,10 @@ END $legacy_claim_function_reset$;
 \i migrations/008_solvex_purchase_verification_provenance.sql
 \i migrations/009_solvex_node_inbox_delivery.sql
 \i migrations/010_solvex_node_runtime_least_privilege.sql
+-- 0040 alters public_business_inquiries; its prerequisites must run first.
+-- Both are idempotent (IF NOT EXISTS / CREATE OR REPLACE / DROP TRIGGER IF EXISTS).
+\i packages/db/migrations/0015_public_business_inquiry_intake.sql
+\i packages/db/migrations/0017_public_inquiry_admin_inbox.sql
 \i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
 \i packages/db/migrations/0019_anonymous_guest_workspace.sql
 \i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
