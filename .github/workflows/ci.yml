@@ -76,7 +76,7 @@ jobs:
           IMAGE="ghcr.io/iamfather420-ctrl/solvex-sandbox:ci-$GITHUB_SHA"
           # Multi-arch index base (amd64+arm64) so the Oracle ARM64 Stage 6 host can pull by digest.
           NODE_BASE_IMAGE="node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214"
-          sudo apt-get update && sudo apt-get install -y qemu-user-static binfmt-support
+          sudo apt-get update && sudo apt-get install -y qemu-user-binfmt binfmt-support || sudo apt-get install -y qemu-user-static binfmt-support
           docker buildx create --name solvex-multiarch --driver docker-container --use >/dev/null 2>&1 || docker buildx use solvex-multiarch
           docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false --build-arg NODE_BASE_IMAGE="$NODE_BASE_IMAGE" -f sandbox/Dockerfile -t "$IMAGE" --metadata-file /tmp/sandbox-build-metadata.json --push sandbox
           DIGEST="$(node -e 'const m=require("/tmp/sandbox-build-metadata.json"); process.stdout.write(m["containerimage.digest"]||"")')"
