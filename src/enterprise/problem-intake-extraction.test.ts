@@ -7,13 +7,13 @@ test("extracts title and industry from standalone headings in a pasted problem",
     "Problem Title", "",
     "Self-Hosted, Zero-Dependency End-to-End AI Music & Music Video Synthesis Platform", "",
     "Industry", "",
-    "Generative Media, Music Production, Creative Software, Entertainment Tech", "",
+    "Generative Media, Music Video Production, Creative Software, Entertainment Tech", "",
     "Business Problem Description", "",
-    "Creators need a self-hosted music and video synthesis platform.", "",
+    "Creators need a self-hosted platform that turns uploaded audio and user-provided images into synchronized music videos.", "",
     "Constraints", "",
     "No external paid APIs or proprietary model weights.", "",
     "Desired Outcome", "",
-    "Generate full songs, edit stems, and assemble synchronized videos."
+    "Analyze the uploaded audio, sequence and animate uploaded images, synchronize scenes to the original track, and render an MP4. Do not compose or generate music."
   ].join("\n");
   const result = extractEngineeringSpecFromText(raw);
   assert.equal(result.ok, false);
