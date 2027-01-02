@@ -19,7 +19,7 @@ import {
   EnterprisePersistenceUnavailable,
 } from "../../../../src/enterprise/persistence.js";
 import {
-  authorizeEnterpriseCustomerTrial, createEnterpriseSolutionJob, getEnterpriseSolutionJob,
+  authorizeEnterpriseCustomerTrial, createEnterpriseSolutionJob, getEnterpriseSolutionJob, getCurrentEnterpriseJobLeaseFence,
   loadEnterpriseWorkItem, reserveEnterpriseSolutionJobDispatch, blockEnterpriseSolutionJobDispatch,
   createEnterpriseCustomerGuestTestGrant, getEnterpriseCustomerEvidence, recordEnterpriseIntegrityAssessment, recordEnterpriseVerifierAttestation, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
 } from "../../../../src/enterprise/solution-jobs.js";
@@ -621,7 +621,9 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/bu
     }
     const candidate = extractSoftwareArtifactWorkerCandidate(result);
     if (!candidate) throw new Error("ANDROID_ARTIFACT_CANDIDATE_MISSING");
-    const persisted = await persistEnterpriseSoftwareArtifactCandidate({ dispatch: completedDispatch, manifestInput: candidate.manifest, bytes: candidate.bytes });
+    const leaseFence = await getCurrentEnterpriseJobLeaseFence(completedDispatch);
+    if (!leaseFence) throw new EnterpriseSolutionJobUnavailable("ACTIVE_JOB_LEASE_REQUIRED_FOR_ARTIFACT_PERSISTENCE");
+    const persisted = await persistEnterpriseSoftwareArtifactCandidate({ dispatch: completedDispatch, manifestInput: candidate.manifest, bytes: candidate.bytes, leaseFence });
     json(res, 201, { state: "SOFTWARE_ARTIFACT_PRIVATE_CANDIDATE_STORED", artifactId: persisted.artifactId, jobId: persisted.jobId, artifactSha256: persisted.artifactSha256, sizeBytes: persisted.sizeBytes, storageProfile: persisted.storageProfile, androidBuild: candidate.manifest.androidBuild, pipelineRerun: false, customerCodeExecuted: false, executionAuthorized: false, published: false, releaseAuthorized: false });
   } catch (error) {
     const conflict = error instanceof EnterpriseSolutionJobConflict;
