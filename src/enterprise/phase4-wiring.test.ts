@@ -147,7 +147,7 @@ test("stale RUNNING job predicate", () => {
 
 test("wiring: worker invokes sandbox, reviewer reserves, attestation triggers stage22", () => {
   const worker = read("./worker.ts");
-  assert.match(worker, /runStage6Sandbox\(/);
+  assert.match(worker, /runStage6SandboxDetailed\(/);
   assert.match(worker, /sandboxExecution,/);
   assert.match(worker, /ensureStage22ForVerifiedJob/);
   assert.match(worker, /getEnterpriseVerifierAttestationForJob/);

@@ -17,7 +17,7 @@ import {
   type VerifiedEnterpriseWorkerDispatch,
 } from "./worker-boundary.js";
 import { enterpriseCanonicalProblemSha256, runEnterpriseAnalysis, type EnterpriseAnalysisStage } from "./pipeline.js";
-import { runStage6Sandbox } from "./stage6-sandbox.js";
+import { runStage6SandboxDetailed } from "./stage6-sandbox.js";
 import { runStage22, engineeringSpecToUniversalProblem, type Stage22Result } from "./stage22-product.js";
 import {
   getStage22ProductForJob,
@@ -681,14 +681,15 @@ export async function dispatchEnterpriseSolutionJob(
   // Stage 6 cleanroom sandbox: execute the generated JIT validator source in
   // the digest-pinned networkless container. Unconfigured image/Docker =>
   // undefined => Stage 6 BLOCKED honestly (never PASS on sandbox_started=false).
-  const sandboxExecution = await runStage6Sandbox({
+  const sandboxOutcome = await runStage6SandboxDetailed({
     jitArtifactSource: kinetic.jitArtifactSource,
     jitArtifactSha256: kinetic.jitArtifactSha256,
     canonicalSourceSha256: enterpriseCanonicalProblemSha256({
       title: String(work.title), description: enrichedDescription,
       industry: String(work.industry), constraints: asConstraints(work.constraints),
     }),
-  }).catch(() => undefined);
+  }).catch(() => ({ blocker: "DOCKER_UNREACHABLE" as const }));
+  const sandboxExecution = sandboxOutcome.evidence;
   await runEnterpriseAnalysis({
     tenantId: dispatch.claims.tenant_id,
     problemId: String(work.problem_id),
@@ -700,6 +701,7 @@ export async function dispatchEnterpriseSolutionJob(
     requireJitArtifactExecution: true,
     jitArtifactExecution: kinetic.jitArtifactExecution,
     sandboxExecution,
+    sandboxBlocker: sandboxOutcome.blocker,
   }, {
     onStageStarted: async stageNumber => {
       await markEnterpriseStageStarted(dispatch, stageNumber);

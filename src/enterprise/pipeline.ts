@@ -44,6 +44,8 @@ export interface EnterpriseAnalysisInput {
   jitArtifactExecution?: JitArtifactExecutionEvidence;
   /** Real cleanroom sandbox receipt. Absent => Stage 6 BLOCKED (never PASS on sandbox_started=false). */
   sandboxExecution?: SandboxExecutionEvidence;
+  /** Exact Stage 6 blocker code when sandbox did not start. */
+  sandboxBlocker?: string;
   /** Independent verifier attestation, if one already exists. Stage 14 is
    * first-party engine-evidence verification; the signed independent
    * attestation is a post-pipeline gate (its evidence bundle requires all
@@ -445,7 +447,8 @@ export async function runEnterpriseAnalysis(
       // service. A JIT validator run in-process is not cleanroom sandbox
       // isolation, so Stage 6 must BLOCK, not PASS, until a real sandbox
       // execution receipt (sandbox_started=true) exists. Evidence is preserved.
-      if (!sandboxValid) return block("Cleanroom sandbox did not start (sandbox_started=false); in-process JIT validation is not sandbox isolation proof.", {
+      if (!sandboxValid) return block(`[${input.sandboxBlocker ?? "SANDBOX_RECEIPT_MISSING"}] Cleanroom sandbox did not start (sandbox_started=false); in-process JIT validation is not sandbox isolation proof.`, {
+        sandbox_blocker_code: input.sandboxBlocker ?? "SANDBOX_RECEIPT_MISSING",
         customer_code_executed: false,
         sandbox_started: false,
         mode: "generated_jit_validator",
@@ -490,7 +493,7 @@ export async function runEnterpriseAnalysis(
       });
     }
     if (sandboxValid) return pass({ customer_code_executed: false, sandbox_started: true, sandbox_image_digest: sandbox!.imageDigest, mode: "sandbox_data_only" });
-    return block("Cleanroom sandbox did not start (sandbox_started=false); data-only analysis is not sandbox isolation proof.", { customer_code_executed: false, sandbox_started: false, mode: "data_only" });
+    return block(`[${input.sandboxBlocker ?? "SANDBOX_RECEIPT_MISSING"}] Cleanroom sandbox did not start (sandbox_started=false); data-only analysis is not sandbox isolation proof.`, { customer_code_executed: false, sandbox_started: false, mode: "data_only", sandbox_blocker_code: input.sandboxBlocker ?? "SANDBOX_RECEIPT_MISSING" });
   });
 
   await run(7, () => codeSubmitted
