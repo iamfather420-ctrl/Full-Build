@@ -136,7 +136,7 @@ function fakeSql(rows: Array<Record<string, unknown>>) {
     if (op.text.includes("INSERT INTO solvex_enterprise.stage22_products")) {
       assert.ok(op.text.includes("ON CONFLICT (tenant_id, solution_job_id, source_sha256)"),
         "blocked record must upsert on the idempotency key");
-      const [tenantId, jobId, problemId, productId] = [op.values[6], op.values[7], op.values[8], op.values[9]];
+      const [tenantId, jobId, problemId, productId] = [op.values[7], op.values[8], op.values[9], op.values[10]];
       return [[], [{
         product_id: productId, solution_job_id: jobId, problem_id: problemId,
         product_type: "undetermined", status: "BLOCKED", availability: "NOT_AVAILABLE",
