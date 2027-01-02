@@ -143,7 +143,7 @@ async function main(): Promise<void> {
   const rows = await sql`
     SELECT migration_name, sha256, evidence
       FROM solvex_enterprise.migration_ledger
-     WHERE migration_name IN (${LEDGER_BACKFILL_MIGRATIONS[0]}, ${LEDGER_BACKFILL_MIGRATIONS[1]}, ${LEDGER_BACKFILL_MIGRATIONS[2]}, ${LEDGER_BACKFILL_MIGRATIONS[3]})` as unknown as LedgerRow[];
+     WHERE migration_name IN (${LEDGER_BACKFILL_MIGRATIONS[0]}, ${LEDGER_BACKFILL_MIGRATIONS[1]}, ${LEDGER_BACKFILL_MIGRATIONS[2]}, ${LEDGER_BACKFILL_MIGRATIONS[3]}, ${LEDGER_BACKFILL_MIGRATIONS[4]}, ${LEDGER_BACKFILL_MIGRATIONS[5]})` as unknown as LedgerRow[];
   const actions = planLedgerBackfill(rows, hashes);
   for (const action of actions) {
     console.log(`${action.kind} ${action.migrationName} sha256=${action.sha256}`);
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
   const verifyRows = await sql`
     SELECT migration_name, sha256, evidence
       FROM solvex_enterprise.migration_ledger
-     WHERE migration_name IN (${LEDGER_BACKFILL_MIGRATIONS[0]}, ${LEDGER_BACKFILL_MIGRATIONS[1]}, ${LEDGER_BACKFILL_MIGRATIONS[2]}, ${LEDGER_BACKFILL_MIGRATIONS[3]})` as unknown as LedgerRow[];
+     WHERE migration_name IN (${LEDGER_BACKFILL_MIGRATIONS[0]}, ${LEDGER_BACKFILL_MIGRATIONS[1]}, ${LEDGER_BACKFILL_MIGRATIONS[2]}, ${LEDGER_BACKFILL_MIGRATIONS[3]}, ${LEDGER_BACKFILL_MIGRATIONS[4]}, ${LEDGER_BACKFILL_MIGRATIONS[5]})` as unknown as LedgerRow[];
   // Re-planning must now be all ALREADY_RECORDED; anything else is a failure.
   const verify = planLedgerBackfill(verifyRows, hashes);
   if (verify.some(action => action.kind !== "ALREADY_RECORDED")) {

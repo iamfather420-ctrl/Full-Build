@@ -26,10 +26,17 @@ export function planMigrationRun(
   const apply: string[] = [], skip: string[] = [];
   for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
     const recorded = byName.get(f.name);
+    if (byName.has(f.name) && !recorded) {
+      throw new Error(`Ledger SHA missing for ${f.name}; run backfill/verify first. Fail closed.`);
+    }
     if (recorded && recorded !== f.sha256) {
       throw new Error(`Ledger SHA mismatch for ${f.name}: applied migration differs from repo file. Fail closed.`);
     }
     (recorded ? skip : apply).push(f.name);
+  }
+  const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name)).map(f => f.name);
+  if (skip.join() !== sorted.slice(0, skip.length).join()) {
+    throw new Error("Ledger plan is not a prefix; partial replay could strip grants. Fail closed.");
   }
   return { apply, skip };
 }

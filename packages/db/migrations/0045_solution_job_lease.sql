@@ -11,8 +11,6 @@ CREATE INDEX IF NOT EXISTS solution_jobs_lease_expiry_idx
   WHERE status = 'RUNNING';
 GRANT UPDATE (lease_owner, lease_expires_at, lease_fencing_token, last_heartbeat_at)
   ON TABLE solvex_enterprise.solution_jobs TO solvex_enterprise_worker;
-GRANT UPDATE (lease_owner, lease_expires_at, lease_fencing_token)
-  ON TABLE solvex_enterprise.solution_jobs TO solvex_enterprise_runtime;
 
 -- Cross-tenant reaper: expired RUNNING jobs -> BLOCKED, fencing token
 -- bumped so a stale worker's renew/write predicates no longer match.
@@ -39,9 +37,10 @@ BEGIN
     FROM expired e WHERE j.tenant_id=e.tenant_id AND j.id=e.id AND j.status='RUNNING'
   RETURNING j.tenant_id, j.id, j.lease_fencing_token;
 END $$;
-REVOKE ALL ON FUNCTION solvex_enterprise.reap_expired_solution_jobs(INTEGER) FROM PUBLIC;
+ALTER FUNCTION solvex_enterprise.reap_expired_solution_jobs(INTEGER) OWNER TO neondb_owner;
+REVOKE ALL ON FUNCTION solvex_enterprise.reap_expired_solution_jobs(INTEGER) FROM PUBLIC, solvex_enterprise_worker;
 GRANT EXECUTE ON FUNCTION solvex_enterprise.reap_expired_solution_jobs(INTEGER)
-  TO solvex_enterprise_runtime, solvex_enterprise_worker;
+  TO solvex_enterprise_runtime;
 
 -- Stage 22 reconciler candidates: terminal jobs with no stage22 row for
 -- their source. Read-only; caller runs ensureStage22ForVerifiedJob per row
@@ -58,9 +57,10 @@ LANGUAGE sql SECURITY DEFINER SET search_path = solvex_enterprise, pg_temp AS $$
                         AND p.source_sha256=j.source_sha256)
    ORDER BY j.created_at LIMIT LEAST(GREATEST(p_limit,1),500)
 $$;
-REVOKE ALL ON FUNCTION solvex_enterprise.list_stage22_reconcile_candidates(INTEGER) FROM PUBLIC;
+ALTER FUNCTION solvex_enterprise.list_stage22_reconcile_candidates(INTEGER) OWNER TO neondb_owner;
+REVOKE ALL ON FUNCTION solvex_enterprise.list_stage22_reconcile_candidates(INTEGER) FROM PUBLIC, solvex_enterprise_worker;
 GRANT EXECUTE ON FUNCTION solvex_enterprise.list_stage22_reconcile_candidates(INTEGER)
-  TO solvex_enterprise_runtime, solvex_enterprise_worker;
+  TO solvex_enterprise_runtime;
 
 INSERT INTO solvex_enterprise.migration_ledger (migration_name, evidence)
 VALUES ('0045_solution_job_lease.sql','UNVERIFIED_BACKFILL_REQUIRED')

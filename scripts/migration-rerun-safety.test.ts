@@ -30,8 +30,8 @@ test("0045 lease columns, fencing, reaper, reconciler present", () => {
 });
 test("plan fails closed on unknown ledger row; null SHA re-applies; sorted", () => {
   const files=[{name:"0042_b.sql",sha256:"b".repeat(64)},{name:"0041_a.sql",sha256:"a".repeat(64)}];
-  assert.deepEqual(planMigrationRun(files,[{migration_name:"0041_a.sql",sha256:null}]),
-    {apply:["0041_a.sql","0042_b.sql"],skip:[]});
+  assert.throws(()=>planMigrationRun(files,[{migration_name:"0041_a.sql",sha256:null}]),/SHA missing/);
+  assert.throws(()=>planMigrationRun(files,[{migration_name:"0042_b.sql",sha256:"b".repeat(64)}]),/not a prefix/);
   assert.throws(()=>planMigrationRun(files,[{migration_name:"9999_x.sql",sha256:"a".repeat(64)}]),/unknown/);
 });
 test("runner has no fail-open ledger catch", () => {

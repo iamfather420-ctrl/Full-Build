@@ -1542,15 +1542,15 @@ export async function runJobMaintenanceSweep(): Promise<{ reaped: number; reconc
   try {
     const reaped = await reapExpiredEnterpriseSolutionJobs(50);
     const candidates = await listStage22ReconcileCandidates(50);
-    let reconciled = 0;
+    let reconciled = 0, degradedCount = 0;
     for (const c of candidates) {
       const r = await ensureStage22ForVerifiedJob({ tenantId: c.tenantId, jobId: c.jobId }).catch(() => null);
-      if (r) reconciled += 1;
+      if (r?.stage22_recorded) reconciled += 1; else degradedCount += 1;
     }
     if (reaped.length || reconciled) {
       console.log("[SOLVEX-ENTERPRISE] job maintenance sweep", { reaped: reaped.length, reconciled });
     }
-    return { reaped: reaped.length, reconciled, degraded: false };
+    return { reaped: reaped.length, reconciled, degraded: degradedCount > 0 };
   } catch (error) {
     console.error("[SOLVEX-ENTERPRISE] job maintenance sweep degraded",
       { error_name: error instanceof Error ? error.name : "UnknownError" });
