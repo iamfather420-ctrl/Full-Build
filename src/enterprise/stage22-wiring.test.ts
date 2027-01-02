@@ -136,7 +136,7 @@ function fakeSql(rows: Array<Record<string, unknown>>) {
     if (op.text.includes("INSERT INTO solvex_enterprise.stage22_products")) {
       assert.ok(op.text.includes("ON CONFLICT (tenant_id, solution_job_id, source_sha256)"),
         "blocked record must upsert on the idempotency key");
-      const [tenantId, jobId, problemId, productId] = [op.values[1], op.values[2], op.values[3], op.values[4]];
+      const [tenantId, jobId, problemId, productId] = [op.values[7], op.values[8], op.values[9], op.values[10]];
       return [[], [{
         product_id: productId, solution_job_id: jobId, problem_id: problemId,
         product_type: "undetermined", status: "BLOCKED", availability: "NOT_AVAILABLE",
@@ -183,7 +183,7 @@ test("recordStage22Blocked upserts a deterministic BLOCKED row", async () => {
   const record = await recordStage22Blocked({
     tenantId: "tenant-a", jobId: JOB_ID, problemId: PROBLEM_ID, sourceSha256: SOURCE_SHA,
     reason: "Stage 22 blocked: STAGE6_SANDBOX_RECEIPT_MISSING",
-    blockers: ["STAGE6_SANDBOX_RECEIPT_MISSING"], sql,
+    blockers: ["STAGE6_SANDBOX_RECEIPT_MISSING"], scope: "runtime", sql,
   });
   assert.equal(record.status, "BLOCKED");
   assert.equal(record.product_id, stage22BlockedProductId(JOB_ID, SOURCE_SHA));
@@ -263,11 +263,19 @@ test("verify readback BLOCKED: absent, not passed, store down, cross-tenant key"
 
 test("regression: Stage 22 builder is invoked from both completion paths", () => {
   const worker = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
-  const ensureCalls = worker.match(/ensureStage22ForCompletedJob\(dispatch/g) ?? [];
+  const workerCalls = worker.match(/ensureStage22ForCompletedJob\(dispatch/g) ?? [];
   const remoteCalls = worker.match(/ensureStage22ForCompletedJob\(completedDispatch/g) ?? [];
-  assert.ok(ensureCalls.length >= 2, "worker completion + kinetic-blocked paths must invoke Stage 22");
-  assert.equal(remoteCalls.length, 1, "runtime remote completion must invoke Stage 22");
-  assert.ok(worker.includes("runStage22ForCompletedJob(dispatch"), "ensure must reach the builder");
+  assert.ok(workerCalls.length >= 2, "worker completion and Kinetic-blocked paths must invoke fenced Stage 22");
+  assert.equal(remoteCalls.length, 1, "runtime remote completion must recheck and reconcile Stage 22");
+  assert.ok(worker.includes("runStage22ForJobContext(context"), "ensure must reach the Stage 22 builder");
+  assert.ok(worker.includes("ensureStage22ForVerifiedJob"), "runtime reconciliation must handle terminal jobs");
   const http = readFileSync(new URL("./http.ts", import.meta.url), "utf8");
   assert.ok(http.includes('"/products/:productId/verify-artifact"'));
+});
+
+test("worker Stage 22 writes reject a missing lease fence before touching the database", async () => {
+  await assert.rejects(recordStage22Blocked({
+    tenantId: "tenant-a", jobId: JOB_ID, problemId: PROBLEM_ID,
+    sourceSha256: SOURCE_SHA, reason: "must fail closed", scope: "worker",
+  }), /valid lease owner and fencing token/);
 });

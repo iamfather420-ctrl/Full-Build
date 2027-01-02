@@ -57,6 +57,8 @@ jobs:
         run: bun run test:enterprise-artifact-store
       - name: Test existing enterprise solution-job contract
         run: bun run test:enterprise-solution-jobs
+      - name: Test Stage 22 persistence and lease-fenced worker writes
+        run: bun run test:stage22
       - name: TypeScript validation
         run: bun run lint
       - name: Build worker container without publishing

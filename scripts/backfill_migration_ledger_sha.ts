@@ -1,6 +1,6 @@
 /**
  * Backfill solvex_enterprise.migration_ledger.sha256 for migrations
- * 0041/0042/0043/0044 from the repository files.
+ * 0041..0046 from the repository files.
  *
  * Production state (2027-01-01): 0041/0042 were applied by a runner that
  * recorded APPLIED_BY_RUNNER rows with sha256 NULL. This script computes
@@ -26,6 +26,8 @@ export const LEDGER_BACKFILL_MIGRATIONS = [
   "0042_stage6_corrections_owner_bypass_migration_ledger.sql",
   "0043_stage22_wiring_ledger_sha.sql",
   "0044_solution_job_heartbeat.sql",
+  "0045_solution_job_lease.sql",
+  "0046_migration_rerun_safety.sql",
 ] as const;
 
 export interface LedgerRow {
@@ -141,7 +143,7 @@ async function main(): Promise<void> {
   const rows = await sql`
     SELECT migration_name, sha256, evidence
       FROM solvex_enterprise.migration_ledger
-     WHERE migration_name IN (${LEDGER_BACKFILL_MIGRATIONS[0]}, ${LEDGER_BACKFILL_MIGRATIONS[1]}, ${LEDGER_BACKFILL_MIGRATIONS[2]}, ${LEDGER_BACKFILL_MIGRATIONS[3]})` as unknown as LedgerRow[];
+     WHERE migration_name IN (${LEDGER_BACKFILL_MIGRATIONS[0]}, ${LEDGER_BACKFILL_MIGRATIONS[1]}, ${LEDGER_BACKFILL_MIGRATIONS[2]}, ${LEDGER_BACKFILL_MIGRATIONS[3]}, ${LEDGER_BACKFILL_MIGRATIONS[4]}, ${LEDGER_BACKFILL_MIGRATIONS[5]})` as unknown as LedgerRow[];
   const actions = planLedgerBackfill(rows, hashes);
   for (const action of actions) {
     console.log(`${action.kind} ${action.migrationName} sha256=${action.sha256}`);
@@ -154,7 +156,7 @@ async function main(): Promise<void> {
   const verifyRows = await sql`
     SELECT migration_name, sha256, evidence
       FROM solvex_enterprise.migration_ledger
-     WHERE migration_name IN (${LEDGER_BACKFILL_MIGRATIONS[0]}, ${LEDGER_BACKFILL_MIGRATIONS[1]}, ${LEDGER_BACKFILL_MIGRATIONS[2]}, ${LEDGER_BACKFILL_MIGRATIONS[3]})` as unknown as LedgerRow[];
+     WHERE migration_name IN (${LEDGER_BACKFILL_MIGRATIONS[0]}, ${LEDGER_BACKFILL_MIGRATIONS[1]}, ${LEDGER_BACKFILL_MIGRATIONS[2]}, ${LEDGER_BACKFILL_MIGRATIONS[3]}, ${LEDGER_BACKFILL_MIGRATIONS[4]}, ${LEDGER_BACKFILL_MIGRATIONS[5]})` as unknown as LedgerRow[];
   // Re-planning must now be all ALREADY_RECORDED; anything else is a failure.
   const verify = planLedgerBackfill(verifyRows, hashes);
   if (verify.some(action => action.kind !== "ALREADY_RECORDED")) {

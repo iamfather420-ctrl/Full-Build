@@ -123,7 +123,7 @@ test("Kinetic failure receipt starts Stage 1 before recording BLOCKED and preser
   const catchEnd = source.indexOf("const blockedJob = await getEnterpriseSolutionJob", catchStart);
   assert.ok(catchStart >= 0 && catchEnd > catchStart);
   const failurePath = source.slice(catchStart, catchEnd);
-  assert.ok(failurePath.indexOf("await markEnterpriseStageStarted(dispatch, 1)") <
+  assert.ok(failurePath.indexOf("await markEnterpriseStageStarted(dispatch, 1, options.lease)") <
     failurePath.indexOf("await recordEnterpriseStageEvidence(dispatch"));
   assert.match(failurePath, /kinetic_failure_diagnostics/);
   assert.match(failurePath, /original_error_message: originalFailureMessage/);
@@ -283,5 +283,38 @@ test("Kinetic worker recognizes the tested service source-package recipe using s
   } finally {
     if (previous === undefined) delete process.env[key];
     else process.env[key] = previous;
+  }
+});
+
+test("worker Stage 22 and control-plane artifact writes use authoritative lease fences", () => {
+  const source = readFileSync(new URL("./worker.ts", import.meta.url), "utf8");
+  assert.match(source, /getCurrentEnterpriseJobLeaseFence\(completedDispatch, expectedFence\)/);
+  assert.match(source, /lease_fence: \{ owner: lease\.owner, fencingToken: lease\.fencingToken \}/);
+  assert.match(source, /lease_fence: _privateLeaseFence/);
+  assert.match(source, /scope: "worker", lease: options\.lease/);
+  assert.match(source, /scope: "worker", lease: options\.lease/);
+  assert.match(source, /storeEnterpriseJobArtifact\(completedDispatch, sourceArtifact, "application\/json", leaseFence\)/);
+  assert.match(source, /storeEnterpriseJobJitCandidate\([\s\S]*?leaseFence/);
+  assert.match(source, /persistEnterpriseSoftwareArtifactCandidate\([\s\S]*?leaseFence/);
+  assert.match(source, /ensureStage22ForCompletedJob\(completedDispatch, \{ scope: "runtime", lease: leaseFence \}\)/);
+});
+
+test("isolated worker does not run runtime-credential maintenance; dedicated process owns the sweep", () => {
+  const workerService = readFileSync(new URL("../../services/enterprise-worker.ts", import.meta.url), "utf8");
+  const kineticServer = readFileSync(new URL("../../artifacts/api-server/src/kinetic-server.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(workerService, /startJobMaintenanceLoop/);
+  assert.match(kineticServer, /SOLVEX_ENTERPRISE_DATABASE_URL/);
+  assert.match(kineticServer, /startJobMaintenanceLoop/);
+});
+
+test("artifact, JIT, software, and Stage 22 writes carry database-checked owner/token/expiry fences", () => {
+  const jobs = readFileSync(new URL("./solution-jobs.ts", import.meta.url), "utf8");
+  const software = readFileSync(new URL("./software-artifact-persistence.ts", import.meta.url), "utf8");
+  const stage22 = readFileSync(new URL("./stage22-persistence.ts", import.meta.url), "utf8");
+  for (const source of [jobs, software, stage22]) {
+    assert.match(source, /lease_owner =/);
+    assert.match(source, /lease_fencing_token =/);
+    assert.match(source, /lease_expires_at > NOW\(\)/);
+    assert.match(source, /FOR UPDATE OF j/);
   }
 });

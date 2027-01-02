@@ -33,8 +33,12 @@ export async function persistEnterpriseSoftwareArtifactCandidate(input: {
   dispatch: VerifiedEnterpriseWorkerDispatch;
   manifestInput: unknown;
   bytes: Uint8Array;
+  leaseFence: { owner: string; fencingToken: number };
 }) {
-  const { dispatch, bytes } = input;
+  const { dispatch, bytes, leaseFence } = input;
+  if (!leaseFence?.owner || !Number.isSafeInteger(leaseFence.fencingToken) || leaseFence.fencingToken < 1) {
+    throw new SoftwareArtifactPersistenceBlocked("A valid lease fence is required to persist a software artifact.");
+  }
   const validation = validateSoftwareArtifactManifest(input.manifestInput);
   if (!validation.valid || !validation.manifest) {
     throw new SoftwareArtifactPersistenceBlocked(`Artifact manifest rejected: ${validation.errors.join(", ")}.`);
@@ -65,6 +69,9 @@ export async function persistEnterpriseSoftwareArtifactCandidate(input: {
          AND j.status = 'REVIEW_REQUIRED'
          AND j.worker_id = ${claims.worker_id}
          AND j.source_sha256 = ${claims.source_sha256}
+         AND j.lease_owner = ${leaseFence.owner}
+         AND j.lease_fencing_token = ${leaseFence.fencingToken}
+         AND j.lease_expires_at > NOW()
          AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
                WHERE s.tenant_id = j.tenant_id
                  AND s.solution_job_id = j.id
@@ -98,6 +105,23 @@ export async function persistEnterpriseSoftwareArtifactCandidate(input: {
       WITH tenant_context AS MATERIALIZED (
         SELECT set_config('app.tenant_id', ${claims.tenant_id}, true) AS tenant_id
       ),
+      locked_job AS MATERIALIZED (
+        SELECT j.tenant_id, j.id
+          FROM solvex_enterprise.solution_jobs j
+          CROSS JOIN tenant_context
+         WHERE j.tenant_id = tenant_context.tenant_id
+           AND j.id = ${claims.job_id}::uuid
+           AND j.status = 'REVIEW_REQUIRED'
+           AND j.worker_id = ${claims.worker_id}
+           AND j.source_sha256 = ${claims.source_sha256}
+           AND j.lease_owner = ${leaseFence.owner}
+           AND j.lease_fencing_token = ${leaseFence.fencingToken}
+           AND j.lease_expires_at > NOW()
+           AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
+                 WHERE s.tenant_id = j.tenant_id AND s.solution_job_id = j.id
+                   AND s.status = 'PASSED' AND s.source_sha256 = j.source_sha256) = 21
+         FOR UPDATE OF j
+      ),
       inserted AS (
         INSERT INTO solvex_enterprise.solution_job_software_artifacts
           (id, tenant_id, solution_job_id, artifact_id, manifest, object_key,
@@ -106,18 +130,7 @@ export async function persistEnterpriseSoftwareArtifactCandidate(input: {
                ${JSON.stringify(manifest)}::jsonb, ${stored.objectKey},
                ${stored.storageProfile}, ${stored.artifactSha256},
                ${stored.contentType}, ${stored.sizeBytes}, ${claims.worker_id}
-          FROM solvex_enterprise.solution_jobs j
-          CROSS JOIN tenant_context
-         WHERE j.tenant_id = tenant_context.tenant_id
-           AND j.id = ${claims.job_id}::uuid
-           AND j.status = 'REVIEW_REQUIRED'
-           AND j.worker_id = ${claims.worker_id}
-           AND j.source_sha256 = ${claims.source_sha256}
-           AND (SELECT count(*) FROM solvex_enterprise.solution_job_stage_evidence s
-                 WHERE s.tenant_id = j.tenant_id
-                   AND s.solution_job_id = j.id
-                   AND s.status = 'PASSED'
-                   AND s.source_sha256 = j.source_sha256) = 21
+          FROM locked_job j
         ON CONFLICT DO NOTHING
         RETURNING id
       )

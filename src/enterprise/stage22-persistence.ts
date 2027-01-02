@@ -36,6 +36,16 @@ async function database(scope: Stage22DatabaseScope = "runtime"): Promise<Stage2
   return neon(url) as unknown as Stage22Sql;
 }
 
+export interface Stage22LeaseFence { owner: string; fencingToken: number }
+
+/** Runtime-without-fence is reserved for privileged verifier/reaper reconciliation; worker writes never bypass fencing. */
+function assertStage22WriteFence(scope: Stage22DatabaseScope | undefined, fence: Stage22LeaseFence | undefined): void {
+  if (scope === "runtime" && fence === undefined) return;
+  if (!fence?.owner || !Number.isSafeInteger(fence.fencingToken) || fence.fencingToken < 1) {
+    throw new Stage22PersistenceUnavailable("Worker Stage 22 writes require a valid lease owner and fencing token.");
+  }
+}
+
 export interface Stage22ProductRecord {
   product_id: string; solution_job_id: string; problem_id: string;
   product_type: string; status: string; availability: string;
@@ -93,8 +103,10 @@ export async function persistStage22Product(input: {
   result: Extract<Stage22Result, { status: "PASSED" }>;
   store?: EnterpriseArtifactStore;
   scope?: Stage22DatabaseScope;
+  leaseFence?: Stage22LeaseFence;
   sql?: Stage22Sql;
 }): Promise<Stage22ProductRecord> {
+  assertStage22WriteFence(input.scope, input.leaseFence);
   // Idempotent retry: an existing PASSED row for this job/source is final.
   const existing = await getStage22ProductForJob(
     { tenantId: input.tenantId }, input.jobId, { scope: input.scope, sql: input.sql },
@@ -118,19 +130,38 @@ export async function persistStage22Product(input: {
   const sql = input.sql ?? await database(input.scope);
   const r = input.result;
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
+    ),
+    lease_guard AS MATERIALIZED (
+      SELECT j.id
+        FROM solvex_enterprise.solution_jobs j
+        CROSS JOIN tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${input.jobId}::uuid
+         AND j.source_sha256 = ${input.sourceSha256}
+         AND (${(input.scope === "runtime" && input.leaseFence === undefined)} OR (
+           j.lease_owner = ${input.leaseFence?.owner ?? ""}
+           AND j.lease_fencing_token = ${input.leaseFence?.fencingToken ?? -1}
+           AND j.lease_expires_at > NOW()
+           AND j.status IN ('RUNNING','REVIEW_REQUIRED','BLOCKED','FAILED')
+         ))
+       FOR UPDATE OF j
+    )
     INSERT INTO solvex_enterprise.stage22_products
       (id, tenant_id, solution_job_id, problem_id, product_id, product_type, status,
        availability, release_authorization, source_sha256, artifact_sha256, bundle_sha256,
        object_key, storage_profile, size_bytes, manifest, provenance, sbom,
        independent_verification, functional_tests, security_tests, failure_reason)
-    VALUES (${randomUUID()}::uuid, ${input.tenantId}, ${input.jobId}::uuid, ${input.problemId}::uuid,
+    SELECT ${randomUUID()}::uuid, ${input.tenantId}, ${input.jobId}::uuid, ${input.problemId}::uuid,
       ${r.productId}, ${r.productType}, 'PASSED', ${r.availability}, ${r.releaseAuthorization},
       ${input.sourceSha256}, ${r.artifactSha256}, ${String(r.provenance.bundleSha256)},
       ${stored.objectKey}, ${stored.storageProfile}, ${stored.sizeBytes},
       ${JSON.stringify({ productId: r.productId, files: r.files, buildId: r.buildId })}::jsonb,
       ${JSON.stringify(r.provenance)}::jsonb, ${JSON.stringify(r.sbom)}::jsonb,
       ${JSON.stringify(r.independentVerification)}::jsonb,
-      ${JSON.stringify(r.functionalTests)}::jsonb, ${JSON.stringify(r.securityTests)}::jsonb, NULL)
+      ${JSON.stringify(r.functionalTests)}::jsonb, ${JSON.stringify(r.securityTests)}::jsonb, NULL
+    FROM lease_guard
     ON CONFLICT (tenant_id, solution_job_id, source_sha256) DO UPDATE SET
       product_id = EXCLUDED.product_id, product_type = EXCLUDED.product_type,
       status = 'PASSED', availability = EXCLUDED.availability,
@@ -168,8 +199,10 @@ export async function recordStage22Blocked(input: {
   blockers?: string[];
   required?: string[];
   scope?: Stage22DatabaseScope;
+  leaseFence?: Stage22LeaseFence;
   sql?: Stage22Sql;
 }): Promise<Stage22ProductRecord> {
+  assertStage22WriteFence(input.scope, input.leaseFence);
   const sql = input.sql ?? await database(input.scope);
   const status = input.status ?? "BLOCKED";
   const productId = stage22BlockedProductId(input.jobId, input.sourceSha256);
@@ -178,12 +211,31 @@ export async function recordStage22Blocked(input: {
     blockers: input.blockers ?? [], required: input.required ?? [],
   };
   const rows = await withTenantContext(sql, sql`SELECT set_config('app.tenant_id', ${input.tenantId}, true)`, sql`
+    WITH tenant_context AS MATERIALIZED (
+      SELECT set_config('app.tenant_id', ${input.tenantId}, true) AS tenant_id
+    ),
+    lease_guard AS MATERIALIZED (
+      SELECT j.id
+        FROM solvex_enterprise.solution_jobs j
+        CROSS JOIN tenant_context
+       WHERE j.tenant_id = tenant_context.tenant_id
+         AND j.id = ${input.jobId}::uuid
+         AND j.source_sha256 = ${input.sourceSha256}
+         AND (${(input.scope !== "worker" && input.leaseFence === undefined)} OR (
+           j.lease_owner = ${input.leaseFence?.owner ?? ""}
+           AND j.lease_fencing_token = ${input.leaseFence?.fencingToken ?? -1}
+           AND j.lease_expires_at > NOW()
+           AND j.status IN ('RUNNING','REVIEW_REQUIRED','BLOCKED','FAILED')
+         ))
+       FOR UPDATE OF j
+    )
     INSERT INTO solvex_enterprise.stage22_products
       (id, tenant_id, solution_job_id, problem_id, product_id, product_type, status,
        availability, release_authorization, source_sha256, manifest, failure_reason)
-    VALUES (${randomUUID()}::uuid, ${input.tenantId}, ${input.jobId}::uuid, ${input.problemId}::uuid,
+    SELECT ${randomUUID()}::uuid, ${input.tenantId}, ${input.jobId}::uuid, ${input.problemId}::uuid,
       ${productId}, 'undetermined', ${status}, 'NOT_AVAILABLE', 'NOT_AUTHORIZED',
-      ${input.sourceSha256}, ${JSON.stringify(manifest)}::jsonb, ${input.reason.slice(0, 2000)})
+      ${input.sourceSha256}, ${JSON.stringify(manifest)}::jsonb, ${input.reason.slice(0, 2000)}
+    FROM lease_guard
     ON CONFLICT (tenant_id, solution_job_id, source_sha256) DO UPDATE SET
       status = EXCLUDED.status, manifest = EXCLUDED.manifest,
       failure_reason = EXCLUDED.failure_reason

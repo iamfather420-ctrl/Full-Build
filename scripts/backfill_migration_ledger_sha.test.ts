@@ -68,6 +68,8 @@ test("backfill covers 0044 everywhere (list, plan, file hashes)", async () => {
     "0042_stage6_corrections_owner_bypass_migration_ledger.sql",
     "0043_stage22_wiring_ledger_sha.sql",
     "0044_solution_job_heartbeat.sql",
+    "0045_solution_job_lease.sql",
+    "0046_migration_rerun_safety.sql",
   ]);
   // 0044 inserts its own ledger row with sha256 NULL, so it plans as
   // UPDATE_SHA; a mismatched recorded 0044 hash still fails closed.

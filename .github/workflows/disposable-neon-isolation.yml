@@ -9,6 +9,8 @@ on:
       - "scripts/verify_enterprise_tenant_isolation_signed.sql"
       - "scripts/verify_neon_tenant_isolation_ci.sh"
       - "scripts/verify_enterprise_migrations.sh"
+      - "scripts/test_enterprise_lease_concurrency.ts"
+      - "package.json"
       - "packages/db/migrations/**"
   workflow_dispatch:
 
@@ -48,3 +50,37 @@ jobs:
           SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL: ${{ secrets.SOLVEX_NEON_ISOLATION_TEST_DATABASE_URL }}
           SOLVEX_NEON_ISOLATION_TEST_ENDPOINT_ID: ep-lingering-math-bcj4gops
         run: bash scripts/verify_neon_tenant_isolation_ci.sh
+
+  lease-acquisition-reaper-races:
+    name: lease-acquisition-reaper-races
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL: ${{ secrets.SOLVEX_NEON_ISOLATION_MIGRATION_DATABASE_URL }}
+      SOLVEX_NEON_ISOLATION_MIGRATION_ENDPOINT_ID: ep-silent-mode-b4j1qb27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends postgresql-client
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+
+      - name: Install exact dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply and verify ordered enterprise migrations on pinned disposable Neon
+        env:
+          SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
+        run: bash scripts/verify_enterprise_migrations.sh
+
+      - name: Prove simultaneous acquisition, takeover, stale-write rejection, and reaper race
+        env:
+          SOLVEX_NEON_ISOLATION_TEST_CONFIRM: DISPOSABLE_NEON_BRANCH_ONLY
+        run: bun run test:enterprise-lease-concurrency

@@ -97,6 +97,10 @@ END $legacy_claim_function_reset$;
 \i migrations/008_solvex_purchase_verification_provenance.sql
 \i migrations/009_solvex_node_inbox_delivery.sql
 \i migrations/010_solvex_node_runtime_least_privilege.sql
+-- 0040 alters public_business_inquiries; its prerequisites must run first.
+-- Both are idempotent (IF NOT EXISTS / CREATE OR REPLACE / DROP TRIGGER IF EXISTS).
+\i packages/db/migrations/0015_public_business_inquiry_intake.sql
+\i packages/db/migrations/0017_public_inquiry_admin_inbox.sql
 \i packages/db/migrations/0018_customer_job_bound_guest_testing.sql
 \i packages/db/migrations/0019_anonymous_guest_workspace.sql
 \i packages/db/migrations/0021_enterprise_stage_running_receipts.sql
@@ -116,6 +120,13 @@ END $legacy_claim_function_reset$;
 \i packages/db/migrations/0037_agate_node_identity_runtime.sql
 \i packages/db/migrations/0038_variable_company_node_entitlements.sql
 \i packages/db/migrations/0039_enterprise_17_section_engineering_spec.sql
+\i packages/db/migrations/0040_government_procurement_inquiry_type.sql
+\i packages/db/migrations/0041_stage22_products.sql
+\i packages/db/migrations/0042_stage6_corrections_owner_bypass_migration_ledger.sql
+\i packages/db/migrations/0043_stage22_wiring_ledger_sha.sql
+\i packages/db/migrations/0044_solution_job_heartbeat.sql
+\i packages/db/migrations/0045_solution_job_lease.sql
+\i packages/db/migrations/0046_migration_rerun_safety.sql
 
 DO $agate_variable_entitlements$
 BEGIN
@@ -376,10 +387,11 @@ BEGIN
        AND privilege_type = 'UPDATE'
        AND NOT (
          privilege_type = 'UPDATE' AND (
-           (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
+           (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at','last_heartbeat_at','lease_owner','lease_expires_at','lease_fencing_token'))
            OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
            OR (table_name = 'guest_test_runs' AND column_name IN ('status','started_at','finished_at','receipt','dispatch_nonce_sha256'))
            OR (table_name = 'mmti_track_jobs' AND column_name IN ('status','attempt_count','available_at','lease_owner','lease_expires_at','last_error_code','updated_at','finished_at','result','payload'))
+           OR (table_name = 'stage22_products')
          )
        )
   ) THEN
@@ -445,7 +457,7 @@ BEGIN
      WHERE n.nspname = 'solvex_enterprise'
        AND c.relkind = 'r'
        AND (
-         has_table_privilege('solvex_enterprise_runtime', c.oid, 'UPDATE')
+         (c.relname <> 'stage22_products' AND has_table_privilege('solvex_enterprise_runtime', c.oid, 'UPDATE'))
          OR has_table_privilege('solvex_enterprise_runtime', c.oid, 'DELETE')
        )
   ) THEN
@@ -492,7 +504,7 @@ BEGIN
        AND privilege_type = 'UPDATE'
        AND NOT (
          (table_name = 'problem_submissions' AND column_name IN ('status','updated_at'))
-         OR (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at'))
+         OR (table_name = 'solution_jobs' AND column_name IN ('status','worker_id','worker_profile','source_sha256','started_at','finished_at','lease_owner','lease_expires_at','lease_fencing_token'))
          OR (table_name = 'solution_job_stage_evidence' AND column_name IN ('status','duration_ms','source_sha256','customer_evidence','reason','recorded_at'))
           OR (table_name = 'business_nodes' AND column_name IN ('state','assigned_email','invite_token_hash','invite_expires_at','invited_at','device_id','device_label','public_key_pem','public_key_sha256','activated_at','last_seen_at','last_heartbeat_sha256','revoked_at','updated_at'))
           OR (table_name = 'software_purchase_entitlements' AND column_name IN ('nodes_issued'))
@@ -506,6 +518,7 @@ BEGIN
          OR (table_name = 'daisy_learning_bubbles' AND column_name IN ('bubble_id','version','content','content_sha256','source_sha256','captured_content_sha256','evidence_refs','verification','license_status','training_eligibility','paradox_ids','node_ids','tether_ids','context','history','captured_at','updated_at'))
          OR (table_name = 'daisy_memory_indexes' AND column_name IN ('index_sha256','index_payload','record_count','updated_at'))
          OR (table_name = 'marketplace_canonical_products' AND column_name IN ('state','current_version','artifact_sha256','source_sha256','listed_price_cents','currency','license_class','publication_blocked_reasons','record_json','updated_at','candidate_id'))
+         OR (table_name = 'stage22_products')
        )
   ) THEN
     RAISE EXCEPTION 'Runtime role has an UPDATE grant outside the explicit column allowlist.';
@@ -943,3 +956,33 @@ BEGIN
   END IF;
 END
 $irs_first_ledger$;
+
+DO $stage22_lease_contract$
+BEGIN
+  IF to_regclass('solvex_enterprise.stage22_products') IS NULL
+     OR to_regclass('solvex_enterprise.migration_ledger') IS NULL THEN
+    RAISE EXCEPTION '0041/0042 tables missing.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='solvex_enterprise' AND c.relname='stage22_products'
+      AND c.relrowsecurity AND c.relforcerowsecurity) THEN
+    RAISE EXCEPTION 'stage22_products must force RLS.';
+  END IF;
+  IF to_regclass('solvex_enterprise.stage22_products_job_source_unique') IS NULL THEN
+    RAISE EXCEPTION '0043 unique index missing.';
+  END IF;
+  IF NOT has_table_privilege('solvex_enterprise_worker','solvex_enterprise.stage22_products','UPDATE')
+     OR NOT has_table_privilege('solvex_enterprise_runtime','solvex_enterprise.stage22_products','UPDATE') THEN
+    RAISE EXCEPTION '0043/0046 stage22 grants missing (0041 re-run revocation not repaired).';
+  END IF;
+  IF (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema='solvex_enterprise' AND table_name='solution_jobs'
+         AND column_name IN ('last_heartbeat_at','lease_owner','lease_expires_at','lease_fencing_token')) <> 4 THEN
+    RAISE EXCEPTION '0044/0045 heartbeat/lease columns missing.';
+  END IF;
+  IF to_regprocedure('solvex_enterprise.reap_expired_solution_jobs(integer)') IS NULL
+     OR to_regprocedure('solvex_enterprise.list_stage22_reconcile_candidates(integer)') IS NULL THEN
+    RAISE EXCEPTION '0045 reaper/reconciler functions missing.';
+  END IF;
+END
+$stage22_lease_contract$;

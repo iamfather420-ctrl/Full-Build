@@ -19,7 +19,7 @@ import {
   EnterprisePersistenceUnavailable,
 } from "../../../../src/enterprise/persistence.js";
 import {
-  authorizeEnterpriseCustomerTrial, createEnterpriseSolutionJob, getEnterpriseSolutionJob,
+  authorizeEnterpriseCustomerTrial, createEnterpriseSolutionJob, getEnterpriseSolutionJob, getCurrentEnterpriseJobLeaseFence,
   loadEnterpriseWorkItem, reserveEnterpriseSolutionJobDispatch, blockEnterpriseSolutionJobDispatch,
   createEnterpriseCustomerGuestTestGrant, getEnterpriseCustomerEvidence, recordEnterpriseIntegrityAssessment, recordEnterpriseVerifierAttestation, EnterpriseSolutionJobConflict, EnterpriseSolutionJobUnavailable,
 } from "../../../../src/enterprise/solution-jobs.js";
@@ -614,6 +614,9 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/bu
       workItem: { ...workItem, source_sha256: String(job.source_sha256), stages: job.stages.map((stage: Record<string, unknown>) => ({ stage_number: Number(stage.stage_number), status: String(stage.status) })), existingSoftwareArtifact: false } as Parameters<typeof createEnterpriseArtifactBuildDispatchToken>[0]["workItem"],
     });
     const completedDispatch = await authorizeCompletedEnterpriseDispatch(dispatch.token);
+    // Bind this asynchronous build to the lease active when it was authorized.
+    const leaseFence = await getCurrentEnterpriseJobLeaseFence(completedDispatch);
+    if (!leaseFence) throw new EnterpriseSolutionJobUnavailable("ACTIVE_JOB_LEASE_REQUIRED_FOR_ARTIFACT_PERSISTENCE");
     const result = await dispatchEnterpriseSoftwareArtifactBuildRemote(dispatch.token, req.params.jobId);
     if (result.state === "SOFTWARE_ARTIFACT_BUILD_BLOCKED") {
       json(res, 503, { ...result, pipelineRerun: false, releaseAuthorized: false, publicationAuthorized: false });
@@ -621,7 +624,7 @@ router.post("/kinetic/guest-preview/workspace-sessions/:sessionId/jobs/:jobId/bu
     }
     const candidate = extractSoftwareArtifactWorkerCandidate(result);
     if (!candidate) throw new Error("ANDROID_ARTIFACT_CANDIDATE_MISSING");
-    const persisted = await persistEnterpriseSoftwareArtifactCandidate({ dispatch: completedDispatch, manifestInput: candidate.manifest, bytes: candidate.bytes });
+    const persisted = await persistEnterpriseSoftwareArtifactCandidate({ dispatch: completedDispatch, manifestInput: candidate.manifest, bytes: candidate.bytes, leaseFence });
     json(res, 201, { state: "SOFTWARE_ARTIFACT_PRIVATE_CANDIDATE_STORED", artifactId: persisted.artifactId, jobId: persisted.jobId, artifactSha256: persisted.artifactSha256, sizeBytes: persisted.sizeBytes, storageProfile: persisted.storageProfile, androidBuild: candidate.manifest.androidBuild, pipelineRerun: false, customerCodeExecuted: false, executionAuthorized: false, published: false, releaseAuthorized: false });
   } catch (error) {
     const conflict = error instanceof EnterpriseSolutionJobConflict;
