@@ -82,6 +82,7 @@ jobs:
           DIGEST="$(node -e 'const m=require("/tmp/sandbox-build-metadata.json"); process.stdout.write(m["containerimage.digest"]||"")')"
           docker buildx imagetools inspect "ghcr.io/iamfather420-ctrl/solvex-sandbox@$DIGEST" | tee /tmp/sandbox-index.txt
           grep -q 'linux/amd64' /tmp/sandbox-index.txt && grep -q 'linux/arm64' /tmp/sandbox-index.txt
+          docker pull "ghcr.io/iamfather420-ctrl/solvex-sandbox@$DIGEST"
           if ! printf '%s' "$DIGEST" | grep -Eq '^sha256:[a-f0-9]{64}$'; then
             echo "Could not resolve the pushed sandbox manifest digest." >&2
             exit 1
